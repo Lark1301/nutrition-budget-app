@@ -91,7 +91,28 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   bool _saving = false;
   bool _syncingEnergy = false;
 
+  /// The user picked a basis (per-dose / per-100) by hand; the
+  /// supplement-entry default must not override that choice on paste.
+  bool _basisTouchedByUser = false;
+
+  /// Last clipboard text this screen pasted into the box, so the
+  /// merged paste-and-parse button can tell a fresh clipboard from
+  /// text the user edited in the box by hand.
+  String? _lastClipboardText;
+
+  /// Red plausibility errors (macro/alcohol > 100 g per 100 g/ml);
+  /// saving is blocked while any exist.
+  List<String> _plausibilityErrors = const [];
+
   bool get _isSupplement => widget.initialMeal != null;
+
+  /// Entered from the 加补剂 (supplement) entry for a new food: the
+  /// default basis is per tablet/capsule/serving, not per 100 g/ml.
+  /// With an [PasteNutritionLabelScreen.initialMeal] the stored
+  /// values are already per-100, so the default does not apply.
+  bool get _supplementEntryDefault =>
+      widget.intakeTypeEntity == IntakeTypeEntity.supplement &&
+      widget.initialMeal == null;
 
   /// The meal this form edits. Normally [PasteNutritionLabelScreen.initialMeal],
   /// but when supplementing a database product whose barcode already
@@ -103,6 +124,10 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   @override
   void initState() {
     super.initState();
+    if (_supplementEntryDefault) {
+      _perDose = true;
+      _doseLabel = '每片';
+    }
     _effectiveInitial = _resolveEffectiveInitial();
     final meal = _effectiveInitial;
     if (meal != null) {
@@ -123,6 +148,17 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     }
     _kcalController.addListener(() => _syncEnergy(fromKcal: true));
     _kjController.addListener(() => _syncEnergy(fromKcal: false));
+    for (final id in _gramMacroFieldLabels.keys) {
+      _fields[id]?.addListener(_refreshPlausibility);
+    }
+  }
+
+  void _refreshPlausibility() {
+    if (!mounted) return;
+    final errors = _computePlausibilityErrors();
+    if (errors.join('\n') != _plausibilityErrors.join('\n')) {
+      setState(() => _plausibilityErrors = errors);
+    }
   }
 
   MealEntity? _resolveEffectiveInitial() {
@@ -156,6 +192,11 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     super.dispose();
   }
 
+  /// Manual edit of one energy field converts the other, rounded to
+  /// a whole number (labels print integers; a converted 368.192 kJ
+  /// helps nobody). Values filled from a parsed label are set with
+  /// [_syncingEnergy] held, so a label printing both units keeps
+  /// both printed values untouched.
   void _syncEnergy({required bool fromKcal}) {
     if (_syncingEnergy) return;
     _syncingEnergy = true;
@@ -164,12 +205,12 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         final kcal = double.tryParse(_kcalController.text.replaceAll(',', '.'));
         _kjController.text = kcal == null
             ? ''
-            : _trimNumber(UnitCalc.kcalToKj(kcal));
+            : UnitCalc.kcalToKj(kcal).round().toString();
       } else {
         final kj = double.tryParse(_kjController.text.replaceAll(',', '.'));
         _kcalController.text = kj == null
             ? ''
-            : _trimNumber(UnitCalc.kjToKcal(kj));
+            : UnitCalc.kjToKcal(kj).round().toString();
       }
     } finally {
       _syncingEnergy = false;
@@ -185,9 +226,12 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   void _fillFromNutriments(MealNutrimentsEntity n) {
     _syncingEnergy = true;
     _kcalController.text = _fieldText(n.energyKcal100);
+    // Stored energy is kcal only, so this kJ is a conversion: round
+    // it. A parsed label that printed its own kJ overrides this with
+    // the printed value in [_applyParsed].
     _kjController.text = n.energyKcal100 == null
         ? ''
-        : _trimNumber(UnitCalc.kcalToKj(n.energyKcal100!));
+        : UnitCalc.kcalToKj(n.energyKcal100!).round().toString();
     _syncingEnergy = false;
     fillNutrientControllers(_fields, n);
     _fields['energy']!.text = _fieldText(n.energyKcal100);
@@ -209,8 +253,18 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     setState(() {
       _parsed = true;
       _warnings = parsed.warnings;
-      _perDose = parsed.perDose;
-      _doseLabel = parsed.doseLabel;
+      // A per-dose label wins; otherwise a basis the user picked by
+      // hand stands, and failing that the supplement-entry default
+      // (per tablet) applies.
+      _perDose =
+          parsed.perDose ||
+          (_basisTouchedByUser && _perDose) ||
+          (_supplementEntryDefault && !_basisTouchedByUser);
+      if (parsed.doseLabel != null) {
+        _doseLabel = parsed.doseLabel;
+      } else if (_perDose) {
+        _doseLabel ??= '每片';
+      }
       _estimated = parsed.estimated;
       _servingGrams = parsed.servingGrams;
       if (parsed.name != null && parsed.name!.isNotEmpty) {
@@ -227,9 +281,24 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       // the form already holds (supplementing must not wipe data).
       final merged = parsed.toNutriments(base: _effectiveInitial?.nutriments);
       _fillFromNutriments(merged);
+      // Energy as printed: both units on the label show both printed
+      // values (371 kJ stays 371, never a converted 368.192); only
+      // one unit printed converts the other, rounded.
+      if (parsed.energyKcal100 != null || parsed.energyKj100 != null) {
+        _syncingEnergy = true;
+        _kcalController.text = parsed.energyKcal100 != null
+            ? _fieldText(parsed.energyKcal100)
+            : UnitCalc.kjToKcal(parsed.energyKj100!).round().toString();
+        _kjController.text = parsed.energyKj100 != null
+            ? _fieldText(parsed.energyKj100)
+            : UnitCalc.kcalToKj(parsed.energyKcal100!).round().toString();
+        _syncingEnergy = false;
+        _fields['energy']!.text = _kcalController.text;
+      }
       if (looksLikeWater(_nameController.text, _brandsController.text)) {
         _fillMissingRequiredWithZero();
       }
+      _plausibilityErrors = _computePlausibilityErrors();
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -242,18 +311,65 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     );
   }
 
-  Future<void> _pasteFromClipboard() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text ?? '';
-    if (!mounted) return;
-    if (text.trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('剪贴板是空的')));
-      return;
+  /// Gram-valued fields that can never exceed 100 g per 100 g/ml.
+  static const _gramMacroFieldLabels = <String, String>{
+    'carbohydrates': '碳水化合物',
+    'sugars': '糖',
+    'addedSugars': '添加糖',
+    'fat': '脂肪',
+    'saturatedFat': '饱和脂肪',
+    'transFat': '反式脂肪',
+    'fibre': '膳食纤维',
+    'protein': '蛋白质',
+    'salt': '盐',
+    'alcohol': '酒精',
+  };
+
+  /// Plausibility gate: on a per-100 basis any macro/alcohol above
+  /// 100 g is a misread (e.g. 906 g) and must be checked before
+  /// saving. Per-dose (per-tablet) values are exempt.
+  List<String> _computePlausibilityErrors() {
+    if (_perDose) return const [];
+    final errors = <String>[];
+    for (final entry in _gramMacroFieldLabels.entries) {
+      final controller = _fields[entry.key];
+      if (controller == null) continue;
+      final value = _number(controller);
+      if (value == null || value <= 100) continue;
+      final shown = value == value.roundToDouble()
+          ? value.toStringAsFixed(0)
+          : _trimNumber(value);
+      errors.add(
+        '⚠ 合理性拦截：${entry.value} ${shown}g 超过每100$_unit的上限100g，'
+        '请核对标签/识别结果（改到≤100g后才能保存）',
+      );
     }
-    _pasteController.text = text;
-    _applyParsed(parseNutritionLabelPaste(text));
+    return errors;
+  }
+
+  /// The single paste-and-parse action: clipboard content is pasted
+  /// and parsed automatically; with an empty clipboard the text
+  /// already in the box is parsed. Text the user edited in the box
+  /// by hand (differs from what this screen last pasted) is parsed
+  /// as-is instead of being overwritten by a stale clipboard.
+  Future<void> _pasteAndParse() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final clipboardText = data?.text ?? '';
+    if (!mounted) return;
+    final boxText = _pasteController.text;
+    final boxEditedByHand =
+        boxText.trim().isNotEmpty && boxText != _lastClipboardText;
+    if (clipboardText.trim().isNotEmpty && !boxEditedByHand) {
+      _lastClipboardText = clipboardText;
+      _pasteController.text = clipboardText;
+      _applyParsed(parseNutritionLabelPaste(clipboardText));
+    } else if (boxText.trim().isNotEmpty) {
+      _applyParsed(parseNutritionLabelPaste(boxText));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('剪贴板和输入框都是空的：先复制 OCR 文本/JSON，或在上方框里粘贴')),
+      );
+    }
   }
 
   Future<void> _copyPrompt() async {
@@ -270,9 +386,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         content: Text(
           _restaurantMode
               ? '餐厅模式提示词已复制。去 $_provider 粘贴并上传整盘照片'
-                    '（带筷子/手等参照物），再把返回的 JSON 粘回本页'
+                    '（带筷子/手等参照物），复制返回的 JSON，回到本页点「粘贴并解析」'
               : '提示词已复制。去 $_provider 粘贴提示词并上传营养标签照片，'
-                    '再把返回的 JSON 粘回本页',
+                    '复制返回的 JSON，回到本页点「粘贴并解析」',
         ),
       ),
     );
@@ -359,6 +475,14 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       ).showSnackBar(const SnackBar(content: Text('条码应为 8–14 位数字，或留空')));
       return;
     }
+    final plausibilityErrors = _computePlausibilityErrors();
+    setState(() => _plausibilityErrors = plausibilityErrors);
+    if (plausibilityErrors.isNotEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(plausibilityErrors.first)));
+      return;
+    }
     if (_effectiveInitial == null && isBarcodeFormatValid(barcode)) {
       try {
         final existing = locator<CustomMealDataSource>()
@@ -437,13 +561,18 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           _buildPasteSection(context),
           const SizedBox(height: Dimens.spacing24),
           Text(
-            '确认（每 100$_unit）',
+            _perDose ? '确认（每片/粒/份）' : '确认（每 100$_unit）',
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: Dimens.spacing8),
-          const Text('以下数值可改；能量、碳水、脂肪、蛋白质留空将按 0 保存，不会锁死添加。'),
+          Text(
+            _supplementEntryDefault
+                ? '从补剂入口进入：默认按每片/粒/份录入（下方可改基准）。'
+                      '以下数值可改；能量、碳水、脂肪、蛋白质留空将按 0 保存，不会锁死添加。'
+                : '以下数值可改；能量、碳水、脂肪、蛋白质留空将按 0 保存，不会锁死添加。',
+          ),
           const SizedBox(height: Dimens.spacing16),
           _textField(_nameController, '产品名称', identifier: 'paste-label-name'),
           const SizedBox(height: Dimens.spacing12),
@@ -460,12 +589,22 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             identifier: 'paste-label-unit',
             child: SegmentedButton<String>(
               segments: const [
+                ButtonSegment(value: 'dose', label: Text('每片/粒/份')),
                 ButtonSegment(value: 'g', label: Text('每 100g')),
                 ButtonSegment(value: 'ml', label: Text('每 100ml')),
               ],
-              selected: {_unit},
-              onSelectionChanged: (selection) =>
-                  setState(() => _unit = selection.first),
+              selected: {_perDose ? 'dose' : _unit},
+              onSelectionChanged: (selection) => setState(() {
+                _basisTouchedByUser = true;
+                if (selection.first == 'dose') {
+                  _perDose = true;
+                  _doseLabel ??= '每片';
+                } else {
+                  _perDose = false;
+                  _unit = selection.first;
+                }
+                _plausibilityErrors = _computePlausibilityErrors();
+              }),
             ),
           ),
           const SizedBox(height: Dimens.spacing12),
@@ -489,16 +628,19 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             ],
           ),
           const SizedBox(height: Dimens.spacing4),
-          const Text('kcal 与 kJ 自动换算（1 kcal = 4.184 kJ），填任意一个即可。'),
+          const Text(
+            '标签同时给出 kcal 与 kJ 时按标签原值显示；只填一个时另一个自动换算并取整'
+            '（1 kcal = 4.184 kJ）。',
+          ),
           if (_perDose) ...[
             const SizedBox(height: Dimens.spacing12),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(Dimens.spacing12),
                 child: Text(
-                  '每片剂量（${_doseLabel ?? '每片'}）：下方数值是每片含量，'
-                  '已按 1片 = 1录入单位处理。保存后添加时数量填片数'
-                  '（1 = 1片，2 = 2片）。',
+                  '每片/粒/份基准（${_doseLabel ?? '每片'}）：下方数值是每片/粒/份含量，'
+                  '已按 1片/粒/份 = 1录入单位处理。保存后添加时数量填片/粒/份数'
+                  '（1 = 1片，2 = 2片）。若标签其实是每100g/ml，在上方改基准。',
                 ),
               ),
             ),
@@ -529,8 +671,22 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           NutrientGroupsForm(
             controllers: _fields,
             excludeIds: const {'energy'},
-            helperText: _perDose ? '每片含量' : '每 100$_unit',
+            helperText: _perDose ? '每片/粒/份含量' : '每 100$_unit',
           ),
+          if (_plausibilityErrors.isNotEmpty) ...[
+            const SizedBox(height: Dimens.spacing16),
+            for (final error in _plausibilityErrors)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Dimens.spacing4),
+                child: Text(
+                  error,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
           const SizedBox(height: Dimens.spacing16),
           Semantics(
             identifier: 'paste-label-save',
@@ -563,17 +719,6 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             context,
           ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
         ),
-        const SizedBox(height: Dimens.spacing8),
-        const Text(
-          '方式一（免费、本机）：iPhone「快捷指令」新建一条：拍照（或选择照片）→ '
-          '「从图像中提取文本」→「拷贝到剪贴板」。运行它拍营养标签，文字在本机识别、'
-          '不上传、不收费；回到本页点「从剪贴板粘贴并解析」。',
-        ),
-        const SizedBox(height: Dimens.spacing8),
-        const Text(
-          '方式二（AI）：选一个 AI，复制固定提示词，去该 AI 里粘贴提示词并上传照片，'
-          '把它返回的 JSON 粘回本页。本 app 不调用 AI、不上传照片。',
-        ),
         const SizedBox(height: Dimens.spacing12),
         Semantics(
           identifier: 'paste-label-mode',
@@ -595,11 +740,45 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
                 setState(() => _restaurantMode = selection.first),
           ),
         ),
-        if (_restaurantMode) ...[
-          const SizedBox(height: Dimens.spacing8),
+        const SizedBox(height: Dimens.spacing12),
+        if (!_restaurantMode) ...[
           const Text(
-            '拍整盘并带参照物（筷子/手/餐盘直径），AI 拆食材估克重并给区间，'
-            '全部标估算；解析后请确认实际份量（吃了多少克）再入账。',
+            '方式一（免费、本机 OCR；快捷指令仅用于标签 OCR，餐厅模式不用）：\n'
+            'iOS 快捷指令（一次性建好）：\n'
+            '1. 打开「快捷指令」App → 右上角「+」新建；\n'
+            '2. 添加动作「拍照」（或「选择照片」）；\n'
+            '3. 添加动作「从图像中提取文本」；\n'
+            '4. 添加动作「拷贝到剪贴板」，保存并命名（如「营养标签OCR」）；\n'
+            '5. 运行时对准营养成分表拍照，文字在本机识别并复制；\n'
+            '6. 回到本页点下方「粘贴并解析」。\n'
+            '安卓（Google Lens / 相册识别）：\n'
+            '1. 打开 Google Lens（或在相册打开标签照片 →「Lens / 识别文字」）；\n'
+            '2. 对准/选中营养成分表区域，点「文字」；\n'
+            '3. 全选识别出的文字 →「复制」；\n'
+            '4. 回到本页点下方「粘贴并解析」。',
+          ),
+          const SizedBox(height: Dimens.spacing8),
+          Text(
+            '方式二（AI 读标签）：\n'
+            '1. 在下方选一个 AI，点「复制给 $_provider 的提示词」；\n'
+            '2. 打开该 AI，粘贴提示词并上传营养标签照片；\n'
+            '3. 复制它返回的 JSON；\n'
+            '4. 回到本页点「粘贴并解析」，核对下方表单后保存。\n'
+            '本 app 内不上传照片、不调用 AI；照片只发给你自己选的 AI'
+            '（方式二），或只在本机识别（方式一）。',
+          ),
+        ] else ...[
+          Text(
+            '餐厅模式（整盘估算）步骤：\n'
+            '1. 拍照：整盘入镜，带参照物（筷子/手/餐盘直径），尽量俯拍；\n'
+            '2. 在下方选一个 AI，点「复制餐厅模式提示词给 $_provider」；\n'
+            '3. 打开该 AI，上传整盘照片并粘贴提示词，发送；\n'
+            '4. 复制 AI 返回的 JSON；\n'
+            '5. 回到本页点「粘贴并解析」，数值填入下方表单；\n'
+            '6. 确认份量：核对整盘克重和你实际吃的克数，改好后再保存入账'
+            '（全部数值为估算）。\n'
+            '注意：快捷指令仅用于标签 OCR，餐厅模式不用快捷指令；'
+            '本 app 内不上传照片，照片只发给你自己选的 AI。',
           ),
         ],
         const SizedBox(height: Dimens.spacing12),
@@ -636,39 +815,25 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             controller: _pasteController,
             minLines: 4,
             maxLines: 8,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              hintText: '粘贴快捷指令 OCR 文本，或 AI 返回的 JSON',
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
+              hintText: _restaurantMode
+                  ? 'AI 返回的 JSON 会从剪贴板自动粘贴到这里，也可手动粘贴'
+                  : 'OCR 文本 / AI 返回的 JSON 会从剪贴板自动粘贴到这里，也可手动粘贴',
             ),
           ),
         ),
         const SizedBox(height: Dimens.spacing12),
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                identifier: 'paste-label-parse',
-                child: FilledButton.icon(
-                  onPressed: () => _applyParsed(
-                    parseNutritionLabelPaste(_pasteController.text),
-                  ),
-                  icon: const Icon(Icons.auto_fix_high_rounded),
-                  label: const Text('解析并填入表单'),
-                ),
-              ),
+        Semantics(
+          identifier: 'paste-label-parse',
+          child: FilledButton.icon(
+            onPressed: _pasteAndParse,
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: Dimens.spacing16),
             ),
-            const SizedBox(width: Dimens.spacing12),
-            Expanded(
-              child: Semantics(
-                identifier: 'paste-label-clipboard',
-                child: OutlinedButton.icon(
-                  onPressed: _pasteFromClipboard,
-                  icon: const Icon(Icons.content_paste_rounded),
-                  label: const Text('从剪贴板粘贴并解析'),
-                ),
-              ),
-            ),
-          ],
+            icon: const Icon(Icons.content_paste_rounded),
+            label: const Text('粘贴并解析（有剪贴板内容自动粘贴，否则解析框内文本）'),
+          ),
         ),
         if (_parsed && _warnings.isNotEmpty) ...[
           const SizedBox(height: Dimens.spacing8),

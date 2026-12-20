@@ -4,6 +4,7 @@ import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_pa
 
 void main() {
   supplementAndRestaurantTests();
+  batch3Tests();
   group('parseNutritionLabelPaste JSON', () {
     test('AI JSON with per100 nesting and code fence', () {
       final parsed = parseNutritionLabelPaste('''
@@ -27,7 +28,11 @@ void main() {
         '"hidratosDeCarbono":4.8,"azucares":4.8,"sal":0.1}',
       );
       expect(parsed.name, 'Leche');
-      expect(parsed.energyKcal100, closeTo(65.0, 0.1));
+      // Label value only: kJ given, kcal not synthesised in the
+      // parser (conversion is display/storage, rounded there).
+      expect(parsed.energyKcal100, isNull);
+      expect(parsed.energyKj100, 272);
+      expect(parsed.toNutriments().energyKcal100, closeTo(65.0, 0.1));
       expect(parsed.fat100, 3.6);
       expect(parsed.carbohydrates100, 4.8);
       expect(parsed.salt100, 0.1);
@@ -79,7 +84,9 @@ Sal 0,13 g
       final parsed = parseNutritionLabelPaste(
         'por 100 g\nEnergía 1464 kJ\nGrasas trazas\nHidratos de carbono 80 g\nProteínas 10 g',
       );
-      expect(parsed.energyKcal100, closeTo(349.9, 0.1));
+      expect(parsed.energyKcal100, isNull);
+      expect(parsed.energyKj100, 1464);
+      expect(parsed.toNutriments().energyKcal100, closeTo(349.9, 0.1));
       expect(parsed.fat100, 0);
     });
 
@@ -301,6 +308,145 @@ Vitamina D2 (ergocalciferol) 25 µg
       expect(parsed.servingGrams, 300);
       expect(parsed.energyKcal100, closeTo(140, 0.01));
       expect(parsed.proteins100, closeTo(6, 0.01));
+    });
+  });
+}
+
+void batch3Tests() {
+  group('parent/sub-row OCR shuffle (carbs vs sugars)', () {
+    test('sample: sub-row label line, loose value belongs to carbs', () {
+      final parsed = parseNutritionLabelPaste('''
+Valores medios por 100 g
+Hidratos de carbono
+de los cuales azacares / dos quais açucares
+3.0g
+Proteínas 5 g
+''');
+      expect(parsed.carbohydrates100, 3.0);
+      expect(parsed.sugars100, isNull);
+      expect(parsed.proteins100, 5);
+    });
+
+    test('correctly read sub-row label, loose value still carbs', () {
+      final parsed = parseNutritionLabelPaste(
+        'por 100 g\nHidratos de carbono\nde los cuales azúcares\n3,0 g',
+      );
+      expect(parsed.carbohydrates100, 3.0);
+      expect(parsed.sugars100, isNull);
+    });
+
+    test('parent has its value: loose value is the sugars', () {
+      final parsed = parseNutritionLabelPaste(
+        'por 100 g\nHidratos de carbono 10 g\nde los cuales azúcares\n3 g',
+      );
+      expect(parsed.carbohydrates100, 10);
+      expect(parsed.sugars100, 3);
+    });
+
+    test('sub-row value on its own line stays sugars', () {
+      final parsed = parseNutritionLabelPaste(
+        'por 100 g\nHidratos de carbono\nde los cuales azúcares 3 g',
+      );
+      expect(parsed.sugars100, 3);
+      expect(parsed.carbohydrates100, isNull);
+    });
+
+    test('same rule for fat / saturated fat', () {
+      final pending = parseNutritionLabelPaste(
+        'por 100 g\nGrasas\nde las cuales saturadas\n2 g',
+      );
+      expect(pending.fat100, 2);
+      expect(pending.saturatedFat100, isNull);
+      final filled = parseNutritionLabelPaste(
+        'por 100 g\nGrasas 10 g\nde las cuales saturadas\n2 g',
+      );
+      expect(filled.fat100, 10);
+      expect(filled.saturatedFat100, 2);
+    });
+  });
+
+  group('energy label values kept as printed', () {
+    test('371 kJ (88 kcal) stays 371/88, no converted 368.192', () {
+      final parsed = parseNutritionLabelPaste(
+        'por 100 g\nValor energético 371 kJ / 88 kcal\nProteínas 5 g',
+      );
+      expect(parsed.energyKj100, 371);
+      expect(parsed.energyKcal100, 88);
+    });
+
+    test('JSON both units kept; kcal only leaves kJ null', () {
+      final both = parseNutritionLabelPaste(
+        '{"per100":{"energyKj":371,"energyKcal":88}}',
+      );
+      expect(both.energyKj100, 371);
+      expect(both.energyKcal100, 88);
+      final kcalOnly = parseNutritionLabelPaste('{"per100":{"energyKcal":88}}');
+      expect(kcalOnly.energyKcal100, 88);
+      expect(kcalOnly.energyKj100, isNull);
+    });
+  });
+
+  group('alcohol only from a nutrition-table row', () {
+    test('vinagre de alcohol in ingredients does not trigger', () {
+      final parsed = parseNutritionLabelPaste('''
+Ingredientes: agua, vinagre de alcohol (5% acidez), sal
+Valores medios por 100 ml
+Energía 88 kcal
+Hidratos de carbono 3 g
+Proteínas 1 g
+Grasas 0 g
+''');
+      expect(parsed.extraNutrients100.containsKey('alcohol'), isFalse);
+      expect(parsed.carbohydrates100, 3);
+    });
+
+    test('nutrition row alcohol is read (ES and ZH)', () {
+      final es = parseNutritionLabelPaste(
+        'por 100 ml\nAlcohol 5,0 g\nHidratos de carbono 3 g',
+      );
+      expect(es.extraNutrients100['alcohol'], 5.0);
+      final zh = parseNutritionLabelPaste('每100毫升\n酒精 5g\n碳水化合物 3g');
+      expect(zh.extraNutrients100['alcohol'], 5);
+    });
+
+    test('drink strength % vol is not a nutrition row', () {
+      final parsed = parseNutritionLabelPaste(
+        'Alcohol 12% vol\npor 100 ml\nHidratos de carbono 3 g',
+      );
+      expect(parsed.extraNutrients100.containsKey('alcohol'), isFalse);
+    });
+  });
+
+  group('plausibility gate >100 g per 100 g/ml', () {
+    test('906 g carbohydrates flagged', () {
+      final parsed = parseNutritionLabelPaste(
+        'por 100 g\nHidratos de carbono 906 g\nProteínas 5 g',
+      );
+      expect(parsed.carbohydrates100, 906);
+      expect(parsed.warnings.join(), contains('合理性拦截'));
+      expect(parsed.warnings.join(), contains('碳水化合物'));
+    });
+
+    test('906 g alcohol flagged; JSON macro flagged', () {
+      final alcohol = parseNutritionLabelPaste(
+        'por 100 ml\nAlcohol 906 g\nHidratos de carbono 3 g',
+      );
+      expect(alcohol.warnings.join(), contains('酒精'));
+      final json = parseNutritionLabelPaste(
+        '{"per100":{"carbohydrates":906,"protein":5}}',
+      );
+      expect(json.warnings.join(), contains('合理性拦截'));
+    });
+
+    test('exactly 100 g is fine; per-dose basis exempt', () {
+      final pure = parseNutritionLabelPaste(
+        'por 100 g\nHidratos de carbono 100 g',
+      );
+      expect(pure.warnings.join(), isNot(contains('合理性拦截')));
+      final dose = parseNutritionLabelPaste(
+        '{"perDose":true,"per100":{"carbohydrates":150}}',
+      );
+      expect(dose.warnings.join(), isNot(contains('合理性拦截')));
     });
   });
 }

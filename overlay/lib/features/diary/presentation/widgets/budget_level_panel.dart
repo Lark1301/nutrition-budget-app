@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_pal_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
@@ -28,11 +29,17 @@ import 'package:opennutritracker/core/utils/locator.dart';
 ///    never presented as safe.
 ///  * Food-side and supplement-side scopes are labelled per row.
 ///  * Full-window basis: percent-of-energy bounds convert against
-///    the full day's reference energy (2000 kcal, labelled), never
-///    against energy recorded so far; total-fat/carbohydrate ranges
-///    and the saturated-fat reference cap are labelled distinctly
+///    the personal TDEE (Mifflin-St Jeor BMR x activity factor from
+///    the existing profile: age/sex/weight/height/PAL), falling
+///    back to a labelled 2000 kcal when profile data is incomplete
+///    — never against energy recorded so far. Total-fat range and
+///    saturated-fat reference cap stay labelled distinctly
 ///    (区间 vs 参考上限，非硬上限). Energy shows kcal/kJ; sodium is
 ///    canonical with salt = sodium x 2.5 as display conversion only.
+///  * Water: the row total is TOTAL water; liquids contribute by
+///    water-content ratio (pure water 100%, milk 87%), and the
+///    drinking/liquid volume is shown separately so 850 ml drunk
+///    (500 milk + 350 water) reads as 785 ml total water.
 ///
 /// Strings are hard-coded Chinese for this fork's phase 1B; moving
 /// them into intl_en.arb / Weblate is l10n debt before any upstream
@@ -98,6 +105,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
 
   Future<_BudgetData> _load() async {
     double? weightKg;
+    double? heightCm;
+    BudgetActivityLevel? activity;
     BudgetSex sex = BudgetSex.male;
     int? ageYears;
     try {
@@ -112,8 +121,20 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
           ? BudgetSex.female
           : BudgetSex.male;
       ageYears = user.age;
+      // Existing profile fields, read-only: height + PAL category
+      // complete the Mifflin-St Jeor TDEE inputs.
+      heightCm = user.heightCM;
+      activity = switch (user.pal) {
+        UserPALEntity.sedentary => BudgetActivityLevel.sedentary,
+        UserPALEntity.lowActive => BudgetActivityLevel.lowActive,
+        UserPALEntity.active => BudgetActivityLevel.active,
+        UserPALEntity.veryActive => BudgetActivityLevel.veryActive,
+      };
     } catch (_) {
       weightKg = null;
+      heightCm = null;
+      activity = null;
+      ageYears = null;
     }
     var weekIntakes = widget.intakes;
     try {
@@ -172,6 +193,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
     } catch (_) {}
     return _BudgetData(
       weightKg: weightKg,
+      heightCm: heightCm,
+      activity: activity,
       weekIntakes: weekIntakes,
       sex: sex,
       ageYears: ageYears,
@@ -186,10 +209,23 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       builder: (context, snapshot) {
         final data = snapshot.data;
         final anchor = widget.selectedDay ?? DateTime.now();
+        // Personal TDEE from the existing profile (age/sex/weight/
+        // height/PAL); null = incomplete profile -> labelled
+        // 2000 kcal fallback for percent-of-energy bounds.
+        final personalEnergy = estimatePersonalEnergy(
+          sex: data?.sex ?? BudgetSex.male,
+          ageYears: data?.ageYears,
+          weightKg: data?.weightKg,
+          heightCm: data?.heightCm,
+          activity: data?.activity,
+        );
+        final referenceEnergyKcal =
+            personalEnergy?.tdeeKcal ?? BudgetEngine.referenceDailyEnergyKcal;
         final definitions = budgetDefinitionsFor(
           weekly: _weekly,
           sex: data?.sex ?? BudgetSex.male,
           ageYears: data?.ageYears,
+          personalTdeeKcal: personalEnergy?.tdeeKcal,
         );
         final results = _weekly
             ? BudgetEngine.evaluateRolling7Days(
@@ -202,6 +238,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                 ],
                 anchor,
                 bodyWeightKg: data?.weightKg,
+                referenceEnergyKcal: referenceEnergyKcal,
+                referenceEnergyIsPersonal: personalEnergy != null,
               )
             : BudgetEngine.evaluateDay(
                 definitions,
@@ -211,12 +249,39 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                 ],
                 anchor,
                 bodyWeightKg: data?.weightKg,
+                referenceEnergyKcal: referenceEnergyKcal,
+                referenceEnergyIsPersonal: personalEnergy != null,
               );
         final estimates = budgetEstimatesFromIntakes(
           _weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes,
         );
         final split = vitaminSplitTotals(
           _weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes,
+        );
+        // Drinking volume vs total-water contribution, for the
+        // water row: meal liquids by water ratio + quick water
+        // (pure water, 100% both ways), window-filtered like the
+        // evaluation (day, or rolling 7 days ending on anchor).
+        final anchorDay = DateTime(anchor.year, anchor.month, anchor.day);
+        final windowStart = _weekly
+            ? anchorDay.subtract(const Duration(days: 6))
+            : anchorDay;
+        bool inWindow(DateTime d) {
+          final day = DateTime(d.year, d.month, d.day);
+          return !day.isBefore(windowStart) && !day.isAfter(anchorDay);
+        }
+
+        final displayedIntakes =
+            (_weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes)
+                .where((i) => inWindow(i.dateTime))
+                .toList();
+        final beverageTotals = beverageWaterTotals(displayedIntakes);
+        final quickWaterMl = (data?.quickWaterRecords ?? const [])
+            .where((r) => inWindow(r.date))
+            .fold(0.0, (sum, r) => sum + (r.amounts['water'] ?? 0));
+        final waterTotals = BeverageWaterTotals(
+          beverageTotals.liquidVolumeMl + quickWaterMl,
+          beverageTotals.waterContentMl + quickWaterMl,
         );
         return AppCard(
           child: Padding(
@@ -278,11 +343,15 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                   Text(
                     _weekly
                         ? '滚动7天累计，按周预算核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。'
-                        : '按全天累计，到上限即止；纯上限项不用凑足。能量百分比项（饱和脂肪、总脂肪、碳水、添加糖等）按全天参考2000 kcal换算，不随已记录能量缩。',
+                        : '按全天累计，到上限即止；纯上限项不用凑足。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   Text(
-                    '估算另计行按食物类别比例估算（含牛奶B2/B12等标签外维生素/矿物质、食物含水），非实测、不混入判定；污染物、维K1/K2、叶酸、碘、硒、咖啡因、酒精无可靠代理，不估算。水为总水2.5L（含食物水分，EFSA），首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
+                    personalEnergyBasisLabelZh(personalEnergy),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    '估算另计行按具体食物典型值/食物类别比例估算（含菠菜等具体蔬果维C、牛奶B2/B12、香料自动估算、食物含水），非实测、不混入判定；污染物、维K2、叶酸、碘、硒、咖啡因、酒精无可靠代理，不估算（维K1仅香料估算）。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   for (final level in results)
@@ -296,6 +365,9 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                         _BudgetRow(
                           result: r,
                           estimate: estimates[r.nutrientId],
+                          waterTotals: r.nutrientId == 'water'
+                              ? waterTotals
+                              : null,
                         ),
                     ],
                   if (split.hasAny) ...[
@@ -335,12 +407,16 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
 
 class _BudgetData {
   final double? weightKg;
+  final double? heightCm;
+  final BudgetActivityLevel? activity;
   final List<IntakeEntity> weekIntakes;
   final BudgetSex sex;
   final int? ageYears;
   final List<IntakeRecord> quickWaterRecords;
   const _BudgetData({
     required this.weightKg,
+    this.heightCm,
+    this.activity,
     required this.weekIntakes,
     this.sex = BudgetSex.male,
     this.ageYears,
@@ -351,7 +427,10 @@ class _BudgetData {
 class _BudgetRow extends StatelessWidget {
   final NutrientResult result;
   final BudgetEstimate? estimate;
-  const _BudgetRow({required this.result, this.estimate});
+
+  /// Water row only: drinking volume vs total-water contribution.
+  final BeverageWaterTotals? waterTotals;
+  const _BudgetRow({required this.result, this.estimate, this.waterTotals});
 
   String _fmt(double v) =>
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -411,14 +490,24 @@ class _BudgetRow extends StatelessWidget {
               value: fraction.clamp(0.0, 1.0),
               color: color,
             ),
+          if (waterTotals != null)
+            Text(
+              '饮水/液体量 ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)}L，'
+              '其中按含水比例计入总水 '
+              '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)}L'
+              '（纯水100%、牛奶87%等；上方总量为计入总水量，非饮水量）',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           if (estimate != null)
             Text(
               r.nutrientId == 'water'
                   ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
-                        '（${estimate!.records}条按食物类别含水比例估算，非实测；'
-                        '上方实测为饮水/液体）'
+                        '（${estimate!.records}条固体食物按含水比例估算，非实测；'
+                        '与上方液体计入总水相加为总水估算）'
                   : '估算另计 ${_fmt(estimate!.total)}$unit'
-                        '（${estimate!.records}条按食物类型比例估算，非实测）',
+                        '（${estimate!.records}条按具体食物/类别典型值估算，非实测）',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

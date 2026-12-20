@@ -95,6 +95,58 @@ void main() {
     expect(find.textContaining('按全天参考2000 kcal换算'), findsWidgets);
   });
 
+  testWidgets('milk+water: drinking volume vs total water distinguished', (
+    tester,
+  ) async {
+    IntakeEntity liquid(String id, String name, double ml) => IntakeEntity(
+      id: id,
+      unit: 'ml',
+      amount: ml,
+      type: IntakeTypeEntity.breakfast,
+      dateTime: DateTime(2026, 12, 20, 8),
+      meal: MealEntity(
+        code: id,
+        name: name,
+        url: null,
+        mealQuantity: null,
+        mealUnit: 'ml',
+        servingQuantity: null,
+        servingUnit: null,
+        servingSize: null,
+        source: MealSourceEntity.off,
+        nutriments: const MealNutrimentsEntity(
+          energyKcal100: 60,
+          carbohydrates100: 5,
+          fat100: 3,
+          proteins100: 3,
+          sugars100: 5,
+          saturatedFat100: 2,
+          fiber100: 0,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: BudgetLevelPanel(
+              intakes: [liquid('m', '牛奶', 500), liquid('w', '水', 350)],
+              selectedDay: DateTime(2026, 12, 20),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    // 500x0.87+350 = 785ml total water; drinking volume 850ml.
+    expect(find.textContaining('饮水/液体量 0.85L'), findsOneWidget);
+    expect(find.textContaining('计入总水 0.79L'), findsOneWidget);
+    expect(find.textContaining('牛奶87%'), findsWidgets);
+    // No profile in widget test: 2000 kcal fallback is labelled.
+    expect(find.textContaining('资料缺失回退'), findsWidgets);
+    expect(find.textContaining('回退值，非个人目标'), findsOneWidget);
+  });
+
   testWidgets('D2/D3 split, K2 no-reference row, large-text switch', (
     tester,
   ) async {

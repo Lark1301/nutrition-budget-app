@@ -83,6 +83,11 @@ class ParsedNutritionLabel {
   /// 'g' or 'ml' when the label says which, else null.
   final String? unit;
 
+  /// Energy exactly as printed on the label: each field is null when
+  /// the label did not give that unit. The counterpart is never
+  /// synthesised here (88 kcal must not turn the printed 371 kJ into a
+  /// converted 368.192); conversion happens only for display/storage
+  /// when just one unit was given.
   final double? energyKcal100;
   final double? energyKj100;
   final double? carbohydrates100;
@@ -167,6 +172,7 @@ class ParsedNutritionLabel {
 
   bool get hasAnyNutrient =>
       energyKcal100 != null ||
+      energyKj100 != null ||
       carbohydrates100 != null ||
       fat100 != null ||
       proteins100 != null ||
@@ -377,7 +383,50 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
       kcal = bareEnergy;
     }
   }
-  kcal ??= kjOut == null ? null : kjOut / 4.184;
+  // Keep label values only: no synthesised counterpart (see
+  // [ParsedNutritionLabel.energyKcal100]).
+
+  final carbohydrates = num([
+    'carbohydrates',
+    'carbs',
+    'hidratos',
+    'hidratosDeCarbono',
+    'carbohydrates_100g',
+    '碳水',
+    '碳水化合物',
+  ]);
+  final sugars = num(['sugars', 'sugar', 'azucares', 'sugars_100g', '糖']);
+  final fat = num(['fat', 'grasas', 'fat_100g', '脂肪']);
+  final saturatedFat = num([
+    'saturatedFat',
+    'grasasSaturadas',
+    'saturated',
+    'saturated-fat_100g',
+    '饱和脂肪',
+  ]);
+  final transFat = num(['transFat', 'grasasTrans', '反式脂肪']);
+  final fiber = num([
+    'fiber',
+    'fibre',
+    'fibra',
+    'fibraAlimentaria',
+    'fiber_100g',
+    '膳食纤维',
+    '纤维',
+  ]);
+  final protein = num([
+    'protein',
+    'proteins',
+    'proteinas',
+    'proteins_100g',
+    '蛋白质',
+    '蛋白',
+  ]);
+  final salt = num(['salt', 'sal', 'salt_100g', '盐']);
+  final extra = _extraFromJson(flat);
+  final perDose =
+      _truthy(flat[_normKey('perDose')]) ||
+      _truthy(flat[_normKey('perTablet')]);
 
   return ParsedNutritionLabel(
     name: str(['name', 'productName', 'product_name', 'nombre', '名称', '产品名']),
@@ -387,44 +436,15 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
         ? 'ml'
         : (unitRaw == 'g' ? 'g' : null),
     energyKcal100: kcal,
-    energyKj100: kjOut ?? (kcal == null ? null : kcal * 4.184),
-    carbohydrates100: num([
-      'carbohydrates',
-      'carbs',
-      'hidratos',
-      'hidratosDeCarbono',
-      'carbohydrates_100g',
-      '碳水',
-      '碳水化合物',
-    ]),
-    sugars100: num(['sugars', 'sugar', 'azucares', 'sugars_100g', '糖']),
-    fat100: num(['fat', 'grasas', 'fat_100g', '脂肪']),
-    saturatedFat100: num([
-      'saturatedFat',
-      'grasasSaturadas',
-      'saturated',
-      'saturated-fat_100g',
-      '饱和脂肪',
-    ]),
-    transFat100: num(['transFat', 'grasasTrans', '反式脂肪']),
-    fiber100: num([
-      'fiber',
-      'fibre',
-      'fibra',
-      'fibraAlimentaria',
-      'fiber_100g',
-      '膳食纤维',
-      '纤维',
-    ]),
-    proteins100: num([
-      'protein',
-      'proteins',
-      'proteinas',
-      'proteins_100g',
-      '蛋白质',
-      '蛋白',
-    ]),
-    salt100: num(['salt', 'sal', 'salt_100g', '盐']),
+    energyKj100: kjOut,
+    carbohydrates100: carbohydrates,
+    sugars100: sugars,
+    fat100: fat,
+    saturatedFat100: saturatedFat,
+    transFat100: transFat,
+    fiber100: fiber,
+    proteins100: protein,
+    salt100: salt,
     sodiumMg100: num(['sodiumMg', 'sodium', 'sodio', '钠']),
     potassiumMg100: num(['potassiumMg', 'potassium', 'potasio', '钾']),
     calciumMg100: num(['calciumMg', 'calcium', 'calcio', '钙']),
@@ -448,10 +468,8 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
       '碳酸氢盐',
     ]),
     chlorideMg100: num(['chlorideMg', 'chloride', 'cloruros', '氯化物']),
-    extraNutrients100: _extraFromJson(flat),
-    perDose:
-        _truthy(flat[_normKey('perDose')]) ||
-        _truthy(flat[_normKey('perTablet')]),
+    extraNutrients100: extra,
+    perDose: perDose,
     doseLabel: str(['doseLabel', 'dose', '每片剂量']),
     estimated:
         _truthy(flat[_normKey('estimated')]) ||
@@ -461,8 +479,59 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
       if (_truthy(flat[_normKey('perDose')])) '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
       if (_truthy(flat[_normKey('estimated')]))
         '餐厅模式估算：全部数值为估算，请确认实际份量（克重）后再保存',
+      ..._plausibilityWarnings({
+        'carbohydrates': carbohydrates,
+        'sugars': sugars,
+        'fat': fat,
+        'saturatedFat': saturatedFat,
+        'transFat': transFat,
+        'fiber': fiber,
+        'protein': protein,
+        'salt': salt,
+        'alcohol': extra['alcohol'],
+        'addedSugars': extra['addedSugars'],
+      }, perDose: perDose),
     ],
   );
+}
+
+/// Gram-valued macros (plus alcohol) that can never exceed 100 g in
+/// 100 g/ml of food. A value above that is an OCR/AI misread (the
+/// classic sample read 906 g); flag it loudly so the confirmation
+/// screen blocks saving until the user checks the label. Per-dose
+/// (per-tablet) values are exempt: their basis is not per-100.
+const _gramMacroLabelsZh = <String, String>{
+  'carbohydrates': '碳水化合物',
+  'sugars': '糖',
+  'addedSugars': '添加糖',
+  'fat': '脂肪',
+  'saturatedFat': '饱和脂肪',
+  'transFat': '反式脂肪',
+  'fiber': '膳食纤维',
+  'protein': '蛋白质',
+  'salt': '盐',
+  'alcohol': '酒精',
+};
+
+List<String> _plausibilityWarnings(
+  Map<String, double?> gramValues, {
+  required bool perDose,
+}) {
+  if (perDose) return const [];
+  final warnings = <String>[];
+  for (final entry in gramValues.entries) {
+    final value = entry.value;
+    if (value == null || value <= 100) continue;
+    final label = _gramMacroLabelsZh[entry.key] ?? entry.key;
+    final shown = value == value.roundToDouble()
+        ? value.toStringAsFixed(0)
+        : value.toString();
+    warnings.add(
+      '⚠ 合理性拦截：$label ${shown}g 超过每100g/ml的上限100g，'
+      '请核对标签/识别结果（改到≤100g后才能保存）',
+    );
+  }
+  return warnings;
 }
 
 bool _truthy(Object? value) =>
@@ -638,7 +707,9 @@ const _textLabels = <String, List<String>>{
   'saturatedFat': [
     'grasas saturadas',
     'de las cuales saturadas',
+    'dos quais saturados',
     'saturadas',
+    'saturados',
     'ácidos grasos saturados',
     'acidos grasos saturados',
     'saturated fat',
@@ -647,12 +718,16 @@ const _textLabels = <String, List<String>>{
     '饱和脂肪酸',
   ],
   'transFat': ['grasas trans', 'trans fat', '反式脂肪'],
-  'fat': ['grasas', 'grasa', 'fat', '脂肪'],
+  'fat': ['grasas', 'grasa', 'lípidos', 'lipidos', 'fat', '脂肪'],
   'sugars': [
     'de los cuales azúcares',
     'de los cuales azucares',
+    'dos quais açúcares',
+    'dos quais açucares',
     'azúcares',
     'azucares',
+    'açúcares',
+    'açucares',
     'sugars',
     'sugar',
     '糖',
@@ -830,7 +905,10 @@ const _supplementAliases = <String, List<String>>{
   'selenium': ['selenio', 'selenium', '硒'],
   'fluoride': ['fluoro', 'fluoride', '氟'],
   'caffeine': ['caffeina', 'cafeína', 'caffeine', '咖啡因'],
-  'alcohol': ['alcol', 'alcohol', '酒精'],
+  // No 'alcohol' here on purpose: the generic nearest-number scan
+  // would claim a value for ingredient mentions such as "vinagre de
+  // alcohol". Alcohol is read only from a nutrition-table row by
+  // [_scanAlcoholRow].
   'omega3EpaDha': ['epa+dha', 'epa + dha', 'omega-3', 'omega 3', '欧米伽3'],
   'addedSugars': [
     'zuccheri aggiunti',
@@ -1010,6 +1088,34 @@ Map<String, double> _scanSupplementNutrients(String lower) {
   return (false, 1, null);
 }
 
+/// Alcohol from a nutrition-table row only: the label word must
+/// start a row (line start or after a ;/| separator, optionally as a
+/// "de los cuales" sub-row) with its amount right after it. Ingredient
+/// mentions — "vinagre de alcohol", "alcohol" in an ingredient list
+/// followed by a comma — never match, so they cannot invent an
+/// alcohol value from a neighbouring number. "% vol" (drink strength,
+/// not a nutrition row) is skipped too.
+double? _scanAlcoholRow(String lower) {
+  final pattern = RegExp(
+    r'(?:^|[;\n|•·])\s*[-–—]?\s*'
+    r'(?:de los cuales\s+|de las cuales\s+|dos quais\s+|其中\s*)?'
+    r'(?:alcohol|álcool|alcool|alcol|酒精)'
+    r'\s*[:=]?\s*(trazas|trace|微量|\d[\d.,]*)\s*(g|gr|%)?',
+    multiLine: true,
+  );
+  for (final match in pattern.allMatches(lower)) {
+    if (match.group(2) == '%') {
+      final after = lower.substring(
+        match.end,
+        (match.end + 8).clamp(0, lower.length),
+      );
+      if (RegExp(r'^\s*vol').hasMatch(after)) continue;
+    }
+    return _parseNumberToken(match.group(1)!);
+  }
+  return null;
+}
+
 ParsedNutritionLabel _parseText(String input) {
   final warnings = <String>[];
   final lower = input.toLowerCase();
@@ -1035,8 +1141,9 @@ ParsedNutritionLabel _parseText(String input) {
       }
     }
   }
-  kcal ??= kj == null ? null : kj / 4.184;
-  kj ??= kcal == null ? null : kcal * 4.184;
+  // Keep label values only: a printed "371 kJ (88 kcal)" stays
+  // 371/88; conversion is a display/storage concern when only one
+  // unit was given (see [ParsedNutritionLabel.energyKcal100]).
 
   // OCR of mineral-water labels is messy: leader dots, bullets and
   // ellipses between name and value ("Magnesio (Mg) • …17,7",
@@ -1051,7 +1158,78 @@ ParsedNutritionLabel _parseText(String input) {
     return match == null ? null : _parseNumberToken(match.group(1)!);
   }
 
+  // Parent/sub-row structure of EU labels: sugars is a sub-row of
+  // carbohydrates, saturated/trans fat of fat. OCR column shuffles
+  // can drop the parent value onto the line after the sub-row label
+  // ("Hidratos de carbono / de los cuales azúcares / 3.0g" — the 3.0
+  // is the carbohydrates, not the sugars). Generic rule, no
+  // per-label patch: a value separated from its sub-row label by a
+  // line break belongs to the still-valueless parent row above it
+  // (first pending row wins); a value on the sub-row's own line
+  // stays with the sub-row.
+  const parentOfSubRow = <String, String>{
+    'sugars': 'carbohydrates',
+    'saturatedFat': 'fat',
+    'transFat': 'fat',
+  };
+  const subRowsOfParent = <String, List<String>>{
+    'carbohydrates': ['sugars'],
+    'fat': ['saturatedFat', 'transFat'],
+  };
+  final lineStarts = <int>[];
+  var offset = 0;
+  for (final line in lines) {
+    lineStarts.add(offset);
+    offset += line.length + 1;
+  }
+
+  /// True when [parentKey]'s label sits above [valueStart] with no
+  /// number of its own in between (basis/parenthetical noise aside),
+  /// i.e. the parent row is still waiting for its value and a loose
+  /// number at [valueStart] is that value, not a sub-row's.
+  bool parentClaimsValue(String parentKey, int valueStart) {
+    var bestEnd = -1;
+    for (final label in _textLabels[parentKey]!) {
+      var from = 0;
+      while (true) {
+        final at = lower.indexOf(label, from);
+        if (at < 0 || at >= valueStart) break;
+        final end = at + label.length;
+        final boundaryOk =
+            end >= lower.length ||
+            !RegExp(r'[a-záéíóúñç]').hasMatch(lower[end]);
+        if (boundaryOk && end <= valueStart && end > bestEnd) {
+          bestEnd = end;
+        }
+        from = at + 1;
+      }
+    }
+    if (bestEnd < 0) return false;
+    final between = lower.substring(bestEnd, valueStart);
+    if ('\n'.allMatches(between).length > 3) return false;
+    final cleaned = between
+        .replaceAll(RegExp(r'\([^)]*\)'), ' ')
+        .replaceAll(RegExp(r'(por|per|每)\s*100\s*(g|ml|克|毫升)?'), ' ');
+    return !RegExp(r'\d').hasMatch(cleaned);
+  }
+
+  bool isSubRowLine(String line, String parentKey) {
+    final trimmed = line.replaceFirst(RegExp(r'^[\s.·•…\-–—]+'), '');
+    if (RegExp(
+      r'^(de los cuales|de las cuales|dos quais|das quais|of which|其中)',
+    ).hasMatch(trimmed)) {
+      return true;
+    }
+    for (final sub in subRowsOfParent[parentKey] ?? const <String>[]) {
+      for (final label in _textLabels[sub]!) {
+        if (line.contains(label)) return true;
+      }
+    }
+    return false;
+  }
+
   double? field(String key) {
+    final parentKey = parentOfSubRow[key];
     for (final label in _textLabels[key]!) {
       // Number (or "trazas") right after the label, allowing :, =, <, ~,
       // leader dots/bullets, "de los cuales" remnants and OCR spacing.
@@ -1060,23 +1238,50 @@ ParsedNutritionLabel _parseText(String input) {
       // Separators only between label and number, so a missing value
       // cannot steal the next nutrient's number.
       final pattern = RegExp(
-        '${RegExp.escape(label)}(?![a-záéíóúñ])'
+        '${RegExp.escape(label)}(?![a-záéíóúñç])'
         r'(?:\s*\([^)]*\))?(?:\s*a\s*\d+\s*°?c)?(?:\s*de los cuales)?'
         r'[\s.·•…\-–—:=<>~≈]*'
         r'(trazas|trace|微量|\d[\d.,]*)',
       );
-      final match = pattern.firstMatch(lower);
-      if (match != null) return _parseNumberToken(match.group(1)!);
+      for (final match in pattern.allMatches(lower)) {
+        final valueStart = match.end - match.group(1)!.length;
+        final crossesLine = lower
+            .substring(match.start, valueStart)
+            .contains('\n');
+        if (parentKey != null &&
+            crossesLine &&
+            parentClaimsValue(parentKey, valueStart)) {
+          continue; // Loose value belongs to the pending parent row.
+        }
+        return _parseNumberToken(match.group(1)!);
+      }
       // Value alone on the line before/after the name line.
       for (var i = 0; i < lines.length; i++) {
         if (!lines[i].contains(label)) continue;
         if (i > 0) {
           final before = loneNumberOnLine(lines[i - 1]);
-          if (before != null) return before;
+          if (before != null &&
+              !(parentKey != null &&
+                  parentClaimsValue(parentKey, lineStarts[i - 1]))) {
+            return before;
+          }
         }
         if (i + 1 < lines.length) {
           final after = loneNumberOnLine(lines[i + 1]);
-          if (after != null) return after;
+          if (after != null &&
+              !(parentKey != null &&
+                  parentClaimsValue(parentKey, lineStarts[i + 1]))) {
+            return after;
+          }
+        }
+        // Parent row whose value landed after its sub-row label
+        // line(s): skip those lines and take the loose number.
+        if (subRowsOfParent.containsKey(key)) {
+          for (var j = i + 1; j < lines.length && j <= i + 3; j++) {
+            final lone = loneNumberOnLine(lines[j]);
+            if (lone != null) return lone;
+            if (!isSubRowLine(lines[j], key)) break;
+          }
         }
       }
     }
@@ -1123,6 +1328,10 @@ ParsedNutritionLabel _parseText(String input) {
         extra[entry.key] = entry.value;
     }
   }
+  // Alcohol only from a nutrition-table row, never from ingredient
+  // mentions such as "vinagre de alcohol".
+  final alcohol = _scanAlcoholRow(lower);
+  if (alcohol != null) extra['alcohol'] = alcohol;
   // A bare "Vitamina K" does not say K1 or K2 — never guess the form.
   if (!extra.containsKey('vitaminK1') &&
       !extra.containsKey('vitaminK2') &&
@@ -1223,6 +1432,23 @@ ParsedNutritionLabel _parseText(String input) {
     ).hasMatch(lower);
     if (sodiumGram) sodiumMg = sodiumMg * 1000;
   }
+
+  // Plausibility gate on the final per-100 values (after serving /
+  // per-litre scaling): no macro or alcohol can exceed 100 g/100 g.
+  warnings.addAll(
+    _plausibilityWarnings({
+      'carbohydrates': values['carbohydrates'],
+      'sugars': values['sugars'],
+      'fat': values['fat'],
+      'saturatedFat': values['saturatedFat'],
+      'transFat': values['transFat'],
+      'fiber': values['fiber'],
+      'protein': values['protein'],
+      'salt': values['salt'],
+      'alcohol': extra['alcohol'],
+      'addedSugars': extra['addedSugars'],
+    }, perDose: perDose),
+  );
 
   // Name: "Nombre: X" / "名称：X", else the first line when it carries
   // no digits and is not a nutrition heading.

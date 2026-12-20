@@ -320,6 +320,8 @@ class NutrientResult {
     required this.status,
     required this.missingRecords,
     required this.note,
+    this.referenceEnergyKcal = BudgetEngine.referenceDailyEnergyKcal,
+    this.referenceEnergyIsPersonal = false,
   });
 
   final String nutrientId;
@@ -361,6 +363,18 @@ class NutrientResult {
   /// In-scope records in the window that did not report this nutrient.
   final int missingRecords;
   final String? note;
+
+  /// Full-day reference energy (kcal/day) this result's
+  /// percent-of-energy / per-MJ bounds were converted with: the
+  /// personal TDEE when profile data allows computing one, else
+  /// [BudgetEngine.referenceDailyEnergyKcal] (2000 kcal fallback).
+  /// Carried on the result so UI labels state the actual basis
+  /// instead of hard-coding 2000.
+  final double referenceEnergyKcal;
+
+  /// True when [referenceEnergyKcal] is a personal TDEE estimate,
+  /// false when it is the 2000 kcal fallback (profile incomplete).
+  final bool referenceEnergyIsPersonal;
 
   /// Fraction of the upper bound used (1.0 = exactly at the cap).
   double? get fractionOfUpperLimit =>
@@ -547,9 +561,15 @@ abstract final class BudgetEngine {
   /// magnitude (saturated fat <10% energy "约20g", added sugar
   /// <10% "1800 kcal约45g", linoleic acid 4% "约8g"). 2000 kcal
   /// gives saturated-fat reference cap 22.2 g, total-fat range
-  /// 44-78 g, carbohydrate range 225-300 g. Callers may override
-  /// per evaluation (e.g. a personal energy target); what must
-  /// never happen is scaling by energy recorded so far.
+  /// 44-78 g, carbohydrate range 225-300 g. This is the FALLBACK
+  /// when profile data cannot yield a personal TDEE (see
+  /// [estimatePersonalEnergy]); callers pass the personal TDEE as
+  /// `referenceEnergyKcal` with `referenceEnergyIsPersonal: true`
+  /// when they have one, and percent-of-energy bounds (total fat
+  /// 20-35%, saturated fat <10%, ...) then scale with the person,
+  /// not with 2000. What must never happen is scaling by energy
+  /// recorded so far. Reference values stay reference values at
+  /// any basis — never hard limits (EFSA-first principle).
   static const double referenceDailyEnergyKcal = 2000;
 
   /// Evaluate daily-table levels against the records of a single
@@ -565,6 +585,7 @@ abstract final class BudgetEngine {
     DateTime day, {
     double? bodyWeightKg,
     double referenceEnergyKcal = referenceDailyEnergyKcal,
+    bool referenceEnergyIsPersonal = false,
   }) {
     final start = DateTime(day.year, day.month, day.day);
     final end = start.add(const Duration(days: 1));
@@ -575,6 +596,7 @@ abstract final class BudgetEngine {
       end,
       bodyWeightKg: bodyWeightKg,
       referenceEnergyKcal: referenceEnergyKcal,
+      referenceEnergyIsPersonal: referenceEnergyIsPersonal,
       windowDays: 1,
     );
   }
@@ -588,6 +610,7 @@ abstract final class BudgetEngine {
     DateTime dayInWeek, {
     double? bodyWeightKg,
     double referenceEnergyKcal = referenceDailyEnergyKcal,
+    bool referenceEnergyIsPersonal = false,
   }) {
     final day = DateTime(dayInWeek.year, dayInWeek.month, dayInWeek.day);
     final monday = day.subtract(Duration(days: day.weekday - 1));
@@ -599,6 +622,7 @@ abstract final class BudgetEngine {
       nextMonday,
       bodyWeightKg: bodyWeightKg,
       referenceEnergyKcal: referenceEnergyKcal,
+      referenceEnergyIsPersonal: referenceEnergyIsPersonal,
       windowDays: 7,
     );
   }
@@ -613,6 +637,7 @@ abstract final class BudgetEngine {
     DateTime lastDay, {
     double? bodyWeightKg,
     double referenceEnergyKcal = referenceDailyEnergyKcal,
+    bool referenceEnergyIsPersonal = false,
   }) {
     final endDay = DateTime(lastDay.year, lastDay.month, lastDay.day);
     final start = endDay.subtract(const Duration(days: 6));
@@ -624,6 +649,7 @@ abstract final class BudgetEngine {
       end,
       bodyWeightKg: bodyWeightKg,
       referenceEnergyKcal: referenceEnergyKcal,
+      referenceEnergyIsPersonal: referenceEnergyIsPersonal,
       windowDays: 7,
     );
   }
@@ -635,6 +661,7 @@ abstract final class BudgetEngine {
     DateTime end, {
     double? bodyWeightKg,
     required double referenceEnergyKcal,
+    bool referenceEnergyIsPersonal = false,
     required int windowDays,
   }) {
     final inWindow = records.where((r) {
@@ -663,6 +690,8 @@ abstract final class BudgetEngine {
                 inWindow,
                 bodyWeightKg: bodyWeightKg,
                 windowReferenceEnergyKcal: windowReferenceEnergyKcal,
+                referenceEnergyKcal: referenceEnergyKcal,
+                referenceEnergyIsPersonal: referenceEnergyIsPersonal,
               ),
           ],
         ),
@@ -707,6 +736,8 @@ abstract final class BudgetEngine {
     List<IntakeRecord> inWindow, {
     double? bodyWeightKg,
     required double windowReferenceEnergyKcal,
+    double referenceEnergyKcal = referenceDailyEnergyKcal,
+    bool referenceEnergyIsPersonal = false,
   }) {
     var total = 0.0;
     var missing = 0;
@@ -799,6 +830,8 @@ abstract final class BudgetEngine {
       status: status,
       missingRecords: missing,
       note: nb.note,
+      referenceEnergyKcal: referenceEnergyKcal,
+      referenceEnergyIsPersonal: referenceEnergyIsPersonal,
     );
   }
 }
@@ -840,7 +873,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         pureUpperLimit: true,
         kcalPerGram: 4,
         note:
-            '参考上限<10%能量（按全天参考2000 kcal约50g），非硬上限，越低越好；EFSA未设上限；只计添加糖，乳糖/水果天然糖不计',
+            '参考上限<10%能量（按个人TDEE换算，资料缺失回退2000 kcal约50g），非硬上限，越低越好；EFSA未设上限；只计添加糖，乳糖/水果天然糖不计',
       ),
       NutrientBudget(
         nutrientId: 'saturatedFat',
@@ -852,7 +885,8 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         ),
         pureUpperLimit: true,
         kcalPerGram: 9,
-        note: '参考上限<10%能量（按全天参考2000 kcal约22g），非硬上限，越低越好；与总脂肪区间分开看，各食物按总量累计',
+        note:
+            '参考上限<10%能量（按个人TDEE换算，资料缺失回退2000 kcal约22g），非硬上限，越低越好；与总脂肪区间分开看，各食物按总量累计',
       ),
       NutrientBudget(
         nutrientId: 'transFat',
@@ -864,7 +898,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         ),
         pureUpperLimit: true,
         kcalPerGram: 9,
-        note: '参考上限<1%能量（按全天参考2000 kcal约2.2g），非EFSA硬上限，越低越好',
+        note: '参考上限<1%能量（按个人TDEE换算，资料缺失回退2000 kcal约2.2g），非EFSA硬上限，越低越好',
       ),
       NutrientBudget(
         nutrientId: 'cholesterol',
@@ -891,7 +925,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         upper: BudgetBound(2560, strength: BudgetStrength.reference),
         pureUpperLimit: true,
         note:
-            '参考体型AR范围2220–2560 kcal，依体型/活动量调整；能量百分比项按全天参考2000 kcal换算，不按已记录能量缩',
+            '资料缺失时为EFSA参考体型AR范围2220–2560 kcal；资料齐全时按个人TDEE±10%参考带（非硬上限）；能量百分比项按个人TDEE换算（缺失回退2000 kcal），不按已记录能量缩',
       ),
     ],
   ),
@@ -935,14 +969,15 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         lower: BudgetBound(45, basis: BudgetBasis.percentOfEnergy),
         upper: BudgetBound(60, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 4,
-        note: '区间45–60%能量（按全天参考2000 kcal约225–300g）',
+        note: '区间45–60%能量（按个人TDEE换算，资料缺失回退2000 kcal约225–300g）',
       ),
       NutrientBudget(
         nutrientId: 'fat',
         lower: BudgetBound(20, basis: BudgetBasis.percentOfEnergy),
         upper: BudgetBound(35, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
-        note: '总脂肪区间20–35%能量（按全天参考2000 kcal约44–78g）；区间不是上限，饱和脂肪另按<10%能量参考上限看',
+        note:
+            '总脂肪区间20–35%能量（按个人TDEE换算，资料缺失回退2000 kcal约44–78g）；区间不是上限，饱和脂肪另按<10%能量参考上限看',
       ),
       NutrientBudget(
         nutrientId: 'fibre',
@@ -971,7 +1006,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'vitaminB1',
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(0.1, basis: BudgetBasis.perMegajoule),
-        note: '0.1mg/MJ（按全天参考2000 kcal约0.8mg）；未设上限',
+        note: '0.1mg/MJ（按个人TDEE换算，资料缺失回退2000 kcal约0.8mg）；未设上限',
       ),
       NutrientBudget(
         nutrientId: 'vitaminB2',
@@ -995,7 +1030,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'niacinNE',
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(1.6, basis: BudgetBasis.perMegajoule),
-        note: '1.6mg NE/MJ（按全天参考2000 kcal约13mg NE）；上限只计补剂，见5级',
+        note: '1.6mg NE/MJ（按个人TDEE换算，资料缺失回退2000 kcal约13mg NE）；上限只计补剂，见5级',
       ),
       NutrientBudget(
         nutrientId: 'folateDFE',
@@ -1014,14 +1049,14 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(4, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
-        note: '4%能量（按全天参考2000 kcal约9g）',
+        note: '4%能量（按个人TDEE换算，资料缺失回退2000 kcal约9g）',
       ),
       NutrientBudget(
         nutrientId: 'alphaLinolenicAcid',
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(0.5, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
-        note: '0.5%能量（按全天参考2000 kcal约1g）；转化EPA/DHA效率低，不能替代鱼',
+        note: '0.5%能量（按个人TDEE换算，资料缺失回退2000 kcal约1g）；转化EPA/DHA效率低，不能替代鱼',
       ),
       NutrientBudget(
         nutrientId: 'water',
@@ -1451,6 +1486,102 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
 
 enum BudgetSex { male, female }
 
+/// Activity level for the personal TDEE estimate. The four
+/// categories mirror the profile's existing PAL selection
+/// (sedentary / lowActive / active / veryActive), so the user is
+/// never asked twice. [factor] is the PAL multiplier applied to
+/// BMR (TDEE = BMR x PAL by definition of PAL).
+///
+/// Source of the factors: the category BANDS are IOM 2005
+/// (Dietary Reference Intakes for Energy, pp.182-205: sedentary
+/// PAL 1.0-<1.4, low active 1.4-<1.6, active 1.6-<1.9, very
+/// active 1.9-<2.5); the point values 1.25/1.5/1.75/2.2 are the
+/// same in-band representatives this app already uses for its
+/// calorie goal (upstream PalCalc), kept identical so the budget
+/// panel and the home kcal goal never disagree about what a
+/// category means. They are representatives, not measured PAL.
+enum BudgetActivityLevel {
+  sedentary(1.25, '久坐'),
+  lowActive(1.5, '低活动'),
+  active(1.75, '活跃'),
+  veryActive(2.2, '非常活跃');
+
+  const BudgetActivityLevel(this.factor, this.labelZh);
+
+  /// PAL multiplier (TDEE = BMR x factor).
+  final double factor;
+  final String labelZh;
+}
+
+/// Personal daily energy estimate: BMR by Mifflin-St Jeor, TDEE =
+/// BMR x activity factor. A reference for converting
+/// percent-of-energy bounds and for the energy row's reference
+/// band — never a hard limit.
+class PersonalEnergyEstimate {
+  final BudgetSex sex;
+  final int ageYears;
+  final double weightKg;
+  final double heightCm;
+  final BudgetActivityLevel activity;
+
+  /// Basal metabolic rate, kcal/day (Mifflin-St Jeor).
+  final double bmrKcal;
+
+  /// Total daily energy expenditure estimate, kcal/day.
+  final double tdeeKcal;
+
+  const PersonalEnergyEstimate({
+    required this.sex,
+    required this.ageYears,
+    required this.weightKg,
+    required this.heightCm,
+    required this.activity,
+    required this.bmrKcal,
+    required this.tdeeKcal,
+  });
+}
+
+/// Mifflin-St Jeor BMR (Mifflin et al., Am J Clin Nutr 1990;
+/// 51:241-247): men 10xW(kg) + 6.25xH(cm) - 5xA(y) + 5;
+/// women 10xW + 6.25xH - 5xA - 161. TDEE = BMR x PAL factor
+/// ([BudgetActivityLevel], IOM 2005 bands).
+///
+/// Returns null when any input is missing or implausible
+/// (age outside 18-120 — the definition tables are adult tables —
+/// weight outside 25-400 kg, height outside 80-250 cm, or a
+/// non-finite value): callers then fall back to
+/// [BudgetEngine.referenceDailyEnergyKcal] and must label that
+/// fallback instead of presenting 2000 kcal as personal.
+PersonalEnergyEstimate? estimatePersonalEnergy({
+  required BudgetSex sex,
+  int? ageYears,
+  double? weightKg,
+  double? heightCm,
+  BudgetActivityLevel? activity,
+}) {
+  if (ageYears == null || weightKg == null || heightCm == null) return null;
+  if (activity == null) return null;
+  if (!weightKg.isFinite || !heightCm.isFinite) return null;
+  if (ageYears < 18 || ageYears > 120) return null;
+  if (weightKg < 25 || weightKg > 400) return null;
+  if (heightCm < 80 || heightCm > 250) return null;
+  final bmr =
+      10 * weightKg +
+      6.25 * heightCm -
+      5 * ageYears +
+      (sex == BudgetSex.male ? 5 : -161);
+  if (bmr <= 0) return null;
+  return PersonalEnergyEstimate(
+    sex: sex,
+    ageYears: ageYears,
+    weightKg: weightKg,
+    heightCm: heightCm,
+    activity: activity,
+    bmrKcal: bmr,
+    tdeeKcal: bmr * activity.factor,
+  );
+}
+
 class _ProfileBound {
   final double? lower;
   final double? upper;
@@ -1462,17 +1593,34 @@ class _ProfileBound {
 /// age) returns the default table unchanged. Only bound slots that
 /// already exist on an entry are replaced, so e.g. a higher calcium
 /// floor never invents a floor on the supplement-only row.
+///
+/// [personalTdeeKcal] (from [estimatePersonalEnergy]) personalises
+/// the daily energy row to a TDEE +/-10% REFERENCE band (labelled
+/// non-official, never a hard limit), superseding the EFSA
+/// reference-body AR range; percent-of-energy bounds scale with
+/// the same TDEE via the evaluate call's `referenceEnergyKcal`.
+/// Null/invalid = profile incomplete: EFSA reference range stays
+/// and percent bounds fall back to 2000 kcal, labelled as such.
 List<LevelDefinition> budgetDefinitionsFor({
   required bool weekly,
   BudgetSex sex = BudgetSex.male,
   int? ageYears,
+  double? personalTdeeKcal,
 }) {
   final base = weekly
       ? defaultWeeklyLevelDefinitions
       : defaultDailyLevelDefinitions;
   final female = sex == BudgetSex.female;
   final age = ageYears ?? 30;
-  if (!female && age < 65) return base;
+  final tdee =
+      (personalTdeeKcal != null &&
+          personalTdeeKcal.isFinite &&
+          personalTdeeKcal > 0)
+      ? personalTdeeKcal
+      : null;
+  List<LevelDefinition> finish(List<LevelDefinition> defs) =>
+      (!weekly && tdee != null) ? _withPersonalEnergyBand(defs, tdee) : defs;
+  if (!female && age < 65) return finish(base);
 
   // key: nutrientId|scopeName. Weekly amounts are week totals.
   final o = <String, _ProfileBound>{};
@@ -1584,9 +1732,9 @@ List<LevelDefinition> budgetDefinitionsFor({
       );
     }
   }
-  if (o.isEmpty) return base;
+  if (o.isEmpty) return finish(base);
 
-  return [
+  return finish([
     for (final level in base)
       LevelDefinition(
         level: level.level,
@@ -1625,5 +1773,45 @@ List<LevelDefinition> budgetDefinitionsFor({
               nb,
         ],
       ),
-  ];
+  ]);
 }
+
+/// Daily energy row as a personal-TDEE reference band. +/-10% is a
+/// presentation band around an estimate (day-to-day expenditure
+/// varies at least that much), explicitly labelled non-official;
+/// strength stays [BudgetStrength.reference], so wording can
+/// never present it as a hard cap.
+List<LevelDefinition> _withPersonalEnergyBand(
+  List<LevelDefinition> defs,
+  double tdeeKcal,
+) => [
+  for (final level in defs)
+    LevelDefinition(
+      level: level.level,
+      window: level.window,
+      name: level.name,
+      nutrients: [
+        for (final nb in level.nutrients)
+          if (nb.nutrientId == 'energy')
+            NutrientBudget(
+              nutrientId: 'energy',
+              lower: BudgetBound(
+                tdeeKcal * 0.9,
+                strength: BudgetStrength.reference,
+              ),
+              upper: BudgetBound(
+                tdeeKcal * 1.1,
+                strength: BudgetStrength.reference,
+              ),
+              scope: nb.scope,
+              pureUpperLimit: nb.pureUpperLimit,
+              note:
+                  '个人TDEE约${tdeeKcal.toStringAsFixed(0)} kcal'
+                  '（Mifflin-St Jeor BMR×活动系数），±10%为参考带、非官方值、非硬上限；'
+                  '能量百分比项按此TDEE换算，不按已记录能量缩',
+            )
+          else
+            nb,
+      ],
+    ),
+];
