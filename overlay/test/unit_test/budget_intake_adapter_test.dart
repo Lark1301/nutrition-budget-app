@@ -146,4 +146,20 @@ void main() {
       expect(budgetStatusLabelZh(cholesterol), isNot(contains('安全')));
     });
   });
+
+  group('budgetEstimatesFromIntakes', () {
+    test('added sugars estimated from total sugars, separate from measured', () {
+      final est = budgetEstimatesFromIntakes([intake(nutriments(sugars100: 10))]);
+      // unknown type ratio 0.5, 200g -> 10g estimated
+      expect(est['addedSugars']!.total, closeTo(10, 1e-9));
+      expect(est['addedSugars']!.records, 1);
+      // measured record still has no addedSugars
+      expect(budgetRecordFromIntake(intake(nutriments(sugars100: 10)))
+          .amounts.containsKey('addedSugars'), isFalse);
+    });
+    test('saturated fat estimated only when label omits it', () {
+      final withSat = budgetEstimatesFromIntakes([intake(nutriments())]);
+      expect(withSat.containsKey('saturatedFat'), isFalse);
+    });
+  });
 }

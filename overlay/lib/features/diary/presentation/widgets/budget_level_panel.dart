@@ -106,6 +106,9 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                 anchor,
                 bodyWeightKg: data?.weightKg,
               );
+        final estimates = budgetEstimatesFromIntakes(
+          _weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes,
+        );
         return AppCard(
           child: Padding(
             padding: const EdgeInsets.all(Dimens.spacing16),
@@ -143,6 +146,10 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       : '按日累计，到上限即止；纯上限项不用凑足。',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                Text(
+                  '估算另计行按食物类型比例估算，非实测；污染物、维K1、叶酸、碘、硒等无可靠代理，不估算。水为总水2.5L（含食物水分，EFSA），首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 for (final level in results)
                   if (level.nutrients.isNotEmpty) ...[
                     const SizedBox(height: Dimens.spacing12),
@@ -150,7 +157,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       '${level.definition.level}级 · ${level.definition.name}',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    for (final r in level.nutrients) _BudgetRow(result: r),
+                    for (final r in level.nutrients)
+                      _BudgetRow(result: r, estimate: estimates[r.nutrientId]),
                   ],
               ],
             ),
@@ -169,7 +177,8 @@ class _BudgetData {
 
 class _BudgetRow extends StatelessWidget {
   final NutrientResult result;
-  const _BudgetRow({required this.result});
+  final BudgetEstimate? estimate;
+  const _BudgetRow({required this.result, this.estimate});
 
   String _fmt(double v) =>
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -216,6 +225,21 @@ class _BudgetRow extends StatelessWidget {
             LinearProgressIndicator(
               value: fraction.clamp(0.0, 1.0),
               color: color,
+            ),
+          if (estimate != null)
+            Text(
+              '估算另计 ${_fmt(estimate!.total)}$unit'
+              '（${estimate!.records}条按食物类型比例估算，非实测）',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          if (r.note != null && r.note!.isNotEmpty)
+            Text(
+              '推荐/上限：${r.note}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           Text(
             budgetStatusLabelZh(r) +
