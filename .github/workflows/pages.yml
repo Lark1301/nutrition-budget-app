@@ -1,0 +1,57 @@
+name: Deploy PWA to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: overlay-repo
+      - name: Clone upstream OpenNutriTracker (pinned)
+        run: |
+          git clone https://github.com/simonoppowa/OpenNutriTracker.git app
+          cd app && git checkout 5048a9b57f4ab08b17699af556c280f7f058e07c
+      - name: Apply nutrition-budget overlay
+        run: cp -r overlay-repo/overlay/. app/
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.6'
+          channel: stable
+          cache: true
+      - name: Prepare env and web icons
+        working-directory: app
+        run: |
+          cp .env.example .env
+          mkdir -p web/icons
+          for f in web/favicon.png web/icons/Icon-192.png web/icons/Icon-512.png web/icons/Icon-maskable-192.png web/icons/Icon-maskable-512.png; do
+            cp assets/icon/ont_launcher_ios_color_back_1024x1024.png "$f"
+          done
+      - run: flutter pub get
+        working-directory: app
+      - run: flutter build web --release --base-href /nutrition-budget-app/
+        working-directory: app
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/build/web
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
