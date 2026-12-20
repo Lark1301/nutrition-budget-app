@@ -1,0 +1,66 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/budget_level_panel.dart';
+
+void main() {
+  testWidgets('budget panel renders daily levels with framework labels', (
+    tester,
+  ) async {
+    final intake = IntakeEntity(
+      id: '1',
+      unit: 'g',
+      amount: 200,
+      type: IntakeTypeEntity.breakfast,
+      dateTime: DateTime(2026, 12, 19, 8),
+      meal: MealEntity(
+        code: 'x',
+        name: 'test',
+        url: null,
+        mealQuantity: null,
+        mealUnit: 'g',
+        servingQuantity: null,
+        servingUnit: null,
+        servingSize: null,
+        source: MealSourceEntity.off,
+        nutriments: const MealNutrimentsEntity(
+          energyKcal100: 200,
+          carbohydrates100: 20,
+          fat100: 10,
+          proteins100: 5,
+          sugars100: 2,
+          saturatedFat100: 3,
+          fiber100: 2,
+          sodium100: 1500,
+          cholesterol100: 50,
+          salt100: 3.75,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: BudgetLevelPanel(
+              intakes: [intake],
+              selectedDay: DateTime(2026, 12, 19),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('营养预算（1到7级）'), findsOneWidget);
+    expect(find.textContaining('钠（各来源合计）'), findsOneWidget);
+    expect(find.textContaining('超上限'), findsWidgets);
+    expect(find.textContaining('纯上限，到线即止，不用凑足'), findsWidgets);
+    expect(find.textContaining('越低越好'), findsWidgets);
+    // Weekly toggle switches to the weekly table.
+    await tester.tap(find.text('每周'));
+    await tester.pump();
+    expect(find.textContaining('滚动7天累计'), findsOneWidget);
+  });
+}

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="营养预算：按 1-7 级方法累加营养摄入的公益记录工具">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="营养预算">
+  <link rel="apple-touch-icon" href="icons/Icon-512.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <title>营养预算</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    #loading{font-family:-apple-system,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#333;padding:24px;box-sizing:border-box;text-align:center}
+    #ring-wrap{position:relative;width:140px;height:140px}
+    #ring{transform:rotate(-90deg)}
+    #ring-bg{fill:none;stroke:#e0e0e0;stroke-width:10}
+    #ring-fg{fill:none;stroke:#2e9e4f;stroke-width:10;stroke-linecap:round;stroke-dasharray:326.7;stroke-dashoffset:326.7;transition:stroke-dashoffset .3s}
+    #pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:600;color:#2e9e4f}
+    #stage{font-size:16px}
+    #stay{font-size:14px;color:#b26a00;background:#fff4e0;border-radius:8px;padding:10px 14px;max-width:320px}
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div id="ring-wrap">
+      <svg id="ring" width="140" height="140" viewBox="0 0 140 140">
+        <circle id="ring-bg" cx="70" cy="70" r="52"></circle>
+        <circle id="ring-fg" cx="70" cy="70" r="52"></circle>
+      </svg>
+      <div id="pct">0%</div>
+    </div>
+    <div id="stage">营养预算加载中…</div>
+    <div id="stay">请停留在本页面等待加载完成，切到后台或锁屏会暂停下载。</div>
+  </div>
+  <script>
+    (function () {
+      var CIRC = 326.7;
+      var pctEl = document.getElementById('pct');
+      var fgEl = document.getElementById('ring-fg');
+      var stageEl = document.getElementById('stage');
+      var started = false;
+
+      function setProgress(frac, text) {
+        var p = Math.max(0, Math.min(100, Math.round(frac * 100)));
+        pctEl.textContent = p + '%';
+        fgEl.style.strokeDashoffset = String(CIRC * (1 - p / 100));
+        if (text) stageEl.textContent = text;
+      }
+      function mb(n) { return (n / 1048576).toFixed(1); }
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden && !document.querySelector('flutter-view')) {
+          stageEl.textContent = '已切到后台，下载暂停中。回到本页面将继续。';
+        }
+      });
+      window.addEventListener('error', function (e) {
+        if (!document.querySelector('flutter-view')) {
+          stageEl.textContent = '加载出错，请截图发给 Muse：' + (e.message || e.type);
+        }
+      });
+
+      function startApp() {
+        if (started) return;
+        started = true;
+        setProgress(1, '下载完成，正在初始化引擎…');
+        var s = document.createElement('script');
+        s.src = 'flutter_bootstrap.js';
+        s.async = true;
+        document.body.appendChild(s);
+        var t0 = Date.now();
+        var timer = setInterval(function () {
+          if (document.querySelector('flutter-view')) {
+            clearInterval(timer);
+            var el = document.getElementById('loading');
+            if (el) el.remove();
+          } else if (Date.now() - t0 > 90000) {
+            clearInterval(timer);
+            stageEl.textContent = '初始化超时仍未启动，请截图发给 Muse，并检查网络后刷新。';
+          }
+        }, 300);
+      }
+
+      // 真实下载进度：预取两个大文件并按已收字节计量（解压后大小），
+      // 之后 Flutter 从 HTTP 缓存加载。canvaskit 已改为本地同源（flutter_bootstrap.js 配置）；预取失败不阻塞启动。
+      var assets = [
+        { url: 'main.dart.js', expected: 9165210, got: 0 },
+        { url: 'canvaskit/canvaskit.wasm', expected: 7229467, got: 0 }
+      ];
+      var totalExpected = assets.reduce(function (a, x) { return a + x.expected; }, 0);
+      function report() {
+        var got = assets.reduce(function (a, x) { return a + x.got; }, 0);
+        var total = Math.max(totalExpected, got);
+        setProgress(Math.min(0.99, got / total),
+          '正在下载程序文件 ' + mb(got) + ' / ' + mb(total) + ' MB');
+      }
+      function fetchAsset(asset) {
+        return fetch(asset.url).then(function (resp) {
+          if (!resp.ok || !resp.body) throw new Error(asset.url + ' ' + resp.status);
+          var reader = resp.body.getReader();
+          function pump() {
+            return reader.read().then(function (r) {
+              if (r.done) return;
+              asset.got += r.value.length;
+              report();
+              return pump();
+            });
+          }
+          return pump();
+        }).catch(function () { asset.got = asset.expected; report(); });
+      }
+      report();
+      var timeout = new Promise(function (res) { setTimeout(res, 120000); });
+      Promise.race([Promise.all(assets.map(fetchAsset)), timeout]).then(startApp, startApp);
+    })();
+  </script>
+</body>
+</html>

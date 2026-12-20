@@ -1,0 +1,283 @@
+import 'dart:convert';
+
+import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
+import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+
+/// Generic import of user-supplied custom foods. No food data is bundled
+/// with the app: the user pastes their own text or JSON, and the entries
+/// are stored only in their local custom-meal library.
+///
+/// Accepted formats (all values per 100 g / 100 ml):
+///
+/// 1. JSON array:
+///    [{"name":"Food A","kcal":100,"protein":10,"carbs":20,"sugar":5,
+///      "fat":3,"saturatedFat":1,"fiber":2,"salt":0.5,"sodiumMg":200,
+///      "potassiumMg":300,"calciumMg":100,"magnesiumMg":50,
+///      "phosphorusMg":80,"ironMg":2,"zincMg":1,"vitaminCMg":10,
+///      "vitaminDUg":5,"unit":"g","note":"optional"}]
+///
+/// 2. One food per line, name first, then labelled values separated by
+///    `|` or `,`:
+///    Food A: 100 kcal | protein 10g | carbs 20g | fat 3g | salt 0.5g
+///    Chinese labels are also accepted: 蛋白/碳水/糖/脂肪/饱和/纤维/盐/
+///    钠/钾/钙/镁/磷/铁/锌/维C/维D.
+///
+/// Salt (g) and sodium (mg) are cross-filled with salt = sodium x 2.5
+/// when only one of them is given. Unknown values stay null.
+
+class CustomFoodImportResult {
+  final int added;
+  final int skipped;
+  final List<String> errors;
+  const CustomFoodImportResult({
+    required this.added,
+    required this.skipped,
+    required this.errors,
+  });
+}
+
+Future<CustomFoodImportResult> importCustomFoodText(
+  CustomMealDataSource dataSource,
+  String input,
+) async {
+  final parsed = parseCustomFoodText(input);
+  final existingNames = dataSource
+      .getAllCustomMeals()
+      .map((m) => m.name)
+      .whereType<String>()
+      .toSet();
+  var added = 0;
+  var skipped = 0;
+  for (final meal in parsed.meals) {
+    if (existingNames.contains(meal.name)) {
+      skipped++;
+      continue;
+    }
+    await dataSource.saveCustomMeal(MealDBO.fromMealEntity(meal));
+    existingNames.add(meal.name!);
+    added++;
+  }
+  return CustomFoodImportResult(
+    added: added,
+    skipped: skipped,
+    errors: parsed.errors,
+  );
+}
+
+class ParsedCustomFoods {
+  final List<MealEntity> meals;
+  final List<String> errors;
+  const ParsedCustomFoods(this.meals, this.errors);
+}
+
+ParsedCustomFoods parseCustomFoodText(String input) {
+  final trimmed = input.trim();
+  if (trimmed.isEmpty) {
+    return const ParsedCustomFoods([], ['输入为空']);
+  }
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    return _parseJson(trimmed);
+  }
+  return _parseLines(trimmed);
+}
+
+ParsedCustomFoods _parseJson(String input) {
+  final meals = <MealEntity>[];
+  final errors = <String>[];
+  Object? decoded;
+  try {
+    decoded = jsonDecode(input);
+  } catch (e) {
+    return ParsedCustomFoods([], ['JSON 解析失败：$e']);
+  }
+  final list = decoded is List ? decoded : [decoded];
+  for (var i = 0; i < list.length; i++) {
+    final item = list[i];
+    if (item is! Map) {
+      errors.add('第${i + 1}项不是对象，已跳过');
+      continue;
+    }
+    final name = (item['name'] ?? '').toString().trim();
+    if (name.isEmpty) {
+      errors.add('第${i + 1}项缺少 name，已跳过');
+      continue;
+    }
+    double? num_(List<String> keys) {
+      for (final k in keys) {
+        final v = item[k];
+        if (v is num) return v.toDouble();
+        if (v is String) {
+          final p = double.tryParse(v.replaceAll(RegExp(r'[^0-9.\-]'), ''));
+          if (p != null) return p;
+        }
+      }
+      return null;
+    }
+
+    meals.add(_meal(
+      name: name,
+      note: (item['note'] ?? item['brands'] ?? '').toString(),
+      unit: (item['unit'] ?? 'g').toString() == 'ml' ? 'ml' : 'g',
+      kcal: num_(['kcal', 'energyKcal', 'calories']),
+      protein: num_(['protein', 'proteins']),
+      carbs: num_(['carbs', 'carbohydrates']),
+      sugar: num_(['sugar', 'sugars']),
+      fat: num_(['fat']),
+      saturatedFat: num_(['saturatedFat', 'saturated']),
+      fiber: num_(['fiber', 'fibre']),
+      salt: num_(['salt']),
+      sodiumMg: num_(['sodiumMg', 'sodium']),
+      potassiumMg: num_(['potassiumMg', 'potassium']),
+      calciumMg: num_(['calciumMg', 'calcium']),
+      magnesiumMg: num_(['magnesiumMg', 'magnesium']),
+      phosphorusMg: num_(['phosphorusMg', 'phosphorus']),
+      ironMg: num_(['ironMg', 'iron']),
+      zincMg: num_(['zincMg', 'zinc']),
+      vitaminCMg: num_(['vitaminCMg', 'vitaminC']),
+      vitaminDUg: num_(['vitaminDUg', 'vitaminD']),
+    ));
+  }
+  return ParsedCustomFoods(meals, errors);
+}
+
+const _labelPatterns = <String, List<String>>{
+  'kcal': ['kcal', '热量', '能量'],
+  'protein': ['protein', '蛋白'],
+  'carbs': ['carbs', 'carbohydrate', '碳水'],
+  'sugar': ['sugar', '糖'],
+  'fat': ['fat', '脂肪'],
+  'saturatedFat': ['saturated', '饱和'],
+  'fiber': ['fiber', 'fibre', '纤维'],
+  'salt': ['salt', '盐'],
+  'sodiumMg': ['sodium', '钠'],
+  'potassiumMg': ['potassium', '钾'],
+  'calciumMg': ['calcium', '钙'],
+  'magnesiumMg': ['magnesium', '镁'],
+  'phosphorusMg': ['phosphorus', '磷'],
+  'ironMg': ['iron', '铁'],
+  'zincMg': ['zinc', '锌'],
+  'vitaminCMg': ['vitamin c', '维c', '维生素c'],
+  'vitaminDUg': ['vitamin d', '维d', '维生素d'],
+};
+
+ParsedCustomFoods _parseLines(String input) {
+  final meals = <MealEntity>[];
+  final errors = <String>[];
+  final lines = input.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim();
+    if (line.isEmpty) continue;
+    // Strip leading numbering like "1." / "1、".
+    line = line.replaceFirst(RegExp(r'^\d+\s*[.、)]\s*'), '');
+    final sep = line.indexOf(RegExp(r'[:：|]'));
+    final name = (sep > 0 ? line.substring(0, sep) : line).trim();
+    if (name.isEmpty || !RegExp(r'\d').hasMatch(line)) {
+      errors.add('第${i + 1}行无法识别，已跳过');
+      continue;
+    }
+    final lower = line.toLowerCase();
+    double? value(String key) {
+      // kcal may appear as a bare "100 kcal".
+      if (key == 'kcal') {
+        final m = RegExp(r'(\d+(?:\.\d+)?)\s*kcal').firstMatch(lower);
+        if (m != null) return double.parse(m.group(1)!);
+      }
+      for (final label in _labelPatterns[key]!) {
+        // Avoid 糖 matching inside 碳水化合物（糖）style nesting is fine;
+        // require the number right after the label (optional ~ / < / =).
+        final re = RegExp(
+          '${RegExp.escape(label)}\\s*[~<≈=:]?\\s*(\\d+(?:\\.\\d+)?)',
+        );
+        final m = re.firstMatch(lower);
+        if (m != null) return double.parse(m.group(1)!);
+      }
+      return null;
+    }
+
+    // 糖 must not be read from a 碳水 value; the label regex anchors on 糖
+    // itself, so this is already safe. 脂肪 similarly anchors on itself,
+    // 饱和 is checked before 脂肪 values are read independently.
+    meals.add(_meal(
+      name: name,
+      kcal: value('kcal'),
+      protein: value('protein'),
+      carbs: value('carbs'),
+      sugar: value('sugar'),
+      fat: value('fat'),
+      saturatedFat: value('saturatedFat'),
+      fiber: value('fiber'),
+      salt: value('salt'),
+      sodiumMg: value('sodiumMg'),
+      potassiumMg: value('potassiumMg'),
+      calciumMg: value('calciumMg'),
+      magnesiumMg: value('magnesiumMg'),
+      phosphorusMg: value('phosphorusMg'),
+      ironMg: value('ironMg'),
+      zincMg: value('zincMg'),
+      vitaminCMg: value('vitaminCMg'),
+      vitaminDUg: value('vitaminDUg'),
+    ));
+  }
+  return ParsedCustomFoods(meals, errors);
+}
+
+MealEntity _meal({
+  required String name,
+  String note = '',
+  String unit = 'g',
+  double? kcal,
+  double? protein,
+  double? carbs,
+  double? sugar,
+  double? fat,
+  double? saturatedFat,
+  double? fiber,
+  double? salt,
+  double? sodiumMg,
+  double? potassiumMg,
+  double? calciumMg,
+  double? magnesiumMg,
+  double? phosphorusMg,
+  double? ironMg,
+  double? zincMg,
+  double? vitaminCMg,
+  double? vitaminDUg,
+}) {
+  // salt (g) = sodium (g) x 2.5; cross-fill when only one is known.
+  salt ??= sodiumMg == null ? null : sodiumMg * 2.5 / 1000;
+  sodiumMg ??= salt == null ? null : salt * 400;
+  return MealEntity(
+    code: 'custom-import-${name.hashCode.abs()}',
+    name: name,
+    brands: note.isEmpty ? null : note,
+    url: null,
+    mealQuantity: null,
+    mealUnit: unit,
+    servingQuantity: null,
+    servingUnit: unit,
+    servingSize: null,
+    nutriments: MealNutrimentsEntity(
+      energyKcal100: kcal,
+      carbohydrates100: carbs,
+      fat100: fat,
+      proteins100: protein,
+      sugars100: sugar,
+      saturatedFat100: saturatedFat,
+      fiber100: fiber,
+      sodium100: sodiumMg,
+      salt100: salt,
+      potassium100: potassiumMg,
+      magnesium100: magnesiumMg,
+      calcium100: calciumMg,
+      iron100: ironMg,
+      zinc100: zincMg,
+      phosphorus100: phosphorusMg,
+      vitaminC100: vitaminCMg,
+      vitaminD100: vitaminDUg,
+    ),
+    source: MealSourceEntity.custom,
+    detailed: true,
+  );
+}
