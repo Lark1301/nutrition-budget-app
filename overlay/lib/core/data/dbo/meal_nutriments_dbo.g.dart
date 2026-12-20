@@ -42,13 +42,16 @@ class MealNutrimentsDBOAdapter extends TypeAdapter<MealNutrimentsDBO> {
       vitaminB12100: (fields[22] as num?)?.toDouble(),
       niacin100: (fields[23] as num?)?.toDouble(),
       salt100: (fields[24] as num?)?.toDouble(),
+      dryResidue100: (fields[25] as num?)?.toDouble(),
+      bicarbonate100: (fields[26] as num?)?.toDouble(),
+      chloride100: (fields[27] as num?)?.toDouble(),
     );
   }
 
   @override
   void write(BinaryWriter writer, MealNutrimentsDBO obj) {
     writer
-      ..writeByte(25)
+      ..writeByte(28)
       ..writeByte(0)
       ..write(obj.energyKcal100)
       ..writeByte(1)
@@ -98,7 +101,13 @@ class MealNutrimentsDBOAdapter extends TypeAdapter<MealNutrimentsDBO> {
       ..writeByte(23)
       ..write(obj.niacin100)
       ..writeByte(24)
-      ..write(obj.salt100);
+      ..write(obj.salt100)
+      ..writeByte(25)
+      ..write(obj.dryResidue100)
+      ..writeByte(26)
+      ..write(obj.bicarbonate100)
+      ..writeByte(27)
+      ..write(obj.chloride100);
   }
 
   @override
@@ -144,6 +153,9 @@ MealNutrimentsDBO _$MealNutrimentsDBOFromJson(
   vitaminB12100: (json['vitaminB12100'] as num?)?.toDouble(),
   niacin100: (json['niacin100'] as num?)?.toDouble(),
   salt100: (json['salt100'] as num?)?.toDouble(),
+  dryResidue100: (json['dryResidue100'] as num?)?.toDouble(),
+  bicarbonate100: (json['bicarbonate100'] as num?)?.toDouble(),
+  chloride100: (json['chloride100'] as num?)?.toDouble(),
 );
 
 Map<String, dynamic> _$MealNutrimentsDBOToJson(MealNutrimentsDBO instance) =>
@@ -173,4 +185,7 @@ Map<String, dynamic> _$MealNutrimentsDBOToJson(MealNutrimentsDBO instance) =>
       'vitaminB12100': instance.vitaminB12100,
       'niacin100': instance.niacin100,
       'salt100': instance.salt100,
+      'dryResidue100': instance.dryResidue100,
+      'bicarbonate100': instance.bicarbonate100,
+      'chloride100': instance.chloride100,
     };

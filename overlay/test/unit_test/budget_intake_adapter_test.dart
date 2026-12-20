@@ -64,7 +64,9 @@ void main() {
     test('derives sodium from EU label salt when sodium missing', () {
       // 200g at 1.25g salt/100g = 2.5g salt = 1000mg sodium.
       final r = budgetRecordFromIntake(intake(nutriments(salt100: 1.25)));
-      expect(r.amounts['salt'], 2.5);
+      // Sodium is canonical; salt is display conversion only and is
+      // never accumulated as a second quantity.
+      expect(r.amounts.containsKey('salt'), isFalse);
       expect(r.amounts['sodium'], closeTo(1000, 1e-9));
     });
 
@@ -147,16 +149,181 @@ void main() {
     });
   });
 
-  group('budgetEstimatesFromIntakes', () {
-    test('added sugars estimated from total sugars, separate from measured', () {
-      final est = budgetEstimatesFromIntakes([intake(nutriments(sugars100: 10))]);
-      // unknown type ratio 0.5, 200g -> 10g estimated
-      expect(est['addedSugars']!.total, closeTo(10, 1e-9));
-      expect(est['addedSugars']!.records, 1);
-      // measured record still has no addedSugars
-      expect(budgetRecordFromIntake(intake(nutriments(sugars100: 10)))
-          .amounts.containsKey('addedSugars'), isFalse);
+  group('full-day reference-energy basis (2026-12-20 fix)', () {
+    NutrientResult nutrient(List<LevelResult> levels, String id) =>
+        levels.expand((l) => l.nutrients).firstWhere((n) => n.nutrientId == id);
+
+    List<LevelResult> day(List<IntakeRecord> records) =>
+        BudgetEngine.evaluateDay(
+          defaultDailyLevelDefinitions,
+          records,
+          DateTime(2026, 12, 20),
+          bodyWeightKg: 70,
+        );
+
+    test('empty day: percent bounds use full-day 2000 kcal reference', () {
+      final levels = day(const []);
+      // Saturated fat <10% energy: 2000*0.10/9 = 22.2g, not ~6.5g.
+      final saturated = nutrient(levels, 'saturatedFat');
+      expect(saturated.upperBudget, closeTo(22.2, 0.1));
+      expect(saturated.upperStrength, BudgetStrength.reference);
+      expect(saturated.status, BudgetStatus.ok);
+      expect(budgetBoundLabelZh(saturated), contains('参考上限 22.2g'));
+      expect(budgetBoundLabelZh(saturated), contains('<10%能量'));
+      expect(budgetBoundLabelZh(saturated), contains('非硬上限'));
+      expect(budgetStatusLabelZh(saturated), contains('未超参考上限'));
+      // Total fat is a 20-35% range: 44.4-77.8g, labelled 区间.
+      final fat = nutrient(levels, 'fat');
+      expect(fat.lowerBudget, closeTo(44.4, 0.1));
+      expect(fat.upperBudget, closeTo(77.8, 0.1));
+      expect(budgetBoundLabelZh(fat), contains('区间 44.4g–77.8g'));
+      expect(budgetBoundLabelZh(fat), contains('20–35%能量'));
+      expect(budgetStatusLabelZh(fat), '低于区间下限');
+      // Carbohydrate 45-60%, added sugar <10%, trans <1%.
+      expect(nutrient(levels, 'carbohydrates').lowerBudget, closeTo(225, 0.1));
+      expect(nutrient(levels, 'carbohydrates').upperBudget, closeTo(300, 0.1));
+      expect(nutrient(levels, 'addedSugars').upperBudget, closeTo(50, 0.1));
+      expect(nutrient(levels, 'transFat').upperBudget, closeTo(2.2, 0.1));
+      // Linoleic 4% / ALA 0.5% floors.
+      expect(nutrient(levels, 'linoleicAcid').lowerBudget, closeTo(8.9, 0.1));
+      expect(
+        nutrient(levels, 'alphaLinolenicAcid').lowerBudget,
+        closeTo(1.1, 0.1),
+      );
+      // Per-MJ floors: B1 0.1mg/MJ, niacin 1.6mg NE/MJ at 2000 kcal.
+      expect(nutrient(levels, 'vitaminB1').lowerBudget, closeTo(0.84, 0.01));
+      expect(nutrient(levels, 'niacinNE').lowerBudget, closeTo(13.4, 0.1));
     });
+
+    test('bounds do not shrink with recorded energy (regression)', () {
+      // ~590 kcal recorded used to show saturated cap 6.5g and
+      // total-fat top 22.9g; full-day basis must not move.
+      final small = day([
+        IntakeRecord(
+          date: DateTime(2026, 12, 20),
+          amounts: {'energy': 590, 'saturatedFat': 3, 'fat': 20},
+        ),
+      ]);
+      expect(nutrient(small, 'saturatedFat').upperBudget, closeTo(22.2, 0.1));
+      expect(nutrient(small, 'fat').upperBudget, closeTo(77.8, 0.1));
+      // Nor grow past the reference when recorded energy is large,
+      // and missing energy no longer blocks the bound.
+      final large = day([
+        IntakeRecord(
+          date: DateTime(2026, 12, 20),
+          amounts: {'energy': 3000, 'saturatedFat': 3},
+        ),
+      ]);
+      expect(nutrient(large, 'saturatedFat').upperBudget, closeTo(22.2, 0.1));
+      final noEnergy = day([
+        IntakeRecord(
+          date: DateTime(2026, 12, 20),
+          amounts: {'saturatedFat': 3},
+        ),
+      ]);
+      expect(
+        nutrient(noEnergy, 'saturatedFat').upperBudget,
+        closeTo(22.2, 0.1),
+      );
+      expect(
+        nutrient(noEnergy, 'saturatedFat').status,
+        isNot(BudgetStatus.incompleteData),
+      );
+    });
+
+    test('saturated-fat reference wording: warning/over are not hard cap', () {
+      final warn = day([
+        IntakeRecord(
+          date: DateTime(2026, 12, 20),
+          amounts: {'energy': 2000, 'saturatedFat': 20},
+        ),
+      ]);
+      expect(budgetStatusLabelZh(nutrient(warn, 'saturatedFat')), '接近参考上限');
+      final over = day([
+        IntakeRecord(
+          date: DateTime(2026, 12, 20),
+          amounts: {'energy': 2000, 'saturatedFat': 30},
+        ),
+      ]);
+      expect(nutrient(over, 'saturatedFat').status, BudgetStatus.over);
+      expect(budgetStatusLabelZh(nutrient(over, 'saturatedFat')), '超参考值');
+    });
+
+    test('weekly percent bound converts against 7x daily reference', () {
+      const weekly = [
+        LevelDefinition(
+          level: 2,
+          window: BudgetWindow.weekly,
+          name: 'test',
+          nutrients: [
+            NutrientBudget(
+              nutrientId: 'saturatedFat',
+              upper: BudgetBound(
+                10,
+                basis: BudgetBasis.percentOfEnergy,
+                strength: BudgetStrength.reference,
+              ),
+              pureUpperLimit: true,
+              kcalPerGram: 9,
+            ),
+          ],
+        ),
+      ];
+      final levels = BudgetEngine.evaluateWeek(
+        weekly,
+        const [],
+        DateTime(2026, 12, 20),
+      );
+      expect(
+        nutrient(levels, 'saturatedFat').upperBudget,
+        closeTo(22.2 * 7, 0.5),
+      );
+    });
+
+    test('sodium canonical, salt display conversion; energy kcal/kJ', () {
+      final levels = day([
+        IntakeRecord(
+          date: DateTime(2026, 12, 20),
+          amounts: {'energy': 400, 'sodium': 800},
+        ),
+      ]);
+      final sodium = nutrient(levels, 'sodium');
+      expect(budgetAmountLabelZh(sodium), '800mg（≈盐2.0g）');
+      expect(budgetBoundLabelZh(sodium), '上限 2000mg（≈盐5.0g）');
+      final energy = nutrient(levels, 'energy');
+      expect(budgetAmountLabelZh(energy), '400 kcal（1674 kJ）');
+      expect(budgetBoundLabelZh(energy), contains('kcal'));
+      expect(budgetBoundLabelZh(energy), contains('kJ'));
+      for (final label in [
+        budgetAmountLabelZh(energy),
+        budgetBoundLabelZh(energy),
+        budgetBoundLabelZh(nutrient(levels, 'saturatedFat')),
+      ]) {
+        expect(label, isNot(contains('卡路里')));
+        expect(label, isNot(contains('千卡')));
+      }
+    });
+  });
+
+  group('budgetEstimatesFromIntakes', () {
+    test(
+      'added sugars estimated from total sugars, separate from measured',
+      () {
+        final est = budgetEstimatesFromIntakes([
+          intake(nutriments(sugars100: 10)),
+        ]);
+        // unknown type ratio 0.5, 200g -> 10g estimated
+        expect(est['addedSugars']!.total, closeTo(10, 1e-9));
+        expect(est['addedSugars']!.records, 1);
+        // measured record still has no addedSugars
+        expect(
+          budgetRecordFromIntake(
+            intake(nutriments(sugars100: 10)),
+          ).amounts.containsKey('addedSugars'),
+          isFalse,
+        );
+      },
+    );
     test('saturated fat estimated only when label omits it', () {
       final withSat = budgetEstimatesFromIntakes([intake(nutriments())]);
       expect(withSat.containsKey('saturatedFat'), isFalse);

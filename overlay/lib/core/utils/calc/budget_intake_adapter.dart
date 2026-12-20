@@ -17,8 +17,11 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 ///    `vitaminAPreformed` (whose cap counts preformed only).
 ///  * `niacin100` is preformed niacin (mg); mapped to `niacinNE`
 ///    as a lower bound (tryptophan contribution unknown).
-///  * Sodium falls back to EU label salt via [SaltSodium]
-///    (salt = sodium x 2.5) when only salt is reported.
+///  * Sodium is the single accumulated quantity: it falls back to
+///    EU label salt via [SaltSodium] (salt = sodium x 2.5) when
+///    only salt is reported, and salt itself is NOT put into
+///    [IntakeRecord.amounts] — salt is a display conversion of
+///    sodium, never a second accumulation (no double counting).
 ///  * Source marking: 【补剂】/补充剂/supplement in the meal name
 ///    marks [IntakeSource.supplement], 【强化】 marks fortified;
 ///    default food (GY scheme 2026-12-20).
@@ -50,7 +53,11 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   put('vitaminB6', n.vitaminB6100);
   put('vitaminB12', n.vitaminB12100);
   put('niacinNE', n.niacin100);
-  put('salt', n.salt100);
+  put('dryResidue', n.dryResidue100);
+  put('bicarbonate', n.bicarbonate100);
+  put('chloride', n.chloride100);
+  // No 'salt' amount: sodium below is canonical, salt = sodium x 2.5
+  // is display-only (see budgetAmountLabelZh / budgetBoundLabelZh).
 
   final sodiumMg = SaltSodium.resolveSodiumMg(
     sodiumMg: n.sodium100 == null ? null : n.sodium100! * factor,
@@ -62,7 +69,12 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   // in the name — 【补剂】/【强化】 prefix or supplement keywords.
   // Default food. Barcode/search category preselection is next stage.
   final label = '${intake.meal.name ?? ''} ${intake.meal.brands ?? ''}';
-  final source = label.contains('【补剂】') ||
+  // Entries logged in the diary's supplement section count 100%
+  // supplement-side by type, so the visible name stays clean (no
+  // 【补剂】 marker needed); name markers remain for meal-type entries.
+  final source =
+      intake.type.name == 'supplement' ||
+          label.contains('【补剂】') ||
           label.contains('补充剂') ||
           label.toLowerCase().contains('supplement')
       ? IntakeSource.supplement
@@ -134,6 +146,9 @@ const Map<String, String> budgetNutrientNamesZh = {
   'polycyclicAromaticHydrocarbons': '多环芳烃',
   'nitrite': '亚硝酸盐',
   'sulfite': '亚硫酸盐',
+  'dryResidue': '干残渣',
+  'bicarbonate': '碳酸氢盐',
+  'chloride': '氯化物',
 };
 
 /// Scope label shown next to a budget row so food-side and
@@ -149,17 +164,109 @@ String budgetScopeLabelZh(SourceScope scope) => switch (scope) {
 /// never "安全", no-upper-limit-safe is never an alarm, and a
 /// reference/soft bound is not a hard limit.
 String budgetStatusLabelZh(NutrientResult r) => switch (r.status) {
-  BudgetStatus.ok => '在预算内',
-  BudgetStatus.warning => '接近上限',
+  // A range (total fat / carbohydrate / energy) is not a cap, and a
+  // reference cap (saturated fat / added sugar) is not a hard limit:
+  // wording must keep the three apart.
+  BudgetStatus.ok =>
+    r.pureUpperLimit && r.upperStrength == BudgetStrength.reference
+        ? '未超参考上限（越低越好）'
+        : (r.lowerBudget != null && r.upperBudget != null && !r.pureUpperLimit)
+        ? '在区间内'
+        : '在预算内',
+  BudgetStatus.warning =>
+    r.upperStrength == BudgetStrength.official ? '接近上限' : '接近参考上限',
   BudgetStatus.over =>
     r.upperStrength == BudgetStrength.official ? '超上限' : '超参考值',
-  BudgetStatus.belowTarget => '未达推荐量',
+  BudgetStatus.belowTarget =>
+    (r.lowerBudget != null && r.upperBudget != null) ? '低于区间下限' : '未达推荐量',
   BudgetStatus.notSet => '上限计入总量判定',
   BudgetStatus.noUpperLimitSafe => '无上限（安全）',
   BudgetStatus.lowerIsBetter =>
     r.exposureTier == null ? '越低越好' : '越低越好 · 提示档位${r.exposureTier}/4',
   BudgetStatus.incompleteData => '数据不完整',
 };
+
+/// --- Amount / bound display labels -----------------------------------
+/// Full-window basis (2026-12-20): converted bounds already use the
+/// full day's reference energy in the engine; these labels say so
+/// and keep range vs reference-cap vs hard-cap wording apart.
+/// Energy is shown as kcal/kJ only. Sodium is canonical; salt
+/// (sodium x 2.5) is a display conversion, never accumulated twice.
+/// Water is stored in mL but shown in L.
+String _fmtBudgetNum(double v) =>
+    v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+String _fmtRawNum(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
+/// [value] in the nutrient's canonical unit, formatted with unit.
+String _withUnit(String nutrientId, double value) => switch (nutrientId) {
+  'energy' =>
+    '${_fmtBudgetNum(value)} kcal（${_fmtBudgetNum(value * 4.184)} kJ）',
+  'sodium' =>
+    '${_fmtBudgetNum(value)}mg（≈盐${_fmtBudgetNum(SaltSodium.saltGFromSodiumMg(value))}g）',
+  'water' => '${(value / 1000).toStringAsFixed(2)}L',
+  _ => '${_fmtBudgetNum(value)}${NutrientUnits.canonical[nutrientId] ?? ''}',
+};
+
+/// Accumulated total with unit, e.g. `800mg（≈盐2.0g）`,
+/// `400 kcal（1674 kJ）`, `20.0g`.
+String budgetAmountLabelZh(NutrientResult r) =>
+    _withUnit(r.nutrientId, r.total);
+
+String _basisSuffix(
+  String nutrientId,
+  BudgetBasis? basis,
+  double? raw,
+) => switch (basis) {
+  BudgetBasis.percentOfEnergy when raw != null =>
+    '（${_fmtRawNum(raw)}%能量，按全天参考${_fmtRawNum(BudgetEngine.referenceDailyEnergyKcal)} kcal换算）',
+  BudgetBasis.perMegajoule when raw != null =>
+    '（${_fmtRawNum(raw)}mg/MJ，按全天参考${_fmtRawNum(BudgetEngine.referenceDailyEnergyKcal)} kcal换算）',
+  BudgetBasis.perKgBodyWeight when raw != null =>
+    '（${_fmtRawNum(raw)}${NutrientUnits.canonical[nutrientId] ?? ''}/kg体重）',
+  _ => '',
+};
+
+/// Bound label, e.g. total fat `区间 44.4g–77.8g（20–35%能量，…）`,
+/// saturated fat `参考上限 22.2g（<10%能量，…，非硬上限）`,
+/// sodium `上限 2000mg（≈盐5.0g）`. Empty when no numeric bound.
+String budgetBoundLabelZh(NutrientResult r) {
+  final lower = r.lowerBudget;
+  final upper = r.upperBudget;
+  if (lower != null && upper != null) {
+    final range =
+        '${_withUnit(r.nutrientId, lower)}–${_withUnit(r.nutrientId, upper)}';
+    if (r.lowerBasis == BudgetBasis.percentOfEnergy &&
+        r.lowerRawAmount != null &&
+        r.upperRawAmount != null) {
+      return '区间 $range（${_fmtRawNum(r.lowerRawAmount!)}–'
+          '${_fmtRawNum(r.upperRawAmount!)}%能量，按全天参考'
+          '${_fmtRawNum(BudgetEngine.referenceDailyEnergyKcal)} kcal换算）';
+    }
+    return r.upperStrength == BudgetStrength.reference
+        ? '参考区间 $range（非硬上限）'
+        : '区间 $range';
+  }
+  if (upper != null) {
+    final amount = _withUnit(r.nutrientId, upper);
+    final suffix = _basisSuffix(r.nutrientId, r.upperBasis, r.upperRawAmount);
+    return switch (r.upperStrength) {
+      BudgetStrength.official => '上限 $amount$suffix',
+      BudgetStrength.safeLevel => '安全水平 $amount$suffix（非硬上限）',
+      BudgetStrength.reference =>
+        '参考上限 $amount'
+            '${r.upperBasis == BudgetBasis.percentOfEnergy && r.upperRawAmount != null ? '（<${_fmtRawNum(r.upperRawAmount!)}%能量，按全天参考${_fmtRawNum(BudgetEngine.referenceDailyEnergyKcal)} kcal换算，非硬上限）' : '$suffix（非硬上限）'}',
+      BudgetStrength.softLimit => '软上限 $amount$suffix（非EFSA硬上限）',
+      null => '上限 $amount$suffix',
+    };
+  }
+  if (lower != null) {
+    return '推荐量 ${_withUnit(r.nutrientId, lower)}'
+        '${_basisSuffix(r.nutrientId, r.lowerBasis, r.lowerRawAmount)}';
+  }
+  return '';
+}
 
 /// --- Estimates (估算) -------------------------------------------------
 /// GY-approved 2026-12-20: when a budget nutrient is not reported,
@@ -181,24 +288,109 @@ class BudgetEstimate {
 
 double _addedSugarRatio(String name) {
   bool has(List<String> ks) => ks.any(name.contains);
-  if (has(['牛奶', '酸奶原味', 'milk', '水果', '蓝莓', '番茄', 'tomate',
-      '菠菜', '蔬菜', '鸡蛋', 'egg'])) { return 0.0; }
-  if (has(['可乐', '汽水', '果汁', '饮料', '糖果', '巧克力', '蜂蜜',
-      '果酱', 'cola', 'soda', 'juice', 'candy', 'chocolate', 'honey',
-      'jam', '美乃滋', 'mayonnaise', '酱'])) { return 0.95; }
-  if (has(['面包', '吐司', '法棍', '饼干', '蛋糕', '麦片', '燕麦',
-      'bread', 'toast', 'biscuit', 'cake', 'cereal'])) { return 0.7; }
+  if (has([
+    '牛奶',
+    '酸奶原味',
+    'milk',
+    '水果',
+    '蓝莓',
+    '番茄',
+    'tomate',
+    '菠菜',
+    '蔬菜',
+    '鸡蛋',
+    'egg',
+  ])) {
+    return 0.0;
+  }
+  if (has([
+    '可乐',
+    '汽水',
+    '果汁',
+    '饮料',
+    '糖果',
+    '巧克力',
+    '蜂蜜',
+    '果酱',
+    'cola',
+    'soda',
+    'juice',
+    'candy',
+    'chocolate',
+    'honey',
+    'jam',
+    '美乃滋',
+    'mayonnaise',
+    '酱',
+  ])) {
+    return 0.95;
+  }
+  if (has([
+    '面包',
+    '吐司',
+    '法棍',
+    '饼干',
+    '蛋糕',
+    '麦片',
+    '燕麦',
+    'bread',
+    'toast',
+    'biscuit',
+    'cake',
+    'cereal',
+  ])) {
+    return 0.7;
+  }
   return 0.5;
 }
 
 double _saturatedFatRatio(String name) {
   bool has(List<String> ks) => ks.any(name.contains);
-  if (has(['黄油', '奶酪', '芝士', '奶油', '椰子', '棕榈', 'butter',
-      'cheese', 'cream', 'coconut', 'palm'])) { return 0.6; }
-  if (has(['香肠', '培根', '火腿', '牛肉', '猪肉', 'sausage', 'bacon',
-      'ham', 'beef', 'pork'])) { return 0.4; }
-  if (has(['杏仁', '坚果', '奇亚', '橄榄油', '沙丁鱼', '鲭鱼', 'almond',
-      'nut', 'chia', 'olive oil', 'sardine', 'mackerel'])) { return 0.15; }
+  if (has([
+    '黄油',
+    '奶酪',
+    '芝士',
+    '奶油',
+    '椰子',
+    '棕榈',
+    'butter',
+    'cheese',
+    'cream',
+    'coconut',
+    'palm',
+  ])) {
+    return 0.6;
+  }
+  if (has([
+    '香肠',
+    '培根',
+    '火腿',
+    '牛肉',
+    '猪肉',
+    'sausage',
+    'bacon',
+    'ham',
+    'beef',
+    'pork',
+  ])) {
+    return 0.4;
+  }
+  if (has([
+    '杏仁',
+    '坚果',
+    '奇亚',
+    '橄榄油',
+    '沙丁鱼',
+    '鲭鱼',
+    'almond',
+    'nut',
+    'chia',
+    'olive oil',
+    'sardine',
+    'mackerel',
+  ])) {
+    return 0.15;
+  }
   return 0.3;
 }
 
@@ -237,8 +429,21 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // Preformed vitamin A from total RAE: animal foods mostly
     // preformed, plant foods mostly carotenoid (not counted).
     if (n.vitaminA100 != null && n.vitaminA100!.isFinite) {
-      final r = has(['肝', '蛋', '牛奶', '奶酪', '黄油', '鱼', 'liver',
-              'egg', 'milk', 'cheese', 'butter', 'fish'])
+      final r =
+          has([
+            '肝',
+            '蛋',
+            '牛奶',
+            '奶酪',
+            '黄油',
+            '鱼',
+            'liver',
+            'egg',
+            'milk',
+            'cheese',
+            'butter',
+            'fish',
+          ])
           ? 0.9
           : 0.05;
       add('vitaminAPreformed', n.vitaminA100! * factor * r);
@@ -251,8 +456,18 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
         per100 = 370;
       } else if (has(['虾', '蟹', 'shrimp', 'crab'])) {
         per100 = 150;
-      } else if (has(['肉', '火鸡', '鸡', '鱼', 'meat', 'turkey',
-          'chicken', 'fish', '沙丁', '鲭'])) {
+      } else if (has([
+        '肉',
+        '火鸡',
+        '鸡',
+        '鱼',
+        'meat',
+        'turkey',
+        'chicken',
+        'fish',
+        '沙丁',
+        '鲭',
+      ])) {
         per100 = 70;
       } else if (has(['牛奶', '奶酪', '黄油', 'milk', 'cheese', 'butter'])) {
         per100 = 30;
@@ -263,8 +478,19 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     if (n.fiber100 == null &&
         n.carbohydrates100 != null &&
         n.carbohydrates100!.isFinite) {
-      final r = has(['燕麦', '全麦', '豆', '蔬菜', '水果', 'oat',
-              'whole', 'bean', 'vegetable', 'fruit'])
+      final r =
+          has([
+            '燕麦',
+            '全麦',
+            '豆',
+            '蔬菜',
+            '水果',
+            'oat',
+            'whole',
+            'bean',
+            'vegetable',
+            'fruit',
+          ])
           ? 0.15
           : 0.03;
       add('fibre', n.carbohydrates100! * factor * r);
@@ -283,7 +509,6 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // iodine, selenium, caffeine, alcohol — panel notes this.
   }
   return {
-    for (final id in totals.keys)
-      id: BudgetEstimate(totals[id]!, counts[id]!),
+    for (final id in totals.keys) id: BudgetEstimate(totals[id]!, counts[id]!),
   };
 }

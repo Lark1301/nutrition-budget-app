@@ -1,0 +1,361 @@
+import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
+import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/features/add_activity/presentation/add_activity_screen.dart';
+import 'package:opennutritracker/features/add_meal/presentation/add_meal_screen.dart';
+import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/meal_item_card.dart';
+import 'package:opennutritracker/generated/l10n.dart';
+
+class AddItemBottomSheet extends StatefulWidget {
+  final DateTime day;
+  final bool showActivityTracking;
+  final bool usesImperialUnits;
+
+  /// Meal type to visually highlight as a suggested default (e.g. based on
+  /// the current time). Null keeps every tile unhighlighted — used when the
+  /// sheet is launched from a specific meal section, where the caller has
+  /// already committed to a meal type.
+  final IntakeTypeEntity? suggestedType;
+
+  const AddItemBottomSheet({
+    super.key,
+    required this.day,
+    this.showActivityTracking = true,
+    this.usesImperialUnits = false,
+    this.suggestedType,
+  });
+
+  @override
+  State<AddItemBottomSheet> createState() => _AddItemBottomSheetState();
+}
+
+class _AddItemBottomSheetState extends State<AddItemBottomSheet> {
+  // The two top entries split food from supplements: "add food" expands
+  // the meal-type tiles below (expanded by default, so logging food
+  // costs no extra tap), "add supplement" goes straight to the
+  // supplement add screen, whose entries count 100% supplement-side.
+  bool _foodExpanded = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Text(
+                S.of(context).addItemLabel,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      identifier: 'add-item-food',
+                      child: FilledButton.icon(
+                        onPressed: () =>
+                            setState(() => _foodExpanded = !_foodExpanded),
+                        icon: Icon(
+                          _foodExpanded
+                              ? Icons.expand_less
+                              : Icons.restaurant_outlined,
+                        ),
+                        label: Text(S.of(context).addFoodLabel),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Semantics(
+                      identifier: 'add-item-supplement',
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showAddItemScreen(
+                          context,
+                          AddMealType.supplementType,
+                        ),
+                        icon: Icon(IntakeTypeEntity.supplement.getIconData()),
+                        label: Text(S.of(context).addSupplementLabel),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _buildRecentSection(context),
+            if (widget.showActivityTracking) ...[
+              Semantics(
+                identifier: 'add-item-activity',
+                child: ListTile(
+                  title: Text(
+                    S.of(context).activityLabel,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    S.of(context).activityExample,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  // ignore: sized_box_for_whitespace
+                  leading: Container(
+                    height: double.infinity,
+                    child: Icon(
+                      UserActivityEntity.getIconData(),
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  onTap: () {
+                    _showAddActivityScreen(context);
+                  },
+                ),
+              ),
+              const Divider(indent: 16, endIndent: 16),
+            ],
+            if (_foodExpanded) ...[
+              Semantics(
+                identifier: 'add-item-breakfast',
+                child: ListTile(
+                  title: Text(
+                    S.of(context).breakfastLabel,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    S.of(context).breakfastExample,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  // ignore: sized_box_for_whitespace
+                  leading: Container(
+                    height: double.infinity,
+                    child: Icon(IntakeTypeEntity.breakfast.getIconData()),
+                  ),
+                  trailing: _suggestedChip(context, IntakeTypeEntity.breakfast),
+                  onTap: () {
+                    _showAddItemScreen(context, AddMealType.breakfastType);
+                  },
+                ),
+              ),
+              Semantics(
+                identifier: 'add-item-lunch',
+                child: ListTile(
+                  title: Text(
+                    S.of(context).lunchLabel,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    S.of(context).lunchExample,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  // ignore: sized_box_for_whitespace
+                  leading: Container(
+                    height: double.infinity,
+                    child: Icon(IntakeTypeEntity.lunch.getIconData()),
+                  ),
+                  trailing: _suggestedChip(context, IntakeTypeEntity.lunch),
+                  onTap: () {
+                    _showAddItemScreen(context, AddMealType.lunchType);
+                  },
+                ),
+              ),
+              Semantics(
+                identifier: 'add-item-dinner',
+                child: ListTile(
+                  title: Text(
+                    S.of(context).dinnerLabel,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    S.of(context).dinnerExample,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  // ignore: sized_box_for_whitespace
+                  leading: Container(
+                    height: double.infinity,
+                    child: Icon(IntakeTypeEntity.dinner.getIconData()),
+                  ),
+                  trailing: _suggestedChip(context, IntakeTypeEntity.dinner),
+                  onTap: () {
+                    _showAddItemScreen(context, AddMealType.dinnerType);
+                  },
+                ),
+              ),
+              Semantics(
+                identifier: 'add-item-snack',
+                child: ListTile(
+                  title: Text(
+                    S.of(context).snackLabel,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    S.of(context).snackExample,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  // ignore: sized_box_for_whitespace
+                  leading: Container(
+                    height: double.infinity,
+                    child: Icon(IntakeTypeEntity.snack.getIconData()),
+                  ),
+                  trailing: _suggestedChip(context, IntakeTypeEntity.snack),
+                  onTap: () {
+                    _showAddItemScreen(context, AddMealType.snackType);
+                  },
+                ),
+              ),
+            ],
+            const Divider(indent: 16, endIndent: 16),
+            Semantics(
+              identifier: 'add-item-recipes',
+              child: ListTile(
+                title: Text(
+                  S.of(context).recipesLabel,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+                // ignore: sized_box_for_whitespace
+                leading: Container(
+                  height: double.infinity,
+                  child: const Icon(Icons.menu_book_outlined),
+                ),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(
+                    context,
+                  ).pushNamed(NavigationOptions.recipesRoute);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecentSection(BuildContext context) {
+    // Guard for widget tests / early startup where the use case isn't wired.
+    if (!locator.isRegistered<GetIntakeUsecase>()) {
+      return const SizedBox.shrink();
+    }
+    return FutureBuilder<List<IntakeEntity>>(
+      future: locator<GetIntakeUsecase>().getRecentIntake(),
+      builder: (context, snapshot) {
+        final intakes = snapshot.data;
+        if (intakes == null || intakes.isEmpty) return const SizedBox.shrink();
+        // getRecentIntake() already returns the most-recent *unique* foods
+        // (the data source dedupes by meal), so take the first few for quick
+        // re-logging. Tapping a card opens its detail pre-filled.
+        final recent = intakes.take(4).toList();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text(
+                S.of(context).recentlyAddedLabel,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            for (final (index, intake) in recent.indexed)
+              MealItemCard(
+                day: widget.day,
+                mealEntity: intake.meal,
+                addMealType: AddMealExtension.fromIntakeTypeEntity(intake.type),
+                usesImperialUnits: widget.usesImperialUnits,
+                favouriteSemanticsIdentifier:
+                    'add-item-recent-favourite-${index + 1}',
+              ),
+            const Divider(indent: 16, endIndent: 16),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Returns a compact "Suggested" chip for the tile matching [suggestedType],
+  /// or null for every other tile (so no trailing space is reserved).
+  Widget? _suggestedChip(BuildContext context, IntakeTypeEntity tileType) {
+    if (widget.suggestedType != tileType) return null;
+    final scheme = Theme.of(context).colorScheme;
+    // The chip is its own semantics node, so a screen reader stops on it.
+    // Without excluding the child, this label and the Text below it both
+    // reach that node and the word is announced twice in a row.
+    return Semantics(
+      identifier: 'add-item-suggested-chip',
+      label: S.of(context).suggestedLabel,
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: scheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          S.of(context).suggestedLabel,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: scheme.onSecondaryContainer,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAddItemScreen(BuildContext context, AddMealType itemType) {
+    Navigator.of(context).pop(); // Close bottom sheet
+    Navigator.of(context).pushNamed(
+      NavigationOptions.addMealRoute,
+      arguments: AddMealScreenArguments(itemType, widget.day),
+    );
+  }
+
+  void _showAddActivityScreen(BuildContext context) {
+    Navigator.of(context).pop();
+    Navigator.of(context).pushNamed(
+      NavigationOptions.addActivityRoute,
+      arguments: AddActivityScreenArguments(day: widget.day),
+    );
+  }
+}

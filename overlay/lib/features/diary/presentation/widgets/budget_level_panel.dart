@@ -22,6 +22,12 @@ import 'package:opennutritracker/core/utils/locator.dart';
 ///    (+ exposure tier when a reference point exists) and are
 ///    never presented as safe.
 ///  * Food-side and supplement-side scopes are labelled per row.
+///  * Full-window basis: percent-of-energy bounds convert against
+///    the full day's reference energy (2000 kcal, labelled), never
+///    against energy recorded so far; total-fat/carbohydrate ranges
+///    and the saturated-fat reference cap are labelled distinctly
+///    (区间 vs 参考上限，非硬上限). Energy shows kcal/kJ; sodium is
+///    canonical with salt = sodium x 2.5 as display conversion only.
 ///
 /// Strings are hard-coded Chinese for this fork's phase 1B; moving
 /// them into intl_en.arb / Weblate is l10n debt before any upstream
@@ -77,7 +83,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
           ..addAll(await getIntake.getBreakfastIntakeByDay(day))
           ..addAll(await getIntake.getLunchIntakeByDay(day))
           ..addAll(await getIntake.getDinnerIntakeByDay(day))
-          ..addAll(await getIntake.getSnackIntakeByDay(day));
+          ..addAll(await getIntake.getSnackIntakeByDay(day))
+          ..addAll(await getIntake.getSupplementIntakeByDay(day));
       }
       weekIntakes = all;
     } catch (_) {
@@ -142,8 +149,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                 const SizedBox(height: Dimens.spacing8),
                 Text(
                   _weekly
-                      ? '滚动7天累计，按周预算核对；食物端与补剂端分开累计。'
-                      : '按日累计，到上限即止；纯上限项不用凑足。',
+                      ? '滚动7天累计，按周预算核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。'
+                      : '按全天累计，到上限即止；纯上限项不用凑足。能量百分比项（饱和脂肪、总脂肪、碳水、添加糖等）按全天参考2000 kcal换算，不随已记录能量缩。',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 Text(
@@ -189,11 +196,18 @@ class _BudgetRow extends StatelessWidget {
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final name = budgetNutrientNamesZh[r.nutrientId] ?? r.nutrientId;
     final fraction = r.fractionOfUpperLimit ?? r.fractionOfLowerTarget;
-    final budget = r.upperBudget ?? r.lowerBudget;
+    final boundLabel = budgetBoundLabelZh(r);
     final percentText = fraction == null
         ? ''
-        : ' · ${(fraction * 100).toStringAsFixed(0)}%';
-    final budgetText = budget == null ? '' : ' / ${_fmt(budget)}$unit';
+        : ' · ${r.upperBudget == null
+                  ? '达推荐量'
+                  : r.lowerBudget != null && !r.pureUpperLimit
+                  ? '占区间上限'
+                  : r.upperStrength == BudgetStrength.official
+                  ? '占上限'
+                  : '占参考上限'}'
+              '${(fraction * 100).toStringAsFixed(0)}%';
+    final budgetText = boundLabel.isEmpty ? '' : ' / $boundLabel';
     final color = switch (r.status) {
       BudgetStatus.over => Theme.of(context).colorScheme.error,
       BudgetStatus.warning => Colors.orange,
@@ -218,7 +232,12 @@ class _BudgetRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: Dimens.spacing8),
-              Text('${_fmt(r.total)}$unit$budgetText$percentText'),
+              Flexible(
+                child: Text(
+                  '${budgetAmountLabelZh(r)}$budgetText$percentText',
+                  textAlign: TextAlign.end,
+                ),
+              ),
             ],
           ),
           if (fraction != null)
@@ -236,7 +255,7 @@ class _BudgetRow extends StatelessWidget {
             ),
           if (r.note != null && r.note!.isNotEmpty)
             Text(
-              '推荐/上限：${r.note}',
+              '说明：${r.note}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

@@ -60,6 +60,14 @@ class MealNutrimentsDBO extends HiveObject {
   final double? niacin100; // mg (B3)
   @HiveField(24)
   final double? salt100; // g per 100g (EU label salt)
+  // Mineral-water label fields, mg per 100g/ml. Append-only nullable
+  // fields: rows written by older builds read back as null (unknown).
+  @HiveField(25)
+  final double? dryResidue100;
+  @HiveField(26)
+  final double? bicarbonate100;
+  @HiveField(27)
+  final double? chloride100;
 
   MealNutrimentsDBO({
     required this.energyKcal100,
@@ -87,6 +95,9 @@ class MealNutrimentsDBO extends HiveObject {
     this.vitaminB12100,
     this.niacin100,
     this.salt100,
+    this.dryResidue100,
+    this.bicarbonate100,
+    this.chloride100,
   });
 
   factory MealNutrimentsDBO.fromProductNutrimentsEntity(
@@ -118,6 +129,9 @@ class MealNutrimentsDBO extends HiveObject {
       vitaminB12100: nutriments.vitaminB12100,
       niacin100: nutriments.niacin100,
       salt100: nutriments.salt100,
+      dryResidue100: nutriments.dryResidue100,
+      bicarbonate100: nutriments.bicarbonate100,
+      chloride100: nutriments.chloride100,
     );
   }
 

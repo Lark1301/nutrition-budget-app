@@ -58,6 +58,17 @@ void main() {
     expect(find.textContaining('超上限'), findsWidgets);
     expect(find.textContaining('纯上限，到线即止，不用凑足'), findsWidgets);
     expect(find.textContaining('越低越好'), findsWidgets);
+    // Full-day basis: saturated-fat reference cap and total-fat range
+    // are distinct labels at 2000 kcal reference, not shrunk by the
+    // 400 kcal recorded so far; sodium shows salt conversion, energy
+    // shows kcal/kJ.
+    expect(find.textContaining('参考上限 22.2g'), findsOneWidget);
+    expect(find.textContaining('区间 44.4g–77.8g'), findsOneWidget);
+    expect(find.textContaining('≈盐'), findsWidgets);
+    expect(find.textContaining('kcal'), findsWidgets);
+    expect(find.textContaining('kJ'), findsWidgets);
+    expect(find.textContaining('卡路里'), findsNothing);
+    expect(find.textContaining('千卡'), findsNothing);
     // Weekly toggle switches to the weekly table.
     await tester.tap(find.text('每周'));
     await tester.pump();
@@ -79,5 +90,8 @@ void main() {
     );
     await tester.pump();
     expect(find.text('营养预算（1到7级）'), findsOneWidget);
+    // Empty day still shows full-day bounds (saturated ~22g).
+    expect(find.textContaining('参考上限 22.2g'), findsOneWidget);
+    expect(find.textContaining('按全天参考2000 kcal换算'), findsWidgets);
   });
 }

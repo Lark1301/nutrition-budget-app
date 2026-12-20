@@ -30,6 +30,14 @@
 ///    count supplements + fortified foods only, the vitamin A cap
 ///    counts preformed vitamin A only (separate nutrient id), and
 ///    everything else sums all sources, per the source text.
+///  * Full-window basis (GY fix, 2026-12-20): percent-of-energy and
+///    per-MJ bounds are converted with the FULL day's (or week's)
+///    reference energy ([BudgetEngine.referenceDailyEnergyKcal]),
+///    never with the energy recorded so far. Scaling by recorded
+///    energy shrank e.g. the saturated-fat reference cap to 6.5 g
+///    and the total-fat range top to 22.9 g after a small breakfast;
+///    a budget is a whole-day figure from the first record (and on
+///    an empty day) onwards.
 library;
 
 /// Which table a level belongs to. Daily levels are checked per day,
@@ -66,14 +74,18 @@ enum BudgetBasis {
   /// methylmercury / cadmium weekly caps). Needs body weight.
   perKgBodyWeight,
 
-  /// Percent of energy intake (macronutrient ranges, added-sugar and
+  /// Percent of energy (macronutrient ranges, added-sugar and
   /// saturated-fat reference caps). Amount is the percent number
-  /// (e.g. 45 means 45%); conversion needs the window's energy total
-  /// and the nutrient's kcal-per-gram.
+  /// (e.g. 45 means 45%); conversion uses the FULL window's
+  /// reference energy ([BudgetEngine.referenceDailyEnergyKcal] x
+  /// days in window) and the nutrient's kcal-per-gram — never the
+  /// energy recorded so far, which would shrink the budget as the
+  /// day fills up.
   percentOfEnergy,
 
-  /// Amount per megajoule of energy intake (vitamin B1, niacin
-  /// floors in the source text).
+  /// Amount per megajoule of energy (vitamin B1, niacin floors in
+  /// the source text). Converted with the full window's reference
+  /// energy, same rule as [percentOfEnergy].
   perMegajoule,
 }
 
@@ -162,8 +174,10 @@ enum BudgetStatus {
   lowerIsBetter,
 
   /// Some in-scope records lack this nutrient, or an input the bound
-  /// needs (body weight, complete energy total) is missing, so no
-  /// firm verdict is possible. The total is a lower bound only.
+  /// needs (body weight) is missing, so no firm verdict is possible.
+  /// The total is a lower bound only. (Energy is never such an
+  /// input: percent-of-energy bounds use the full window's
+  /// reference energy, not recorded intake.)
   incompleteData,
 }
 
@@ -295,6 +309,10 @@ class NutrientResult {
     required this.upperBudget,
     required this.lowerStrength,
     required this.upperStrength,
+    this.lowerBasis,
+    this.upperBasis,
+    this.lowerRawAmount,
+    this.upperRawAmount,
     required this.scope,
     required this.pureUpperLimit,
     required this.upperLimitKind,
@@ -311,11 +329,20 @@ class NutrientResult {
   final double total;
 
   /// Bounds resolved to absolute window amounts, or null when the
-  /// source sets none or an input (body weight / energy) is missing.
+  /// source sets none or an input (body weight) is missing.
   final double? lowerBudget;
   final double? upperBudget;
   final BudgetStrength? lowerStrength;
   final BudgetStrength? upperStrength;
+
+  /// Basis and raw (unconverted) amount of each bound, so the UI can
+  /// label e.g. a saturated-fat cap as "<10%能量参考上限" and a
+  /// total-fat range as "区间20–35%能量" instead of presenting the
+  /// converted grams as a bare hard limit. Null when no bound.
+  final BudgetBasis? lowerBasis;
+  final BudgetBasis? upperBasis;
+  final double? lowerRawAmount;
+  final double? upperRawAmount;
   final SourceScope scope;
   final bool pureUpperLimit;
 
@@ -473,6 +500,9 @@ abstract final class NutrientUnits {
     'polycyclicAromaticHydrocarbons': 'µg',
     'nitrite': 'mg',
     'sulfite': 'mg',
+    'dryResidue': 'mg',
+    'bicarbonate': 'mg',
+    'chloride': 'mg',
   };
 }
 
@@ -506,18 +536,44 @@ abstract final class BudgetEngine {
   /// [BudgetStatus.warning].
   static const double warningThreshold = 0.8;
 
+  /// Full-day reference energy (kcal/day) used to convert
+  /// percent-of-energy and per-MJ bounds into grams/mg for the
+  /// whole window. Labelled reference, not a personal target: the
+  /// energy row itself carries EFSA's reference-body AR range
+  /// 2220-2560 kcal, and GY's text works with the same order of
+  /// magnitude (saturated fat <10% energy "约20g", added sugar
+  /// <10% "1800 kcal约45g", linoleic acid 4% "约8g"). 2000 kcal
+  /// gives saturated-fat reference cap 22.2 g, total-fat range
+  /// 44-78 g, carbohydrate range 225-300 g. Callers may override
+  /// per evaluation (e.g. a personal energy target); what must
+  /// never happen is scaling by energy recorded so far.
+  static const double referenceDailyEnergyKcal = 2000;
+
   /// Evaluate daily-table levels against the records of a single
   /// calendar day. [bodyWeightKg] is needed for per-kg bounds
   /// (protein floor); without it those report incompleteData.
+  /// [referenceEnergyKcal] is the FULL day's reference energy for
+  /// percent-of-energy / per-MJ conversion (see
+  /// [referenceDailyEnergyKcal]); recorded energy never scales a
+  /// budget.
   static List<LevelResult> evaluateDay(
     List<LevelDefinition> levels,
     List<IntakeRecord> records,
     DateTime day, {
     double? bodyWeightKg,
+    double referenceEnergyKcal = referenceDailyEnergyKcal,
   }) {
     final start = DateTime(day.year, day.month, day.day);
     final end = start.add(const Duration(days: 1));
-    return _evaluate(levels, records, start, end, bodyWeightKg: bodyWeightKg);
+    return _evaluate(
+      levels,
+      records,
+      start,
+      end,
+      bodyWeightKg: bodyWeightKg,
+      referenceEnergyKcal: referenceEnergyKcal,
+      windowDays: 1,
+    );
   }
 
   /// Evaluate weekly-table levels against the ISO week (Mon-Sun)
@@ -528,6 +584,7 @@ abstract final class BudgetEngine {
     List<IntakeRecord> records,
     DateTime dayInWeek, {
     double? bodyWeightKg,
+    double referenceEnergyKcal = referenceDailyEnergyKcal,
   }) {
     final day = DateTime(dayInWeek.year, dayInWeek.month, dayInWeek.day);
     final monday = day.subtract(Duration(days: day.weekday - 1));
@@ -538,6 +595,8 @@ abstract final class BudgetEngine {
       monday,
       nextMonday,
       bodyWeightKg: bodyWeightKg,
+      referenceEnergyKcal: referenceEnergyKcal,
+      windowDays: 7,
     );
   }
 
@@ -550,11 +609,20 @@ abstract final class BudgetEngine {
     List<IntakeRecord> records,
     DateTime lastDay, {
     double? bodyWeightKg,
+    double referenceEnergyKcal = referenceDailyEnergyKcal,
   }) {
     final endDay = DateTime(lastDay.year, lastDay.month, lastDay.day);
     final start = endDay.subtract(const Duration(days: 6));
     final end = endDay.add(const Duration(days: 1));
-    return _evaluate(levels, records, start, end, bodyWeightKg: bodyWeightKg);
+    return _evaluate(
+      levels,
+      records,
+      start,
+      end,
+      bodyWeightKg: bodyWeightKg,
+      referenceEnergyKcal: referenceEnergyKcal,
+      windowDays: 7,
+    );
   }
 
   static List<LevelResult> _evaluate(
@@ -563,26 +631,20 @@ abstract final class BudgetEngine {
     DateTime start,
     DateTime end, {
     double? bodyWeightKg,
+    required double referenceEnergyKcal,
+    required int windowDays,
   }) {
     final inWindow = records.where((r) {
       final d = DateTime(r.date.year, r.date.month, r.date.day);
       return !d.isBefore(start) && d.isBefore(end);
     }).toList();
 
-    // Window energy total, for percent-of-energy / per-MJ bounds.
-    // Incomplete when any record in the window lacks energy (or the
-    // window is empty): a partial energy total would understate the
-    // bound and could fabricate an "over".
-    var energyKcal = 0.0;
-    var energyComplete = inWindow.isNotEmpty;
-    for (final r in inWindow) {
-      final e = r.amounts['energy'];
-      if (e == null) {
-        energyComplete = false;
-      } else {
-        energyKcal += e;
-      }
-    }
+    // Percent-of-energy / per-MJ bounds convert against the FULL
+    // window's reference energy (daily reference x days), never
+    // against energy recorded so far: budgets are whole-day /
+    // whole-week figures from the first record onwards, including
+    // on an empty day.
+    final windowReferenceEnergyKcal = referenceEnergyKcal * windowDays;
 
     // Triage order: level 1 first (highest priority / easiest to exceed).
     final sorted = [...levels]..sort((a, b) => a.level.compareTo(b.level));
@@ -597,7 +659,7 @@ abstract final class BudgetEngine {
                 nb,
                 inWindow,
                 bodyWeightKg: bodyWeightKg,
-                energyKcal: energyComplete ? energyKcal : null,
+                windowReferenceEnergyKcal: windowReferenceEnergyKcal,
               ),
           ],
         ),
@@ -613,12 +675,14 @@ abstract final class BudgetEngine {
       };
 
   /// Resolve a bound to an absolute window amount, or null when an
-  /// input it needs (body weight / complete energy) is missing.
+  /// input it needs (body weight) is missing. Percent-of-energy and
+  /// per-MJ bounds always resolve: they convert against the full
+  /// window's reference energy, not recorded intake.
   static double? _resolve(
     BudgetBound? bound,
     NutrientBudget nb, {
     double? bodyWeightKg,
-    double? energyKcal,
+    required double windowReferenceEnergyKcal,
   }) {
     if (bound == null) return null;
     return switch (bound.basis) {
@@ -626,11 +690,12 @@ abstract final class BudgetEngine {
       BudgetBasis.perKgBodyWeight =>
         bodyWeightKg == null ? null : bound.amount * bodyWeightKg,
       BudgetBasis.percentOfEnergy =>
-        (energyKcal == null || nb.kcalPerGram == null)
+        nb.kcalPerGram == null
             ? null
-            : bound.amount / 100 * energyKcal / nb.kcalPerGram!,
+            : bound.amount / 100 * windowReferenceEnergyKcal / nb.kcalPerGram!,
+      // kcal -> MJ: x 0.004184.
       BudgetBasis.perMegajoule =>
-        energyKcal == null ? null : bound.amount * energyKcal * 0.004184,
+        bound.amount * windowReferenceEnergyKcal * 0.004184,
     };
   }
 
@@ -638,7 +703,7 @@ abstract final class BudgetEngine {
     NutrientBudget nb,
     List<IntakeRecord> inWindow, {
     double? bodyWeightKg,
-    double? energyKcal,
+    required double windowReferenceEnergyKcal,
   }) {
     var total = 0.0;
     var missing = 0;
@@ -656,13 +721,13 @@ abstract final class BudgetEngine {
       nb.lower,
       nb,
       bodyWeightKg: bodyWeightKg,
-      energyKcal: energyKcal,
+      windowReferenceEnergyKcal: windowReferenceEnergyKcal,
     );
     final upper = _resolve(
       nb.upper,
       nb,
       bodyWeightKg: bodyWeightKg,
-      energyKcal: energyKcal,
+      windowReferenceEnergyKcal: windowReferenceEnergyKcal,
     );
     // Reference point resolution never blocks a verdict: without
     // body weight the entry still reports lowerIsBetter, just with
@@ -671,10 +736,10 @@ abstract final class BudgetEngine {
       nb.referencePoint,
       nb,
       bodyWeightKg: bodyWeightKg,
-      energyKcal: energyKcal,
+      windowReferenceEnergyKcal: windowReferenceEnergyKcal,
     );
     // A bound exists in the definition but could not be resolved
-    // (missing body weight / energy): no firm verdict.
+    // (missing body weight): no firm verdict.
     final unresolvable =
         (nb.lower != null && lower == null) ||
         (nb.upper != null && upper == null);
@@ -720,6 +785,10 @@ abstract final class BudgetEngine {
       upperBudget: upper,
       lowerStrength: nb.lower?.strength,
       upperStrength: nb.upper?.strength,
+      lowerBasis: nb.lower?.basis,
+      upperBasis: nb.upper?.basis,
+      lowerRawAmount: nb.lower?.amount,
+      upperRawAmount: nb.upper?.amount,
       scope: nb.scope,
       pureUpperLimit: nb.pureUpperLimit,
       upperLimitKind: nb.upperLimitKind,
@@ -755,11 +824,11 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'sodium',
         upper: BudgetBound(2000), // mg; 约5g盐，EFSA 2019
         pureUpperLimit: true,
-        note: '盐标签写"盐"，盐g÷2.5=钠g',
+        note: '以钠为准累计，盐=钠×2.5换算显示（2000mg钠≈5g盐），不重复累计；盐标签写"盐"，盐g÷2.5=钠g',
       ),
       NutrientBudget(
         nutrientId: 'addedSugars',
-        // EFSA未设上限；WHO参考<10%能量（1800kcal约45g），参考值非硬上限。
+        // EFSA未设上限；WHO参考<10%能量（原文1800 kcal约45g；引擎按全天参考2000 kcal换算约50g），参考值非硬上限。
         upper: BudgetBound(
           10,
           basis: BudgetBasis.percentOfEnergy,
@@ -767,11 +836,12 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         ),
         pureUpperLimit: true,
         kcalPerGram: 4,
-        note: 'EFSA未设上限，越低越好；只计添加糖，乳糖/水果天然糖不计',
+        note:
+            '参考上限<10%能量（按全天参考2000 kcal约50g），非硬上限，越低越好；EFSA未设上限；只计添加糖，乳糖/水果天然糖不计',
       ),
       NutrientBudget(
         nutrientId: 'saturatedFat',
-        // 参考<10%能量（约20g），参考值非硬上限。
+        // 参考<10%能量（原文约20g；引擎按全天参考2000 kcal换算约22g），参考值非硬上限。
         upper: BudgetBound(
           10,
           basis: BudgetBasis.percentOfEnergy,
@@ -779,7 +849,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         ),
         pureUpperLimit: true,
         kcalPerGram: 9,
-        note: '越低越好，各食物按总量累计',
+        note: '参考上限<10%能量（按全天参考2000 kcal约22g），非硬上限，越低越好；与总脂肪区间分开看，各食物按总量累计',
       ),
       NutrientBudget(
         nutrientId: 'transFat',
@@ -791,7 +861,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         ),
         pureUpperLimit: true,
         kcalPerGram: 9,
-        note: '越低越好；WHO参考<1%能量，非EFSA硬上限',
+        note: '参考上限<1%能量（按全天参考2000 kcal约2.2g），非EFSA硬上限，越低越好',
       ),
       NutrientBudget(
         nutrientId: 'cholesterol',
@@ -817,7 +887,8 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         lower: BudgetBound(2220, strength: BudgetStrength.reference),
         upper: BudgetBound(2560, strength: BudgetStrength.reference),
         pureUpperLimit: true,
-        note: '参考体型AR范围，依体型/活动量调整',
+        note:
+            '参考体型AR范围2220–2560 kcal，依体型/活动量调整；能量百分比项按全天参考2000 kcal换算，不按已记录能量缩',
       ),
     ],
   ),
@@ -861,14 +932,14 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         lower: BudgetBound(45, basis: BudgetBasis.percentOfEnergy),
         upper: BudgetBound(60, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 4,
-        note: '45–60%能量',
+        note: '区间45–60%能量（按全天参考2000 kcal约225–300g）',
       ),
       NutrientBudget(
         nutrientId: 'fat',
         lower: BudgetBound(20, basis: BudgetBasis.percentOfEnergy),
         upper: BudgetBound(35, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
-        note: '总脂肪20–35%能量',
+        note: '总脂肪区间20–35%能量（按全天参考2000 kcal约44–78g）；区间不是上限，饱和脂肪另按<10%能量参考上限看',
       ),
       NutrientBudget(
         nutrientId: 'fibre',
@@ -897,7 +968,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'vitaminB1',
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(0.1, basis: BudgetBasis.perMegajoule),
-        note: '0.1mg/MJ（1700–1900kcal约0.7–0.8mg）；未设上限',
+        note: '0.1mg/MJ（按全天参考2000 kcal约0.8mg）；未设上限',
       ),
       NutrientBudget(
         nutrientId: 'vitaminB2',
@@ -921,7 +992,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'niacinNE',
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(1.6, basis: BudgetBasis.perMegajoule),
-        note: '1.6mg NE/MJ（约11–13mg NE）；上限只计补剂，见5级',
+        note: '1.6mg NE/MJ（按全天参考2000 kcal约13mg NE）；上限只计补剂，见5级',
       ),
       NutrientBudget(
         nutrientId: 'folateDFE',
@@ -940,14 +1011,14 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(4, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
-        note: '4%能量（约8g）',
+        note: '4%能量（按全天参考2000 kcal约9g）',
       ),
       NutrientBudget(
         nutrientId: 'alphaLinolenicAcid',
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(0.5, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
-        note: '0.5%能量（约1g）；转化EPA/DHA效率低，不能替代鱼',
+        note: '0.5%能量（按全天参考2000 kcal约1g）；转化EPA/DHA效率低，不能替代鱼',
       ),
       NutrientBudget(
         nutrientId: 'water',
