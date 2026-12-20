@@ -49,78 +49,86 @@ class AddFoodMethodTiles extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-        Expanded(
-          child: Semantics(
-            identifier: 'add-meal-method-barcode',
-            container: true,
-            child: _MethodTile(
-              icon: CustomIcons.barcode_scan,
-              label: s.customMealBarcodeLabel,
-              background: palette.surface,
-              foreground: palette.textStrong,
-              border: palette.border,
-              onPressed: onBarcodePressed,
-            ),
-          ),
-        ),
-        const SizedBox(width: Dimens.spacing8),
-        if (showAi) ...[
-          Expanded(
-            child: Semantics(
-              identifier: 'add-meal-method-photo',
-              container: true,
-              child: _MethodTile(
-                icon: Icons.photo_camera_rounded,
-                label: s.addMealSnapMealLabel,
-                background: scheme.primary,
-                foreground: scheme.onPrimary,
-                ai: true,
-                onPressed: onSnapMealPressed,
+        // Free paste channel first: on-device Shortcut OCR or an AI
+        // app's JSON, no API key and no cost. The key-based photo /
+        // describe tiles below are the optional enhancement.
+        if (onPasteLabelPressed != null) ...[
+          Semantics(
+            identifier: 'add-meal-method-paste-label',
+            child: FilledButton.icon(
+              onPressed: onPasteLabelPressed,
+              icon: const Icon(Icons.content_paste_rounded),
+              label: const Text('免费粘贴解析（标签 OCR / AI JSON / 餐厅估算）'),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: Dimens.spacing12),
               ),
             ),
           ),
-          const SizedBox(width: Dimens.spacing8),
+          const SizedBox(height: Dimens.spacing8),
         ],
-        Expanded(
-          child: Semantics(
-            identifier: 'add-meal-method-describe',
-            container: true,
-            selected: describeOpen,
-            child: _MethodTile(
-              // The sparkle reads as AI on its own, so it goes with the badge.
-              icon: showAi ? Icons.auto_awesome_rounded : Icons.notes_rounded,
-              label: s.addMealDescribeLabel,
-              background: describeOpen
-                  ? Color.alphaBlend(
-                      scheme.primary.withValues(alpha: 0.16),
-                      palette.surfaceMuted,
-                    )
-                  : palette.surfaceMuted,
-              foreground: palette.textStrong,
-              border: describeOpen
-                  ? scheme.primary
-                  : scheme.primary.withValues(alpha: 0.35),
-              ai: showAi,
-              onPressed: onDescribePressed,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Semantics(
+                identifier: 'add-meal-method-barcode',
+                container: true,
+                child: _MethodTile(
+                  icon: CustomIcons.barcode_scan,
+                  label: s.customMealBarcodeLabel,
+                  background: palette.surface,
+                  foreground: palette.textStrong,
+                  border: palette.border,
+                  onPressed: onBarcodePressed,
+                ),
+              ),
             ),
-          ),
-        ),
+            const SizedBox(width: Dimens.spacing8),
+            if (showAi) ...[
+              Expanded(
+                child: Semantics(
+                  identifier: 'add-meal-method-photo',
+                  container: true,
+                  child: _MethodTile(
+                    icon: Icons.photo_camera_rounded,
+                    label: s.addMealSnapMealLabel,
+                    background: scheme.primary,
+                    foreground: scheme.onPrimary,
+                    ai: true,
+                    onPressed: onSnapMealPressed,
+                  ),
+                ),
+              ),
+              const SizedBox(width: Dimens.spacing8),
+            ],
+            Expanded(
+              child: Semantics(
+                identifier: 'add-meal-method-describe',
+                container: true,
+                selected: describeOpen,
+                child: _MethodTile(
+                  // The sparkle reads as AI on its own, so it goes with the badge.
+                  icon: showAi
+                      ? Icons.auto_awesome_rounded
+                      : Icons.notes_rounded,
+                  label: s.addMealDescribeLabel,
+                  background: describeOpen
+                      ? Color.alphaBlend(
+                          scheme.primary.withValues(alpha: 0.16),
+                          palette.surfaceMuted,
+                        )
+                      : palette.surfaceMuted,
+                  foreground: palette.textStrong,
+                  border: describeOpen
+                      ? scheme.primary
+                      : scheme.primary.withValues(alpha: 0.35),
+                  ai: showAi,
+                  onPressed: onDescribePressed,
+                ),
+              ),
+            ),
           ],
         ),
-        if (onPasteLabelPressed != null) ...[
-          const SizedBox(height: Dimens.spacing8),
-          Semantics(
-            identifier: 'add-meal-method-paste-label',
-            child: OutlinedButton.icon(
-              onPressed: onPasteLabelPressed,
-              icon: const Icon(Icons.content_paste_rounded),
-              label: const Text('拍照粘贴营养标签（快捷指令 OCR / AI JSON）'),
-            ),
-          ),
-        ],
       ],
     );
   }

@@ -28,6 +28,8 @@ import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/bloc/edit_meal_bloc.dart';
@@ -85,6 +87,12 @@ class _EditMealScreenState extends State<EditMealScreen> {
   final _dryResidueTextController = TextEditingController();
   final _bicarbonateTextController = TextEditingController();
   final _chlorideTextController = TextEditingController();
+
+  /// Full grouped catalog form (macro/mineral/vitamin/other, K1/K2 and
+  /// D2/D3 separate), keyed by budget nutrientId. The individual
+  /// controllers above mirror their catalog fields at save time.
+  final Map<String, TextEditingController> _nutrientControllers =
+      createNutrientControllers(null);
 
   // g, ml and L are separate options; g/ml stays the unknown-unit
   // fallback at index 2 (existing code references it by index).
@@ -219,8 +227,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
         .toStringOrEmpty();
     _chlorideTextController.text = _mealEntity.nutriments.chloride100
         .toStringOrEmpty();
+    fillNutrientControllers(_nutrientControllers, _mealEntity.nutriments);
     // Sodium helper shows the salt equivalent live (display only).
-    _sodiumTextController.addListener(() {
+    _nutrientControllers['sodium']!.addListener(() {
       if (mounted) setState(() {});
     });
     _localImagePath = _mealEntity.localImagePath;
@@ -283,6 +292,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
     _carbsTextController.dispose();
     _fatTextController.dispose();
     _proteinTextController.dispose();
+    disposeNutrientControllers(_nutrientControllers);
     // Do not close _editMealBloc here if provided as a singleton by locator.
     super.dispose();
   }
@@ -673,106 +683,22 @@ class _EditMealScreenState extends State<EditMealScreen> {
         if (!isSimple) ...[
           const SizedBox(height: 32),
           Text(
-            S.of(context).micronutrientsLabel,
+            '全部营养素（分组）',
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Text(
-            S.of(context).quickAddPer100Hint,
+            '与1–7级预算定义对齐（64项）：宏量/矿物质/维生素/其他分组折叠，'
+            'K1与K2、D2与D3分开填；留空=未知，不会按0算。钠为判定值，盐自动换算显示。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
-          _buildMicroField(
-            _fiberTextController,
-            S.of(context).fiberLabel,
-            'g',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _saturatedFatTextController,
-            S.of(context).saturatedFatLabel,
-            'g',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _sugarsTextController,
-            S.of(context).sugarLabel,
-            'g',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _sodiumTextController,
-            S.of(context).sodiumLabel,
-            'mg',
-            _sodiumSaltHelper(perQtyHelper),
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _calciumTextController,
-            S.of(context).calciumLabel,
-            'mg',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _ironTextController,
-            S.of(context).ironLabel,
-            'mg',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _potassiumTextController,
-            S.of(context).potassiumLabel,
-            'mg',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _magnesiumTextController,
-            S.of(context).magnesiumLabel,
-            'mg',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _dryResidueTextController,
-            S.of(context).dryResidueLabel,
-            'mg',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _bicarbonateTextController,
-            S.of(context).bicarbonateLabel,
-            'mg',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _chlorideTextController,
-            S.of(context).chlorideLabel,
-            'mg',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _vitaminDTextController,
-            S.of(context).vitaminDLabel,
-            'µg',
-            perQtyHelper,
-          ),
-          const SizedBox(height: 16),
-          _buildMicroField(
-            _vitaminB12TextController,
-            S.of(context).vitaminB12Label,
-            'µg',
-            perQtyHelper,
+          NutrientGroupsForm(
+            controllers: _nutrientControllers,
+            excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},
+            helperText: perQtyHelper,
           ),
         ],
         if (!_editOnly) ...[
@@ -787,37 +713,6 @@ class _EditMealScreenState extends State<EditMealScreen> {
           ),
         ],
       ],
-    );
-  }
-
-  /// Sodium is canonical; salt is only its display conversion
-  /// (salt g = sodium mg x 2.5 / 1000), never a second accumulation.
-  String? _sodiumSaltHelper(String? perQtyHelper) {
-    final sodiumMg = double.tryParse(
-      _sodiumTextController.text.trim().replaceAll(',', '.'),
-    );
-    if (sodiumMg == null) return perQtyHelper;
-    final saltG = sodiumMg * 2.5 / 1000;
-    final salt = saltG.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '');
-    return '≈ $salt g salt';
-  }
-
-  Widget _buildMicroField(
-    TextEditingController controller,
-    String label,
-    String unit,
-    String? helperText,
-  ) {
-    return TextFormField(
-      controller: controller,
-      inputFormatters: CustomTextInputFormatter.doubleOnly(),
-      decoration: InputDecoration(
-        labelText: label,
-        suffixText: unit,
-        helperText: helperText,
-        border: const OutlineInputBorder(borderRadius: Dimens.borderRadiusM),
-      ),
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
     );
   }
 
@@ -1073,19 +968,31 @@ class _EditMealScreenState extends State<EditMealScreen> {
         String carbsText = _carbsTextController.text;
         String fatText = _fatTextController.text;
         String proteinText = _proteinTextController.text;
-        String fiberText = _fiberTextController.text;
-        String saturatedFatText = _saturatedFatTextController.text;
-        String sugarsText = _sugarsTextController.text;
-        String sodiumText = _sodiumTextController.text;
-        String calciumText = _calciumTextController.text;
-        String ironText = _ironTextController.text;
-        String potassiumText = _potassiumTextController.text;
-        String magnesiumText = _magnesiumTextController.text;
-        String vitaminDText = _vitaminDTextController.text;
-        String vitaminB12Text = _vitaminB12TextController.text;
-        String dryResidueText = _dryResidueTextController.text;
-        String bicarbonateText = _bicarbonateTextController.text;
-        String chlorideText = _chlorideTextController.text;
+        // Legacy fields mirror the grouped catalog form.
+        String catalogText(String id) => _nutrientControllers[id]!.text;
+        String fiberText = catalogText('fibre');
+        String saturatedFatText = catalogText('saturatedFat');
+        String sugarsText = catalogText('sugars');
+        String sodiumText = catalogText('sodium');
+        String calciumText = catalogText('calcium');
+        String ironText = catalogText('iron');
+        String potassiumText = catalogText('potassium');
+        String magnesiumText = catalogText('magnesium');
+        String vitaminDText = catalogText('vitaminD');
+        String vitaminB12Text = catalogText('vitaminB12');
+        String dryResidueText = catalogText('dryResidue');
+        String bicarbonateText = catalogText('bicarbonate');
+        String chlorideText = catalogText('chloride');
+        final nutrientTexts = <String, String>{
+          for (final def in nutrientFieldCatalog)
+            if (!const {
+              'energy',
+              'carbohydrates',
+              'fat',
+              'protein',
+            }.contains(def.id))
+              def.id: catalogText(def.id),
+        };
         if (_isTotal) {
           final mealQty = double.tryParse(mealQuantity) ?? 0.0;
           final baseQtyForConversion =
@@ -1114,6 +1021,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
             dryResidueText = convertTotal(dryResidueText);
             bicarbonateText = convertTotal(bicarbonateText);
             chlorideText = convertTotal(chlorideText);
+            nutrientTexts.updateAll((_, text) => convertTotal(text));
           }
         }
 
@@ -1155,6 +1063,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           dryResidueText: dryResidueText,
           bicarbonateText: bicarbonateText,
           chlorideText: chlorideText,
+          nutrientTexts: nutrientTexts,
           barcodeOverride: rawBarcode,
           localImagePathOverride: _localImagePath,
           clearLocalImagePath: _localImageCleared && _localImagePath == null,
@@ -1264,6 +1173,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           .toStringOrEmpty();
       _chlorideTextController.text = filled.nutriments.chloride100
           .toStringOrEmpty();
+      fillNutrientControllers(_nutrientControllers, filled.nutriments);
     });
   }
 

@@ -474,6 +474,9 @@ abstract final class NutrientUnits {
     'carotenoids': 'µg',
     'vitaminC': 'mg',
     'vitaminD': 'µg',
+    'vitaminD2': 'µg',
+    'vitaminD3': 'µg',
+    'vitaminK2': 'µg',
     'vitaminE': 'mg',
     'vitaminK1': 'µg',
     'vitaminB1': 'mg',
@@ -1432,3 +1435,195 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
     ],
   ),
 ];
+
+// ---------------------------------------------------------------------------
+// Sex / age profile tables (2026-12-20 A-block).
+//
+// The default tables above are GY's adult-male EFSA figures. For a
+// female and/or older user only the bounds that officially differ
+// are replaced; everything else keeps the default value. EFSA is
+// first choice; where EFSA sets no separate figure, IOM/WHO values
+// are used and labelled in the row note. No official figure -> the
+// bound stays as-is/absent, never invented. Under-18 tables are
+// NOT covered (EFSA child DRVs differ per age band); callers get
+// the adult table and must label it as such.
+// ---------------------------------------------------------------------------
+
+enum BudgetSex { male, female }
+
+class _ProfileBound {
+  final double? lower;
+  final double? upper;
+  final String source;
+  const _ProfileBound({this.lower, this.upper, required this.source});
+}
+
+/// Definitions for [sex]/[ageYears]. Adult male (18-64, or unknown
+/// age) returns the default table unchanged. Only bound slots that
+/// already exist on an entry are replaced, so e.g. a higher calcium
+/// floor never invents a floor on the supplement-only row.
+List<LevelDefinition> budgetDefinitionsFor({
+  required bool weekly,
+  BudgetSex sex = BudgetSex.male,
+  int? ageYears,
+}) {
+  final base = weekly
+      ? defaultWeeklyLevelDefinitions
+      : defaultDailyLevelDefinitions;
+  final female = sex == BudgetSex.female;
+  final age = ageYears ?? 30;
+  if (!female && age < 65) return base;
+
+  // key: nutrientId|scopeName. Weekly amounts are week totals.
+  final o = <String, _ProfileBound>{};
+  void put(
+    String id,
+    SourceScope scope, {
+    double? lower,
+    double? upper,
+    required String source,
+  }) => o['$id|${scope.name}'] = _ProfileBound(
+    lower: lower,
+    upper: upper,
+    source: source,
+  );
+
+  if (!weekly) {
+    if (female) {
+      put(
+        'energy',
+        SourceScope.allSources,
+        lower: 1910,
+        upper: 2180,
+        source: 'EFSA女性参考体型AR（PAL1.4–1.6）',
+      );
+      put(
+        'water',
+        SourceScope.allSources,
+        lower: 2000,
+        source: 'EFSA女性AI总水2.0L（含食物水分）',
+      );
+      put(
+        'vitaminB6',
+        SourceScope.allSources,
+        lower: 1.6,
+        source: 'EFSA女性PRI 1.6mg（UL 12mg不变）',
+      );
+      put(
+        'magnesium',
+        SourceScope.allSources,
+        lower: 300,
+        source: 'EFSA女性AI 300mg',
+      );
+      put(
+        'vitaminC',
+        SourceScope.allSources,
+        lower: 95,
+        source: 'EFSA女性PRI 95mg',
+      );
+      put(
+        'vitaminB2',
+        SourceScope.allSources,
+        lower: 1.3,
+        source: 'EFSA女性PRI 1.3mg',
+      );
+    }
+    if (age >= 65) {
+      put(
+        'calcium',
+        SourceScope.allSources,
+        lower: 1200,
+        source: 'IOM老年人RDA 1200mg（EFSA成人PRI 950mg，65岁以上取IOM）',
+      );
+    }
+  } else {
+    if (female) {
+      put(
+        'vitaminAPreformed',
+        SourceScope.allSources,
+        lower: 4550,
+        source: 'EFSA女性PRI 650µg RE/天×7（UL不变）',
+      );
+      put(
+        'selenium',
+        SourceScope.allSources,
+        lower: 455,
+        source: 'EFSA女性AI 65µg/天×7（UL 255µg/天不变）',
+      );
+      put(
+        'iron',
+        SourceScope.allSources,
+        lower: age >= 50 ? 77 : 112,
+        source: age >= 50 ? 'EFSA女性50岁以上PRI 11mg/天×7' : 'EFSA育龄女性PRI 16mg/天×7',
+      );
+      put(
+        'zinc',
+        SourceScope.allSources,
+        lower: 65.1,
+        source: 'EFSA女性PRI 9.3mg/天（植酸600mg档）×7',
+      );
+      put(
+        'copper',
+        SourceScope.allSources,
+        lower: 9.1,
+        source: 'EFSA女性AI 1.3mg/天×7',
+      );
+      put(
+        'vitaminE',
+        SourceScope.allSources,
+        lower: 77,
+        source: 'EFSA女性AI 11mg/天×7',
+      );
+    }
+    if (age >= 70) {
+      put(
+        'vitaminD',
+        SourceScope.allSources,
+        lower: 140,
+        source: 'IOM 70岁以上RDA 20µg/天×7（EFSA AI 15µg/天）',
+      );
+    }
+  }
+  if (o.isEmpty) return base;
+
+  return [
+    for (final level in base)
+      LevelDefinition(
+        level: level.level,
+        window: level.window,
+        name: level.name,
+        nutrients: [
+          for (final nb in level.nutrients)
+            if (o['${nb.nutrientId}|${nb.scope.name}'] case final p?)
+              NutrientBudget(
+                nutrientId: nb.nutrientId,
+                lower: (nb.lower != null && p.lower != null)
+                    ? BudgetBound(
+                        p.lower!,
+                        basis: nb.lower!.basis,
+                        strength: nb.lower!.strength,
+                      )
+                    : nb.lower,
+                upper: (nb.upper != null && p.upper != null)
+                    ? BudgetBound(
+                        p.upper!,
+                        basis: nb.upper!.basis,
+                        strength: nb.upper!.strength,
+                      )
+                    : nb.upper,
+                scope: nb.scope,
+                pureUpperLimit: nb.pureUpperLimit,
+                upperLimitKind: nb.upperLimitKind,
+                referencePoint: nb.referencePoint,
+                kcalPerGram: nb.kcalPerGram,
+                note: [
+                  if (nb.note != null && nb.note!.isNotEmpty) nb.note!,
+                  '性别/年龄定义：${p.source}',
+                ].join('；'),
+              )
+            else
+              nb,
+        ],
+      ),
+  ];
+}

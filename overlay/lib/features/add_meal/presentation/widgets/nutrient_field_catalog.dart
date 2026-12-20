@@ -1,0 +1,315 @@
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+
+/// The full nutrient entry catalog, aligned with the 1–7 level budget
+/// definitions (`NutrientUnits.canonical` in budget_engine.dart) plus the
+/// split forms the budget tracks separately (vitamin K1/K2, D2/D3, the
+/// niacin forms) and the label fields the app already stored (sugars,
+/// mono/polyunsaturated fat, dry residue…).
+///
+/// Every field is keyed by its budget nutrientId. Fields that already
+/// have a dedicated slot on [MealNutrimentsEntity] read/write that slot;
+/// everything else reads/writes `extraNutrients100` under the same id
+/// (per-100 g/ml, canonical unit below). Nothing is invented: a field
+/// left blank stays unknown, never zero.
+enum NutrientFieldGroup { macro, mineral, vitamin, other }
+
+extension NutrientFieldGroupLabel on NutrientFieldGroup {
+  String get labelZh => switch (this) {
+    NutrientFieldGroup.macro => '宏量与能量',
+    NutrientFieldGroup.mineral => '矿物质',
+    NutrientFieldGroup.vitamin => '维生素',
+    NutrientFieldGroup.other => '其他（咖啡因/酒精/污染物等）',
+  };
+}
+
+class NutrientFieldDef {
+  /// Budget nutrientId, e.g. 'vitaminK2'.
+  final String id;
+  final String labelZh;
+
+  /// Canonical unit the value is entered/stored in.
+  final String unit;
+  final NutrientFieldGroup group;
+
+  const NutrientFieldDef(this.id, this.labelZh, this.unit, this.group);
+
+  String get fieldLabel => '$labelZh ($unit)';
+}
+
+const nutrientFieldCatalog = <NutrientFieldDef>[
+  // ---- 宏量与能量 ----
+  NutrientFieldDef('energy', '能量', 'kcal', NutrientFieldGroup.macro),
+  NutrientFieldDef('protein', '蛋白质', 'g', NutrientFieldGroup.macro),
+  NutrientFieldDef('fat', '脂肪（总）', 'g', NutrientFieldGroup.macro),
+  NutrientFieldDef('saturatedFat', '饱和脂肪', 'g', NutrientFieldGroup.macro),
+  NutrientFieldDef(
+    'monounsaturatedFat',
+    '单不饱和脂肪',
+    'g',
+    NutrientFieldGroup.macro,
+  ),
+  NutrientFieldDef(
+    'polyunsaturatedFat',
+    '多不饱和脂肪',
+    'g',
+    NutrientFieldGroup.macro,
+  ),
+  NutrientFieldDef('transFat', '反式脂肪', 'g', NutrientFieldGroup.macro),
+  NutrientFieldDef('carbohydrates', '碳水化合物', 'g', NutrientFieldGroup.macro),
+  NutrientFieldDef('sugars', '糖（总）', 'g', NutrientFieldGroup.macro),
+  NutrientFieldDef('addedSugars', '添加糖', 'g', NutrientFieldGroup.macro),
+  NutrientFieldDef('fibre', '膳食纤维', 'g', NutrientFieldGroup.macro),
+  NutrientFieldDef('linoleicAcid', '亚油酸 (LA)', 'g', NutrientFieldGroup.macro),
+  NutrientFieldDef(
+    'alphaLinolenicAcid',
+    'α-亚麻酸 (ALA)',
+    'g',
+    NutrientFieldGroup.macro,
+  ),
+  NutrientFieldDef(
+    'omega3EpaDha',
+    'Omega-3 EPA+DHA',
+    'mg',
+    NutrientFieldGroup.macro,
+  ),
+  NutrientFieldDef('cholesterol', '胆固醇', 'mg', NutrientFieldGroup.macro),
+  NutrientFieldDef('water', '水', 'mL', NutrientFieldGroup.macro),
+  // ---- 矿物质 ----
+  NutrientFieldDef('sodium', '钠', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('salt', '盐', 'g', NutrientFieldGroup.mineral),
+  NutrientFieldDef('potassium', '钾', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('calcium', '钙', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('magnesium', '镁', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('iron', '铁', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('zinc', '锌', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('copper', '铜', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('manganese', '锰', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('molybdenum', '钼', 'µg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('phosphorus', '磷', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('iodine', '碘', 'µg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('selenium', '硒', 'µg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('fluoride', '氟', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('chloride', '氯化物', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('dryResidue', '干残渣', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('bicarbonate', '碳酸氢盐', 'mg', NutrientFieldGroup.mineral),
+  // ---- 维生素 ----
+  NutrientFieldDef(
+    'vitaminAPreformed',
+    '维生素A（预formed/视黄醇）',
+    'µg RE',
+    NutrientFieldGroup.vitamin,
+  ),
+  NutrientFieldDef('carotenoids', '类胡萝卜素', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('vitaminC', '维生素C', 'mg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef(
+    'vitaminD',
+    '维生素D（总，未分D2/D3）',
+    'µg',
+    NutrientFieldGroup.vitamin,
+  ),
+  NutrientFieldDef('vitaminD2', '维生素D2', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('vitaminD3', '维生素D3', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('vitaminE', '维生素E', 'mg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('vitaminK1', '维生素K1（叶绿醌）', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef(
+    'vitaminK2',
+    '维生素K2（甲基萘醌）',
+    'µg',
+    NutrientFieldGroup.vitamin,
+  ),
+  NutrientFieldDef('vitaminB1', '维生素B1（硫胺素）', 'mg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('vitaminB2', '维生素B2（核黄素）', 'mg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('vitaminB6', '维生素B6', 'mg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('vitaminB12', '维生素B12', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef(
+    'niacinNE',
+    '烟酸当量 (NE)',
+    'mg NE',
+    NutrientFieldGroup.vitamin,
+  ),
+  NutrientFieldDef('nicotinamide', '烟酰胺', 'mg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('nicotinicAcid', '烟酸', 'mg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef(
+    'pantothenicAcid',
+    '泛酸（维生素B5）',
+    'mg',
+    NutrientFieldGroup.vitamin,
+  ),
+  NutrientFieldDef('biotin', '生物素（维生素B7）', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef(
+    'folateDFE',
+    '叶酸 (DFE)',
+    'µg DFE',
+    NutrientFieldGroup.vitamin,
+  ),
+  NutrientFieldDef(
+    'folicAcidSynthetic',
+    '合成叶酸（强化/补剂）',
+    'µg',
+    NutrientFieldGroup.vitamin,
+  ),
+  NutrientFieldDef('choline', '胆碱', 'mg', NutrientFieldGroup.vitamin),
+  // ---- 其他 ----
+  NutrientFieldDef('caffeine', '咖啡因', 'mg', NutrientFieldGroup.other),
+  NutrientFieldDef('alcohol', '酒精', 'g', NutrientFieldGroup.other),
+  NutrientFieldDef('methylmercury', '甲基汞', 'µg', NutrientFieldGroup.other),
+  NutrientFieldDef('cadmium', '镉', 'µg', NutrientFieldGroup.other),
+  NutrientFieldDef('inorganicArsenic', '无机砷', 'µg', NutrientFieldGroup.other),
+  NutrientFieldDef('lead', '铅', 'µg', NutrientFieldGroup.other),
+  NutrientFieldDef('acrylamide', '丙烯酰胺', 'µg', NutrientFieldGroup.other),
+  NutrientFieldDef(
+    'polycyclicAromaticHydrocarbons',
+    '多环芳烃 (PAH)',
+    'µg',
+    NutrientFieldGroup.other,
+  ),
+  NutrientFieldDef('nitrite', '亚硝酸盐', 'mg', NutrientFieldGroup.other),
+  NutrientFieldDef('sulfite', '亚硫酸盐', 'mg', NutrientFieldGroup.other),
+];
+
+/// Ids with a dedicated [MealNutrimentsEntity] slot. Everything else in
+/// the catalog lives in `extraNutrients100`.
+const legacyNutrientFieldIds = <String>{
+  'energy',
+  'protein',
+  'fat',
+  'saturatedFat',
+  'monounsaturatedFat',
+  'polyunsaturatedFat',
+  'transFat',
+  'carbohydrates',
+  'sugars',
+  'fibre',
+  'cholesterol',
+  'sodium',
+  'salt',
+  'potassium',
+  'calcium',
+  'magnesium',
+  'iron',
+  'zinc',
+  'phosphorus',
+  'chloride',
+  'dryResidue',
+  'bicarbonate',
+  'vitaminAPreformed',
+  'vitaminC',
+  'vitaminD',
+  'vitaminB6',
+  'vitaminB12',
+  'niacinNE',
+};
+
+/// All catalog values held by [n], keyed by nutrientId (null = unknown).
+/// Legacy slots win over a stale duplicate in `extraNutrients100`.
+Map<String, double?> nutrientValuesFromEntity(MealNutrimentsEntity n) {
+  final values = <String, double?>{
+    for (final def in nutrientFieldCatalog) def.id: null,
+  };
+  final extra = n.extraNutrients100;
+  if (extra != null) {
+    for (final entry in extra.entries) {
+      if (values.containsKey(entry.key)) values[entry.key] = entry.value;
+    }
+  }
+  values['energy'] = n.energyKcal100;
+  values['protein'] = n.proteins100;
+  values['fat'] = n.fat100;
+  values['saturatedFat'] = n.saturatedFat100;
+  values['monounsaturatedFat'] = n.monounsaturatedFat100;
+  values['polyunsaturatedFat'] = n.polyunsaturatedFat100;
+  values['transFat'] = n.transFat100;
+  values['carbohydrates'] = n.carbohydrates100;
+  values['sugars'] = n.sugars100;
+  values['fibre'] = n.fiber100;
+  values['cholesterol'] = n.cholesterol100;
+  values['sodium'] = n.sodium100;
+  values['salt'] = n.salt100;
+  values['potassium'] = n.potassium100;
+  values['calcium'] = n.calcium100;
+  values['magnesium'] = n.magnesium100;
+  values['iron'] = n.iron100;
+  values['zinc'] = n.zinc100;
+  values['phosphorus'] = n.phosphorus100;
+  values['chloride'] = n.chloride100;
+  values['dryResidue'] = n.dryResidue100;
+  values['bicarbonate'] = n.bicarbonate100;
+  values['vitaminAPreformed'] = n.vitaminA100;
+  values['vitaminC'] = n.vitaminC100;
+  values['vitaminD'] = n.vitaminD100;
+  values['vitaminB6'] = n.vitaminB6100;
+  values['vitaminB12'] = n.vitaminB12100;
+  values['niacinNE'] = n.niacin100;
+  return values;
+}
+
+/// Build an entity from catalog [values] (per-100, canonical units).
+/// Non-legacy ids go to `extraNutrients100`; ids not in the catalog but
+/// present in [base]'s extra map are preserved, so a form that does not
+/// show some future nutrient never wipes it. When D2/D3 are given but
+/// the generic vitamin D total is not, the total is their sum (EFSA
+/// counts D2 and D3 equally), keeping legacy displays correct.
+MealNutrimentsEntity nutrimentsFromNutrientValues(
+  Map<String, double?> values, {
+  MealNutrimentsEntity? base,
+}) {
+  double? v(String id) => values[id];
+  final extra = <String, double>{...?base?.extraNutrients100};
+  for (final def in nutrientFieldCatalog) {
+    if (legacyNutrientFieldIds.contains(def.id)) continue;
+    final value = values[def.id];
+    if (value == null) {
+      // A catalog field the caller explicitly holds as unknown clears
+      // the extra slot only when the caller supplied the key at all;
+      // absent keys keep the base value (partial forms).
+      if (values.containsKey(def.id)) extra.remove(def.id);
+    } else {
+      extra[def.id] = value;
+    }
+  }
+  // Legacy ids must not linger as duplicates in the extra map.
+  extra.removeWhere((id, _) => legacyNutrientFieldIds.contains(id));
+
+  var vitaminD = v('vitaminD');
+  if (vitaminD == null && (v('vitaminD2') != null || v('vitaminD3') != null)) {
+    vitaminD = (v('vitaminD2') ?? 0) + (v('vitaminD3') ?? 0);
+  }
+  // Salt <-> sodium cross-fill (salt g = sodium mg x 2.5 / 1000); sodium
+  // is canonical, salt is its display conversion.
+  var salt = v('salt');
+  var sodium = v('sodium');
+  salt ??= sodium == null ? null : sodium * 2.5 / 1000;
+  sodium ??= salt == null ? null : salt * 400;
+
+  return MealNutrimentsEntity(
+    energyKcal100: v('energy'),
+    carbohydrates100: v('carbohydrates'),
+    fat100: v('fat'),
+    proteins100: v('protein'),
+    sugars100: v('sugars'),
+    saturatedFat100: v('saturatedFat'),
+    fiber100: v('fibre'),
+    monounsaturatedFat100: v('monounsaturatedFat'),
+    polyunsaturatedFat100: v('polyunsaturatedFat'),
+    transFat100: v('transFat'),
+    cholesterol100: v('cholesterol'),
+    sodium100: sodium,
+    salt100: salt,
+    potassium100: v('potassium'),
+    magnesium100: v('magnesium'),
+    calcium100: v('calcium'),
+    iron100: v('iron'),
+    zinc100: v('zinc'),
+    phosphorus100: v('phosphorus'),
+    vitaminA100: v('vitaminAPreformed'),
+    vitaminC100: v('vitaminC'),
+    vitaminD100: vitaminD,
+    vitaminB6100: v('vitaminB6'),
+    vitaminB12100: v('vitaminB12'),
+    niacin100: v('niacinNE'),
+    dryResidue100: v('dryResidue'),
+    bicarbonate100: v('bicarbonate'),
+    chloride100: v('chloride'),
+    extraNutrients100: extra.isEmpty ? null : extra,
+  );
+}

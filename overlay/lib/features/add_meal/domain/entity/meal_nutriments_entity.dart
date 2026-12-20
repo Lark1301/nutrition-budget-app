@@ -43,6 +43,13 @@ class MealNutrimentsEntity extends Equatable {
   final double? dryResidue100;
   final double? bicarbonate100;
   final double? chloride100;
+  // Append-only (2026-12-20 A-block): budget nutrients without a
+  // dedicated field, keyed by budget nutrientId (vitaminK2,
+  // vitaminD2, vitaminD3, vitaminB2, vitaminK1, vitaminE, ...),
+  // value per 100g/ml in the budget canonical unit
+  // (NutrientUnits.canonical). Null on rows written by older
+  // builds = unknown, never zero.
+  final Map<String, double>? extraNutrients100;
 
   double? get energyPerUnit => _getValuePerUnit(energyKcal100);
 
@@ -75,7 +82,8 @@ class MealNutrimentsEntity extends Equatable {
       niacin100 != null ||
       dryResidue100 != null ||
       bicarbonate100 != null ||
-      chloride100 != null;
+      chloride100 != null ||
+      (extraNutrients100 != null && extraNutrients100!.isNotEmpty);
 
   const MealNutrimentsEntity({
     required this.energyKcal100,
@@ -106,7 +114,76 @@ class MealNutrimentsEntity extends Equatable {
     this.dryResidue100,
     this.bicarbonate100,
     this.chloride100,
+    this.extraNutrients100,
   });
+
+  /// Copy with selected fields replaced. [extraNutrients100] uses a
+  /// sentinel so callers can explicitly clear it back to null.
+  MealNutrimentsEntity copyWith({
+    double? energyKcal100,
+    double? carbohydrates100,
+    double? fat100,
+    double? proteins100,
+    double? sugars100,
+    double? saturatedFat100,
+    double? fiber100,
+    Object? extraNutrients100 = _unset,
+  }) {
+    return MealNutrimentsEntity(
+      energyKcal100: energyKcal100 ?? this.energyKcal100,
+      carbohydrates100: carbohydrates100 ?? this.carbohydrates100,
+      fat100: fat100 ?? this.fat100,
+      proteins100: proteins100 ?? this.proteins100,
+      sugars100: sugars100 ?? this.sugars100,
+      saturatedFat100: saturatedFat100 ?? this.saturatedFat100,
+      fiber100: fiber100 ?? this.fiber100,
+      monounsaturatedFat100: monounsaturatedFat100,
+      polyunsaturatedFat100: polyunsaturatedFat100,
+      transFat100: transFat100,
+      cholesterol100: cholesterol100,
+      sodium100: sodium100,
+      salt100: salt100,
+      potassium100: potassium100,
+      magnesium100: magnesium100,
+      calcium100: calcium100,
+      iron100: iron100,
+      zinc100: zinc100,
+      phosphorus100: phosphorus100,
+      vitaminA100: vitaminA100,
+      vitaminC100: vitaminC100,
+      vitaminD100: vitaminD100,
+      vitaminB6100: vitaminB6100,
+      vitaminB12100: vitaminB12100,
+      niacin100: niacin100,
+      dryResidue100: dryResidue100,
+      bicarbonate100: bicarbonate100,
+      chloride100: chloride100,
+      extraNutrients100: identical(extraNutrients100, _unset)
+          ? this.extraNutrients100
+          : extraNutrients100 as Map<String, double>?,
+    );
+  }
+
+  static const Object _unset = Object();
+
+  /// JSON round-trip for the append-only extra map plus the fields
+  /// other layers already serialise via the DBO. Unknown/absent
+  /// keys stay absent (null), never zero.
+  Map<String, dynamic> extraNutrientsToJson() => {
+    if (extraNutrients100 != null) 'extraNutrients100': extraNutrients100,
+  };
+
+  static Map<String, double>? extraNutrientsFromJson(
+    Map<String, dynamic> json,
+  ) {
+    final raw = json['extraNutrients100'];
+    if (raw is! Map) return null;
+    final out = <String, double>{};
+    raw.forEach((k, v) {
+      if (k is String && v is num && v.isFinite) out[k] = v.toDouble();
+    });
+    return out.isEmpty ? null : out;
+  }
 
   factory MealNutrimentsEntity.empty() => const MealNutrimentsEntity(
     energyKcal100: null,
@@ -156,6 +233,12 @@ class MealNutrimentsEntity extends Equatable {
       dryResidue100: finite(nutriments.dryResidue100),
       bicarbonate100: finite(nutriments.bicarbonate100),
       chloride100: finite(nutriments.chloride100),
+      extraNutrients100: nutriments.extraNutrients100 == null
+          ? null
+          : {
+              for (final e in nutriments.extraNutrients100!.entries)
+                if (e.value.isFinite) e.key: e.value,
+            },
     );
   }
 

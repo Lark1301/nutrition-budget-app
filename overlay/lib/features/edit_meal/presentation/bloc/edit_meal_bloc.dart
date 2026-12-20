@@ -11,7 +11,7 @@ import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
-import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 
 part 'edit_meal_state.dart';
 
@@ -142,6 +142,12 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
     String? dryResidueText,
     String? bicarbonateText,
     String? chlorideText,
+
+    /// Full catalog form values keyed by budget nutrientId (vitaminK2,
+    /// vitaminD3, iodine…), typed at the same base quantity as the
+    /// other fields. Blank/absent keeps the old value, like the
+    /// individual text fields above.
+    Map<String, String>? nutrientTexts,
     String? barcodeOverride,
     String? localImagePathOverride,
     bool clearLocalImagePath = false,
@@ -152,49 +158,62 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
       return nutrimentValue != null ? nutrimentValue * factorTo100g : null;
     }
 
-    // A typed value is at the form's base quantity and scales to
-    // per-100; an untouched field keeps the old per-100 value as-is
-    // (scaling it again would corrupt it whenever the base is not 100).
-    double? fromTextOrOld(String? text, double? oldValue) {
+    final old = oldMealEntity.nutriments;
+    // Catalog values: start from the old entity, override with typed
+    // form values (scaled to per-100), then let the explicit legacy
+    // text parameters below win for their fields.
+    final catalogValues = nutrientValuesFromEntity(old);
+    if (nutrientTexts != null) {
+      for (final entry in nutrientTexts.entries) {
+        final parsed = entry.value.toDoubleOrNull();
+        if (parsed != null) {
+          catalogValues[entry.key] = parsed * factorTo100g;
+        }
+      }
+    }
+    void overrideCatalog(String id, String? text, double? oldValue) {
       final parsed = text?.toDoubleOrNull();
-      return parsed == null ? oldValue : parsed * factorTo100g;
+      catalogValues[id] = parsed == null ? oldValue : parsed * factorTo100g;
     }
 
-    final old = oldMealEntity.nutriments;
-    final newMealNutriments = MealNutrimentsEntity(
-      energyKcal100: multiplyIfNotNull(kcalText.toDoubleOrNull()),
-      carbohydrates100: multiplyIfNotNull(carbsText.toDoubleOrNull()),
-      fat100: multiplyIfNotNull(fatText.toDoubleOrNull()),
-      proteins100: multiplyIfNotNull(proteinText.toDoubleOrNull()),
-      sugars100: fromTextOrOld(sugarsText, old.sugars100),
-      saturatedFat100: fromTextOrOld(saturatedFatText, old.saturatedFat100),
-      fiber100: fromTextOrOld(fiberText, old.fiber100),
-      // Fields the form does not show carry over unchanged, so editing
-      // or supplementing a scanned product never wipes its other
-      // nutrients (salt, cholesterol, vitamins…) from the custom copy.
-      monounsaturatedFat100: old.monounsaturatedFat100,
-      polyunsaturatedFat100: old.polyunsaturatedFat100,
-      transFat100: old.transFat100,
-      cholesterol100: old.cholesterol100,
-      sodium100: fromTextOrOld(sodiumText, old.sodium100),
-      salt100: old.salt100,
-      potassium100: fromTextOrOld(potassiumText, old.potassium100),
-      magnesium100: fromTextOrOld(magnesiumText, old.magnesium100),
-      calcium100: fromTextOrOld(calciumText, old.calcium100),
-      iron100: fromTextOrOld(ironText, old.iron100),
-      zinc100: old.zinc100,
-      phosphorus100: old.phosphorus100,
-      vitaminA100: old.vitaminA100,
-      vitaminC100: old.vitaminC100,
-      vitaminD100: fromTextOrOld(vitaminDText, old.vitaminD100),
-      vitaminB6100: old.vitaminB6100,
-      vitaminB12100: fromTextOrOld(vitaminB12Text, old.vitaminB12100),
-      niacin100: old.niacin100,
-      dryResidue100: fromTextOrOld(dryResidueText, old.dryResidue100),
-      bicarbonate100: fromTextOrOld(bicarbonateText, old.bicarbonate100),
-      chloride100: fromTextOrOld(chlorideText, old.chloride100),
+    overrideCatalog('sugars', sugarsText, old.sugars100);
+    overrideCatalog('saturatedFat', saturatedFatText, old.saturatedFat100);
+    overrideCatalog('fibre', fiberText, old.fiber100);
+    overrideCatalog('sodium', sodiumText, old.sodium100);
+    overrideCatalog('potassium', potassiumText, old.potassium100);
+    overrideCatalog('magnesium', magnesiumText, old.magnesium100);
+    overrideCatalog('calcium', calciumText, old.calcium100);
+    overrideCatalog('iron', ironText, old.iron100);
+    overrideCatalog('vitaminD', vitaminDText, old.vitaminD100);
+    overrideCatalog('vitaminB12', vitaminB12Text, old.vitaminB12100);
+    overrideCatalog('dryResidue', dryResidueText, old.dryResidue100);
+    overrideCatalog('bicarbonate', bicarbonateText, old.bicarbonate100);
+    overrideCatalog('chloride', chlorideText, old.chloride100);
+    catalogValues['energy'] = multiplyIfNotNull(kcalText.toDoubleOrNull());
+    catalogValues['carbohydrates'] = multiplyIfNotNull(
+      carbsText.toDoubleOrNull(),
     );
-
+    catalogValues['fat'] = multiplyIfNotNull(fatText.toDoubleOrNull());
+    catalogValues['protein'] = multiplyIfNotNull(proteinText.toDoubleOrNull());
+    // A typed D2/D3 with an untouched generic D field: recompute the
+    // generic total from the split forms instead of keeping a stale
+    // inherited total.
+    if (vitaminDText?.toDoubleOrNull() == null &&
+        nutrientTexts != null &&
+        (nutrientTexts['vitaminD2']?.toDoubleOrNull() != null ||
+            nutrientTexts['vitaminD3']?.toDoubleOrNull() != null)) {
+      catalogValues['vitaminD'] = null;
+    }
+    // Sodium is canonical; a freshly typed sodium invalidates the
+    // inherited salt display value (recomputed in the mapping).
+    if (sodiumText?.toDoubleOrNull() != null &&
+        nutrientTexts?['salt']?.toDoubleOrNull() == null) {
+      catalogValues['salt'] = null;
+    }
+    final newMealNutriments = nutrimentsFromNutrientValues(
+      catalogValues,
+      base: old,
+    );
     return MealEntity(
       // #167: a user-typed or scanned barcode wins over whatever came
       // from the originating OFF/FDC record, but only when the override

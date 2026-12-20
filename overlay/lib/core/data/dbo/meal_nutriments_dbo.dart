@@ -68,6 +68,12 @@ class MealNutrimentsDBO extends HiveObject {
   final double? bicarbonate100;
   @HiveField(27)
   final double? chloride100;
+  // Append-only (2026-12-20): budget nutrientId -> per-100g/ml
+  // canonical-unit amount (vitaminK2/vitaminD2/vitaminD3/
+  // vitaminB2/...). Next free HiveField number; older rows read
+  // back null. typeId/box/earlier field numbers unchanged.
+  @HiveField(28)
+  final Map<String, double>? extraNutrients100;
 
   MealNutrimentsDBO({
     required this.energyKcal100,
@@ -98,6 +104,7 @@ class MealNutrimentsDBO extends HiveObject {
     this.dryResidue100,
     this.bicarbonate100,
     this.chloride100,
+    this.extraNutrients100,
   });
 
   factory MealNutrimentsDBO.fromProductNutrimentsEntity(
@@ -132,6 +139,7 @@ class MealNutrimentsDBO extends HiveObject {
       dryResidue100: nutriments.dryResidue100,
       bicarbonate100: nutriments.bicarbonate100,
       chloride100: nutriments.chloride100,
+      extraNutrients100: nutriments.extraNutrients100,
     );
   }
 

@@ -56,6 +56,31 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   put('dryResidue', n.dryResidue100);
   put('bicarbonate', n.bicarbonate100);
   put('chloride', n.chloride100);
+  // Append-only extra nutrients (vitaminK2/D2/D3/B2/K1/E/...),
+  // keyed by budget nutrientId, canonical unit per 100g/ml.
+  final extra = n.extraNutrients100;
+  if (extra != null) {
+    for (final e in extra.entries) {
+      if (e.value.isFinite) amounts[e.key] = e.value * factor;
+    }
+  }
+  // Vitamin D judgement is EFSA-equal D2+D3 (1µg D2 = 1µg D3).
+  // Legacy vitaminD100 (unspecified form) counts into the same
+  // total; split D2/D3 entries add on top of it. The split is
+  // kept in amounts['vitaminD2'/'vitaminD3'] for display and the
+  // potency-estimate row only.
+  final dSplit = (amounts['vitaminD2'] ?? 0) + (amounts['vitaminD3'] ?? 0);
+  if (dSplit > 0) {
+    amounts['vitaminD'] = (amounts['vitaminD'] ?? 0) + dSplit;
+  }
+  // Water (feedback 8): a liquid logged in ml/L counts in full as
+  // drinking water and therefore total water. This was the bug:
+  // 'water' was never put into amounts and the home chip only
+  // summed quick-water entries, so water added to breakfast moved
+  // neither number. Solid food water is an estimate, kept
+  // separate (see budgetEstimatesFromIntakes 'water').
+  final liquidMl = liquidMlOfIntake(intake);
+  if (liquidMl != null) amounts['water'] = liquidMl;
   // No 'salt' amount: sodium below is canonical, salt = sodium x 2.5
   // is display-only (see budgetAmountLabelZh / budgetBoundLabelZh).
 
@@ -120,7 +145,10 @@ const Map<String, String> budgetNutrientNamesZh = {
   'vitaminAPreformed': '维生素A（预制）',
   'carotenoids': '类胡萝卜素',
   'vitaminC': '维生素C',
-  'vitaminD': '维生素D',
+  'vitaminD': '维生素D（D2+D3等值）',
+  'vitaminD2': '维生素D2',
+  'vitaminD3': '维生素D3',
+  'vitaminK2': '维生素K2',
   'vitaminE': '维生素E',
   'vitaminK1': '维生素K1',
   'vitaminB1': '维生素B1',
@@ -503,12 +531,332 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     } else if (has(['三文鱼', 'salmon'])) {
       add('omega3EpaDha', 1500 * factor);
     }
+    // Food water estimate (feedback 8): solid food moisture by
+    // category, estimate-only, never mixed into measured 'water'.
+    // Liquids logged in ml/L are measured (adapter amounts), so
+    // they are excluded here to avoid double counting.
+    if (liquidMlOfIntake(i) == null) {
+      final ratio = _foodWaterRatio(name);
+      if (ratio != null) add('water', i.amount * ratio);
+    }
+    // Label-absent vitamins/minerals by food category (feedback
+    // 11): typical per-100g values, estimate-only. Only when the
+    // label/extra map does not already report the nutrient.
+    for (final e in _categoryMicroEstimates(name).entries) {
+      if (_reported(i, e.key)) continue;
+      add(e.key, e.value * factor);
+    }
     // NOT estimated (no reliable proxy, would be inventing numbers):
     // contaminants (methylmercury, cadmium, inorganic arsenic, lead,
-    // acrylamide, PAH, nitrite, sulfite), vitamin K1, folate, B1/B2,
+    // acrylamide, PAH, nitrite, sulfite), vitamin K1/K2, folate,
     // iodine, selenium, caffeine, alcohol — panel notes this.
   }
   return {
     for (final id in totals.keys) id: BudgetEstimate(totals[id]!, counts[id]!),
   };
+}
+
+/// --- Water / D2-D3 / K2 helpers (2026-12-20 A-block) ---------------
+
+/// Millilitres when [intake] was logged as a liquid (unit ml or l;
+/// stored amount is already ml for litre entries, see
+/// portion_unit storedBaseUnit, but a raw 'l' unit is handled too).
+/// Null for solid (g/serving/oz) entries.
+double? liquidMlOfIntake(IntakeEntity intake) {
+  final unit = intake.unit.split('#').first.trim().toLowerCase();
+  if (!intake.amount.isFinite) return null;
+  return switch (unit) {
+    'ml' => intake.amount,
+    'l' => intake.amount * 1000,
+    _ => null,
+  };
+}
+
+/// Measured drinking water from meal liquids, for the home top
+/// chip: quick-water entries + liquids logged in meals, so adding
+/// water to breakfast moves the top number and the diary total
+/// together (feedback 8).
+double mealLiquidWaterMl(List<IntakeEntity> intakes) =>
+    intakes.fold(0.0, (sum, i) => sum + (liquidMlOfIntake(i) ?? 0));
+
+/// Typical moisture fraction of a solid food by category name.
+/// Null = unknown category, no estimate invented.
+double? _foodWaterRatio(String name) {
+  bool has(List<String> ks) => ks.any(name.contains);
+  if (has(['牛奶', '酸奶', 'milk', 'yogurt', 'yoghurt', '豆浆', 'soy milk'])) {
+    return 0.87;
+  }
+  if (has([
+    '西瓜',
+    '黄瓜',
+    '番茄',
+    'tomate',
+    'tomato',
+    '生菜',
+    '菠菜',
+    '蔬菜',
+    'vegetable',
+    '水果',
+    'fruit',
+    '蓝莓',
+    '苹果',
+    '橙',
+    '梨',
+    '桃',
+    '葡萄',
+    '草莓',
+    '芹菜',
+    '冬瓜',
+    '白菜',
+    '萝卜',
+  ])) {
+    return 0.90;
+  }
+  if (has(['鸡蛋', 'egg', '豆腐', 'tofu'])) return 0.75;
+  if (has([
+    '鸡胸',
+    '鸡肉',
+    '牛肉',
+    '猪肉',
+    '鱼',
+    '虾',
+    'chicken',
+    'beef',
+    'pork',
+    'fish',
+    'shrimp',
+    '肉',
+  ])) {
+    return 0.70;
+  }
+  if (has(['米饭', '粥', '面条', '土豆', '红薯', 'rice', 'noodle', 'potato'])) {
+    return 0.65;
+  }
+  if (has(['奶酪', '芝士', 'cheese'])) return 0.40;
+  if (has(['面包', '吐司', '法棍', 'bread', 'toast'])) return 0.35;
+  if (has([
+    '燕麦',
+    '麦片',
+    '饼干',
+    '坚果',
+    '杏仁',
+    'oat',
+    'biscuit',
+    'nut',
+    'almond',
+    '奇亚',
+    'chia',
+    '黄油',
+    'butter',
+    '油',
+    'oil',
+  ])) {
+    return 0.05;
+  }
+  return null;
+}
+
+bool _reported(IntakeEntity i, String id) {
+  final n = i.meal.nutriments;
+  if (n.extraNutrients100?.containsKey(id) ?? false) return true;
+  return switch (id) {
+    'vitaminB6' => n.vitaminB6100 != null,
+    'vitaminB12' => n.vitaminB12100 != null,
+    'vitaminC' => n.vitaminC100 != null,
+    'niacinNE' => n.niacin100 != null,
+    'calcium' => n.calcium100 != null,
+    'magnesium' => n.magnesium100 != null,
+    'potassium' => n.potassium100 != null,
+    'iron' => n.iron100 != null,
+    'zinc' => n.zinc100 != null,
+    'phosphorus' => n.phosphorus100 != null,
+    _ => false,
+  };
+}
+
+/// Typical per-100g vitamin/mineral content by food category for
+/// nutrients labels usually omit (milk B2/B12 is feedback 11).
+/// Crude category averages in canonical units; estimate-only.
+/// Deliberately absent: iodine, selenium, caffeine, alcohol,
+/// contaminants, K1/K2, folate (no reliable category proxy).
+Map<String, double> _categoryMicroEstimates(String name) {
+  bool has(List<String> ks) => ks.any(name.contains);
+  if (has(['牛奶', 'milk', '酸奶', 'yogurt', 'yoghurt'])) {
+    return const {
+      'vitaminB2': 0.18,
+      'vitaminB12': 0.45,
+      'vitaminB1': 0.04,
+      'vitaminB6': 0.04,
+      'pantothenicAcid': 0.35,
+      'biotin': 2.0,
+      'choline': 15,
+      'calcium': 115,
+      'phosphorus': 95,
+      'potassium': 150,
+      'magnesium': 11,
+      'zinc': 0.4,
+    };
+  }
+  if (has(['鸡蛋', 'egg'])) {
+    return const {
+      'vitaminB2': 0.46,
+      'vitaminB12': 1.1,
+      'vitaminB1': 0.04,
+      'vitaminB6': 0.17,
+      'pantothenicAcid': 1.5,
+      'biotin': 20,
+      'choline': 294,
+      'vitaminE': 1.05,
+      'iron': 1.8,
+      'zinc': 1.3,
+      'phosphorus': 198,
+      'potassium': 138,
+    };
+  }
+  if (has(['沙丁鱼', 'sardine', '鲭鱼', 'mackerel', '三文鱼', 'salmon', '鱼', 'fish'])) {
+    return const {
+      'vitaminB12': 8.0,
+      'vitaminB6': 0.5,
+      'vitaminB2': 0.2,
+      'niacinNE': 8.0,
+      'vitaminE': 1.5,
+      'phosphorus': 250,
+      'potassium': 350,
+      'magnesium': 30,
+      'iron': 1.0,
+      'zinc': 1.0,
+      'calcium': 60,
+    };
+  }
+  if (has(['牛肉', '猪肉', '鸡肉', '鸡胸', 'beef', 'pork', 'chicken', '肉'])) {
+    return const {
+      'vitaminB12': 2.0,
+      'vitaminB6': 0.5,
+      'vitaminB1': 0.2,
+      'vitaminB2': 0.2,
+      'niacinNE': 6.0,
+      'choline': 80,
+      'iron': 2.0,
+      'zinc': 4.0,
+      'phosphorus': 200,
+      'potassium': 320,
+      'magnesium': 22,
+    };
+  }
+  if (has([
+    '菠菜',
+    '蔬菜',
+    'vegetable',
+    '番茄',
+    'tomato',
+    'tomate',
+    '白菜',
+    '芹菜',
+    '生菜',
+  ])) {
+    return const {
+      'vitaminC': 25,
+      'vitaminB2': 0.15,
+      'vitaminB6': 0.15,
+      'magnesium': 40,
+      'potassium': 350,
+      'calcium': 80,
+      'iron': 1.5,
+      'manganese': 0.4,
+    };
+  }
+  if (has(['水果', 'fruit', '蓝莓', '苹果', '橙', '梨', '桃', '葡萄', '草莓', '西瓜'])) {
+    return const {
+      'vitaminC': 30,
+      'vitaminB6': 0.08,
+      'potassium': 180,
+      'magnesium': 12,
+      'manganese': 0.15,
+    };
+  }
+  if (has(['燕麦', '全麦', 'oat', 'whole', '豆', 'bean', '豆腐', 'tofu'])) {
+    return const {
+      'vitaminB1': 0.3,
+      'vitaminB2': 0.15,
+      'vitaminB6': 0.2,
+      'niacinNE': 2.0,
+      'magnesium': 90,
+      'iron': 3.0,
+      'zinc': 2.0,
+      'manganese': 1.5,
+      'copper': 0.4,
+      'phosphorus': 300,
+      'potassium': 350,
+    };
+  }
+  if (has(['杏仁', '坚果', 'almond', 'nut', '奇亚', 'chia'])) {
+    return const {
+      'vitaminE': 15,
+      'vitaminB2': 0.8,
+      'magnesium': 220,
+      'calcium': 200,
+      'iron': 3.0,
+      'zinc': 3.0,
+      'copper': 1.0,
+      'manganese': 2.0,
+      'potassium': 650,
+      'phosphorus': 450,
+    };
+  }
+  if (has(['奶酪', '芝士', 'cheese'])) {
+    return const {
+      'vitaminB2': 0.35,
+      'vitaminB12': 1.5,
+      'vitaminE': 0.6,
+      'calcium': 700,
+      'phosphorus': 500,
+      'zinc': 3.0,
+      'magnesium': 25,
+      'potassium': 100,
+    };
+  }
+  return const {};
+}
+
+/// Split vitamin D / K2 totals over [intakes] for panel display.
+/// D2/D3 come from extraNutrients100; legacy vitaminD100 is the
+/// unspecified-form remainder. Judgement uses EFSA-equal sum
+/// (adapter amounts['vitaminD']); [potencyEstimateUg] discounts
+/// D2 by 0.55 (midpoint of the 0.5-0.6 research range GY cited)
+/// for the estimate row ONLY and never affects the verdict.
+class VitaminSplitTotals {
+  final double d2Ug;
+  final double d3Ug;
+  final double dUnspecifiedUg;
+  final double k2Ug;
+  const VitaminSplitTotals({
+    required this.d2Ug,
+    required this.d3Ug,
+    required this.dUnspecifiedUg,
+    required this.k2Ug,
+  });
+  double get dTotalEfsaUg => d2Ug + d3Ug + dUnspecifiedUg;
+  double get potencyEstimateUg => d2Ug * 0.55 + d3Ug + dUnspecifiedUg;
+  bool get hasAny => dTotalEfsaUg > 0 || k2Ug > 0;
+}
+
+VitaminSplitTotals vitaminSplitTotals(List<IntakeEntity> intakes) {
+  var d2 = 0.0, d3 = 0.0, unspecified = 0.0, k2 = 0.0;
+  for (final i in intakes) {
+    final factor = i.amount / 100.0;
+    final n = i.meal.nutriments;
+    final extra = n.extraNutrients100 ?? const <String, double>{};
+    d2 += (extra['vitaminD2'] ?? 0) * factor;
+    d3 += (extra['vitaminD3'] ?? 0) * factor;
+    k2 += (extra['vitaminK2'] ?? 0) * factor;
+    if (n.vitaminD100 != null && n.vitaminD100!.isFinite) {
+      unspecified += n.vitaminD100! * factor;
+    }
+  }
+  return VitaminSplitTotals(
+    d2Ug: d2,
+    d3Ug: d3,
+    dUnspecifiedUg: unspecified,
+    k2Ug: k2,
+  );
 }

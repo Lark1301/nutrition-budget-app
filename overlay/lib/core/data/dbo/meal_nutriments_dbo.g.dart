@@ -45,13 +45,16 @@ class MealNutrimentsDBOAdapter extends TypeAdapter<MealNutrimentsDBO> {
       dryResidue100: (fields[25] as num?)?.toDouble(),
       bicarbonate100: (fields[26] as num?)?.toDouble(),
       chloride100: (fields[27] as num?)?.toDouble(),
+      extraNutrients100: (fields[28] as Map?)?.map(
+        (k, v) => MapEntry(k as String, (v as num).toDouble()),
+      ),
     );
   }
 
   @override
   void write(BinaryWriter writer, MealNutrimentsDBO obj) {
     writer
-      ..writeByte(28)
+      ..writeByte(29)
       ..writeByte(0)
       ..write(obj.energyKcal100)
       ..writeByte(1)
@@ -107,7 +110,9 @@ class MealNutrimentsDBOAdapter extends TypeAdapter<MealNutrimentsDBO> {
       ..writeByte(26)
       ..write(obj.bicarbonate100)
       ..writeByte(27)
-      ..write(obj.chloride100);
+      ..write(obj.chloride100)
+      ..writeByte(28)
+      ..write(obj.extraNutrients100);
   }
 
   @override
@@ -156,6 +161,8 @@ MealNutrimentsDBO _$MealNutrimentsDBOFromJson(
   dryResidue100: (json['dryResidue100'] as num?)?.toDouble(),
   bicarbonate100: (json['bicarbonate100'] as num?)?.toDouble(),
   chloride100: (json['chloride100'] as num?)?.toDouble(),
+  extraNutrients100: (json['extraNutrients100'] as Map<String, dynamic>?)
+      ?.map((k, v) => MapEntry(k, (v as num).toDouble())),
 );
 
 Map<String, dynamic> _$MealNutrimentsDBOToJson(MealNutrimentsDBO instance) =>
@@ -188,4 +195,5 @@ Map<String, dynamic> _$MealNutrimentsDBOToJson(MealNutrimentsDBO instance) =>
       'dryResidue100': instance.dryResidue100,
       'bicarbonate100': instance.bicarbonate100,
       'chloride100': instance.chloride100,
+      'extraNutrients100': instance.extraNutrients100,
     };

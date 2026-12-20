@@ -24,6 +24,7 @@ import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/update_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/update_user_activity_usecase.dart';
 import 'package:opennutritracker/core/utils/calc/calorie_goal_calc.dart';
+import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/widget/calorie_widget_labels.dart';
 import 'package:opennutritracker/core/utils/widget/calorie_widget_snapshot.dart';
@@ -184,9 +185,20 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       final waterIntakes = await _getWaterIntakeUsecase.getTodayEntries(
         dayStartOffsetTotalMinutes: configData.dayStartOffsetTotalMinutes,
       );
-      final totalWaterMl = waterIntakes
-          .map((entry) => entry.amountMl)
-          .fold<int>(0, (sum, ml) => sum + ml);
+      // Feedback 8: liquids logged in meals (ml/L) count toward
+      // the top water number too, not just quick-water entries,
+      // so breakfast water and the diary total move together.
+      final totalWaterMl =
+          waterIntakes
+              .map((entry) => entry.amountMl)
+              .fold<int>(0, (sum, ml) => sum + ml) +
+          mealLiquidWaterMl([
+            ...breakfastIntakeList,
+            ...lunchIntakeList,
+            ...dinnerIntakeList,
+            ...snackIntakeList,
+            ...supplementIntakeList,
+          ]).round();
 
       final user = await _getUserUsecase.getUserData();
       final totalKcalGoal = await _getKcalGoalUsecase.getKcalGoal(

@@ -3,6 +3,7 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 
 void main() {
+  supplementAndRestaurantTests();
   group('parseNutritionLabelPaste JSON', () {
     test('AI JSON with per100 nesting and code fence', () {
       final parsed = parseNutritionLabelPaste('''
@@ -196,5 +197,110 @@ Sodio (Na)... …10.07
         'Muse',
       ]),
     );
+  });
+}
+
+void supplementAndRestaurantTests() {
+  group('supplement label tolerant parsing', () {
+    test('Italian D3+K2 garbled OCR, per-tablet dose', () {
+      final parsed = parseNutritionLabelPaste('''
+Integratore alimentare
+Dose giornaliera: 1 Compressa
+Vitamina K2 (Menachinone-7) .... 200 µg 267%
+2000 UI
+Vitamina D3 (Colecalciferolo) 50 µg 1000%
+''');
+      expect(parsed.perDose, isTrue);
+      expect(parsed.extraNutrients100['vitaminK2'], 200);
+      expect(parsed.extraNutrients100['vitaminD3'], 50);
+      expect(parsed.hasAnyNutrient, isTrue);
+      final nutriments = parsed.toNutriments();
+      expect(nutriments.extraNutrients100?['vitaminK2'], 200);
+      expect(nutriments.extraNutrients100?['vitaminD3'], 50);
+      // Legacy generic D total = D3 (EFSA equal counting).
+      expect(nutriments.vitaminD100, 50);
+    });
+
+    test('values on the line before their names (column shuffle)', () {
+      final parsed = parseNutritionLabelPaste('''
+Dose giornaliera: 1 Compressa
+200 µg
+Vitamina K2
+50 µg (2000 UI)
+Vitamina D3
+''');
+      expect(parsed.extraNutrients100['vitaminK2'], 200);
+      expect(parsed.extraNutrients100['vitaminD3'], 50);
+    });
+
+    test('IU-only D3 and mcg spelling convert to µg', () {
+      final parsed = parseNutritionLabelPaste(
+        'Vitamin D3 (cholecalciferol) 2000 IU\nVitamin K2 200 mcg',
+      );
+      expect(parsed.extraNutrients100['vitaminD3'], 50);
+      expect(parsed.extraNutrients100['vitaminK2'], 200);
+    });
+
+    test('Spanish/Chinese names, B1/B2, K1 stays separate from K2', () {
+      final parsed = parseNutritionLabelPaste('''
+每片含：
+维生素K1 80 µg
+维生素B1（硫胺素）1.1 mg
+Vitamina B2 (riboflavina) 1,4 mg
+Vitamina D2 (ergocalciferol) 25 µg
+''');
+      expect(parsed.perDose, isTrue);
+      expect(parsed.extraNutrients100['vitaminK1'], 80);
+      expect(parsed.extraNutrients100.containsKey('vitaminK2'), isFalse);
+      expect(parsed.extraNutrients100['vitaminB1'], 1.1);
+      expect(parsed.extraNutrients100['vitaminB2'], 1.4);
+      expect(parsed.extraNutrients100['vitaminD2'], 25);
+    });
+
+    test('generic vitamin K is not guessed into K1 or K2', () {
+      final parsed = parseNutritionLabelPaste('Vitamina K 75 µg');
+      expect(parsed.extraNutrients100.containsKey('vitaminK1'), isFalse);
+      expect(parsed.extraNutrients100.containsKey('vitaminK2'), isFalse);
+      expect(parsed.warnings.join(), contains('K1/K2'));
+    });
+
+    test('JSON extra nutrients with units and perDose flag', () {
+      final parsed = parseNutritionLabelPaste(
+        '{"name":"D3+K2","perDose":true,"doseLabel":"每片",'
+        '"per100":{"vitaminK2Ug":"200 µg","vitaminD3":"2000 IU",'
+        '"extra":{"vitaminB1":1.1,"iodine":150}}}',
+      );
+      expect(parsed.perDose, isTrue);
+      expect(parsed.extraNutrients100['vitaminK2'], 200);
+      expect(parsed.extraNutrients100['vitaminD3'], 50);
+      expect(parsed.extraNutrients100['vitaminB1'], 1.1);
+      expect(parsed.extraNutrients100['iodine'], 150);
+    });
+  });
+
+  group('restaurant mode', () {
+    test('prompt asks for plate, reference, ranges, estimates', () {
+      final prompt = restaurantMealAiPrompt('Gemini');
+      expect(prompt, contains('整盘'));
+      expect(prompt, contains('参照物'));
+      expect(prompt, contains('区间'));
+      expect(prompt, contains('估算'));
+      expect(prompt, contains('确认实际份量'));
+      expect(nutritionLabelAiProviders, hasLength(7));
+    });
+
+    test('items-only JSON synthesises weighted per100 + serving grams', () {
+      final parsed = parseNutritionLabelPaste(
+        '{"name":"【估算】炒饭","estimated":true,"items":['
+        '{"name":"米饭","grams":200,"gramsRange":[180,220],'
+        '"per100":{"energyKcal":130,"protein":2.5}},'
+        '{"name":"鸡蛋","grams":100,"gramsRange":[80,120],'
+        '"per100":{"energyKcal":160,"protein":13}}]}',
+      );
+      expect(parsed.estimated, isTrue);
+      expect(parsed.servingGrams, 300);
+      expect(parsed.energyKcal100, closeTo(140, 0.01));
+      expect(parsed.proteins100, closeTo(6, 0.01));
+    });
   });
 }

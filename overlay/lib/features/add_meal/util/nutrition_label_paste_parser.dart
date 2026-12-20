@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 
 /// Parsing of a pasted nutrition label: either the JSON an external AI
 /// returned for a label photo, or plain OCR text (e.g. from an iOS
@@ -36,7 +37,26 @@ String nutritionLabelAiPrompt(String provider) =>
     '"protein":蛋白质g,"salt":盐g,"sodiumMg":钠mg,"potassiumMg":钾mg,"calciumMg":钙mg,'
     '"magnesiumMg":镁mg,"phosphorusMg":磷mg,"ironMg":铁mg,"zincMg":锌mg,'
     '"cholesterolMg":胆固醇mg,"vitaminCMg":维生素C mg,"vitaminDUg":维生素D µg,"dryResidueMg":干残渣mg,"bicarbonateMg":碳酸氢盐mg,"chlorideMg":氯化物mg}}。矿泉水标签若为mg/L，先除以10换算成每100ml再填。'
-    '数值只写数字，不要带单位。';
+    '数值只写数字，不要带单位。补剂标签若为每片/每粒剂量，数值按每片填并加字段"perDose":true、"doseLabel":"每片"；'
+    '维生素K1/K2、D2/D3分开填入per100的vitaminK1Ug、vitaminK2Ug、vitaminD2Ug、vitaminD3Ug（µg），'
+    '其他维生素/矿物质按budget id填入per100的extra对象，如{"vitaminB1":1.1,"iodine":150}，单位用该营养素常用单位（维生素B1/B2 mg、B12/K/D µg、碘/硒 µg、其余矿物质 mg）。';
+
+/// Restaurant-mode prompt: photograph the whole plate with a reference
+/// object, split it into ingredients with gram ranges, mark every
+/// number as an estimate. The reply keeps the same JSON shape as the
+/// label prompt (plus items/servingGrams/estimated) so the same parser
+/// and confirmation form handle it; the user confirms the portion
+/// before anything is logged.
+String restaurantMealAiPrompt(String provider) =>
+    '请看我接下来发的这张餐厅整盘菜照片。照片里请以筷子/手/餐盘直径等参照物估算份量；'
+    '把整盘拆成食材逐项估克重，每项给克重区间（gramsRange，如[80,120]）和中位克重（grams），'
+    '全部数值都是估算，不要装作精确。只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块，字段固定为：'
+    '{"name":"【估算】菜名","estimated":true,"servingGrams":整盘总克重中位估计,'
+    '"items":[{"name":"食材名","grams":中位克重,"gramsRange":[下限,上限],'
+    '"per100":{"energyKcal":每100g能量,"fat":脂肪g,"carbohydrates":碳水g,"protein":蛋白质g,"fiber":纤维g,"salt":盐g}}],'
+    '"per100":{"energyKcal":整盘每100g能量,"fat":脂肪g,"saturatedFat":饱和脂肪g,"carbohydrates":碳水g,'
+    '"sugars":糖g,"fiber":纤维g,"protein":蛋白质g,"salt":盐g,"sodiumMg":钠mg}}。'
+    '看不清的字段填 null，不要编造精确值；我会在录入前亲自确认实际份量（吃了多少克）再入账。';
 
 /// True for plain water products (Agua Auchan, mineral water, 矿泉水…),
 /// whose macros are genuinely 0 even when the database record omits them.
@@ -87,6 +107,25 @@ class ParsedNutritionLabel {
   final double? bicarbonateMg100;
   final double? chlorideMg100;
 
+  /// Nutrients without a dedicated field above, keyed by budget
+  /// nutrientId (vitaminK2, vitaminD3, vitaminB1, iodine…) in canonical
+  /// units, same per-100 (or per-dose, see [perDose]) basis as the rest.
+  final Map<String, double> extraNutrients100;
+
+  /// True when the label gives a per-tablet/capsule dose (e.g.
+  /// "Dose giornaliera: 1 Compressa") instead of per-100 values. The
+  /// numbers are then per 1 tablet = 1 entry unit; the confirmation
+  /// screen labels this and converts on save.
+  final bool perDose;
+  final String? doseLabel;
+
+  /// Restaurant-mode estimate: every number is an estimate and the
+  /// portion must be confirmed before logging.
+  final bool estimated;
+
+  /// Estimated total grams of the serving/plate, when known.
+  final double? servingGrams;
+
   /// Human-readable notes (scaling applied, fields not found…).
   final List<String> warnings;
 
@@ -118,6 +157,11 @@ class ParsedNutritionLabel {
     this.dryResidueMg100,
     this.bicarbonateMg100,
     this.chlorideMg100,
+    this.extraNutrients100 = const {},
+    this.perDose = false,
+    this.doseLabel,
+    this.estimated = false,
+    this.servingGrams,
     this.warnings = const [],
   });
 
@@ -137,50 +181,60 @@ class ParsedNutritionLabel {
       zincMg100 != null ||
       dryResidueMg100 != null ||
       bicarbonateMg100 != null ||
-      chlorideMg100 != null;
+      chlorideMg100 != null ||
+      extraNutrients100.isNotEmpty;
 
   /// Merge onto [base] (the product being supplemented): parsed values
   /// win, everything else keeps the base value so supplementing never
   /// wipes nutrients the label paste did not mention.
   MealNutrimentsEntity toNutriments({MealNutrimentsEntity? base}) {
     final b = base ?? MealNutrimentsEntity.empty();
-    // salt (g) = sodium (g) x 2.5; cross-fill when only one is known.
-    var salt = salt100 ?? b.salt100;
-    var sodium = sodiumMg100 ?? b.sodium100;
-    salt ??= sodium == null ? null : sodium * 2.5 / 1000;
-    sodium ??= salt == null ? null : salt * 400;
-    return MealNutrimentsEntity(
-      energyKcal100:
-          energyKcal100 ??
-          (energyKj100 == null ? b.energyKcal100 : energyKj100! / 4.184),
-      carbohydrates100: carbohydrates100 ?? b.carbohydrates100,
-      fat100: fat100 ?? b.fat100,
-      proteins100: proteins100 ?? b.proteins100,
-      sugars100: sugars100 ?? b.sugars100,
-      saturatedFat100: saturatedFat100 ?? b.saturatedFat100,
-      fiber100: fiber100 ?? b.fiber100,
-      monounsaturatedFat100: b.monounsaturatedFat100,
-      polyunsaturatedFat100: b.polyunsaturatedFat100,
-      transFat100: transFat100 ?? b.transFat100,
-      cholesterol100: cholesterolMg100 ?? b.cholesterol100,
-      sodium100: sodium,
-      salt100: salt,
-      potassium100: potassiumMg100 ?? b.potassium100,
-      magnesium100: magnesiumMg100 ?? b.magnesium100,
-      calcium100: calciumMg100 ?? b.calcium100,
-      iron100: ironMg100 ?? b.iron100,
-      zinc100: zincMg100 ?? b.zinc100,
-      phosphorus100: phosphorusMg100 ?? b.phosphorus100,
-      vitaminA100: b.vitaminA100,
-      vitaminC100: vitaminCMg100 ?? b.vitaminC100,
-      vitaminD100: vitaminDUg100 ?? b.vitaminD100,
-      vitaminB6100: b.vitaminB6100,
-      vitaminB12100: b.vitaminB12100,
-      niacin100: b.niacin100,
-      dryResidue100: dryResidueMg100 ?? b.dryResidue100,
-      bicarbonate100: bicarbonateMg100 ?? b.bicarbonate100,
-      chloride100: chlorideMg100 ?? b.chloride100,
+    final values = nutrientValuesFromEntity(b);
+    void put(String id, double? value) {
+      if (value != null) values[id] = value;
+    }
+
+    put(
+      'energy',
+      energyKcal100 ?? (energyKj100 == null ? null : energyKj100! / 4.184),
     );
+    put('carbohydrates', carbohydrates100);
+    put('fat', fat100);
+    put('protein', proteins100);
+    put('sugars', sugars100);
+    put('saturatedFat', saturatedFat100);
+    put('transFat', transFat100);
+    put('fibre', fiber100);
+    put('salt', salt100);
+    put('sodium', sodiumMg100);
+    put('potassium', potassiumMg100);
+    put('calcium', calciumMg100);
+    put('magnesium', magnesiumMg100);
+    put('phosphorus', phosphorusMg100);
+    put('iron', ironMg100);
+    put('zinc', zincMg100);
+    put('cholesterol', cholesterolMg100);
+    put('vitaminC', vitaminCMg100);
+    put('vitaminD', vitaminDUg100);
+    put('dryResidue', dryResidueMg100);
+    put('bicarbonate', bicarbonateMg100);
+    put('chloride', chlorideMg100);
+    // Extra nutrients (K2, D2/D3, B1…) override the base by id; legacy
+    // ids arriving through the extra map land on their dedicated slots
+    // via the catalog mapping.
+    for (final entry in extraNutrients100.entries) {
+      values[entry.key] = entry.value;
+    }
+    // A generic vitamin D total that merely restates D2+D3 from the
+    // base must not mask a freshly parsed D3 (or vice versa): when the
+    // paste gave a split form, drop the inherited generic total so the
+    // catalog mapping recomputes it as the split sum.
+    if (vitaminDUg100 == null &&
+        (extraNutrients100.containsKey('vitaminD2') ||
+            extraNutrients100.containsKey('vitaminD3'))) {
+      values['vitaminD'] = null;
+    }
+    return nutrimentsFromNutrientValues(values, base: b);
   }
 }
 
@@ -231,6 +285,39 @@ Map<String, Object?>? _tryExtractJson(String input) {
       } else {
         flat.putIfAbsent(_normKey(key), () => value);
       }
+    }
+  }
+
+  // Restaurant mode: when the reply only breaks the plate into items
+  // (each with grams + per100), synthesise the whole-plate per100 as
+  // the gram-weighted mean and the total serving grams, so the rest
+  // of the pipeline sees the usual shape. All values stay estimates.
+  if (decoded['per100'] == null && decoded['items'] is List) {
+    final items = (decoded['items'] as List).whereType<Map>().toList();
+    var totalGrams = 0.0;
+    final weighted = <String, double>{};
+    for (final item in items) {
+      final grams = _toDouble(item['grams']);
+      final per100 = item['per100'];
+      if (grams == null || grams <= 0 || per100 is! Map) continue;
+      totalGrams += grams;
+      for (final entry in per100.entries) {
+        final value = _toDouble(entry.value);
+        if (value == null) continue;
+        weighted.update(
+          entry.key.toString(),
+          (sum) => sum + value * grams,
+          ifAbsent: () => value * grams,
+        );
+      }
+    }
+    if (totalGrams > 0) {
+      decoded['per100'] = {
+        for (final entry in weighted.entries)
+          entry.key: entry.value / totalGrams,
+      };
+      decoded.putIfAbsent('servingGrams', () => totalGrams);
+      decoded.putIfAbsent('estimated', () => true);
     }
   }
 
@@ -361,7 +448,159 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
       '碳酸氢盐',
     ]),
     chlorideMg100: num(['chlorideMg', 'chloride', 'cloruros', '氯化物']),
+    extraNutrients100: _extraFromJson(flat),
+    perDose:
+        _truthy(flat[_normKey('perDose')]) ||
+        _truthy(flat[_normKey('perTablet')]),
+    doseLabel: str(['doseLabel', 'dose', '每片剂量']),
+    estimated:
+        _truthy(flat[_normKey('estimated')]) ||
+        (str(['name', 'productName', '名称'])?.contains('估算') ?? false),
+    servingGrams: num(['servingGrams', 'totalGrams', 'grams', '整盘克重']),
+    warnings: [
+      if (_truthy(flat[_normKey('perDose')])) '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
+      if (_truthy(flat[_normKey('estimated')]))
+        '餐厅模式估算：全部数值为估算，请确认实际份量（克重）后再保存',
+    ],
   );
+}
+
+bool _truthy(Object? value) =>
+    value == true ||
+    (value is String &&
+        ['true', 'yes', '是', '1'].contains(value.toLowerCase()));
+
+/// JSON keys (normalised) that carry a catalog nutrient without a
+/// dedicated [ParsedNutritionLabel] field, or a split form of one.
+const _jsonExtraKeys = <String, String>{
+  'vitamink1': 'vitaminK1',
+  'vitamink1ug': 'vitaminK1',
+  'k1': 'vitaminK1',
+  'vitamink2': 'vitaminK2',
+  'vitamink2ug': 'vitaminK2',
+  'k2': 'vitaminK2',
+  'menaquinone': 'vitaminK2',
+  'menachinone': 'vitaminK2',
+  'vitamind2': 'vitaminD2',
+  'vitamind2ug': 'vitaminD2',
+  'd2': 'vitaminD2',
+  'ergocalciferol': 'vitaminD2',
+  'vitamind3': 'vitaminD3',
+  'vitamind3ug': 'vitaminD3',
+  'd3': 'vitaminD3',
+  'cholecalciferol': 'vitaminD3',
+  'colecalciferolo': 'vitaminD3',
+  'vitaminb1': 'vitaminB1',
+  'thiamine': 'vitaminB1',
+  'tiamina': 'vitaminB1',
+  'vitaminb2': 'vitaminB2',
+  'riboflavin': 'vitaminB2',
+  'vitaminb6': 'vitaminB6',
+  'pyridoxine': 'vitaminB6',
+  'vitaminb12': 'vitaminB12',
+  'vitaminb12ug': 'vitaminB12',
+  'vitamine': 'vitaminE',
+  'tocopherol': 'vitaminE',
+  'vitamina': 'vitaminAPreformed',
+  'retinol': 'vitaminAPreformed',
+  'folate': 'folateDFE',
+  'folatedfe': 'folateDFE',
+  'folicacid': 'folicAcidSynthetic',
+  'biotin': 'biotin',
+  'pantothenicacid': 'pantothenicAcid',
+  'niacin': 'niacinNE',
+  'nicotinamide': 'nicotinamide',
+  'choline': 'choline',
+  'caffeine': 'caffeine',
+  'alcohol': 'alcohol',
+  'copper': 'copper',
+  'manganese': 'manganese',
+  'molybdenum': 'molybdenum',
+  'iodine': 'iodine',
+  'selenium': 'selenium',
+  'fluoride': 'fluoride',
+  'addedsugars': 'addedSugars',
+  'omega3epadha': 'omega3EpaDha',
+  'epadha': 'omega3EpaDha',
+  'linoleicacid': 'linoleicAcid',
+  'alphalinolenicacid': 'alphaLinolenicAcid',
+  'carotenoids': 'carotenoids',
+  'water': 'water',
+};
+
+Map<String, double> _extraFromJson(Map<String, Object?> flat) {
+  final extra = <String, double>{};
+  // A nested "extra" object was flattened into the same map by
+  // _tryExtractJson, so plain key lookup covers both shapes. Bare
+  // catalog ids (vitaminK2, iodine…) are accepted as-is.
+  final catalogIds = {
+    for (final def in nutrientFieldCatalog) _normKey(def.id): def.id,
+  };
+  for (final entry in flat.entries) {
+    final id = _jsonExtraKeys[entry.key] ?? catalogIds[entry.key];
+    if (id == null || legacyNutrientFieldIds.contains(id)) {
+      // Split/legacy vitamins still ride the extra map when they have
+      // no dedicated parser field (B6/B12/A/niacinNE do have slots on
+      // the entity; the catalog mapping routes them there).
+      if (id == null) continue;
+      if (!const {
+        'vitaminB6',
+        'vitaminB12',
+        'vitaminAPreformed',
+        'niacinNE',
+      }.contains(id)) {
+        continue;
+      }
+    }
+    final value = _valueWithUnit(entry.value, id);
+    if (value != null) extra.putIfAbsent(id, () => value);
+  }
+  return extra;
+}
+
+/// A JSON value that may carry its unit ("200 µg", "2000 IU", "0.2 mg")
+/// converted to the nutrient's canonical unit.
+double? _valueWithUnit(Object? raw, String nutrientId) {
+  if (raw is num) return raw.toDouble();
+  if (raw is! String) return null;
+  final match = RegExp(
+    r'(\d[\d.,]*)\s*(µg|μg|mcg|ug|mg|g|iu|ui)?',
+    caseSensitive: false,
+  ).firstMatch(raw.trim());
+  if (match == null) return null;
+  final amount = _parseNumberToken(match.group(1)!);
+  if (amount == null) return null;
+  return _convertUnit(amount, match.group(2)?.toLowerCase(), nutrientId);
+}
+
+/// Convert [amount] given in [unit] to [nutrientId]'s canonical unit.
+/// IU factors: vitamin D 40 IU = 1 µg, vitamin A 1 IU = 0.3 µg RE,
+/// vitamin E 1 IU = 0.67 mg. Unknown/absent unit = already canonical.
+double _convertUnit(double amount, String? unit, String nutrientId) {
+  final canonical = nutrientFieldCatalog
+      .firstWhere((def) => def.id == nutrientId)
+      .unit;
+  final isMicro = canonical.startsWith('µg');
+  switch (unit) {
+    case 'iu':
+    case 'ui':
+      if (nutrientId.startsWith('vitaminD')) return amount / 40;
+      if (nutrientId == 'vitaminAPreformed') return amount * 0.3;
+      if (nutrientId == 'vitaminE') return amount * 0.67;
+      return amount;
+    case 'µg':
+    case 'μg':
+    case 'mcg':
+    case 'ug':
+      return isMicro ? amount : amount / 1000;
+    case 'mg':
+      return isMicro ? amount * 1000 : amount;
+    case 'g':
+      if (isMicro) return amount * 1000000;
+      return canonical == 'mg' ? amount * 1000 : amount;
+    default:
+      return amount;
+  }
 }
 
 double? _toDouble(Object? value) {
@@ -439,7 +678,6 @@ const _textLabels = <String, List<String>>{
   'zincMg': ['cinc', 'zinc', '锌'],
   'cholesterolMg': ['colesterol', 'cholesterol', '胆固醇'],
   'vitaminCMg': ['vitamina c', 'vitamin c', '维生素c', '维c'],
-  'vitaminDUg': ['vitamina d', 'vitamin d', '维生素d', '维d'],
   'dryResidueMg': [
     'residuo seco',
     'residuo',
@@ -450,6 +688,327 @@ const _textLabels = <String, List<String>>{
   'bicarbonateMg': ['bicarbonatos', 'bicarbonato', 'bicarbonate', '碳酸氢盐'],
   'chlorideMg': ['cloruros', 'cloruro', 'chloride', '氯化物'],
 };
+
+// ------------------------------------------------------- supplement scan
+
+/// Multilingual nutrient names for the tolerant supplement scan:
+/// budget nutrientId -> aliases (Chinese / English / Spanish /
+/// Italian). Longest/most specific forms first; the scan matches whole
+/// aliases and pairs each with its nearest number+unit, so a value on
+/// the line before or after its name (OCR column shuffle) still lands
+/// on the right nutrient. This is one generic mechanism, not a patch
+/// per label.
+const _supplementAliases = <String, List<String>>{
+  'vitaminK2': [
+    'vitamina k2',
+    'vitamin k2',
+    '维生素k2',
+    '维k2',
+    'menachinone',
+    'menaquinone',
+    'menaquinona',
+    '甲基萘醌',
+    'mk-7',
+    'mk7',
+    'k2',
+  ],
+  'vitaminK1': [
+    'vitamina k1',
+    'vitamin k1',
+    '维生素k1',
+    '维k1',
+    'fillochinone',
+    'phylloquinone',
+    'filoquinona',
+    '叶绿醌',
+    'k1',
+  ],
+  'vitaminD3': [
+    'vitamina d3',
+    'vitamin d3',
+    '维生素d3',
+    '维d3',
+    'colecalciferolo',
+    'cholecalciferol',
+    'colecalciferol',
+    '胆钙化醇',
+    'd3',
+  ],
+  'vitaminD2': [
+    'vitamina d2',
+    'vitamin d2',
+    '维生素d2',
+    '维d2',
+    'ergocalciferolo',
+    'ergocalciferol',
+    '麦角钙化醇',
+    'd2',
+  ],
+  'vitaminD': ['vitamina d', 'vitamin d', '维生素d', '维d'],
+  'vitaminB1': [
+    'vitamina b1',
+    'vitamin b1',
+    '维生素b1',
+    'tiamina',
+    'thiamine',
+    '硫胺素',
+    'b1',
+  ],
+  'vitaminB2': [
+    'vitamina b2',
+    'vitamin b2',
+    '维生素b2',
+    'riboflavina',
+    'riboflavin',
+    '核黄素',
+    'b2',
+  ],
+  'vitaminB6': [
+    'vitamina b6',
+    'vitamin b6',
+    '维生素b6',
+    'piridossina',
+    'pyridoxine',
+    'piridoxina',
+    '吡哆醇',
+    'b6',
+  ],
+  'vitaminB12': [
+    'vitamina b12',
+    'vitamin b12',
+    '维生素b12',
+    'cianocobalamina',
+    'cyanocobalamin',
+    'cobalamina',
+    '钴胺素',
+    'b12',
+  ],
+  'vitaminE': [
+    'vitamina e',
+    'vitamin e',
+    '维生素e',
+    'tocoferolo',
+    'tocopherol',
+    'tocoferol',
+    '生育酚',
+  ],
+  'vitaminAPreformed': [
+    'vitamina a',
+    'vitamin a',
+    '维生素a',
+    'retinolo',
+    'retinol',
+    '视黄醇',
+  ],
+  'vitaminC': [
+    'vitamina c',
+    'vitamin c',
+    '维生素c',
+    'acido ascorbico',
+    'ácido ascórbico',
+    'ascorbic acid',
+    '抗坏血酸',
+  ],
+  'folicAcidSynthetic': ['acido folico', 'ácido fólico', 'folic acid', '叶酸'],
+  'folateDFE': ['folato', 'folate', '叶酸盐'],
+  'biotin': ['biotina', 'biotin', '生物素', 'vitamina b7', 'vitamin b7'],
+  'pantothenicAcid': [
+    'acido pantotenico',
+    'ácido pantoténico',
+    'pantothenic acid',
+    '泛酸',
+    'vitamina b5',
+    'vitamin b5',
+  ],
+  'nicotinamide': ['nicotinamide', 'nicotinamida', '烟酰胺'],
+  'niacinNE': ['niacina', 'niacin', '烟酸', 'vitamina b3', 'vitamin b3'],
+  'choline': ['colina', 'choline', '胆碱'],
+  'copper': ['rame', 'cobre', 'copper', '铜'],
+  'manganese': ['manganese', 'manganeso', '锰'],
+  'molybdenum': ['molibdeno', 'molybdenum', '钼'],
+  'iodine': ['iodio', 'yodo', 'iodine', '碘'],
+  'selenium': ['selenio', 'selenium', '硒'],
+  'fluoride': ['fluoro', 'fluoride', '氟'],
+  'caffeine': ['caffeina', 'cafeína', 'caffeine', '咖啡因'],
+  'alcohol': ['alcol', 'alcohol', '酒精'],
+  'omega3EpaDha': ['epa+dha', 'epa + dha', 'omega-3', 'omega 3', '欧米伽3'],
+  'addedSugars': [
+    'zuccheri aggiunti',
+    'azúcares añadidos',
+    'added sugars',
+    '添加糖',
+  ],
+};
+
+class _NumberToken {
+  final int start;
+  final int end;
+  final double amount;
+  final String? unit;
+  const _NumberToken(this.start, this.end, this.amount, this.unit);
+}
+
+/// Pair nutrient aliases with their nearest number in [lower] (already
+/// lower-cased paste text). Returns nutrientId -> canonical-unit value.
+///
+/// Rules that keep OCR shuffles honest:
+///  * a number with an explicit unit (µg/mcg/mg/g/IU/UI) beats a bare
+///    number, and a µg value beats the parenthetical IU restatement;
+///  * percentages (NRV %) are never taken as amounts;
+///  * digits inside the alias itself (the 3 in D3, 12 in B12) and dose
+///    counts ("1 Compressa") are not amounts;
+///  * each number is claimed by at most one nutrient — the closest
+///    alias wins, so "200 µg / Vitamina K2 / 50 µg / Vitamina D3"
+///    pairs in order instead of both grabbing 200.
+Map<String, double> _scanSupplementNutrients(String lower) {
+  final text = lower.replaceAll('μ', 'µ');
+  // Alias occurrences (start, end, id). Word-boundary-ish: the alias
+  // must not be glued to other letters/digits on either side, except
+  // Chinese aliases which stand alone naturally.
+  final aliases = <(int, int, String)>[];
+  for (final entry in _supplementAliases.entries) {
+    for (final alias in entry.value) {
+      var from = 0;
+      while (true) {
+        final at = text.indexOf(alias, from);
+        if (at < 0) break;
+        final end = at + alias.length;
+        final beforeOk =
+            at == 0 || !RegExp(r'[a-zà-ÿ0-9]').hasMatch(text[at - 1]);
+        final afterOk =
+            end >= text.length ||
+            !RegExp(r'[a-zà-ÿ]').hasMatch(text[end]) ||
+            // "vitamina d3" must not also count as generic vitamin D.
+            (entry.key == 'vitaminD' && RegExp(r'[0-9]').hasMatch(text[end])
+                ? false
+                : true);
+        final digitAfterOk =
+            entry.key != 'vitaminD' ||
+            end >= text.length ||
+            !RegExp(r'[0-9]').hasMatch(text[end]);
+        if (beforeOk && afterOk && digitAfterOk) {
+          aliases.add((at, end, entry.key));
+        }
+        from = at + 1;
+      }
+    }
+  }
+  if (aliases.isEmpty) return const {};
+  // Drop alias occurrences fully inside a longer one (k2 inside
+  // "vitamina k2" is the same mention, not a second nutrient).
+  aliases.sort((a, b) => (b.$2 - b.$1).compareTo(a.$2 - a.$1));
+  final keptAliases = <(int, int, String)>[];
+  for (final alias in aliases) {
+    final inside = keptAliases.any(
+      (kept) => alias.$1 >= kept.$1 && alias.$2 <= kept.$2,
+    );
+    if (!inside) keptAliases.add(alias);
+  }
+
+  // Number tokens with optional unit.
+  final tokens = <_NumberToken>[];
+  final tokenPattern = RegExp(
+    r'(\d[\d.,]*)\s*(µg|mcg|ug|mg|g|iu|ui|%)?(?![a-zà-ÿ])',
+  );
+  for (final match in tokenPattern.allMatches(text)) {
+    final amount = _parseNumberToken(match.group(1)!);
+    if (amount == null) continue;
+    final unit = match.group(2);
+    if (unit == '%') continue; // NRV percentage, not an amount.
+    // Digits inside an alias (D3, B12, MK-7) are not amounts.
+    if (keptAliases.any((a) => match.start >= a.$1 && match.start < a.$2)) {
+      continue;
+    }
+    // Dose counts and pack sizes are not amounts.
+    final after = text.substring(
+      match.end,
+      (match.end + 16).clamp(0, text.length),
+    );
+    if (RegExp(
+      r'^\s*(compresse?|capsule|cápsulas?|tablets?|片|粒| capsule| softgel)',
+    ).hasMatch(after)) {
+      continue;
+    }
+    tokens.add(_NumberToken(match.start, match.end, amount, unit));
+  }
+  if (tokens.isEmpty) return const {};
+
+  // Candidate pairings scored by distance; explicit units and µg
+  // (over the IU restatement) get a head start.
+  final candidates = <(double, String, _NumberToken)>[];
+  for (final alias in keptAliases) {
+    for (final token in tokens) {
+      final distance = token.start >= alias.$2
+          ? token.start - alias.$2
+          : alias.$1 - token.end;
+      if (distance < 0 || distance > 80) continue;
+      var score = distance.toDouble();
+      if (token.unit == null) score += 40;
+      if (token.unit == 'iu' || token.unit == 'ui') score += 6;
+      // A value on a neighbouring line is the classic OCR shuffle;
+      // allow it, but prefer same-line pairings.
+      final between = text.substring(
+        alias.$2 <= token.start ? alias.$2 : token.end,
+        alias.$2 <= token.start ? token.start : alias.$1,
+      );
+      if (between.contains('\n')) score += 10;
+      candidates.add((score, alias.$3, token));
+    }
+  }
+  candidates.sort((a, b) => a.$1.compareTo(b.$1));
+  final result = <String, double>{};
+  final claimed = <_NumberToken>{};
+  for (final (_, id, token) in candidates) {
+    if (result.containsKey(id) || claimed.contains(token)) continue;
+    result[id] = _convertUnit(token.amount, token.unit, id);
+    claimed.add(token);
+  }
+  return result;
+}
+
+/// Per-tablet/capsule dose basis, e.g. "Dose giornaliera: 1
+/// Compressa", "per tablet", "每片". Returns (perDose, tabletsPerDose,
+/// label).
+(bool, double, String?) _detectDoseBasis(String lower) {
+  final patterns = <(RegExp, String)>[
+    (
+      RegExp(
+        r'dose giornaliera\s*[:：]?\s*(\d+(?:[.,]\d+)?)?\s*(compresse?|capsule|softgel)?',
+      ),
+      '每日剂量',
+    ),
+    (
+      RegExp(
+        r'dosis diaria\s*[:：]?\s*(\d+(?:[.,]\d+)?)?\s*(comprimidos?|cápsulas?)?',
+      ),
+      '每日剂量',
+    ),
+    (RegExp(r'(?:per|each)\s+(tablet|capsule|softgel|compressa)'), '每片'),
+    (RegExp(r'per\s+(compressa|capsula)'), '每片'),
+    (RegExp(r'每\s*(片|粒|颗)'), '每片'),
+    (
+      RegExp(r'(?:daily dose|dose per day)\s*[:：]?\s*(\d+(?:[.,]\d+)?)?'),
+      '每日剂量',
+    ),
+    (RegExp(r'contenuto per dose|per dose|por dosis|每份剂量'), '每份剂量'),
+  ];
+  for (final (pattern, label) in patterns) {
+    final match = pattern.firstMatch(lower);
+    if (match == null) continue;
+    var count = 1.0;
+    for (var i = 1; i <= match.groupCount; i++) {
+      final parsed = match.group(i) == null
+          ? null
+          : _parseNumberToken(match.group(i)!);
+      if (parsed != null && parsed > 0) {
+        count = parsed;
+        break;
+      }
+    }
+    return (true, count, label);
+  }
+  return (false, 1, null);
+}
 
 ParsedNutritionLabel _parseText(String input) {
   final warnings = <String>[];
@@ -542,16 +1101,61 @@ ParsedNutritionLabel _parseText(String input) {
     'zincMg': field('zincMg'),
     'cholesterolMg': field('cholesterolMg'),
     'vitaminCMg': field('vitaminCMg'),
-    'vitaminDUg': field('vitaminDUg'),
+    'vitaminDUg': null,
     'dryResidueMg': field('dryResidueMg'),
     'bicarbonateMg': field('bicarbonateMg'),
     'chlorideMg': field('chlorideMg'),
   };
 
+  // Supplement scan: multilingual names paired with their nearest
+  // number+unit (handles µg/mcg/IU/UI and OCR line shuffles). Split
+  // forms (K1/K2, D2/D3) and nutrients without a dedicated field ride
+  // extraNutrients100; generic D/C fill their dedicated fields.
+  final scanned = _scanSupplementNutrients(lower);
+  final extra = <String, double>{};
+  for (final entry in scanned.entries) {
+    switch (entry.key) {
+      case 'vitaminD':
+        values['vitaminDUg'] ??= entry.value;
+      case 'vitaminC':
+        values['vitaminCMg'] ??= entry.value;
+      default:
+        extra[entry.key] = entry.value;
+    }
+  }
+  // A bare "Vitamina K" does not say K1 or K2 — never guess the form.
+  if (!extra.containsKey('vitaminK1') &&
+      !extra.containsKey('vitaminK2') &&
+      RegExp(
+        r'vitamina k(?![12])|vitamin k(?![12])|维生素k(?![12])',
+      ).hasMatch(lower)) {
+    warnings.add('标签只写维生素K，未注明K1/K2，未自动归类，请在表单里手动填到K1或K2');
+  }
+
+  // Per-tablet dose basis ("Dose giornaliera: 1 Compressa"): values
+  // are per dose, not per 100. One tablet = one entry unit; a dose of
+  // N tablets is folded back to per-tablet so quantity = tablet count.
+  final (doseBasis, tabletsPerDose, doseLabel) = _detectDoseBasis(lower);
+  final per100 = RegExp(r'(por|per|每)\s*100\s*(g|ml|克|毫升)?').hasMatch(lower);
+  final perDose = doseBasis && !per100;
+  if (perDose) {
+    if (tabletsPerDose > 1) {
+      values = values.map(
+        (k, v) => MapEntry(k, v == null ? null : v / tabletsPerDose),
+      );
+      extra.updateAll((k, v) => v / tabletsPerDose);
+      if (kcal != null) kcal = kcal / tabletsPerDose;
+      if (kj != null) kj = kj / tabletsPerDose;
+    }
+    warnings.add(
+      '检测到每片剂量（${doseLabel ?? '每片'}）：数值按1片=1录入单位录入，'
+      '确认页已标注，添加时数量填片数',
+    );
+  }
+
   // Basis: per 100 g/ml is the EU default. If the paste only gives
   // per-serving values with a serving weight, scale to per-100.
-  final per100 = RegExp(r'(por|per|每)\s*100\s*(g|ml|克|毫升)?').hasMatch(lower);
-  if (!per100) {
+  if (!per100 && !perDose) {
     final serving = RegExp(
       r'(?:raci[oó]n|serving|porci[oó]n|每份|一份)[^\d]{0,20}(\d[\d.,]*)\s*(g|ml|克|毫升)',
     ).firstMatch(lower);
@@ -563,6 +1167,7 @@ ParsedNutritionLabel _parseText(String input) {
       kcal = kcal == null ? null : kcal * factor;
       kj = kj == null ? null : kj * factor;
       values = values.map((k, v) => MapEntry(k, v == null ? null : v * factor));
+      extra.updateAll((k, v) => v * factor);
       warnings.add('标签为每份 ${servingGrams.toStringAsFixed(0)}g/ml，已换算为每100g/ml');
     }
   }
@@ -590,6 +1195,19 @@ ParsedNutritionLabel _parseText(String input) {
       final value = values[key];
       if (value != null) {
         values[key] = value / 10;
+        scaledAny = true;
+      }
+    }
+    for (final key in const [
+      'copper',
+      'manganese',
+      'molybdenum',
+      'iodine',
+      'selenium',
+      'fluoride',
+    ]) {
+      if (extra.containsKey(key)) {
+        extra[key] = extra[key]! / 10;
         scaledAny = true;
       }
     }
@@ -668,6 +1286,11 @@ ParsedNutritionLabel _parseText(String input) {
     dryResidueMg100: values['dryResidueMg'],
     bicarbonateMg100: values['bicarbonateMg'],
     chlorideMg100: values['chlorideMg'],
+    extraNutrients100: extra,
+    perDose: perDose,
+    doseLabel: perDose ? (doseLabel ?? '每片') : null,
+    estimated:
+        (name?.contains('估算') ?? false) || RegExp(r'餐厅|整盘|估算').hasMatch(lower),
     warnings: warnings,
   );
   if (!label.hasAnyNutrient) {

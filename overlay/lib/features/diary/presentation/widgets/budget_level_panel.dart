@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_water_intake_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
@@ -44,7 +49,37 @@ class BudgetLevelPanel extends StatefulWidget {
 
 class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   bool _weekly = false;
+  // Large-text switch (feedback 13): default off (= unchanged),
+  // scales only this panel's text, persisted locally. Stored in
+  // its own Hive box so no existing box/key is touched.
+  bool _largeText = false;
+  static const _prefsBox = 'BudgetPanelPrefsBox';
+  static const _largeTextKey = 'budgetPanelLargeText';
   Future<_BudgetData>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLargeText();
+  }
+
+  Future<void> _loadLargeText() async {
+    try {
+      final box = await Hive.openBox<dynamic>(_prefsBox);
+      final v = box.get(_largeTextKey);
+      if (mounted && v is bool) setState(() => _largeText = v);
+    } catch (_) {
+      // No Hive in widget tests: keep default off.
+    }
+  }
+
+  Future<void> _setLargeText(bool v) async {
+    setState(() => _largeText = v);
+    try {
+      final box = await Hive.openBox<dynamic>(_prefsBox);
+      await box.put(_largeTextKey, v);
+    } catch (_) {}
+  }
 
   @override
   void didChangeDependencies() {
@@ -63,8 +98,20 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
 
   Future<_BudgetData> _load() async {
     double? weightKg;
+    BudgetSex sex = BudgetSex.male;
+    int? ageYears;
     try {
-      weightKg = (await locator<GetUserUsecase>().getUserData()).weightKG;
+      final user = await locator<GetUserUsecase>().getUserData();
+      weightKg = user.weightKG;
+      // Onboarding profile drives the definition table; nonBinary
+      // falls back to the male table unless a calories profile
+      // says female.
+      sex =
+          user.gender == UserGenderEntity.female ||
+              user.caloriesProfile == CaloriesProfileEntity.estrogenTypical
+          ? BudgetSex.female
+          : BudgetSex.male;
+      ageYears = user.age;
     } catch (_) {
       weightKg = null;
     }
@@ -90,7 +137,46 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
     } catch (_) {
       weekIntakes = widget.intakes;
     }
-    return _BudgetData(weightKg: weightKg, weekIntakes: weekIntakes);
+    // Quick-water entries (home chip) also count as measured
+    // drinking water in the diary total, so top and diary agree
+    // whichever way water was logged.
+    var quickWaterRecords = const <IntakeRecord>[];
+    try {
+      final anchor = widget.selectedDay ?? DateTime.now();
+      var offsetMinutes = 0;
+      try {
+        offsetMinutes = (await locator<GetConfigUsecase>().getConfig())
+            .dayStartOffsetTotalMinutes;
+      } catch (_) {}
+      final getWater = locator<GetWaterIntakeUsecase>();
+      final records = <IntakeRecord>[];
+      for (var offset = 0; offset < 7; offset++) {
+        final day = DateTime(
+          anchor.year,
+          anchor.month,
+          anchor.day,
+        ).subtract(Duration(days: offset));
+        for (final e in await getWater.getEntriesForDay(
+          day,
+          dayStartOffsetTotalMinutes: offsetMinutes,
+        )) {
+          records.add(
+            IntakeRecord(
+              date: e.dateTime,
+              amounts: {'water': e.amountMl.toDouble()},
+            ),
+          );
+        }
+      }
+      quickWaterRecords = records;
+    } catch (_) {}
+    return _BudgetData(
+      weightKg: weightKg,
+      weekIntakes: weekIntakes,
+      sex: sex,
+      ageYears: ageYears,
+      quickWaterRecords: quickWaterRecords,
+    );
   }
 
   @override
@@ -100,74 +186,145 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       builder: (context, snapshot) {
         final data = snapshot.data;
         final anchor = widget.selectedDay ?? DateTime.now();
+        final definitions = budgetDefinitionsFor(
+          weekly: _weekly,
+          sex: data?.sex ?? BudgetSex.male,
+          ageYears: data?.ageYears,
+        );
         final results = _weekly
             ? BudgetEngine.evaluateRolling7Days(
-                defaultWeeklyLevelDefinitions,
-                budgetRecordsFromIntakes(data?.weekIntakes ?? widget.intakes),
+                definitions,
+                [
+                  ...budgetRecordsFromIntakes(
+                    data?.weekIntakes ?? widget.intakes,
+                  ),
+                  ...?data?.quickWaterRecords,
+                ],
                 anchor,
                 bodyWeightKg: data?.weightKg,
               )
             : BudgetEngine.evaluateDay(
-                defaultDailyLevelDefinitions,
-                budgetRecordsFromIntakes(widget.intakes),
+                definitions,
+                [
+                  ...budgetRecordsFromIntakes(widget.intakes),
+                  ...?data?.quickWaterRecords,
+                ],
                 anchor,
                 bodyWeightKg: data?.weightKg,
               );
         final estimates = budgetEstimatesFromIntakes(
           _weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes,
         );
+        final split = vitaminSplitTotals(
+          _weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes,
+        );
         return AppCard(
           child: Padding(
             padding: const EdgeInsets.all(Dimens.spacing16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '营养预算（1到7级）',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(
+                  MediaQuery.textScalerOf(context).scale(1) *
+                      (_largeText ? 1.35 : 1.0),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '营养预算（1到7级）',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                       ),
-                    ),
-                    Semantics(
-                      identifier: 'budget-panel-window-toggle',
-                      child: SegmentedButton<bool>(
-                        segments: const [
-                          ButtonSegment(value: false, label: Text('每日')),
-                          ButtonSegment(value: true, label: Text('每周')),
-                        ],
-                        selected: {_weekly},
-                        onSelectionChanged: (s) =>
-                            setState(() => _weekly = s.first),
+                      Semantics(
+                        identifier: 'budget-panel-window-toggle',
+                        child: SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(value: false, label: Text('每日')),
+                            ButtonSegment(value: true, label: Text('每周')),
+                          ],
+                          selected: {_weekly},
+                          onSelectionChanged: (s) =>
+                              setState(() => _weekly = s.first),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: Dimens.spacing8),
-                Text(
-                  _weekly
-                      ? '滚动7天累计，按周预算核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。'
-                      : '按全天累计，到上限即止；纯上限项不用凑足。能量百分比项（饱和脂肪、总脂肪、碳水、添加糖等）按全天参考2000 kcal换算，不随已记录能量缩。',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                Text(
-                  '估算另计行按食物类型比例估算，非实测；污染物、维K1、叶酸、碘、硒等无可靠代理，不估算。水为总水2.5L（含食物水分，EFSA），首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                for (final level in results)
-                  if (level.nutrients.isNotEmpty) ...[
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '大字（仅放大本面板）',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Semantics(
+                        identifier: 'budget-panel-large-text-toggle',
+                        container: true,
+                        child: Switch(
+                          value: _largeText,
+                          onChanged: _setLargeText,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: Dimens.spacing8),
+                  Text(
+                    _weekly
+                        ? '滚动7天累计，按周预算核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。'
+                        : '按全天累计，到上限即止；纯上限项不用凑足。能量百分比项（饱和脂肪、总脂肪、碳水、添加糖等）按全天参考2000 kcal换算，不随已记录能量缩。',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    '估算另计行按食物类别比例估算（含牛奶B2/B12等标签外维生素/矿物质、食物含水），非实测、不混入判定；污染物、维K1/K2、叶酸、碘、硒、咖啡因、酒精无可靠代理，不估算。水为总水2.5L（含食物水分，EFSA），首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  for (final level in results)
+                    if (level.nutrients.isNotEmpty) ...[
+                      const SizedBox(height: Dimens.spacing12),
+                      Text(
+                        '${level.definition.level}级 · ${level.definition.name}',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      for (final r in level.nutrients)
+                        _BudgetRow(
+                          result: r,
+                          estimate: estimates[r.nutrientId],
+                        ),
+                    ],
+                  if (split.hasAny) ...[
                     const SizedBox(height: Dimens.spacing12),
                     Text(
-                      '${level.definition.level}级 · ${level.definition.name}',
+                      '维生素D分型与K2（单独累计）',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    for (final r in level.nutrients)
-                      _BudgetRow(result: r, estimate: estimates[r.nutrientId]),
+                    Text(
+                      '维D2 ${split.d2Ug.toStringAsFixed(1)}µg · '
+                      '维D3 ${split.d3Ug.toStringAsFixed(1)}µg'
+                      '${split.dUnspecifiedUg > 0 ? ' · 未分型 ${split.dUnspecifiedUg.toStringAsFixed(1)}µg' : ''}'
+                      ' · EFSA等值合计 ${split.dTotalEfsaUg.toStringAsFixed(1)}µg（判定口径）',
+                    ),
+                    Text(
+                      '效力估算 ${split.potencyEstimateUg.toStringAsFixed(1)}µg'
+                      '（D2按0.55折算，仅估算显示，不影响判定）',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    // K2: amount only, no progress bar, no target —
+                    // EFSA set no reference value for K2 and it is
+                    // never merged into the K1 verdict.
+                    Text(
+                      '维生素K2 ${split.k2Ug.toStringAsFixed(1)}µg · 无官方参考值'
+                      '（EFSA未设，不并入K1判定）',
+                    ),
                   ],
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -179,7 +336,16 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
 class _BudgetData {
   final double? weightKg;
   final List<IntakeEntity> weekIntakes;
-  const _BudgetData({required this.weightKg, required this.weekIntakes});
+  final BudgetSex sex;
+  final int? ageYears;
+  final List<IntakeRecord> quickWaterRecords;
+  const _BudgetData({
+    required this.weightKg,
+    required this.weekIntakes,
+    this.sex = BudgetSex.male,
+    this.ageYears,
+    this.quickWaterRecords = const [],
+  });
 }
 
 class _BudgetRow extends StatelessWidget {
@@ -247,8 +413,12 @@ class _BudgetRow extends StatelessWidget {
             ),
           if (estimate != null)
             Text(
-              '估算另计 ${_fmt(estimate!.total)}$unit'
-              '（${estimate!.records}条按食物类型比例估算，非实测）',
+              r.nutrientId == 'water'
+                  ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
+                        '（${estimate!.records}条按食物类别含水比例估算，非实测；'
+                        '上方实测为饮水/液体）'
+                  : '估算另计 ${_fmt(estimate!.total)}$unit'
+                        '（${estimate!.records}条按食物类型比例估算，非实测）',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

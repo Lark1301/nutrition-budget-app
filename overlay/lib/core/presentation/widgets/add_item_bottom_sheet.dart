@@ -35,11 +35,23 @@ class AddItemBottomSheet extends StatefulWidget {
 }
 
 class _AddItemBottomSheetState extends State<AddItemBottomSheet> {
-  // The two top entries split food from supplements: "add food" expands
-  // the meal-type tiles below (expanded by default, so logging food
-  // costs no extra tap), "add supplement" goes straight to the
-  // supplement add screen, whose entries count 100% supplement-side.
-  bool _foodExpanded = true;
+  // The two top entries behave identically: both jump straight to
+  // their add screen. "Add food" opens the suggested meal type (or
+  // the one the time of day suggests); the meal tiles below remain
+  // for picking a different meal explicitly. Previously "add food"
+  // only toggled the tile list, which read as "tap does nothing"
+  // next to supplement's direct jump.
+  AddMealType get _defaultFoodType {
+    final suggested = widget.suggestedType;
+    if (suggested != null && suggested != IntakeTypeEntity.supplement) {
+      return AddMealExtension.fromIntakeTypeEntity(suggested);
+    }
+    final hour = DateTime.now().hour;
+    if (hour < 10) return AddMealType.breakfastType;
+    if (hour < 15) return AddMealType.lunchType;
+    if (hour < 21) return AddMealType.dinnerType;
+    return AddMealType.snackType;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,12 +80,8 @@ class _AddItemBottomSheetState extends State<AddItemBottomSheet> {
                       identifier: 'add-item-food',
                       child: FilledButton.icon(
                         onPressed: () =>
-                            setState(() => _foodExpanded = !_foodExpanded),
-                        icon: Icon(
-                          _foodExpanded
-                              ? Icons.expand_less
-                              : Icons.restaurant_outlined,
-                        ),
+                            _showAddItemScreen(context, _defaultFoodType),
+                        icon: const Icon(Icons.restaurant_outlined),
                         label: Text(S.of(context).addFoodLabel),
                       ),
                     ),
@@ -129,7 +137,7 @@ class _AddItemBottomSheetState extends State<AddItemBottomSheet> {
               ),
               const Divider(indent: 16, endIndent: 16),
             ],
-            if (_foodExpanded) ...[
+            ...[
               Semantics(
                 identifier: 'add-item-breakfast',
                 child: ListTile(

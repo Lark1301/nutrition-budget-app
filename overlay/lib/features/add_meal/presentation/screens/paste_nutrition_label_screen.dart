@@ -14,6 +14,8 @@ import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/bloc/edit_meal_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
@@ -63,49 +65,29 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   final _kcalController = TextEditingController();
   final _kjController = TextEditingController();
 
-  /// Per-100 nutrient fields other than energy, keyed by field id.
-  final Map<String, TextEditingController> _fields = {
-    for (final id in _fieldDefs.keys) id: TextEditingController(),
-  };
-
-  static const _fieldDefs = <String, String>{
-    'carbohydrates': '碳水化合物 (g)',
-    'sugars': '糖 (g)',
-    'fat': '脂肪 (g)',
-    'saturatedFat': '饱和脂肪 (g)',
-    'fiber': '膳食纤维 (g)',
-    'protein': '蛋白质 (g)',
-    'salt': '盐 (g)',
-    'sodiumMg': '钠 (mg)',
-    'transFat': '反式脂肪 (g)',
-    'cholesterolMg': '胆固醇 (mg)',
-    'potassiumMg': '钾 (mg)',
-    'calciumMg': '钙 (mg)',
-    'magnesiumMg': '镁 (mg)',
-    'phosphorusMg': '磷 (mg)',
-    'ironMg': '铁 (mg)',
-    'zincMg': '锌 (mg)',
-    'vitaminCMg': '维生素C (mg)',
-    'vitaminDUg': '维生素D (µg)',
-    'dryResidueMg': '干残渣 (mg)',
-    'bicarbonateMg': '碳酸氢盐 (mg)',
-    'chlorideMg': '氯化物 (mg)',
-  };
-
-  static const _coreFields = [
-    'carbohydrates',
-    'sugars',
-    'fat',
-    'saturatedFat',
-    'fiber',
-    'protein',
-    'salt',
-  ];
+  /// Per-100 nutrient fields other than energy: the full grouped
+  /// catalog (macro / mineral / vitamin / other, K1/K2 and D2/D3
+  /// separate), keyed by budget nutrientId.
+  final Map<String, TextEditingController> _fields = createNutrientControllers(
+    null,
+  );
 
   String _provider = nutritionLabelAiProviders.first;
   String _unit = 'g';
   List<String> _warnings = const [];
   bool _parsed = false;
+
+  /// Per-tablet dose basis from the paste: form values are per tablet
+  /// (1 tablet = 1 entry unit) and are converted on save.
+  bool _perDose = false;
+  String? _doseLabel;
+
+  /// Restaurant-mode estimate + estimated plate grams to confirm.
+  bool _estimated = false;
+  double? _servingGrams;
+
+  /// Paste mode: nutrition label vs restaurant whole-plate estimate.
+  bool _restaurantMode = false;
   bool _saving = false;
   bool _syncingEnergy = false;
 
@@ -170,9 +152,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     _barcodeController.dispose();
     _kcalController.dispose();
     _kjController.dispose();
-    for (final controller in _fields.values) {
-      controller.dispose();
-    }
+    disposeNutrientControllers(_fields);
     super.dispose();
   }
 
@@ -209,27 +189,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         ? ''
         : _trimNumber(UnitCalc.kcalToKj(n.energyKcal100!));
     _syncingEnergy = false;
-    _fields['carbohydrates']!.text = _fieldText(n.carbohydrates100);
-    _fields['sugars']!.text = _fieldText(n.sugars100);
-    _fields['fat']!.text = _fieldText(n.fat100);
-    _fields['saturatedFat']!.text = _fieldText(n.saturatedFat100);
-    _fields['fiber']!.text = _fieldText(n.fiber100);
-    _fields['protein']!.text = _fieldText(n.proteins100);
-    _fields['salt']!.text = _fieldText(n.salt100);
-    _fields['sodiumMg']!.text = _fieldText(n.sodium100);
-    _fields['transFat']!.text = _fieldText(n.transFat100);
-    _fields['cholesterolMg']!.text = _fieldText(n.cholesterol100);
-    _fields['potassiumMg']!.text = _fieldText(n.potassium100);
-    _fields['calciumMg']!.text = _fieldText(n.calcium100);
-    _fields['magnesiumMg']!.text = _fieldText(n.magnesium100);
-    _fields['phosphorusMg']!.text = _fieldText(n.phosphorus100);
-    _fields['ironMg']!.text = _fieldText(n.iron100);
-    _fields['zincMg']!.text = _fieldText(n.zinc100);
-    _fields['vitaminCMg']!.text = _fieldText(n.vitaminC100);
-    _fields['vitaminDUg']!.text = _fieldText(n.vitaminD100);
-    _fields['dryResidueMg']!.text = _fieldText(n.dryResidue100);
-    _fields['bicarbonateMg']!.text = _fieldText(n.bicarbonate100);
-    _fields['chlorideMg']!.text = _fieldText(n.chloride100);
+    fillNutrientControllers(_fields, n);
+    _fields['energy']!.text = _fieldText(n.energyKcal100);
   }
 
   void _fillMissingRequiredWithZero() {
@@ -248,6 +209,10 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     setState(() {
       _parsed = true;
       _warnings = parsed.warnings;
+      _perDose = parsed.perDose;
+      _doseLabel = parsed.doseLabel;
+      _estimated = parsed.estimated;
+      _servingGrams = parsed.servingGrams;
       if (parsed.name != null && parsed.name!.isNotEmpty) {
         _nameController.text = parsed.name!;
       }
@@ -293,14 +258,21 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
 
   Future<void> _copyPrompt() async {
     await Clipboard.setData(
-      ClipboardData(text: nutritionLabelAiPrompt(_provider)),
+      ClipboardData(
+        text: _restaurantMode
+            ? restaurantMealAiPrompt(_provider)
+            : nutritionLabelAiPrompt(_provider),
+      ),
     );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '提示词已复制。去 $_provider 粘贴提示词并上传营养标签照片，'
-          '再把返回的 JSON 粘回本页',
+          _restaurantMode
+              ? '餐厅模式提示词已复制。去 $_provider 粘贴并上传整盘照片'
+                    '（带筷子/手等参照物），再把返回的 JSON 粘回本页'
+              : '提示词已复制。去 $_provider 粘贴提示词并上传营养标签照片，'
+                    '再把返回的 JSON 粘回本页',
         ),
       ),
     );
@@ -321,65 +293,51 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               ? initial.code
               : IdGenerator.getUniqueID());
     final base = initial?.nutriments ?? MealNutrimentsEntity.empty();
-    // Required four: a blank field keeps the existing value when
-    // there is one (never clears a custom food's data), otherwise it
-    // is an explicit 0 — the user is confirming this form, so nothing
-    // stays locked as "missing".
-    double required(double? value, double? baseValue) =>
-        value ?? baseValue ?? 0;
-    final salt = _number(_fields['salt']!) ?? base.salt100;
-    var sodium = _number(_fields['sodiumMg']!) ?? base.sodium100;
-    sodium ??= salt == null ? null : salt * 400;
+    // Catalog values from the grouped form; blank keeps the base
+    // value (supplementing never wipes), required four fall back to
+    // an explicit 0 so nothing stays locked as "missing".
+    final values = nutrientValuesFromEntity(base);
+    final formValues = readNutrientControllers(
+      _fields,
+      excludeIds: const {'energy'},
+    );
+    for (final entry in formValues.entries) {
+      if (entry.value != null) values[entry.key] = entry.value;
+    }
+    values['energy'] = _number(_kcalController) ?? base.energyKcal100 ?? 0;
+    for (final id in const ['carbohydrates', 'fat', 'protein']) {
+      values[id] ??= 0;
+    }
+    // Per-tablet dose: the form shows per-tablet amounts and quantity
+    // 1 must mean 1 tablet, so stored per-100 values are x100 and the
+    // serving is 1 entry unit. The confirmation banner says so.
+    if (_perDose) {
+      values.updateAll((_, v) => v == null ? null : v * 100);
+    }
+    final name = _nameController.text.trim();
     return MealEntity(
       code: code,
-      name: _nameController.text.trim(),
+      name: _estimated && !name.contains('估算') ? '【估算】$name' : name,
       brands: _brandsController.text.trim().isEmpty
           ? initial?.brands
           : _brandsController.text.trim(),
       thumbnailImageUrl: initial?.thumbnailImageUrl,
       mainImageUrl: initial?.mainImageUrl,
       url: initial?.url,
-      mealQuantity: initial?.mealQuantity,
+      mealQuantity: _perDose
+          ? '1'
+          : (_servingGrams?.toString() ?? initial?.mealQuantity),
       mealUnit: _unit,
-      servingQuantity: initial?.servingQuantity,
+      servingQuantity: _perDose
+          ? 1
+          : (_servingGrams ?? initial?.servingQuantity),
       servingUnit: _unit,
-      servingSize: initial?.servingSize,
-      nutriments: MealNutrimentsEntity(
-        energyKcal100: required(_number(_kcalController), base.energyKcal100),
-        carbohydrates100: required(
-          _number(_fields['carbohydrates']!),
-          base.carbohydrates100,
-        ),
-        fat100: required(_number(_fields['fat']!), base.fat100),
-        proteins100: required(_number(_fields['protein']!), base.proteins100),
-        sugars100: _number(_fields['sugars']!) ?? base.sugars100,
-        saturatedFat100:
-            _number(_fields['saturatedFat']!) ?? base.saturatedFat100,
-        fiber100: _number(_fields['fiber']!) ?? base.fiber100,
-        monounsaturatedFat100: base.monounsaturatedFat100,
-        polyunsaturatedFat100: base.polyunsaturatedFat100,
-        transFat100: _number(_fields['transFat']!) ?? base.transFat100,
-        cholesterol100:
-            _number(_fields['cholesterolMg']!) ?? base.cholesterol100,
-        sodium100: sodium,
-        salt100: salt ?? (sodium == null ? null : sodium * 2.5 / 1000),
-        potassium100: _number(_fields['potassiumMg']!) ?? base.potassium100,
-        magnesium100: _number(_fields['magnesiumMg']!) ?? base.magnesium100,
-        calcium100: _number(_fields['calciumMg']!) ?? base.calcium100,
-        iron100: _number(_fields['ironMg']!) ?? base.iron100,
-        zinc100: _number(_fields['zincMg']!) ?? base.zinc100,
-        phosphorus100: _number(_fields['phosphorusMg']!) ?? base.phosphorus100,
-        vitaminA100: base.vitaminA100,
-        vitaminC100: _number(_fields['vitaminCMg']!) ?? base.vitaminC100,
-        vitaminD100: _number(_fields['vitaminDUg']!) ?? base.vitaminD100,
-        vitaminB6100: base.vitaminB6100,
-        vitaminB12100: base.vitaminB12100,
-        niacin100: base.niacin100,
-        dryResidue100: _number(_fields['dryResidueMg']!) ?? base.dryResidue100,
-        bicarbonate100:
-            _number(_fields['bicarbonateMg']!) ?? base.bicarbonate100,
-        chloride100: _number(_fields['chlorideMg']!) ?? base.chloride100,
-      ),
+      servingSize: _perDose
+          ? '1片'
+          : (_estimated && _servingGrams != null
+                ? '整盘约${_servingGrams!.toStringAsFixed(0)}g（估算）'
+                : initial?.servingSize),
+      nutriments: nutrimentsFromNutrientValues(values, base: base),
       source: MealSourceEntity.custom,
       localImagePath: initial?.localImagePath,
       detailed: true,
@@ -532,9 +490,31 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           ),
           const SizedBox(height: Dimens.spacing4),
           const Text('kcal 与 kJ 自动换算（1 kcal = 4.184 kJ），填任意一个即可。'),
-          for (final id in _coreFields) ...[
+          if (_perDose) ...[
             const SizedBox(height: Dimens.spacing12),
-            _numberField(_fields[id]!, _fieldDefs[id]!),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(Dimens.spacing12),
+                child: Text(
+                  '每片剂量（${_doseLabel ?? '每片'}）：下方数值是每片含量，'
+                  '已按 1片 = 1录入单位处理。保存后添加时数量填片数'
+                  '（1 = 1片，2 = 2片）。',
+                ),
+              ),
+            ),
+          ],
+          if (_estimated) ...[
+            const SizedBox(height: Dimens.spacing12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(Dimens.spacing12),
+                child: Text(
+                  '餐厅模式估算：全部数值为估算'
+                  '${_servingGrams == null ? '' : '，整盘约 ${_servingGrams!.toStringAsFixed(0)}g'}。'
+                  '请确认实际份量（吃了多少克）后再保存入账，名称已标【估算】。',
+                ),
+              ),
+            ),
           ],
           const SizedBox(height: Dimens.spacing12),
           Semantics(
@@ -545,17 +525,11 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               label: const Text('这是水 / 缺失项全填 0'),
             ),
           ),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('更多营养素'),
-            children: [
-              for (final id in _fieldDefs.keys.where(
-                (id) => !_coreFields.contains(id),
-              )) ...[
-                _numberField(_fields[id]!, _fieldDefs[id]!),
-                const SizedBox(height: Dimens.spacing12),
-              ],
-            ],
+          const SizedBox(height: Dimens.spacing12),
+          NutrientGroupsForm(
+            controllers: _fields,
+            excludeIds: const {'energy'},
+            helperText: _perDose ? '每片含量' : '每 100$_unit',
           ),
           const SizedBox(height: Dimens.spacing16),
           Semantics(
@@ -597,9 +571,37 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         ),
         const SizedBox(height: Dimens.spacing8),
         const Text(
-          '方式二（AI）：选一个 AI，复制固定提示词，去该 AI 里粘贴提示词并上传标签照片，'
+          '方式二（AI）：选一个 AI，复制固定提示词，去该 AI 里粘贴提示词并上传照片，'
           '把它返回的 JSON 粘回本页。本 app 不调用 AI、不上传照片。',
         ),
+        const SizedBox(height: Dimens.spacing12),
+        Semantics(
+          identifier: 'paste-label-mode',
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(
+                value: false,
+                icon: Icon(Icons.label_rounded),
+                label: Text('营养标签'),
+              ),
+              ButtonSegment(
+                value: true,
+                icon: Icon(Icons.restaurant_rounded),
+                label: Text('餐厅模式（整盘估算）'),
+              ),
+            ],
+            selected: {_restaurantMode},
+            onSelectionChanged: (selection) =>
+                setState(() => _restaurantMode = selection.first),
+          ),
+        ),
+        if (_restaurantMode) ...[
+          const SizedBox(height: Dimens.spacing8),
+          const Text(
+            '拍整盘并带参照物（筷子/手/餐盘直径），AI 拆食材估克重并给区间，'
+            '全部标估算；解析后请确认实际份量（吃了多少克）再入账。',
+          ),
+        ],
         const SizedBox(height: Dimens.spacing12),
         Wrap(
           spacing: Dimens.spacing8,
@@ -622,7 +624,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           child: OutlinedButton.icon(
             onPressed: _copyPrompt,
             icon: const Icon(Icons.copy_rounded),
-            label: Text('复制给 $_provider 的提示词'),
+            label: Text(
+              _restaurantMode ? '复制餐厅模式提示词给 $_provider' : '复制给 $_provider 的提示词',
+            ),
           ),
         ),
         const SizedBox(height: Dimens.spacing12),

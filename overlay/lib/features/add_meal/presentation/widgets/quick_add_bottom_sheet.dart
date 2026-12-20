@@ -15,8 +15,9 @@ import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/core/utils/sheet_bottom_inset.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
-import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
@@ -63,16 +64,11 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   final _fatController = TextEditingController();
   final _proteinController = TextEditingController();
   final _amountController = TextEditingController(text: '100');
-  // Mineral label fields (mg, same basis as the rest of the form).
-  final _sodiumController = TextEditingController();
-  final _calciumController = TextEditingController();
-  final _magnesiumController = TextEditingController();
-  final _potassiumController = TextEditingController();
-  final _ironController = TextEditingController();
-  final _zincController = TextEditingController();
-  final _dryResidueController = TextEditingController();
-  final _bicarbonateController = TextEditingController();
-  final _chlorideController = TextEditingController();
+
+  /// Full grouped catalog fields (macro/mineral/vitamin/other),
+  /// same basis as the rest of the form.
+  final Map<String, TextEditingController> _nutrientControllers =
+      createNutrientControllers(null);
 
   bool _saving = false;
 
@@ -91,7 +87,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     _energyController.addListener(_onRequiredFieldChanged);
     _amountController.addListener(_onRequiredFieldChanged);
     // Live salt-equivalent helper under the sodium field.
-    _sodiumController.addListener(_onRequiredFieldChanged);
+    _nutrientControllers['sodium']!.addListener(_onRequiredFieldChanged);
     // The button reads "Add" or "Add to list" from the list's state, which
     // a food arriving from a + changes while the sheet is open.
     widget.logTray?.addListener(_onTrayChanged);
@@ -108,15 +104,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     _fatController.dispose();
     _proteinController.dispose();
     _amountController.dispose();
-    _sodiumController.dispose();
-    _calciumController.dispose();
-    _magnesiumController.dispose();
-    _potassiumController.dispose();
-    _ironController.dispose();
-    _zincController.dispose();
-    _dryResidueController.dispose();
-    _bicarbonateController.dispose();
-    _chlorideController.dispose();
+    disposeNutrientControllers(_nutrientControllers);
     super.dispose();
   }
 
@@ -246,26 +234,16 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     final amountBase = _amountBase;
     double? per100(double? value) =>
         value == null ? null : (_per100 ? value : value * 100 / amountBase);
-    final nutriments = MealNutrimentsEntity(
-      energyKcal100: per100(kcal),
-      carbohydrates100: per100(carbs),
-      fat100: per100(fat),
-      proteins100: per100(protein),
-      sugars100: null,
-      saturatedFat100: null,
-      fiber100: null,
-      // Sodium is canonical; no salt value is stored alongside it,
-      // so nothing double-counts (salt is a display conversion).
-      sodium100: per100(_parsed(_sodiumController)),
-      calcium100: per100(_parsed(_calciumController)),
-      magnesium100: per100(_parsed(_magnesiumController)),
-      potassium100: per100(_parsed(_potassiumController)),
-      iron100: per100(_parsed(_ironController)),
-      zinc100: per100(_parsed(_zincController)),
-      dryResidue100: per100(_parsed(_dryResidueController)),
-      bicarbonate100: per100(_parsed(_bicarbonateController)),
-      chloride100: per100(_parsed(_chlorideController)),
+    final values = readNutrientControllers(
+      _nutrientControllers,
+      excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},
     );
+    values['energy'] = kcal;
+    values['carbohydrates'] = carbs;
+    values['fat'] = fat;
+    values['protein'] = protein;
+    values.updateAll((_, v) => per100(v));
+    final nutriments = nutrimentsFromNutrientValues(values);
     final meal = MealEntity(
       code: IdGenerator.getUniqueID(),
       name: title,
@@ -453,76 +431,10 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
                 ),
               ],
             ),
-            ExpansionTile(
-              title: Text(s.quickAddMineralsHint),
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(top: 4),
-              children: [
-                _field(
-                  controller: _sodiumController,
-                  identifier: 'quick-add-sodium',
-                  label: '${s.sodiumLabel} (mg)',
-                  isRequired: false,
-                  numeric: true,
-                  helperText: _sodiumSaltHelper(),
-                ),
-                _field(
-                  controller: _calciumController,
-                  identifier: 'quick-add-calcium',
-                  label: '${s.calciumLabel} (mg)',
-                  isRequired: false,
-                  numeric: true,
-                ),
-                _field(
-                  controller: _magnesiumController,
-                  identifier: 'quick-add-magnesium',
-                  label: '${s.magnesiumLabel} (mg)',
-                  isRequired: false,
-                  numeric: true,
-                ),
-                _field(
-                  controller: _potassiumController,
-                  identifier: 'quick-add-potassium',
-                  label: '${s.potassiumLabel} (mg)',
-                  isRequired: false,
-                  numeric: true,
-                ),
-                _field(
-                  controller: _dryResidueController,
-                  identifier: 'quick-add-dry-residue',
-                  label: '${s.dryResidueLabel} (mg)',
-                  isRequired: false,
-                  numeric: true,
-                ),
-                _field(
-                  controller: _bicarbonateController,
-                  identifier: 'quick-add-bicarbonate',
-                  label: '${s.bicarbonateLabel} (mg)',
-                  isRequired: false,
-                  numeric: true,
-                ),
-                _field(
-                  controller: _chlorideController,
-                  identifier: 'quick-add-chloride',
-                  label: '${s.chlorideLabel} (mg)',
-                  isRequired: false,
-                  numeric: true,
-                ),
-                _field(
-                  controller: _ironController,
-                  identifier: 'quick-add-iron',
-                  label: '${s.ironLabel} (mg)',
-                  isRequired: false,
-                  numeric: true,
-                ),
-                _field(
-                  controller: _zincController,
-                  identifier: 'quick-add-zinc',
-                  label: '${s.zincLabel} (mg)',
-                  isRequired: false,
-                  numeric: true,
-                ),
-              ],
+            const Text('全部营养素（分组折叠，与1–7级预算对齐，K1/K2、D2/D3分开）'),
+            NutrientGroupsForm(
+              controllers: _nutrientControllers,
+              excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},
             ),
             const SizedBox(height: 16),
             Semantics(
@@ -556,17 +468,6 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
         ),
       ),
     );
-  }
-
-  /// Sodium is canonical; salt is only its display conversion
-  /// (salt g = sodium mg x 2.5 / 1000), never stored or accumulated
-  /// a second time.
-  String? _sodiumSaltHelper() {
-    final sodiumMg = _parsed(_sodiumController);
-    if (sodiumMg == null) return null;
-    final saltG = sodiumMg * 2.5 / 1000;
-    final salt = saltG.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '');
-    return '≈ $salt g salt';
   }
 
   Widget _field({
