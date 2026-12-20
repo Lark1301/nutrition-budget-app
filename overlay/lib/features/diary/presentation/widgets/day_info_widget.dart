@@ -278,14 +278,6 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 selectedDay: widget.selectedDay,
                 trackedDay: widget.trackedDayEntity,
               ),
-            // 1-to-7 level nutrition budget panel (GY framework).
-            if (_allIntakes.isNotEmpty) ...[
-              const SizedBox(height: Dimens.spacing8),
-              BudgetLevelPanel(
-                intakes: _allIntakes,
-                selectedDay: widget.selectedDay,
-              ),
-            ],
             if (widget.showActivityTracking) ...[
               const SizedBox(height: Dimens.spacing8),
               ActivityVerticalList(
@@ -408,6 +400,16 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 onSortTypeChanged: (sort) =>
                     _setSortFor(IntakeTypeEntity.snack, sort),
               ),
+            // 1-to-7 level nutrition budget panel (GY framework).
+            // Always shown (even on an empty day, totals read 0) so the
+            // panel is discoverable before the first entry is logged.
+            ...[
+              const SizedBox(height: Dimens.spacing8),
+              BudgetLevelPanel(
+                intakes: _allIntakes,
+                selectedDay: widget.selectedDay,
+              ),
+            ],
             const SizedBox(height: Dimens.spacing16),
           ],
         ),

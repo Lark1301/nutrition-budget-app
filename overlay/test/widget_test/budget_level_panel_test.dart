@@ -63,4 +63,21 @@ void main() {
     await tester.pump();
     expect(find.textContaining('滚动7天累计'), findsOneWidget);
   });
+
+  testWidgets('budget panel renders on an empty day', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: BudgetLevelPanel(
+              intakes: const [],
+              selectedDay: DateTime(2026, 12, 20),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('营养预算（1到7级）'), findsOneWidget);
+  });
 }
