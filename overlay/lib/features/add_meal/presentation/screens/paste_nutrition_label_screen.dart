@@ -472,7 +472,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     if (barcode.isNotEmpty && !isBarcodeFormatValid(barcode)) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('条码应为 8–14 位数字，或留空')));
+      ).showSnackBar(const SnackBar(content: Text('条码应为 6–20 位字母或数字，或留空')));
       return;
     }
     final plausibilityErrors = _computePlausibilityErrors();
@@ -580,8 +580,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           const SizedBox(height: Dimens.spacing12),
           _textField(
             _barcodeController,
-            '条码数字（可空，填了下次扫码优先用这一版）',
-            keyboardType: TextInputType.number,
+            '条码（可空，支持字母，填了下次扫码优先用这一版）',
+            keyboardType: TextInputType.text,
             identifier: 'paste-label-barcode',
           ),
           const SizedBox(height: Dimens.spacing12),

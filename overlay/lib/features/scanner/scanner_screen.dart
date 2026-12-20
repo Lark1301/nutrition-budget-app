@@ -177,7 +177,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                     ),
                     const SizedBox(height: Dimens.spacing16),
                     const Text(
-                      '扫码失败或查不到这个产品时，可以改手动输入条码数字，'
+                      '扫码失败或查不到这个产品时，可以改手动输入条码，'
                       '或拍照粘贴营养标签手动建这个食物。',
                       textAlign: TextAlign.center,
                     ),
@@ -195,7 +195,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                           ),
                         ),
                         icon: const Icon(Icons.keyboard_rounded),
-                        label: const Text('手动输入条码数字'),
+                        label: const Text('手动输入条码'),
                       ),
                     ),
                     if (!_pickMode) ...[
@@ -273,7 +273,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                   padding: EdgeInsets.all(Dimens.spacing24),
                   child: Text(
                     '相机扫码不可用（iOS Safari 扫码受限）。'
-                    '请改用下方「手动输入条码数字」。',
+                    '请改用下方「手动输入条码」。',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -320,8 +320,8 @@ class _ScannerScreenState extends State<ScannerScreen>
               children: [
                 Text(
                   _showNoDetectHint
-                      ? '扫码无反应？iOS Safari 扫码受限，请改手动输入条码数字。'
-                      : '对准条码扫描；扫不出时可手动输入条码数字。',
+                      ? '扫码无反应？iOS Safari 扫码受限，请改手动输入条码。'
+                      : '对准条码扫描；扫不出时可手动输入条码。',
                   textAlign: TextAlign.center,
                   style: _showNoDetectHint
                       ? TextStyle(
@@ -341,7 +341,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                       ),
                     ),
                     icon: const Icon(Icons.keyboard_rounded),
-                    label: const Text('手动输入条码数字'),
+                    label: const Text('手动输入条码'),
                     onPressed: () => _showManualEntryDialog(context),
                   ),
                 ),
@@ -402,10 +402,11 @@ class _ScannerScreenState extends State<ScannerScreen>
             child: TextField(
               controller: controller,
               autofocus: true,
-              keyboardType: TextInputType.number,
+              keyboardType: TextInputType.text,
+              textCapitalization: TextCapitalization.characters,
               inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(14),
+                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+                LengthLimitingTextInputFormatter(20),
               ],
               decoration: InputDecoration(
                 hintText: S.of(dialogContext).scannerManualEntryFieldHint,
@@ -432,7 +433,9 @@ class _ScannerScreenState extends State<ScannerScreen>
     if (!mounted) return;
     if (submitted == null || submitted.isEmpty) return;
 
-    if (!isValidBarcodeCheckDigit(submitted)) {
+    // Alphanumeric warehouse codes (FNSKU) have no check digit.
+    if (RegExp(r'^\d+$').hasMatch(submitted) &&
+        !isValidBarcodeCheckDigit(submitted)) {
       rootMessenger.showSnackBar(SnackBar(content: Text(invalidMessage)));
       return;
     }

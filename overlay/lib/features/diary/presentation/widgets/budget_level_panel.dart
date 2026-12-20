@@ -351,7 +351,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   Text(
-                    '估算另计行按具体食物典型值/食物类别比例估算（含菠菜等具体蔬果维C、牛奶B2/B12、香料自动估算、食物含水），非实测、不混入判定；污染物、维K2、叶酸、碘、硒、咖啡因、酒精无可靠代理，不估算（维K1仅香料估算）。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
+                    '估算另计行（蓝紫斜纹段）按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例估算，只补标签缺失项，非实测、不混入判定；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   for (final level in results)
@@ -521,7 +521,9 @@ class _BudgetRow extends StatelessWidget {
                         estimate!.total /
                         (r.upperBudget ?? r.lowerBudget ?? 1),
                     measuredColor: color,
-                    estimateColor: Colors.amber.shade600,
+                    // Blue-purple, fully distinct from the orange/amber
+                    // near-limit warning colour (GY 2026-12-20).
+                    estimateColor: const Color(0xFF6C5CE7),
                   ),
           if (waterTotals != null)
             Text(
@@ -571,7 +573,8 @@ class _BudgetRow extends StatelessWidget {
 }
 
 /// Same-axis two-segment progress bar: measured segment in the status
-/// color, estimate segment appended in amber, so the combined length
+/// color, estimate segment appended in blue-purple diagonal hatch
+/// (never amber/orange, which means near-limit warning), so the combined length
 /// reads as measured+estimate against the same bound. Fractions above
 /// 1 are clamped to the track; the numeric combined % stays exact.
 class _TwoSegmentBar extends StatelessWidget {
@@ -610,7 +613,13 @@ class _TwoSegmentBar extends StatelessWidget {
             child: Row(
               children: [
                 Container(width: measuredW, color: measuredColor),
-                Container(width: estimateW, color: estimateColor),
+                SizedBox(
+                  width: estimateW,
+                  child: CustomPaint(
+                    painter: _EstimateHatchPainter(estimateColor),
+                    size: Size(estimateW, 4),
+                  ),
+                ),
               ],
             ),
           ),
@@ -618,4 +627,35 @@ class _TwoSegmentBar extends StatelessWidget {
       },
     );
   }
+}
+
+
+/// Diagonal hatch for the estimate segment: blue-purple stripes on a
+/// lighter blue-purple ground, so estimate reads as "different kind
+/// of number" at a glance and can never be confused with the
+/// orange/amber near-limit warning segment.
+class _EstimateHatchPainter extends CustomPainter {
+  final Color color;
+  const _EstimateHatchPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = color.withValues(alpha: 0.35),
+    );
+    final stripe = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    for (var x = -size.height; x < size.width; x += 6) {
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x + size.height, 0),
+        stripe,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EstimateHatchPainter old) => old.color != color;
 }

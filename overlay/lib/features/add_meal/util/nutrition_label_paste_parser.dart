@@ -31,7 +31,7 @@ const nutritionLabelAiProviders = <String>[
 String nutritionLabelAiPrompt(String provider) =>
     '请读取我接下来发的这张食品营养标签照片，只输出一个 JSON 对象，不要任何解释文字、不要 Markdown 代码块。'
     '所有营养数值换算成每 100g（液体为每 100ml）的含量；标签上看不清或没有的字段填 null，不要猜。'
-    'JSON 字段固定为：{"name":"产品名","brand":"品牌","barcode":"条码数字或null","unit":"g或ml",'
+    'JSON 字段固定为：{"name":"产品名","brand":"品牌","barcode":"条码或null","unit":"g或ml",'
     '"per100":{"energyKcal":能量千卡,"energyKj":能量千焦,"fat":脂肪g,"saturatedFat":饱和脂肪g,'
     '"transFat":反式脂肪g,"carbohydrates":碳水化合物g,"sugars":糖g,"fiber":膳食纤维g,'
     '"protein":蛋白质g,"salt":盐g,"sodiumMg":钠mg,"potassiumMg":钾mg,"calciumMg":钙mg,'

@@ -1,5 +1,6 @@
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
+import 'package:opennutritracker/core/utils/calc/food_library.dart';
 
 /// Adapter from OpenNutriTracker's [IntakeEntity] to the budget
 /// engine's [IntakeRecord] (1-to-7 level nutrition budget, GY's
@@ -471,6 +472,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     final n = i.meal.nutriments;
     final factor = i.amount / 100.0;
     final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}'.toLowerCase();
+    final library = matchFoodLibrary(name);
     bool has(List<String> ks) => ks.any(name.contains);
     // Added sugars from total sugars (no source distinguishes them).
     if (n.sugars100 != null && n.sugars100!.isFinite) {
@@ -478,10 +480,12 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     }
     // Saturated / trans fat from total fat when label omits them.
     if (n.fat100 != null && n.fat100!.isFinite) {
-      if (n.saturatedFat100 == null) {
+      if (n.saturatedFat100 == null &&
+          !(library?.nutrientsPer100g.containsKey('saturatedFat') ?? false)) {
         add('saturatedFat', n.fat100! * factor * _saturatedFatRatio(name));
       }
-      if (n.transFat100 == null) {
+      if (n.transFat100 == null &&
+          !(library?.nutrientsPer100g.containsKey('transFat') ?? false)) {
         final r = has(['饼干', '蛋糕', '油炸', 'biscuit', 'cake', 'fried'])
             ? 0.02
             : 0.005;
@@ -490,7 +494,10 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     }
     // Preformed vitamin A from total RAE: animal foods mostly
     // preformed, plant foods mostly carotenoid (not counted).
-    if (n.vitaminA100 != null && n.vitaminA100!.isFinite) {
+    if (n.vitaminA100 != null &&
+        n.vitaminA100!.isFinite &&
+        !(library?.nutrientsPer100g.containsKey('vitaminAPreformed') ??
+            false)) {
       final r =
           has([
             '肝',
@@ -512,7 +519,8 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     }
     // Cholesterol typical per-100g by type when label omits it;
     // plant foods ~0. Crude, labelled estimate.
-    if (n.cholesterol100 == null) {
+    if (n.cholesterol100 == null &&
+        !(library?.nutrientsPer100g.containsKey('cholesterol') ?? false)) {
       double? per100;
       if (has(['蛋', 'egg'])) {
         per100 = 370;
@@ -538,6 +546,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     }
     // Fibre from carbohydrates when omitted.
     if (n.fiber100 == null &&
+        !(library?.nutrientsPer100g.containsKey('fibre') ?? false) &&
         n.carbohydrates100 != null &&
         n.carbohydrates100!.isFinite) {
       final r =
@@ -558,11 +567,16 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
       add('fibre', n.carbohydrates100! * factor * r);
     }
     // Omega-3 EPA+DHA typical per-100g for oily fish (no field).
-    if (has(['沙丁鱼', 'sardine'])) {
+    if (!(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
+        has(['沙丁鱼', 'sardine'])) {
       add('omega3EpaDha', 1900 * factor);
-    } else if (has(['鲭鱼', 'mackerel', 'caballa'])) {
+    } else if (!(library?.nutrientsPer100g.containsKey('omega3EpaDha') ??
+            false) &&
+        has(['鲭鱼', 'mackerel', 'caballa'])) {
       add('omega3EpaDha', 1060 * factor);
-    } else if (has(['三文鱼', 'salmon'])) {
+    } else if (!(library?.nutrientsPer100g.containsKey('omega3EpaDha') ??
+            false) &&
+        has(['三文鱼', 'salmon'])) {
       add('omega3EpaDha', 1500 * factor);
     }
     // Food water estimate (feedback 8): solid food moisture by
@@ -580,8 +594,16 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // user never hand-fills pepper/parsley. Estimate-only, and
     // only when the label/extra map does not already report the
     // nutrient.
+    // Food library phase A (2026-12-20): a matched specific food
+    // (387 entries, USDA SR Legacy CC0) overrides category and
+    // hand-table values per nutrient; still estimate-only and
+    // only for nutrients the record does not report.
     final micro = <String, double>{
       ..._categoryMicroEstimates(name),
+      ...?library?.nutrientsPer100g,
+      // Hand-curated specific/spice values win over the library:
+      // dried parsley (122) must not be overridden by the fresh
+      // parsley library entry (133) via the bare 欧芹 alias.
       ..._specificFoodMicroEstimates(name),
     };
     for (final e in micro.entries) {
@@ -763,6 +785,16 @@ bool _reported(IntakeEntity i, String id) {
   final n = i.meal.nutriments;
   if (n.extraNutrients100?.containsKey(id) ?? false) return true;
   return switch (id) {
+    'energy' => n.energyKcal100 != null,
+    'protein' => n.proteins100 != null,
+    'fat' => n.fat100 != null,
+    'saturatedFat' => n.saturatedFat100 != null,
+    'transFat' => n.transFat100 != null,
+    'cholesterol' => n.cholesterol100 != null,
+    'carbohydrates' => n.carbohydrates100 != null,
+    'fibre' => n.fiber100 != null,
+    'sodium' => n.sodium100 != null || n.salt100 != null,
+    'vitaminD' => n.vitaminD100 != null,
     'vitaminB6' => n.vitaminB6100 != null,
     'vitaminB12' => n.vitaminB12100 != null,
     'vitaminC' => n.vitaminC100 != null,

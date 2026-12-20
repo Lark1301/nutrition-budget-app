@@ -1478,12 +1478,13 @@ class _EditMealBarcodeScanPageState extends State<_EditMealBarcodeScanPage>
     final submitted = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('手动输入条码数字'),
+        title: const Text('手动输入条码'),
         content: TextField(
           controller: controller,
           autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(hintText: '8–14 位数字'),
+          keyboardType: TextInputType.text,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(hintText: '数字或字母数字条码'),
         ),
         actions: [
           TextButton(
@@ -1517,7 +1518,7 @@ class _EditMealBarcodeScanPageState extends State<_EditMealBarcodeScanPage>
                 child: Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    '相机扫码不可用（iOS Safari 扫码受限）。请改手动输入条码数字。',
+                    '相机扫码不可用（iOS Safari 扫码受限）。请改手动输入条码。',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -1529,14 +1530,14 @@ class _EditMealBarcodeScanPageState extends State<_EditMealBarcodeScanPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('扫码无反应？请改手动输入条码数字。', textAlign: TextAlign.center),
+                const Text('扫码无反应？请改手动输入条码。', textAlign: TextAlign.center),
                 const SizedBox(height: 8),
                 Semantics(
                   identifier: 'edit-meal-barcode-manual',
                   child: FilledButton.icon(
                     onPressed: _enterManually,
                     icon: const Icon(Icons.keyboard_rounded),
-                    label: const Text('手动输入条码数字'),
+                    label: const Text('手动输入条码'),
                   ),
                 ),
               ],
