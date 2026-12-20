@@ -4,6 +4,7 @@ import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.d
 import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 
 /// Generic import of user-supplied custom foods. No food data is bundled
 /// with the app: the user pastes their own text or JSON, and the entries
@@ -16,7 +17,10 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 ///      "fat":3,"saturatedFat":1,"fiber":2,"salt":0.5,"sodiumMg":200,
 ///      "potassiumMg":300,"calciumMg":100,"magnesiumMg":50,
 ///      "phosphorusMg":80,"ironMg":2,"zincMg":1,"vitaminCMg":10,
-///      "vitaminDUg":5,"unit":"g","note":"optional"}]
+///      "vitaminDUg":5,"unit":"g","note":"optional",
+///      "estimatedNutrients":["potassiumMg"]}]
+///    Values listed in estimatedNutrients are declared estimates,
+///    not label measurements, and never count as measured.
 ///
 /// 2. One food per line, name first, then labelled values separated by
 ///    `|` or `,`:
@@ -116,28 +120,37 @@ ParsedCustomFoods _parseJson(String input) {
       return null;
     }
 
-    meals.add(_meal(
-      name: name,
-      note: (item['note'] ?? item['brands'] ?? '').toString(),
-      unit: (item['unit'] ?? 'g').toString() == 'ml' ? 'ml' : 'g',
-      kcal: num_(['kcal', 'energyKcal', 'calories']),
-      protein: num_(['protein', 'proteins']),
-      carbs: num_(['carbs', 'carbohydrates']),
-      sugar: num_(['sugar', 'sugars']),
-      fat: num_(['fat']),
-      saturatedFat: num_(['saturatedFat', 'saturated']),
-      fiber: num_(['fiber', 'fibre']),
-      salt: num_(['salt']),
-      sodiumMg: num_(['sodiumMg', 'sodium']),
-      potassiumMg: num_(['potassiumMg', 'potassium']),
-      calciumMg: num_(['calciumMg', 'calcium']),
-      magnesiumMg: num_(['magnesiumMg', 'magnesium']),
-      phosphorusMg: num_(['phosphorusMg', 'phosphorus']),
-      ironMg: num_(['ironMg', 'iron']),
-      zincMg: num_(['zincMg', 'zinc']),
-      vitaminCMg: num_(['vitaminCMg', 'vitaminC']),
-      vitaminDUg: num_(['vitaminDUg', 'vitaminD']),
-    ));
+    meals.add(
+      _meal(
+        name: name,
+        note: (item['note'] ?? item['brands'] ?? '').toString(),
+        unit: (item['unit'] ?? 'g').toString() == 'ml' ? 'ml' : 'g',
+        kcal: num_(['kcal', 'energyKcal', 'calories']),
+        protein: num_(['protein', 'proteins']),
+        carbs: num_(['carbs', 'carbohydrates']),
+        sugar: num_(['sugar', 'sugars']),
+        fat: num_(['fat']),
+        saturatedFat: num_(['saturatedFat', 'saturated']),
+        fiber: num_(['fiber', 'fibre']),
+        salt: num_(['salt']),
+        sodiumMg: num_(['sodiumMg', 'sodium']),
+        potassiumMg: num_(['potassiumMg', 'potassium']),
+        calciumMg: num_(['calciumMg', 'calcium']),
+        magnesiumMg: num_(['magnesiumMg', 'magnesium']),
+        phosphorusMg: num_(['phosphorusMg', 'phosphorus']),
+        ironMg: num_(['ironMg', 'iron']),
+        zincMg: num_(['zincMg', 'zinc']),
+        vitaminCMg: num_(['vitaminCMg', 'vitaminC']),
+        vitaminDUg: num_(['vitaminDUg', 'vitaminD']),
+        estimatedIds: normalizeEstimatedNutrientIds(
+          item['estimatedNutrients'] is List
+              ? item['estimatedNutrients'] as List
+              : item['estimatedNutrientIds'] is List
+              ? item['estimatedNutrientIds'] as List
+              : const [],
+        ),
+      ),
+    );
   }
   return ParsedCustomFoods(meals, errors);
 }
@@ -199,26 +212,28 @@ ParsedCustomFoods _parseLines(String input) {
     // 糖 must not be read from a 碳水 value; the label regex anchors on 糖
     // itself, so this is already safe. 脂肪 similarly anchors on itself,
     // 饱和 is checked before 脂肪 values are read independently.
-    meals.add(_meal(
-      name: name,
-      kcal: value('kcal'),
-      protein: value('protein'),
-      carbs: value('carbs'),
-      sugar: value('sugar'),
-      fat: value('fat'),
-      saturatedFat: value('saturatedFat'),
-      fiber: value('fiber'),
-      salt: value('salt'),
-      sodiumMg: value('sodiumMg'),
-      potassiumMg: value('potassiumMg'),
-      calciumMg: value('calciumMg'),
-      magnesiumMg: value('magnesiumMg'),
-      phosphorusMg: value('phosphorusMg'),
-      ironMg: value('ironMg'),
-      zincMg: value('zincMg'),
-      vitaminCMg: value('vitaminCMg'),
-      vitaminDUg: value('vitaminDUg'),
-    ));
+    meals.add(
+      _meal(
+        name: name,
+        kcal: value('kcal'),
+        protein: value('protein'),
+        carbs: value('carbs'),
+        sugar: value('sugar'),
+        fat: value('fat'),
+        saturatedFat: value('saturatedFat'),
+        fiber: value('fiber'),
+        salt: value('salt'),
+        sodiumMg: value('sodiumMg'),
+        potassiumMg: value('potassiumMg'),
+        calciumMg: value('calciumMg'),
+        magnesiumMg: value('magnesiumMg'),
+        phosphorusMg: value('phosphorusMg'),
+        ironMg: value('ironMg'),
+        zincMg: value('zincMg'),
+        vitaminCMg: value('vitaminCMg'),
+        vitaminDUg: value('vitaminDUg'),
+      ),
+    );
   }
   return ParsedCustomFoods(meals, errors);
 }
@@ -244,6 +259,7 @@ MealEntity _meal({
   double? zincMg,
   double? vitaminCMg,
   double? vitaminDUg,
+  Set<String> estimatedIds = const {},
 }) {
   // salt (g) = sodium (g) x 2.5; cross-fill when only one is known.
   salt ??= sodiumMg == null ? null : sodiumMg * 2.5 / 1000;
@@ -276,6 +292,9 @@ MealEntity _meal({
       phosphorus100: phosphorusMg,
       vitaminC100: vitaminCMg,
       vitaminD100: vitaminDUg,
+      estimatedNutrientIds: estimatedIds.isEmpty
+          ? null
+          : (estimatedIds.toList()..sort()),
     ),
     source: MealSourceEntity.custom,
     detailed: true,

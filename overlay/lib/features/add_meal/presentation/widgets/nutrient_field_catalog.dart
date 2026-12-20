@@ -252,6 +252,11 @@ Map<String, double?> nutrientValuesFromEntity(MealNutrimentsEntity n) {
 MealNutrimentsEntity nutrimentsFromNutrientValues(
   Map<String, double?> values, {
   MealNutrimentsEntity? base,
+
+  /// Declared-estimate nutrientIds. Null preserves [base]'s marks
+  /// (partial forms); an explicit set replaces them. Marks whose
+  /// value ends up unknown are pruned.
+  Set<String>? estimatedIds,
 }) {
   double? v(String id) => values[id];
   final extra = <String, double>{...?base?.extraNutrients100};
@@ -311,5 +316,61 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
     bicarbonate100: v('bicarbonate'),
     chloride100: v('chloride'),
     extraNutrients100: extra.isEmpty ? null : extra,
+    estimatedNutrientIds: () {
+      final marks = normalizeEstimatedNutrientIds(
+        estimatedIds ?? base?.estimatedNutrientIds ?? const <String>[],
+      );
+      double? finalValue(String id) => switch (id) {
+        'salt' => salt,
+        'sodium' => sodium,
+        'vitaminD' => vitaminD,
+        _ => extra[id] ?? values[id],
+      };
+      final kept = [
+        for (final def in nutrientFieldCatalog)
+          if (marks.contains(def.id) && finalValue(def.id) != null) def.id,
+      ];
+      return kept.isEmpty ? null : kept;
+    }(),
   );
+}
+
+/// JSON/import key aliases -> budget nutrientId, for declaring
+/// estimated values (`estimatedNutrients: ["potassiumMg", ...]`).
+const estimatedNutrientIdAliases = <String, String>{
+  'energyKcal': 'energy',
+  'kcal': 'energy',
+  'proteins': 'protein',
+  'carbs': 'carbohydrates',
+  'fiber': 'fibre',
+  'sodiumMg': 'sodium',
+  'potassiumMg': 'potassium',
+  'calciumMg': 'calcium',
+  'magnesiumMg': 'magnesium',
+  'phosphorusMg': 'phosphorus',
+  'ironMg': 'iron',
+  'zincMg': 'zinc',
+  'cholesterolMg': 'cholesterol',
+  'vitaminCMg': 'vitaminC',
+  'vitaminDUg': 'vitaminD',
+  'vitaminD2Ug': 'vitaminD2',
+  'vitaminD3Ug': 'vitaminD3',
+  'vitaminK1Ug': 'vitaminK1',
+  'vitaminK2Ug': 'vitaminK2',
+  'dryResidueMg': 'dryResidue',
+  'bicarbonateMg': 'bicarbonate',
+  'chlorideMg': 'chloride',
+};
+
+/// Normalise declared estimated ids/aliases to catalog nutrientIds.
+/// Unknown ids are dropped (never invent a nutrient row).
+Set<String> normalizeEstimatedNutrientIds(Iterable<Object?> raw) {
+  final catalogIds = {for (final def in nutrientFieldCatalog) def.id};
+  final out = <String>{};
+  for (final v in raw) {
+    if (v is! String) continue;
+    final id = estimatedNutrientIdAliases[v.trim()] ?? v.trim();
+    if (catalogIds.contains(id)) out.add(id);
+  }
+  return out;
 }

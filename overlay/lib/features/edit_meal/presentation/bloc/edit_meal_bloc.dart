@@ -148,6 +148,7 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
     /// other fields. Blank/absent keeps the old value, like the
     /// individual text fields above.
     Map<String, String>? nutrientTexts,
+    Set<String>? estimatedIds,
     String? barcodeOverride,
     String? localImagePathOverride,
     bool clearLocalImagePath = false,
@@ -213,6 +214,7 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
     final newMealNutriments = nutrimentsFromNutrientValues(
       catalogValues,
       base: old,
+      estimatedIds: estimatedIds,
     );
     return MealEntity(
       // #167: a user-typed or scanned barcode wins over whatever came
@@ -278,6 +280,11 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
   /// edited meal the entries are not searched again, so a retry after a
   /// failed favourite move redoes only the save and the favourite move.
   ///
+  /// Diary entries logged from this food follow the edited version
+  /// even when its identity (barcode/name) is unchanged, so a
+  /// correction (e.g. reclassifying a value as estimated) reaches
+  /// already-logged records instead of only future ones.
+  ///
   /// All three run as one step under the tracked-day lock, so no profile
   /// switch lands between them and swaps the intake or favourites box
   /// mid-way. Not tied to the profile the edit began on: the library is
@@ -294,7 +301,6 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
       final toKey = saved.code ?? saved.name;
       if (fromKey != null &&
           toKey != null &&
-          fromKey != toKey &&
           _customMealDataSource.getAllCustomMeals().any(
             (meal) => (meal.code ?? meal.name) == fromKey,
           )) {

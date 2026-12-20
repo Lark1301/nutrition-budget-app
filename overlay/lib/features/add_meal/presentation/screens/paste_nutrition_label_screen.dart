@@ -84,6 +84,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
 
   /// Restaurant-mode estimate + estimated plate grams to confirm.
   bool _estimated = false;
+  Set<String> _estimatedIds = {};
   double? _servingGrams;
 
   /// Paste mode: nutrition label vs restaurant whole-plate estimate.
@@ -234,6 +235,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         : UnitCalc.kcalToKj(n.energyKcal100!).round().toString();
     _syncingEnergy = false;
     fillNutrientControllers(_fields, n);
+    _estimatedIds = {...?n.estimatedNutrientIds};
     _fields['energy']!.text = _fieldText(n.energyKcal100);
   }
 
@@ -453,7 +455,11 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           : (_estimated && _servingGrams != null
                 ? '整盘约${_servingGrams!.toStringAsFixed(0)}g（估算）'
                 : initial?.servingSize),
-      nutriments: nutrimentsFromNutrientValues(values, base: base),
+      nutriments: nutrimentsFromNutrientValues(
+        values,
+        base: base,
+        estimatedIds: _estimatedIds,
+      ),
       source: MealSourceEntity.custom,
       localImagePath: initial?.localImagePath,
       detailed: true,
@@ -672,6 +678,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             controllers: _fields,
             excludeIds: const {'energy'},
             helperText: _perDose ? '每片/粒/份含量' : '每 100$_unit',
+            estimatedIds: _estimatedIds,
+            onEstimatedChanged: (ids) => _estimatedIds = ids,
           ),
           if (_plausibilityErrors.isNotEmpty) ...[
             const SizedBox(height: Dimens.spacing16),

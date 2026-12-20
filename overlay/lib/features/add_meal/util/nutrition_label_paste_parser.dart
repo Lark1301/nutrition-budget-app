@@ -30,13 +30,14 @@ const nutritionLabelAiProviders = <String>[
 /// values, null instead of guesses.
 String nutritionLabelAiPrompt(String provider) =>
     '请读取我接下来发的这张食品营养标签照片，只输出一个 JSON 对象，不要任何解释文字、不要 Markdown 代码块。'
-    '所有营养数值换算成每 100g（液体为每 100ml）的含量；标签上看不清或没有的字段填 null，不要猜。'
+    '所有营养数值换算成每 100g（液体为每 100ml）的含量；标签上写明的数值是实测。标签没有但可按该食物典型成分估算的指标（如牛奶的钾、B2、B12），填估算值并把字段名列入 estimatedNutrients 数组声明为估算；无法估算或看不清的填 null，不要把估算冒充标签实测。'
     'JSON 字段固定为：{"name":"产品名","brand":"品牌","barcode":"条码或null","unit":"g或ml",'
     '"per100":{"energyKcal":能量千卡,"energyKj":能量千焦,"fat":脂肪g,"saturatedFat":饱和脂肪g,'
     '"transFat":反式脂肪g,"carbohydrates":碳水化合物g,"sugars":糖g,"fiber":膳食纤维g,'
     '"protein":蛋白质g,"salt":盐g,"sodiumMg":钠mg,"potassiumMg":钾mg,"calciumMg":钙mg,'
     '"magnesiumMg":镁mg,"phosphorusMg":磷mg,"ironMg":铁mg,"zincMg":锌mg,'
-    '"cholesterolMg":胆固醇mg,"vitaminCMg":维生素C mg,"vitaminDUg":维生素D µg,"dryResidueMg":干残渣mg,"bicarbonateMg":碳酸氢盐mg,"chlorideMg":氯化物mg}}。矿泉水标签若为mg/L，先除以10换算成每100ml再填。'
+    '"cholesterolMg":胆固醇mg,"vitaminCMg":维生素C mg,"vitaminDUg":维生素D µg,"dryResidueMg":干残渣mg,"bicarbonateMg":碳酸氢盐mg,"chlorideMg":氯化物mg},'
+    '"estimatedNutrients":["估算字段名，如potassiumMg","vitaminB2"]}。矿泉水标签若为mg/L，先除以10换算成每100ml再填。'
     '数值只写数字，不要带单位。补剂标签若为每片/每粒剂量，数值按每片填并加字段"perDose":true、"doseLabel":"每片"；'
     '维生素K1/K2、D2/D3分开填入per100的vitaminK1Ug、vitaminK2Ug、vitaminD2Ug、vitaminD3Ug（µg），'
     '其他维生素/矿物质按budget id填入per100的extra对象，如{"vitaminB1":1.1,"iodine":150}，单位用该营养素常用单位（维生素B1/B2 mg、B12/K/D µg、碘/硒 µg、其余矿物质 mg）。';
@@ -50,7 +51,7 @@ String nutritionLabelAiPrompt(String provider) =>
 String restaurantMealAiPrompt(String provider) =>
     '请看我接下来发的这张餐厅整盘菜照片。照片里请以筷子/手/餐盘直径等参照物估算份量；'
     '把整盘拆成食材逐项估克重，每项给克重区间（gramsRange，如[80,120]）和中位克重（grams），'
-    '全部数值都是估算，不要装作精确。只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块，字段固定为：'
+    '全部数值都是估算，不要装作精确。只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块，estimatedNutrients 数组列出全部填了数值的字段名声明为估算，字段固定为：'
     '{"name":"【估算】菜名","estimated":true,"servingGrams":整盘总克重中位估计,'
     '"items":[{"name":"食材名","grams":中位克重,"gramsRange":[下限,上限],'
     '"per100":{"energyKcal":每100g能量,"fat":脂肪g,"carbohydrates":碳水g,"protein":蛋白质g,"fiber":纤维g,"salt":盐g}}],'
@@ -128,6 +129,11 @@ class ParsedNutritionLabel {
   /// portion must be confirmed before logging.
   final bool estimated;
 
+  /// Budget nutrientIds declared estimated (user/AI), e.g. milk
+  /// potassium the label never printed. These values must not be
+  /// counted as measured.
+  final Set<String> estimatedNutrientIds;
+
   /// Estimated total grams of the serving/plate, when known.
   final double? servingGrams;
 
@@ -166,6 +172,7 @@ class ParsedNutritionLabel {
     this.perDose = false,
     this.doseLabel,
     this.estimated = false,
+    this.estimatedNutrientIds = const {},
     this.servingGrams,
     this.warnings = const [],
   });
@@ -240,7 +247,39 @@ class ParsedNutritionLabel {
             extraNutrients100.containsKey('vitaminD3'))) {
       values['vitaminD'] = null;
     }
-    return nutrimentsFromNutrientValues(values, base: b);
+    // Marks: declared estimates from this paste win; a nutrient the
+    // paste supplied WITHOUT declaring it estimated is measured
+    // again; untouched nutrients keep the base mark.
+    final supplied = <String>{
+      if (energyKcal100 != null || energyKj100 != null) 'energy',
+      if (carbohydrates100 != null) 'carbohydrates',
+      if (fat100 != null) 'fat',
+      if (proteins100 != null) 'protein',
+      if (sugars100 != null) 'sugars',
+      if (saturatedFat100 != null) 'saturatedFat',
+      if (transFat100 != null) 'transFat',
+      if (fiber100 != null) 'fibre',
+      if (salt100 != null) 'salt',
+      if (sodiumMg100 != null) 'sodium',
+      if (potassiumMg100 != null) 'potassium',
+      if (calciumMg100 != null) 'calcium',
+      if (magnesiumMg100 != null) 'magnesium',
+      if (phosphorusMg100 != null) 'phosphorus',
+      if (ironMg100 != null) 'iron',
+      if (zincMg100 != null) 'zinc',
+      if (cholesterolMg100 != null) 'cholesterol',
+      if (vitaminCMg100 != null) 'vitaminC',
+      if (vitaminDUg100 != null) 'vitaminD',
+      if (dryResidueMg100 != null) 'dryResidue',
+      if (bicarbonateMg100 != null) 'bicarbonate',
+      if (chlorideMg100 != null) 'chloride',
+      ...extraNutrients100.keys,
+    };
+    final marks = <String>{...?b.estimatedNutrientIds, ...estimatedNutrientIds}
+      ..removeWhere(
+        (id) => supplied.contains(id) && !estimatedNutrientIds.contains(id),
+      );
+    return nutrimentsFromNutrientValues(values, base: b, estimatedIds: marks);
   }
 }
 
@@ -424,6 +463,10 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
   ]);
   final salt = num(['salt', 'sal', 'salt_100g', '盐']);
   final extra = _extraFromJson(flat);
+  final estimatedAll =
+      _truthy(flat[_normKey('estimated')]) ||
+      (str(['name', 'productName', '名称'])?.contains('估算') ?? false);
+  final declaredEstimated = _estimatedIdsFromJson(flat);
   final perDose =
       _truthy(flat[_normKey('perDose')]) ||
       _truthy(flat[_normKey('perTablet')]);
@@ -471,9 +514,10 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     extraNutrients100: extra,
     perDose: perDose,
     doseLabel: str(['doseLabel', 'dose', '每片剂量']),
-    estimated:
-        _truthy(flat[_normKey('estimated')]) ||
-        (str(['name', 'productName', '名称'])?.contains('估算') ?? false),
+    estimated: estimatedAll,
+    estimatedNutrientIds: estimatedAll && declaredEstimated.isEmpty
+        ? _allPresentNutrientIds(flat, extra)
+        : declaredEstimated,
     servingGrams: num(['servingGrams', 'totalGrams', 'grams', '整盘克重']),
     warnings: [
       if (_truthy(flat[_normKey('perDose')])) '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
@@ -596,6 +640,54 @@ const _jsonExtraKeys = <String, String>{
   'carotenoids': 'carotenoids',
   'water': 'water',
 };
+
+/// Declared estimated ids from `estimatedNutrients: [...]`
+/// (aliases like potassiumMg normalised to budget ids).
+Set<String> _estimatedIdsFromJson(Map<String, Object?> flat) {
+  final raw =
+      flat[_normKey('estimatedNutrients')] ??
+      flat[_normKey('estimatedNutrientIds')] ??
+      flat[_normKey('estimatedFields')];
+  if (raw is List) return normalizeEstimatedNutrientIds(raw);
+  if (raw is String) {
+    return normalizeEstimatedNutrientIds(raw.split(RegExp(r'[,，、\s]+')));
+  }
+  return const {};
+}
+
+/// Restaurant mode with no explicit list: every supplied nutrient
+/// is an estimate.
+Set<String> _allPresentNutrientIds(
+  Map<String, Object?> flat,
+  Map<String, double> extra,
+) {
+  final ids = <String>{...extra.keys};
+  const fieldIds = <String, String>{
+    'energyKcal': 'energy',
+    'fat': 'fat',
+    'saturatedFat': 'saturatedFat',
+    'transFat': 'transFat',
+    'carbohydrates': 'carbohydrates',
+    'sugars': 'sugars',
+    'fiber': 'fibre',
+    'protein': 'protein',
+    'salt': 'salt',
+    'sodiumMg': 'sodium',
+    'potassiumMg': 'potassium',
+    'calciumMg': 'calcium',
+    'magnesiumMg': 'magnesium',
+    'phosphorusMg': 'phosphorus',
+    'ironMg': 'iron',
+    'zincMg': 'zinc',
+    'cholesterolMg': 'cholesterol',
+    'vitaminCMg': 'vitaminC',
+    'vitaminDUg': 'vitaminD',
+  };
+  fieldIds.forEach((key, id) {
+    if (_toDouble(flat[_normKey(key)]) != null) ids.add(id);
+  });
+  return normalizeEstimatedNutrientIds(ids);
+}
 
 Map<String, double> _extraFromJson(Map<String, Object?> flat) {
   final extra = <String, double>{};

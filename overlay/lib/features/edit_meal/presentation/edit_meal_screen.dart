@@ -94,6 +94,10 @@ class _EditMealScreenState extends State<EditMealScreen> {
   final Map<String, TextEditingController> _nutrientControllers =
       createNutrientControllers(null);
 
+  /// Declared-estimate nutrientIds for this food (toggle in the
+  /// grouped form); seeded from the meal, saved back with it.
+  Set<String> _estimatedIds = {};
+
   // g, ml and L are separate options; g/ml stays the unknown-unit
   // fallback at index 2 (existing code references it by index).
   final _units = ['g', 'ml', 'g/ml', 'l'];
@@ -228,6 +232,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
     _chlorideTextController.text = _mealEntity.nutriments.chloride100
         .toStringOrEmpty();
     fillNutrientControllers(_nutrientControllers, _mealEntity.nutriments);
+    _estimatedIds = {...?_mealEntity.nutriments.estimatedNutrientIds};
     // Sodium helper shows the salt equivalent live (display only).
     _nutrientControllers['sodium']!.addListener(() {
       if (mounted) setState(() {});
@@ -699,6 +704,8 @@ class _EditMealScreenState extends State<EditMealScreen> {
             controllers: _nutrientControllers,
             excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},
             helperText: perQtyHelper,
+            estimatedIds: _estimatedIds,
+            onEstimatedChanged: (ids) => _estimatedIds = ids,
           ),
         ],
         if (!_editOnly) ...[
@@ -1064,6 +1071,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           bicarbonateText: bicarbonateText,
           chlorideText: chlorideText,
           nutrientTexts: nutrientTexts,
+          estimatedIds: _estimatedIds,
           barcodeOverride: rawBarcode,
           localImagePathOverride: _localImagePath,
           clearLocalImagePath: _localImageCleared && _localImagePath == null,
@@ -1174,6 +1182,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
       _chlorideTextController.text = filled.nutriments.chloride100
           .toStringOrEmpty();
       fillNutrientControllers(_nutrientControllers, filled.nutriments);
+      _estimatedIds = {...?filled.nutriments.estimatedNutrientIds};
     });
   }
 

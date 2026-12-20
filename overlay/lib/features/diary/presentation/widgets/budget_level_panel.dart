@@ -351,7 +351,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   Text(
-                    '估算另计行（蓝紫斜纹段）按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例估算，只补标签缺失项，非实测、不混入判定；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
+                    '估算另计行（蓝紫斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   for (final level in results)
@@ -472,8 +472,7 @@ class _BudgetRowState extends State<_BudgetRow> {
     // Headline percentage counts measured + estimate when an estimate
     // exists, labeled 含估算; status judgement stays on measured.
     final bound = r.upperBudget ?? r.lowerBudget;
-    final displayFraction =
-        (estimate != null && bound != null && bound > 0)
+    final displayFraction = (estimate != null && bound != null && bound > 0)
         ? (r.total + estimate!.total) / bound
         : fraction;
     final percentText = displayFraction == null
@@ -529,8 +528,7 @@ class _BudgetRowState extends State<_BudgetRow> {
                 : _TwoSegmentBar(
                     measuredFraction: fraction,
                     estimateFraction:
-                        estimate!.total /
-                        (r.upperBudget ?? r.lowerBudget ?? 1),
+                        estimate!.total / (r.upperBudget ?? r.lowerBudget ?? 1),
                     measuredColor: color,
                     // Blue-purple, fully distinct from the orange/amber
                     // near-limit warning colour (GY 2026-12-20).
@@ -674,7 +672,6 @@ class _TwoSegmentBar extends StatelessWidget {
     );
   }
 }
-
 
 /// Diagonal hatch for the estimate segment: blue-purple stripes on a
 /// lighter blue-purple ground, so estimate reads as "different kind

@@ -1,6 +1,7 @@
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/food_library.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 
 /// Adapter from OpenNutriTracker's [IntakeEntity] to the budget
 /// engine's [IntakeRecord] (1-to-7 level nutrition budget, GY's
@@ -33,6 +34,9 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   final mealLabel = '${intake.meal.name ?? ''} ${intake.meal.brands ?? ''}';
 
   void put(String id, double? per100) {
+    // Declared estimates never enter measured totals / judgement;
+    // budgetEstimatesFromIntakes routes them to estimate totals.
+    if (n.isEstimated(id)) return;
     if (per100 != null && per100.isFinite) amounts[id] = per100 * factor;
   }
 
@@ -63,6 +67,7 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   final extra = n.extraNutrients100;
   if (extra != null) {
     for (final e in extra.entries) {
+      if (n.isEstimated(e.key)) continue;
       if (e.value.isFinite) amounts[e.key] = e.value * factor;
     }
   }
@@ -84,15 +89,19 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   // water-content contribution. Solid food water stays an
   // estimate, kept separate (budgetEstimatesFromIntakes 'water').
   final liquidMl = liquidMlOfIntake(intake);
-  if (liquidMl != null) {
+  if (liquidMl != null && !n.isEstimated('water')) {
     amounts['water'] = liquidMl * beverageWaterRatio(mealLabel);
   }
   // No 'salt' amount: sodium below is canonical, salt = sodium x 2.5
   // is display-only (see budgetAmountLabelZh / budgetBoundLabelZh).
 
   final sodiumMg = SaltSodium.resolveSodiumMg(
-    sodiumMg: n.sodium100 == null ? null : n.sodium100! * factor,
-    saltG: n.salt100 == null ? null : n.salt100! * factor,
+    sodiumMg: (n.sodium100 == null || n.isEstimated('sodium'))
+        ? null
+        : n.sodium100! * factor,
+    saltG: (n.salt100 == null || n.isEstimated('salt'))
+        ? null
+        : n.salt100! * factor,
   );
   if (sodiumMg != null && sodiumMg.isFinite) amounts['sodium'] = sodiumMg;
 
@@ -389,12 +398,44 @@ class BudgetEstimate {
 /// Spice names served by the hand spice table (vs specific-food
 /// vitamin C values), for source labelling only.
 bool _isSpiceName(String name) => [
-  '欧芹', 'parsley', '胡椒', 'pepper', '辣椒粉', 'chili powder', 'paprika',
-  '红椒粉', '姜黄', 'turmeric', '肉桂', 'cinnamon', '孜然', 'cumin',
-  '咖喱粉', 'curry powder', '迷迭香', 'rosemary', '百里香', 'thyme',
-  '牛至', 'oregano', '罗勒', 'basil', '九层塔', '月桂叶', 'bay leaf',
-  '香叶', '八角', 'star anise', '大料', '香料', '五香粉', '十三香',
-  '花椒', '调味粉', 'spice', 'seasoning',
+  '欧芹',
+  'parsley',
+  '胡椒',
+  'pepper',
+  '辣椒粉',
+  'chili powder',
+  'paprika',
+  '红椒粉',
+  '姜黄',
+  'turmeric',
+  '肉桂',
+  'cinnamon',
+  '孜然',
+  'cumin',
+  '咖喱粉',
+  'curry powder',
+  '迷迭香',
+  'rosemary',
+  '百里香',
+  'thyme',
+  '牛至',
+  'oregano',
+  '罗勒',
+  'basil',
+  '九层塔',
+  '月桂叶',
+  'bay leaf',
+  '香叶',
+  '八角',
+  'star anise',
+  '大料',
+  '香料',
+  '五香粉',
+  '十三香',
+  '花椒',
+  '调味粉',
+  'spice',
+  'seasoning',
 ].any(name.contains);
 
 double _addedSugarRatio(String name) {
@@ -548,8 +589,58 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}'.toLowerCase();
     final library = matchFoodLibrary(name);
     bool has(List<String> ks) => ks.any(name.contains);
+    // Declared estimates (user/AI marked on the food entry): the
+    // stored value itself is the estimate. It replaces any
+    // library/category auto-estimate for the same nutrient
+    // (_reported treats marked ids as reported), so a nutrient is
+    // never counted twice for one food.
+    final markedIds = n.estimatedNutrientIds ?? const <String>[];
+    for (final id in markedIds) {
+      if (id == 'vitaminD2' || id == 'vitaminD3') continue;
+      final per100 = _per100Value(n, id);
+      if (per100 == null || !per100.isFinite) continue;
+      // Sodium declared via salt only: convert, same canonical mg.
+      if (id == 'salt' && n.sodium100 == null) {
+        add(
+          'sodium',
+          per100 * 400 * factor,
+          intake: i,
+          sourceLabel: '用户/AI标注估算',
+          basisLabel: '每100g 盐${fmtN(per100)}g × ${fmtN(i.amount)}g（钠=盐÷2.5）',
+        );
+        continue;
+      }
+      if (id == 'salt') continue; // sodium row carries it
+      add(
+        id,
+        per100 * factor,
+        intake: i,
+        sourceLabel: '用户/AI标注估算',
+        basisLabel: '每100g ${fmtN(per100)}${unitOf(id)} × ${fmtN(i.amount)}g',
+      );
+    }
+    // Marked D2/D3 feed the vitamin D estimate total (EFSA-equal),
+    // mirroring the measured D2+D3 judgement sum.
+    final double markedD =
+        ((n.isEstimated('vitaminD2')
+            ? (n.extraNutrients100?['vitaminD2'] ?? 0)
+            : 0) +
+        (n.isEstimated('vitaminD3')
+            ? (n.extraNutrients100?['vitaminD3'] ?? 0)
+            : 0));
+    if (markedD > 0 && !n.isEstimated('vitaminD')) {
+      add(
+        'vitaminD',
+        markedD * factor,
+        intake: i,
+        sourceLabel: '用户/AI标注估算',
+        basisLabel: '每100g D2+D3 ${fmtN(markedD)}µg × ${fmtN(i.amount)}g',
+      );
+    }
     // Added sugars from total sugars (no source distinguishes them).
-    if (n.sugars100 != null && n.sugars100!.isFinite) {
+    if (!n.isEstimated('addedSugars') &&
+        n.sugars100 != null &&
+        n.sugars100!.isFinite) {
       final ratio = _addedSugarRatio(name);
       add(
         'addedSugars',
@@ -588,7 +679,8 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     }
     // Preformed vitamin A from total RAE: animal foods mostly
     // preformed, plant foods mostly carotenoid (not counted).
-    if (n.vitaminA100 != null &&
+    if (!n.isEstimated('vitaminAPreformed') &&
+        n.vitaminA100 != null &&
         n.vitaminA100!.isFinite &&
         !(library?.nutrientsPer100g.containsKey('vitaminAPreformed') ??
             false)) {
@@ -681,32 +773,42 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
       );
     }
     // Omega-3 EPA+DHA typical per-100g for oily fish (no field).
-    if (!(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
+    if (!n.isEstimated('omega3EpaDha') &&
+        !(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
         has(['沙丁鱼', 'sardine'])) {
-      add('omega3EpaDha', 1900 * factor,
-          intake: i,
-          sourceLabel: '类别典型值',
-          basisLabel: '每100g 1900mg × ${fmtN(i.amount)}g');
-    } else if (!(library?.nutrientsPer100g.containsKey('omega3EpaDha') ??
-            false) &&
+      add(
+        'omega3EpaDha',
+        1900 * factor,
+        intake: i,
+        sourceLabel: '类别典型值',
+        basisLabel: '每100g 1900mg × ${fmtN(i.amount)}g',
+      );
+    } else if (!n.isEstimated('omega3EpaDha') &&
+        !(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
         has(['鲭鱼', 'mackerel', 'caballa'])) {
-      add('omega3EpaDha', 1060 * factor,
-          intake: i,
-          sourceLabel: '类别典型值',
-          basisLabel: '每100g 1060mg × ${fmtN(i.amount)}g');
-    } else if (!(library?.nutrientsPer100g.containsKey('omega3EpaDha') ??
-            false) &&
+      add(
+        'omega3EpaDha',
+        1060 * factor,
+        intake: i,
+        sourceLabel: '类别典型值',
+        basisLabel: '每100g 1060mg × ${fmtN(i.amount)}g',
+      );
+    } else if (!n.isEstimated('omega3EpaDha') &&
+        !(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
         has(['三文鱼', 'salmon'])) {
-      add('omega3EpaDha', 1500 * factor,
-          intake: i,
-          sourceLabel: '类别典型值',
-          basisLabel: '每100g 1500mg × ${fmtN(i.amount)}g');
+      add(
+        'omega3EpaDha',
+        1500 * factor,
+        intake: i,
+        sourceLabel: '类别典型值',
+        basisLabel: '每100g 1500mg × ${fmtN(i.amount)}g',
+      );
     }
     // Food water estimate (feedback 8): solid food moisture by
     // category, estimate-only, never mixed into measured 'water'.
     // Liquids logged in ml/L are measured (adapter amounts), so
     // they are excluded here to avoid double counting.
-    if (liquidMlOfIntake(i) == null) {
+    if (liquidMlOfIntake(i) == null && !n.isEstimated('water')) {
       final ratio = _foodWaterRatio(name);
       if (ratio != null) {
         add(
@@ -714,7 +816,8 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
           i.amount * ratio,
           intake: i,
           sourceLabel: '含水比例',
-          basisLabel: '${fmtN(i.amount)}g × 含水${(ratio * 100).toStringAsFixed(0)}%',
+          basisLabel:
+              '${fmtN(i.amount)}g × 含水${(ratio * 100).toStringAsFixed(0)}%',
         );
       }
     }
@@ -776,8 +879,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
       id: BudgetEstimate(
         totals[id]!,
         counts[id]!,
-        (details[id] ?? [])
-          ..sort((a, b) => b.value.compareTo(a.value)),
+        (details[id] ?? [])..sort((a, b) => b.value.compareTo(a.value)),
       ),
   };
 }
@@ -940,8 +1042,45 @@ double? _foodWaterRatio(String name) {
   return null;
 }
 
+/// Stored per-100 value for a budget nutrientId (legacy slot or
+/// extra map), canonical unit. Null = unknown.
+double? _per100Value(MealNutrimentsEntity n, String id) {
+  final extra = n.extraNutrients100;
+  return switch (id) {
+    'energy' => n.energyKcal100,
+    'protein' => n.proteins100,
+    'fat' => n.fat100,
+    'saturatedFat' => n.saturatedFat100,
+    'transFat' => n.transFat100,
+    'cholesterol' => n.cholesterol100,
+    'carbohydrates' => n.carbohydrates100,
+    'sugars' => n.sugars100,
+    'fibre' => n.fiber100,
+    'sodium' => n.sodium100,
+    'salt' => n.salt100,
+    'potassium' => n.potassium100,
+    'magnesium' => n.magnesium100,
+    'calcium' => n.calcium100,
+    'iron' => n.iron100,
+    'zinc' => n.zinc100,
+    'phosphorus' => n.phosphorus100,
+    'vitaminC' => n.vitaminC100,
+    'vitaminD' => n.vitaminD100,
+    'vitaminB6' => n.vitaminB6100,
+    'vitaminB12' => n.vitaminB12100,
+    'niacinNE' => n.niacin100,
+    'dryResidue' => n.dryResidue100,
+    'bicarbonate' => n.bicarbonate100,
+    'chloride' => n.chloride100,
+    _ => extra?[id],
+  };
+}
+
 bool _reported(IntakeEntity i, String id) {
   final n = i.meal.nutriments;
+  // A declared estimate already supplies this nutrient: no
+  // library/category auto-estimate on top (no double counting).
+  if (n.isEstimated(id)) return true;
   if (n.extraNutrients100?.containsKey(id) ?? false) return true;
   return switch (id) {
     'energy' => n.energyKcal100 != null,
@@ -1463,10 +1602,12 @@ VitaminSplitTotals vitaminSplitTotals(List<IntakeEntity> intakes) {
     final factor = i.amount / 100.0;
     final n = i.meal.nutriments;
     final extra = n.extraNutrients100 ?? const <String, double>{};
-    d2 += (extra['vitaminD2'] ?? 0) * factor;
-    d3 += (extra['vitaminD3'] ?? 0) * factor;
-    k2 += (extra['vitaminK2'] ?? 0) * factor;
-    if (n.vitaminD100 != null && n.vitaminD100!.isFinite) {
+    if (!n.isEstimated('vitaminD2')) d2 += (extra['vitaminD2'] ?? 0) * factor;
+    if (!n.isEstimated('vitaminD3')) d3 += (extra['vitaminD3'] ?? 0) * factor;
+    if (!n.isEstimated('vitaminK2')) k2 += (extra['vitaminK2'] ?? 0) * factor;
+    if (!n.isEstimated('vitaminD') &&
+        n.vitaminD100 != null &&
+        n.vitaminD100!.isFinite) {
       unspecified += n.vitaminD100! * factor;
     }
   }

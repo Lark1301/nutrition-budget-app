@@ -51,6 +51,18 @@ class MealNutrimentsEntity extends Equatable {
   // builds = unknown, never zero.
   final Map<String, double>? extraNutrients100;
 
+  /// Append-only (2026-12-20): budget nutrientIds whose stored
+  /// per-100 value is an ESTIMATE (user/AI declared), not a label
+  /// measurement. Null/absent on older rows = all measured (the
+  /// pre-existing behaviour, never re-judged retroactively).
+  /// Estimated values stay out of measured totals and status
+  /// judgement; the budget adapter routes them to the estimate
+  /// totals with a per-record source detail instead.
+  final List<String>? estimatedNutrientIds;
+
+  bool isEstimated(String nutrientId) =>
+      estimatedNutrientIds?.contains(nutrientId) ?? false;
+
   double? get energyPerUnit => _getValuePerUnit(energyKcal100);
 
   double? get carbohydratesPerUnit => _getValuePerUnit(carbohydrates100);
@@ -115,6 +127,7 @@ class MealNutrimentsEntity extends Equatable {
     this.bicarbonate100,
     this.chloride100,
     this.extraNutrients100,
+    this.estimatedNutrientIds,
   });
 
   /// Copy with selected fields replaced. [extraNutrients100] uses a
@@ -128,6 +141,7 @@ class MealNutrimentsEntity extends Equatable {
     double? saturatedFat100,
     double? fiber100,
     Object? extraNutrients100 = _unset,
+    Object? estimatedNutrientIds = _unset,
   }) {
     return MealNutrimentsEntity(
       energyKcal100: energyKcal100 ?? this.energyKcal100,
@@ -161,6 +175,9 @@ class MealNutrimentsEntity extends Equatable {
       extraNutrients100: identical(extraNutrients100, _unset)
           ? this.extraNutrients100
           : extraNutrients100 as Map<String, double>?,
+      estimatedNutrientIds: identical(estimatedNutrientIds, _unset)
+          ? this.estimatedNutrientIds
+          : estimatedNutrientIds as List<String>?,
     );
   }
 
@@ -171,7 +188,19 @@ class MealNutrimentsEntity extends Equatable {
   /// keys stay absent (null), never zero.
   Map<String, dynamic> extraNutrientsToJson() => {
     if (extraNutrients100 != null) 'extraNutrients100': extraNutrients100,
+    if (estimatedNutrientIds != null)
+      'estimatedNutrientIds': estimatedNutrientIds,
   };
+
+  static List<String>? estimatedNutrientIdsFromJson(Map<String, dynamic> json) {
+    final raw = json['estimatedNutrientIds'];
+    if (raw is! List) return null;
+    final out = <String>[
+      for (final v in raw)
+        if (v is String && v.isNotEmpty) v,
+    ];
+    return out.isEmpty ? null : out;
+  }
 
   static Map<String, double>? extraNutrientsFromJson(
     Map<String, dynamic> json,
@@ -239,6 +268,11 @@ class MealNutrimentsEntity extends Equatable {
               for (final e in nutriments.extraNutrients100!.entries)
                 if (e.value.isFinite) e.key: e.value,
             },
+      estimatedNutrientIds:
+          (nutriments.estimatedNutrientIds == null ||
+              nutriments.estimatedNutrientIds!.isEmpty)
+          ? null
+          : List<String>.of(nutriments.estimatedNutrientIds!),
     );
   }
 

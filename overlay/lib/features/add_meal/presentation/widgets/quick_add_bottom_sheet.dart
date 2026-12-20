@@ -71,6 +71,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       createNutrientControllers(null);
 
   bool _saving = false;
+  Set<String> _estimatedIds = {};
 
   /// False: values are totals for this entry (the original Quick Add
   /// meaning). True: values are per 100 g/ml as printed on a label —
@@ -243,7 +244,10 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     values['fat'] = fat;
     values['protein'] = protein;
     values.updateAll((_, v) => per100(v));
-    final nutriments = nutrimentsFromNutrientValues(values);
+    final nutriments = nutrimentsFromNutrientValues(
+      values,
+      estimatedIds: _estimatedIds,
+    );
     final meal = MealEntity(
       code: IdGenerator.getUniqueID(),
       name: title,
@@ -435,6 +439,8 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
             NutrientGroupsForm(
               controllers: _nutrientControllers,
               excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},
+              estimatedIds: _estimatedIds,
+              onEstimatedChanged: (ids) => _estimatedIds = ids,
             ),
             const SizedBox(height: 16),
             Semantics(

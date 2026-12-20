@@ -74,6 +74,11 @@ class MealNutrimentsDBO extends HiveObject {
   // back null. typeId/box/earlier field numbers unchanged.
   @HiveField(28)
   final Map<String, double>? extraNutrients100;
+  // Append-only (2026-12-20): budget nutrientIds whose stored
+  // value is a declared estimate, not a measurement. Next free
+  // HiveField number; older rows read back null = all measured.
+  @HiveField(29)
+  final List<String>? estimatedNutrientIds;
 
   MealNutrimentsDBO({
     required this.energyKcal100,
@@ -105,6 +110,7 @@ class MealNutrimentsDBO extends HiveObject {
     this.bicarbonate100,
     this.chloride100,
     this.extraNutrients100,
+    this.estimatedNutrientIds,
   });
 
   factory MealNutrimentsDBO.fromProductNutrimentsEntity(
@@ -140,6 +146,7 @@ class MealNutrimentsDBO extends HiveObject {
       bicarbonate100: nutriments.bicarbonate100,
       chloride100: nutriments.chloride100,
       extraNutrients100: nutriments.extraNutrients100,
+      estimatedNutrientIds: nutriments.estimatedNutrientIds,
     );
   }
 

@@ -65,7 +65,7 @@ String formatNutrientValue(double? value) {
 /// groups, each collapsible so the form never becomes one long wall.
 /// Macro starts open (the fields most labels carry); the rest start
 /// folded and show how many of their fields already hold a value.
-class NutrientGroupsForm extends StatelessWidget {
+class NutrientGroupsForm extends StatefulWidget {
   final Map<String, TextEditingController> controllers;
 
   /// Fields rendered elsewhere on the host screen (energy, carbs…).
@@ -74,18 +74,75 @@ class NutrientGroupsForm extends StatelessWidget {
   /// Helper under every field, e.g. the per-100 basis note.
   final String? helperText;
 
+  /// NutrientIds whose value is a declared estimate, not measured.
+  final Set<String> estimatedIds;
+
+  /// Called with the full mark set whenever a toggle changes.
+  final ValueChanged<Set<String>>? onEstimatedChanged;
+
   const NutrientGroupsForm({
     super.key,
     required this.controllers,
     this.excludeIds = const {},
     this.helperText,
+    this.estimatedIds = const {},
+    this.onEstimatedChanged,
   });
+
+  @override
+  State<NutrientGroupsForm> createState() => _NutrientGroupsFormState();
+}
+
+class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
+  late Set<String> _estimatedIds;
+
+  Map<String, TextEditingController> get controllers => widget.controllers;
+  Set<String> get excludeIds => widget.excludeIds;
+  String? get helperText => widget.helperText;
+
+  @override
+  void initState() {
+    super.initState();
+    _estimatedIds = {...widget.estimatedIds};
+  }
+
+  @override
+  void didUpdateWidget(NutrientGroupsForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // External refill (paste parse / reopened meal) replaces marks.
+    if (oldWidget.estimatedIds != widget.estimatedIds &&
+        !_sameSet(_estimatedIds, widget.estimatedIds)) {
+      _estimatedIds = {...widget.estimatedIds};
+    }
+  }
+
+  bool _sameSet(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
+
+  void _toggleEstimated(String id, bool estimated) {
+    setState(() {
+      if (estimated) {
+        _estimatedIds.add(id);
+      } else {
+        _estimatedIds.remove(id);
+      }
+    });
+    widget.onEstimatedChanged?.call({..._estimatedIds});
+  }
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: Dimens.spacing8),
+          child: Text(
+            '标签没写、靠估算填的数值，点该行右侧「估算」标记：'
+            '估算值不算实测、不参与判定，单独另计。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
         for (final group in NutrientFieldGroup.values)
           _buildGroup(context, group),
       ],
@@ -115,23 +172,39 @@ class NutrientGroupsForm extends StatelessWidget {
       ),
       children: [
         for (final def in defs) ...[
-          Semantics(
-            identifier: 'nutrient-field-${def.id}',
-            child: TextFormField(
-              controller: controllers[def.id],
-              inputFormatters: CustomTextInputFormatter.doubleOnly(),
-              decoration: InputDecoration(
-                labelText: def.labelZh,
-                suffixText: def.unit,
-                helperText: helperText,
-                border: const OutlineInputBorder(
-                  borderRadius: Dimens.borderRadiusM,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Semantics(
+                  identifier: 'nutrient-field-${def.id}',
+                  child: TextFormField(
+                    controller: controllers[def.id],
+                    inputFormatters: CustomTextInputFormatter.doubleOnly(),
+                    decoration: InputDecoration(
+                      labelText: def.labelZh,
+                      suffixText: def.unit,
+                      helperText: helperText,
+                      border: const OutlineInputBorder(
+                        borderRadius: Dimens.borderRadiusM,
+                      ),
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                  ),
                 ),
               ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+              const SizedBox(width: Dimens.spacing8),
+              Semantics(
+                identifier: 'nutrient-estimated-toggle-${def.id}',
+                child: FilterChip(
+                  label: const Text('估算'),
+                  selected: _estimatedIds.contains(def.id),
+                  onSelected: (selected) => _toggleEstimated(def.id, selected),
+                ),
               ),
-            ),
+            ],
           ),
           const SizedBox(height: Dimens.spacing12),
         ],
