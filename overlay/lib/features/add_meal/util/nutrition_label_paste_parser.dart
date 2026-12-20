@@ -35,7 +35,7 @@ String nutritionLabelAiPrompt(String provider) =>
     '"transFat":反式脂肪g,"carbohydrates":碳水化合物g,"sugars":糖g,"fiber":膳食纤维g,'
     '"protein":蛋白质g,"salt":盐g,"sodiumMg":钠mg,"potassiumMg":钾mg,"calciumMg":钙mg,'
     '"magnesiumMg":镁mg,"phosphorusMg":磷mg,"ironMg":铁mg,"zincMg":锌mg,'
-    '"cholesterolMg":胆固醇mg,"vitaminCMg":维生素C mg,"vitaminDUg":维生素D µg}}。'
+    '"cholesterolMg":胆固醇mg,"vitaminCMg":维生素C mg,"vitaminDUg":维生素D µg,"dryResidueMg":干残渣mg,"bicarbonateMg":碳酸氢盐mg,"chlorideMg":氯化物mg}}。矿泉水标签若为mg/L，先除以10换算成每100ml再填。'
     '数值只写数字，不要带单位。';
 
 /// True for plain water products (Agua Auchan, mineral water, 矿泉水…),
@@ -83,6 +83,9 @@ class ParsedNutritionLabel {
   final double? cholesterolMg100;
   final double? vitaminCMg100;
   final double? vitaminDUg100;
+  final double? dryResidueMg100;
+  final double? bicarbonateMg100;
+  final double? chlorideMg100;
 
   /// Human-readable notes (scaling applied, fields not found…).
   final List<String> warnings;
@@ -112,6 +115,9 @@ class ParsedNutritionLabel {
     this.cholesterolMg100,
     this.vitaminCMg100,
     this.vitaminDUg100,
+    this.dryResidueMg100,
+    this.bicarbonateMg100,
+    this.chlorideMg100,
     this.warnings = const [],
   });
 
@@ -121,7 +127,17 @@ class ParsedNutritionLabel {
       fat100 != null ||
       proteins100 != null ||
       sugars100 != null ||
-      salt100 != null;
+      salt100 != null ||
+      sodiumMg100 != null ||
+      potassiumMg100 != null ||
+      calciumMg100 != null ||
+      magnesiumMg100 != null ||
+      phosphorusMg100 != null ||
+      ironMg100 != null ||
+      zincMg100 != null ||
+      dryResidueMg100 != null ||
+      bicarbonateMg100 != null ||
+      chlorideMg100 != null;
 
   /// Merge onto [base] (the product being supplemented): parsed values
   /// win, everything else keeps the base value so supplementing never
@@ -161,6 +177,9 @@ class ParsedNutritionLabel {
       vitaminB6100: b.vitaminB6100,
       vitaminB12100: b.vitaminB12100,
       niacin100: b.niacin100,
+      dryResidue100: dryResidueMg100 ?? b.dryResidue100,
+      bicarbonate100: bicarbonateMg100 ?? b.bicarbonate100,
+      chloride100: chlorideMg100 ?? b.chloride100,
     );
   }
 }
@@ -334,6 +353,14 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     ]),
     vitaminCMg100: num(['vitaminCMg', 'vitaminC', 'vitaminaC', '维生素C']),
     vitaminDUg100: num(['vitaminDUg', 'vitaminD', 'vitaminaD', '维生素D']),
+    dryResidueMg100: num(['dryResidueMg', 'dryResidue', 'residuoSeco', '干残渣']),
+    bicarbonateMg100: num([
+      'bicarbonateMg',
+      'bicarbonate',
+      'bicarbonatos',
+      '碳酸氢盐',
+    ]),
+    chlorideMg100: num(['chlorideMg', 'chloride', 'cloruros', '氯化物']),
   );
 }
 
@@ -413,6 +440,15 @@ const _textLabels = <String, List<String>>{
   'cholesterolMg': ['colesterol', 'cholesterol', '胆固醇'],
   'vitaminCMg': ['vitamina c', 'vitamin c', '维生素c', '维c'],
   'vitaminDUg': ['vitamina d', 'vitamin d', '维生素d', '维d'],
+  'dryResidueMg': [
+    'residuo seco',
+    'residuo',
+    'dry residue',
+    'total dissolved solids',
+    '干残渣',
+  ],
+  'bicarbonateMg': ['bicarbonatos', 'bicarbonato', 'bicarbonate', '碳酸氢盐'],
+  'chlorideMg': ['cloruros', 'cloruro', 'chloride', '氯化物'],
 };
 
 ParsedNutritionLabel _parseText(String input) {
@@ -443,19 +479,47 @@ ParsedNutritionLabel _parseText(String input) {
   kcal ??= kj == null ? null : kj / 4.184;
   kj ??= kcal == null ? null : kcal * 4.184;
 
+  // OCR of mineral-water labels is messy: leader dots, bullets and
+  // ellipses between name and value ("Magnesio (Mg) • …17,7",
+  // "Cloruros (Cl) . .29,2"), and the value sometimes lands alone on
+  // the line before or after its name ("68.1\nCalcio (Ca).").
+  final lines = lower.split('\n');
+  double? loneNumberOnLine(String line) {
+    final match = RegExp(
+      r'^[\s.·•…\-–—:=<>~≈]*(trazas|trace|微量|\d[\d.,]*)'
+      r'[\s.·•…\-–—:=<>~≈]*(?:mg|g|µg|ug)?[\s.·•…]*$',
+    ).firstMatch(line.trim());
+    return match == null ? null : _parseNumberToken(match.group(1)!);
+  }
+
   double? field(String key) {
     for (final label in _textLabels[key]!) {
       // Number (or "trazas") right after the label, allowing :, =, <, ~,
-      // "de los cuales" remnants and OCR spacing. The lookahead stops
-      // plain "grasas" from stealing the saturated-fat value, and "sal"
-      // from matching inside other words.
+      // leader dots/bullets, "de los cuales" remnants and OCR spacing.
+      // The lookahead stops plain "grasas" from stealing the
+      // saturated-fat value, and "sal" from matching inside other words.
+      // Separators only between label and number, so a missing value
+      // cannot steal the next nutrient's number.
       final pattern = RegExp(
         '${RegExp.escape(label)}(?![a-záéíóúñ])'
-        r'\s*(?:\([^)]*\)\s*)?(?:de los cuales\s*)?[:=<>~≈]?\s*'
+        r'(?:\s*\([^)]*\))?(?:\s*a\s*\d+\s*°?c)?(?:\s*de los cuales)?'
+        r'[\s.·•…\-–—:=<>~≈]*'
         r'(trazas|trace|微量|\d[\d.,]*)',
       );
       final match = pattern.firstMatch(lower);
       if (match != null) return _parseNumberToken(match.group(1)!);
+      // Value alone on the line before/after the name line.
+      for (var i = 0; i < lines.length; i++) {
+        if (!lines[i].contains(label)) continue;
+        if (i > 0) {
+          final before = loneNumberOnLine(lines[i - 1]);
+          if (before != null) return before;
+        }
+        if (i + 1 < lines.length) {
+          final after = loneNumberOnLine(lines[i + 1]);
+          if (after != null) return after;
+        }
+      }
     }
     return null;
   }
@@ -479,6 +543,9 @@ ParsedNutritionLabel _parseText(String input) {
     'cholesterolMg': field('cholesterolMg'),
     'vitaminCMg': field('vitaminCMg'),
     'vitaminDUg': field('vitaminDUg'),
+    'dryResidueMg': field('dryResidueMg'),
+    'bicarbonateMg': field('bicarbonateMg'),
+    'chlorideMg': field('chlorideMg'),
   };
 
   // Basis: per 100 g/ml is the EU default. If the paste only gives
@@ -498,6 +565,35 @@ ParsedNutritionLabel _parseText(String input) {
       values = values.map((k, v) => MapEntry(k, v == null ? null : v * factor));
       warnings.add('标签为每份 ${servingGrams.toStringAsFixed(0)}g/ml，已换算为每100g/ml');
     }
+  }
+
+  // Mineral-water composition is per litre (mg/L, sometimes OCR'd as
+  // a truncated "(mg/"); storage is per 100 ml, so divide by 10.
+  final perLitre = RegExp(
+    r'mg\s*/\s*l\b|mg\s*/\s*\)|composici[oó]n qu[ií]mica|por litro|每升',
+  ).hasMatch(lower);
+  if (perLitre) {
+    const mineralKeys = [
+      'sodiumMg',
+      'potassiumMg',
+      'calciumMg',
+      'magnesiumMg',
+      'phosphorusMg',
+      'ironMg',
+      'zincMg',
+      'dryResidueMg',
+      'bicarbonateMg',
+      'chlorideMg',
+    ];
+    var scaledAny = false;
+    for (final key in mineralKeys) {
+      final value = values[key];
+      if (value != null) {
+        values[key] = value / 10;
+        scaledAny = true;
+      }
+    }
+    if (scaledAny) warnings.add('标签为 mg/L，已除以10换算为每100ml');
   }
 
   // Sodium on EU labels is sometimes in grams; a value under 10 with a
@@ -520,15 +616,18 @@ ParsedNutritionLabel _parseText(String input) {
   if (nameMatch != null) {
     name = nameMatch.group(1)!.trim();
   } else {
-    for (final line in input.split('\n')) {
+    // Only the first lines can be a product name; later digit-free
+    // lines are addresses/manufacturer text on mineral-water labels.
+    for (final line in input.split('\n').take(3)) {
       final candidate = line.trim();
       if (candidate.isEmpty) continue;
-      if (!RegExp(r'\d').hasMatch(candidate) &&
-          candidate.length <= 80 &&
-          !RegExp(
-            r'informaci|nutricional|nutrition|营养成分|valores',
-            caseSensitive: false,
-          ).hasMatch(candidate)) {
+      if (RegExp(
+        r'informaci|nutricional|nutrition|营养成分|valores|composici|qu[ií]mica',
+        caseSensitive: false,
+      ).hasMatch(candidate)) {
+        continue;
+      }
+      if (!RegExp(r'\d').hasMatch(candidate) && candidate.length <= 80) {
         name = candidate;
       }
       break;
@@ -536,7 +635,9 @@ ParsedNutritionLabel _parseText(String input) {
   }
 
   final barcodeMatch = RegExp(r'\b(\d{8,14})\b').firstMatch(input);
-  final unit = RegExp(r'100\s*ml|por\s*100\s*ml|每\s*100\s*毫升').hasMatch(lower)
+  final unit =
+      RegExp(r'100\s*ml|por\s*100\s*ml|每\s*100\s*毫升').hasMatch(lower) ||
+          perLitre
       ? 'ml'
       : (RegExp(r'100\s*g\b|每\s*100\s*克').hasMatch(lower) ? 'g' : null);
 
@@ -564,6 +665,9 @@ ParsedNutritionLabel _parseText(String input) {
     cholesterolMg100: values['cholesterolMg'],
     vitaminCMg100: values['vitaminCMg'],
     vitaminDUg100: values['vitaminDUg'],
+    dryResidueMg100: values['dryResidueMg'],
+    bicarbonateMg100: values['bicarbonateMg'],
+    chlorideMg100: values['chlorideMg'],
     warnings: warnings,
   );
   if (!label.hasAnyNutrient) {

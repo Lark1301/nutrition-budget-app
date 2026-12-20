@@ -102,6 +102,43 @@ Sal 0,13 g
       expect(parsed.salt100, 0.5);
     });
 
+    test('iOS Shortcut OCR mineral water, mg/L, scrambled lines', () {
+      // Real sample pasted by the user 2026-12-20: leader dots,
+      // bullets, decimal commas, calcium value on the line before
+      // its name, truncated "(mg/" header.
+      final parsed = parseNutritionLabelPaste('''
+COMPOSICIÓN QUÍMICA (mg/)
+Residuo Seco a 180°C.. .... 293
+Bicarbonatos (HCO3) • ...229
+Cloruros (CI) . .29,2
+68.1
+Calcio (Ca).
+Magnesio (Mg) • …17,7
+Sodio (Na)... …10.07
+''');
+      expect(parsed.hasAnyNutrient, isTrue);
+      expect(parsed.unit, 'ml');
+      // mg/L divided by 10 -> per 100 ml.
+      expect(parsed.dryResidueMg100, closeTo(29.3, 0.001));
+      expect(parsed.bicarbonateMg100, closeTo(22.9, 0.001));
+      expect(parsed.chlorideMg100, closeTo(2.92, 0.001));
+      expect(parsed.calciumMg100, closeTo(6.81, 0.001));
+      expect(parsed.magnesiumMg100, closeTo(1.77, 0.001));
+      expect(parsed.sodiumMg100, closeTo(1.007, 0.001));
+      expect(parsed.warnings.join(), contains('mg/L'));
+      final merged = parsed.toNutriments();
+      expect(merged.dryResidue100, closeTo(29.3, 0.001));
+      expect(merged.calcium100, closeTo(6.81, 0.001));
+    });
+
+    test('missing value does not steal next nutrient number', () {
+      final parsed = parseNutritionLabelPaste(
+        'por 100 g\nCalcio (Ca).\nMagnesio (Mg) 17,7 mg\nProteínas 5 g',
+      );
+      expect(parsed.calciumMg100, isNull);
+      expect(parsed.magnesiumMg100, 17.7);
+    });
+
     test('unrecognisable paste warns instead of throwing', () {
       final parsed = parseNutritionLabelPaste('hola mundo');
       expect(parsed.hasAnyNutrient, isFalse);

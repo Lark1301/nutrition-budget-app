@@ -87,6 +87,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     'zincMg': '锌 (mg)',
     'vitaminCMg': '维生素C (mg)',
     'vitaminDUg': '维生素D (µg)',
+    'dryResidueMg': '干残渣 (mg)',
+    'bicarbonateMg': '碳酸氢盐 (mg)',
+    'chlorideMg': '氯化物 (mg)',
   };
 
   static const _coreFields = [
@@ -194,7 +197,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   }
 
   static String _trimNumber(double value) =>
-      double.parse(value.toStringAsFixed(1)).toStringOrEmpty();
+      double.parse(value.toStringAsFixed(3)).toStringOrEmpty();
 
   static String _fieldText(double? value) =>
       value == null ? '' : _trimNumber(value);
@@ -224,6 +227,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     _fields['zincMg']!.text = _fieldText(n.zinc100);
     _fields['vitaminCMg']!.text = _fieldText(n.vitaminC100);
     _fields['vitaminDUg']!.text = _fieldText(n.vitaminD100);
+    _fields['dryResidueMg']!.text = _fieldText(n.dryResidue100);
+    _fields['bicarbonateMg']!.text = _fieldText(n.bicarbonate100);
+    _fields['chlorideMg']!.text = _fieldText(n.chloride100);
   }
 
   void _fillMissingRequiredWithZero() {
@@ -369,6 +375,10 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         vitaminB6100: base.vitaminB6100,
         vitaminB12100: base.vitaminB12100,
         niacin100: base.niacin100,
+        dryResidue100: _number(_fields['dryResidueMg']!) ?? base.dryResidue100,
+        bicarbonate100:
+            _number(_fields['bicarbonateMg']!) ?? base.bicarbonate100,
+        chloride100: _number(_fields['chlorideMg']!) ?? base.chloride100,
       ),
       source: MealSourceEntity.custom,
       localImagePath: initial?.localImagePath,
