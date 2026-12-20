@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers static-assets deployment (from-git).
+  // Build command in Cloudflare dashboard: bash scripts/build-cloudflare.sh
+  // Deploy command (default): npx wrangler deploy
+  "name": "nutrition-budget-app",
+  "compatibility_date": "2026-12-20",
+  "assets": {
+    "directory": "./app/build/web",
+    "not_found_handling": "single-page-application"
+  }
+}
