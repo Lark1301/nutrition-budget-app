@@ -435,6 +435,22 @@ class _BudgetRow extends StatelessWidget {
   String _fmt(double v) =>
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
+  /// Combined measured+estimate percentage against the same bound the
+  /// measured percentage uses (upper if present, else lower target).
+  /// Display only: status judgement stays on measured values.
+  String _combinedPercentText(NutrientResult r, double combined) {
+    final bound = r.upperBudget ?? r.lowerBudget;
+    if (bound == null || bound <= 0) return '';
+    final label = r.upperBudget == null
+        ? '达推荐量'
+        : r.lowerBudget != null && !r.pureUpperLimit
+        ? '占区间上限'
+        : r.upperStrength == BudgetStrength.official
+        ? '占上限'
+        : '占参考上限';
+    return ' · 合计$label${(combined / bound * 100).toStringAsFixed(0)}%';
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = result;
@@ -442,7 +458,14 @@ class _BudgetRow extends StatelessWidget {
     final name = budgetNutrientNamesZh[r.nutrientId] ?? r.nutrientId;
     final fraction = r.fractionOfUpperLimit ?? r.fractionOfLowerTarget;
     final boundLabel = budgetBoundLabelZh(r);
-    final percentText = fraction == null
+    // Headline percentage counts measured + estimate when an estimate
+    // exists, labeled 含估算; status judgement stays on measured.
+    final bound = r.upperBudget ?? r.lowerBudget;
+    final displayFraction =
+        (estimate != null && bound != null && bound > 0)
+        ? (r.total + estimate!.total) / bound
+        : fraction;
+    final percentText = displayFraction == null
         ? ''
         : ' · ${r.upperBudget == null
                   ? '达推荐量'
@@ -451,7 +474,8 @@ class _BudgetRow extends StatelessWidget {
                   : r.upperStrength == BudgetStrength.official
                   ? '占上限'
                   : '占参考上限'}'
-              '${(fraction * 100).toStringAsFixed(0)}%';
+              '${(displayFraction * 100).toStringAsFixed(0)}%'
+              '${estimate != null ? '（含估算）' : ''}';
     final budgetText = boundLabel.isEmpty ? '' : ' / $boundLabel';
     final color = switch (r.status) {
       BudgetStatus.over => Theme.of(context).colorScheme.error,
@@ -486,10 +510,19 @@ class _BudgetRow extends StatelessWidget {
             ],
           ),
           if (fraction != null)
-            LinearProgressIndicator(
-              value: fraction.clamp(0.0, 1.0),
-              color: color,
-            ),
+            estimate == null
+                ? LinearProgressIndicator(
+                    value: fraction.clamp(0.0, 1.0),
+                    color: color,
+                  )
+                : _TwoSegmentBar(
+                    measuredFraction: fraction,
+                    estimateFraction:
+                        estimate!.total /
+                        (r.upperBudget ?? r.lowerBudget ?? 1),
+                    measuredColor: color,
+                    estimateColor: Colors.amber.shade600,
+                  ),
           if (waterTotals != null)
             Text(
               '饮水/液体量 ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)}L，'
@@ -504,10 +537,14 @@ class _BudgetRow extends StatelessWidget {
             Text(
               r.nutrientId == 'water'
                   ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
-                        '（${estimate!.records}条固体食物按含水比例估算，非实测；'
-                        '与上方液体计入总水相加为总水估算）'
+                        '（${estimate!.records}条固体食物按含水比例估算，非实测）；'
+                        '实测+估算合计 ${((r.total + estimate!.total) / 1000).toStringAsFixed(2)}L'
+                        '${_combinedPercentText(r, r.total + estimate!.total)}'
                   : '估算另计 ${_fmt(estimate!.total)}$unit'
-                        '（${estimate!.records}条按具体食物/类别典型值估算，非实测）',
+                        '（${estimate!.records}条按具体食物/类别典型值估算，非实测）；'
+                        '实测 ${_fmt(r.total)}+估算 ${_fmt(estimate!.total)}'
+                        '=合计 ${_fmt(r.total + estimate!.total)}$unit'
+                        '${_combinedPercentText(r, r.total + estimate!.total)}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -529,6 +566,56 @@ class _BudgetRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Same-axis two-segment progress bar: measured segment in the status
+/// color, estimate segment appended in amber, so the combined length
+/// reads as measured+estimate against the same bound. Fractions above
+/// 1 are clamped to the track; the numeric combined % stays exact.
+class _TwoSegmentBar extends StatelessWidget {
+  final double measuredFraction;
+  final double estimateFraction;
+  final Color measuredColor;
+  final Color estimateColor;
+  const _TwoSegmentBar({
+    required this.measuredFraction,
+    required this.estimateFraction,
+    required this.measuredColor,
+    required this.estimateColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final track = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final measuredW = (measuredFraction.clamp(0.0, 1.0)) * width;
+        final combinedW =
+            ((measuredFraction + estimateFraction).clamp(0.0, 1.0)) * width;
+        final estimateW = (combinedW - measuredW).clamp(0.0, width);
+        return Semantics(
+          label:
+              '实测${(measuredFraction * 100).toStringAsFixed(0)}%，'
+              '估算另加${(estimateFraction * 100).toStringAsFixed(0)}%，'
+              '合计${((measuredFraction + estimateFraction) * 100).toStringAsFixed(0)}%',
+          child: Container(
+            height: 4,
+            decoration: BoxDecoration(
+              color: track,
+              borderRadius: BorderRadius.circular(2),
+            ),
+            child: Row(
+              children: [
+                Container(width: measuredW, color: measuredColor),
+                Container(width: estimateW, color: estimateColor),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
