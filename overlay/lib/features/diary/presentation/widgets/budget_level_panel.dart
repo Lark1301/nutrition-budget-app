@@ -424,13 +424,24 @@ class _BudgetData {
   });
 }
 
-class _BudgetRow extends StatelessWidget {
+class _BudgetRow extends StatefulWidget {
   final NutrientResult result;
   final BudgetEstimate? estimate;
 
   /// Water row only: drinking volume vs total-water contribution.
   final BeverageWaterTotals? waterTotals;
   const _BudgetRow({required this.result, this.estimate, this.waterTotals});
+
+  @override
+  State<_BudgetRow> createState() => _BudgetRowState();
+}
+
+class _BudgetRowState extends State<_BudgetRow> {
+  bool _showEstimateSources = false;
+
+  NutrientResult get result => widget.result;
+  BudgetEstimate? get estimate => widget.estimate;
+  BeverageWaterTotals? get waterTotals => widget.waterTotals;
 
   String _fmt(double v) =>
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -536,19 +547,54 @@ class _BudgetRow extends StatelessWidget {
               ),
             ),
           if (estimate != null)
-            Text(
-              r.nutrientId == 'water'
-                  ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
-                        '（${estimate!.records}条固体食物按含水比例估算，非实测）；'
-                        '实测+估算合计 ${((r.total + estimate!.total) / 1000).toStringAsFixed(2)}L'
-                        '${_combinedPercentText(r, r.total + estimate!.total)}'
-                  : '估算另计 ${_fmt(estimate!.total)}$unit'
-                        '（${estimate!.records}条按具体食物/类别典型值估算，非实测）；'
-                        '实测 ${_fmt(r.total)}+估算 ${_fmt(estimate!.total)}'
-                        '=合计 ${_fmt(r.total + estimate!.total)}$unit'
-                        '${_combinedPercentText(r, r.total + estimate!.total)}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+            InkWell(
+              onTap: () =>
+                  setState(() => _showEstimateSources = !_showEstimateSources),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  (r.nutrientId == 'water'
+                          ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
+                                '（${estimate!.records}条固体食物按含水比例估算，非实测）；'
+                                '实测+估算合计 ${((r.total + estimate!.total) / 1000).toStringAsFixed(2)}L'
+                                '${_combinedPercentText(r, r.total + estimate!.total)}'
+                          : '估算另计 ${_fmt(estimate!.total)}$unit'
+                                '（${estimate!.records}条按具体食物/类别典型值估算，非实测）；'
+                                '实测 ${_fmt(r.total)}+估算 ${_fmt(estimate!.total)}'
+                                '=合计 ${_fmt(r.total + estimate!.total)}$unit'
+                                '${_combinedPercentText(r, r.total + estimate!.total)}') +
+                      (_showEstimateSources ? ' ▾收起来源' : ' ▸点按查看估算来源'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          if (estimate != null && _showEstimateSources)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final d in estimate!.details)
+                    Text(
+                      '· ${d.foodName} ${d.amountLabel}：'
+                      '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
+                      '｜来源：${d.sourceLabel}'
+                      '${d.matchedEntry != null ? '｜匹配：${d.matchedEntry}' : ''}'
+                      '｜${d.basisLabel}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  Text(
+                    '估算为典型值推算，非标签实测，不参与达标判定；'
+                    '标签写了的营养素按实测计，不走估算。',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
           if (r.note != null && r.note!.isNotEmpty)

@@ -343,11 +343,59 @@ String personalEnergyBasisLabelZh(PersonalEnergyEstimate? e) {
 ///   ~all added; plain milk/fruit ~none; unknown processed ~half).
 /// * saturatedFat: only when the label omits it,
 ///   estimate = total fat x type ratio.
+/// One contributing record behind an estimate total, so the panel
+/// can show GY exactly where each estimated number came from
+/// (2026-12-20: 估算来源可查, for verification).
+class BudgetEstimateDetail {
+  /// Logged food name (as entered).
+  final String foodName;
+
+  /// Logged amount + unit, e.g. `100g` / `500ml`.
+  final String amountLabel;
+
+  /// Matched food-library entry (Chinese name), when the library
+  /// supplied the value; null for ratio/category/spice sources.
+  final String? matchedEntry;
+
+  /// Data source label: 食物库·USDA SR Legacy / 香料表·USDA典型值 /
+  /// 具体食物表·USDA典型值 / 类别比例 / 类别典型值 / 含水比例.
+  final String sourceLabel;
+
+  /// How the value was derived, e.g. `每100g 28.1mg × 100g` or
+  /// `总糖 10.0g × 0.95`. Canonical unit included by caller values.
+  final String basisLabel;
+
+  /// Estimated amount for this record, canonical unit.
+  final double value;
+  const BudgetEstimateDetail({
+    required this.foodName,
+    required this.amountLabel,
+    required this.sourceLabel,
+    required this.basisLabel,
+    required this.value,
+    this.matchedEntry,
+  });
+}
+
 class BudgetEstimate {
   final double total;
   final int records;
-  const BudgetEstimate(this.total, this.records);
+
+  /// Per-record breakdown, largest first; sums to [total].
+  final List<BudgetEstimateDetail> details;
+  const BudgetEstimate(this.total, this.records, [this.details = const []]);
 }
+
+/// Spice names served by the hand spice table (vs specific-food
+/// vitamin C values), for source labelling only.
+bool _isSpiceName(String name) => [
+  '欧芹', 'parsley', '胡椒', 'pepper', '辣椒粉', 'chili powder', 'paprika',
+  '红椒粉', '姜黄', 'turmeric', '肉桂', 'cinnamon', '孜然', 'cumin',
+  '咖喱粉', 'curry powder', '迷迭香', 'rosemary', '百里香', 'thyme',
+  '牛至', 'oregano', '罗勒', 'basil', '九层塔', '月桂叶', 'bay leaf',
+  '香叶', '八角', 'star anise', '大料', '香料', '五香粉', '十三香',
+  '花椒', '调味粉', 'spice', 'seasoning',
+].any(name.contains);
 
 double _addedSugarRatio(String name) {
   bool has(List<String> ks) => ks.any(name.contains);
@@ -463,10 +511,36 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
 ) {
   final totals = <String, double>{};
   final counts = <String, int>{};
-  void add(String id, double v) {
+  final details = <String, List<BudgetEstimateDetail>>{};
+  void add(
+    String id,
+    double v, {
+    required IntakeEntity intake,
+    required String sourceLabel,
+    required String basisLabel,
+    String? matchedEntry,
+  }) {
     totals[id] = (totals[id] ?? 0) + v;
     counts[id] = (counts[id] ?? 0) + 1;
+    final unit = intake.unit.split('#').first.trim();
+    (details[id] ??= []).add(
+      BudgetEstimateDetail(
+        foodName: (intake.meal.name ?? '').trim().isEmpty
+            ? '（未命名食物）'
+            : intake.meal.name!.trim(),
+        amountLabel:
+            '${intake.amount == intake.amount.roundToDouble() ? intake.amount.toStringAsFixed(0) : intake.amount}$unit',
+        sourceLabel: sourceLabel,
+        basisLabel: basisLabel,
+        value: v,
+        matchedEntry: matchedEntry,
+      ),
+    );
   }
+
+  String fmtN(double v) =>
+      v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  String unitOf(String id) => NutrientUnits.canonical[id] ?? '';
 
   for (final i in intakes) {
     final n = i.meal.nutriments;
@@ -476,20 +550,40 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     bool has(List<String> ks) => ks.any(name.contains);
     // Added sugars from total sugars (no source distinguishes them).
     if (n.sugars100 != null && n.sugars100!.isFinite) {
-      add('addedSugars', n.sugars100! * factor * _addedSugarRatio(name));
+      final ratio = _addedSugarRatio(name);
+      add(
+        'addedSugars',
+        n.sugars100! * factor * ratio,
+        intake: i,
+        sourceLabel: '类别比例',
+        basisLabel: '总糖 ${fmtN(n.sugars100! * factor)}g × $ratio',
+      );
     }
     // Saturated / trans fat from total fat when label omits them.
     if (n.fat100 != null && n.fat100!.isFinite) {
       if (n.saturatedFat100 == null &&
           !(library?.nutrientsPer100g.containsKey('saturatedFat') ?? false)) {
-        add('saturatedFat', n.fat100! * factor * _saturatedFatRatio(name));
+        final ratio = _saturatedFatRatio(name);
+        add(
+          'saturatedFat',
+          n.fat100! * factor * ratio,
+          intake: i,
+          sourceLabel: '类别比例',
+          basisLabel: '总脂肪 ${fmtN(n.fat100! * factor)}g × $ratio',
+        );
       }
       if (n.transFat100 == null &&
           !(library?.nutrientsPer100g.containsKey('transFat') ?? false)) {
         final r = has(['饼干', '蛋糕', '油炸', 'biscuit', 'cake', 'fried'])
             ? 0.02
             : 0.005;
-        add('transFat', n.fat100! * factor * r);
+        add(
+          'transFat',
+          n.fat100! * factor * r,
+          intake: i,
+          sourceLabel: '类别比例',
+          basisLabel: '总脂肪 ${fmtN(n.fat100! * factor)}g × $r',
+        );
       }
     }
     // Preformed vitamin A from total RAE: animal foods mostly
@@ -515,7 +609,13 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
           ])
           ? 0.9
           : 0.05;
-      add('vitaminAPreformed', n.vitaminA100! * factor * r);
+      add(
+        'vitaminAPreformed',
+        n.vitaminA100! * factor * r,
+        intake: i,
+        sourceLabel: '类别比例',
+        basisLabel: '维A总量(RAE) ${fmtN(n.vitaminA100! * factor)}µg × $r',
+      );
     }
     // Cholesterol typical per-100g by type when label omits it;
     // plant foods ~0. Crude, labelled estimate.
@@ -542,7 +642,15 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
       } else if (has(['牛奶', '奶酪', '黄油', 'milk', 'cheese', 'butter'])) {
         per100 = 30;
       }
-      if (per100 != null) add('cholesterol', per100 * factor);
+      if (per100 != null) {
+        add(
+          'cholesterol',
+          per100 * factor,
+          intake: i,
+          sourceLabel: '类别典型值',
+          basisLabel: '每100g ${fmtN(per100)}mg × ${fmtN(i.amount)}g',
+        );
+      }
     }
     // Fibre from carbohydrates when omitted.
     if (n.fiber100 == null &&
@@ -564,20 +672,35 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
           ])
           ? 0.15
           : 0.03;
-      add('fibre', n.carbohydrates100! * factor * r);
+      add(
+        'fibre',
+        n.carbohydrates100! * factor * r,
+        intake: i,
+        sourceLabel: '类别比例',
+        basisLabel: '碳水 ${fmtN(n.carbohydrates100! * factor)}g × $r',
+      );
     }
     // Omega-3 EPA+DHA typical per-100g for oily fish (no field).
     if (!(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
         has(['沙丁鱼', 'sardine'])) {
-      add('omega3EpaDha', 1900 * factor);
+      add('omega3EpaDha', 1900 * factor,
+          intake: i,
+          sourceLabel: '类别典型值',
+          basisLabel: '每100g 1900mg × ${fmtN(i.amount)}g');
     } else if (!(library?.nutrientsPer100g.containsKey('omega3EpaDha') ??
             false) &&
         has(['鲭鱼', 'mackerel', 'caballa'])) {
-      add('omega3EpaDha', 1060 * factor);
+      add('omega3EpaDha', 1060 * factor,
+          intake: i,
+          sourceLabel: '类别典型值',
+          basisLabel: '每100g 1060mg × ${fmtN(i.amount)}g');
     } else if (!(library?.nutrientsPer100g.containsKey('omega3EpaDha') ??
             false) &&
         has(['三文鱼', 'salmon'])) {
-      add('omega3EpaDha', 1500 * factor);
+      add('omega3EpaDha', 1500 * factor,
+          intake: i,
+          sourceLabel: '类别典型值',
+          basisLabel: '每100g 1500mg × ${fmtN(i.amount)}g');
     }
     // Food water estimate (feedback 8): solid food moisture by
     // category, estimate-only, never mixed into measured 'water'.
@@ -585,7 +708,15 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // they are excluded here to avoid double counting.
     if (liquidMlOfIntake(i) == null) {
       final ratio = _foodWaterRatio(name);
-      if (ratio != null) add('water', i.amount * ratio);
+      if (ratio != null) {
+        add(
+          'water',
+          i.amount * ratio,
+          intake: i,
+          sourceLabel: '含水比例',
+          basisLabel: '${fmtN(i.amount)}g × 含水${(ratio * 100).toStringAsFixed(0)}%',
+        );
+      }
     }
     // Label-absent vitamins/minerals (feedback 11 + B-block):
     // specific-food typical values override the category average
@@ -598,17 +729,39 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // (387 entries, USDA SR Legacy CC0) overrides category and
     // hand-table values per nutrient; still estimate-only and
     // only for nutrients the record does not report.
+    final categoryMicro = _categoryMicroEstimates(name);
+    final specificMicro = _specificFoodMicroEstimates(name);
     final micro = <String, double>{
-      ..._categoryMicroEstimates(name),
+      ...categoryMicro,
       ...?library?.nutrientsPer100g,
       // Hand-curated specific/spice values win over the library:
       // dried parsley (122) must not be overridden by the fresh
       // parsley library entry (133) via the bare 欧芹 alias.
-      ..._specificFoodMicroEstimates(name),
+      ...specificMicro,
     };
     for (final e in micro.entries) {
       if (_reported(i, e.key)) continue;
-      add(e.key, e.value * factor);
+      // Winning layer per nutrient, for the source breakdown:
+      // specific/spice table > food library > category average.
+      final fromSpecific = specificMicro.containsKey(e.key);
+      final fromLibrary =
+          !fromSpecific &&
+          (library?.nutrientsPer100g.containsKey(e.key) ?? false);
+      add(
+        e.key,
+        e.value * factor,
+        intake: i,
+        sourceLabel: fromSpecific
+            ? (_isSpiceName(name) ? '香料表·USDA典型值' : '具体食物表·USDA典型值')
+            : fromLibrary
+            ? '食物库·USDA SR Legacy'
+            : '类别典型值',
+        basisLabel:
+            '每100g ${fmtN(e.value)}${unitOf(e.key)} × ${fmtN(i.amount)}g',
+        matchedEntry: fromLibrary
+            ? '${library!.nameZh}（${library.usdaDescription}）'
+            : null,
+      );
     }
     // NOT estimated (no reliable proxy, would be inventing numbers):
     // contaminants (methylmercury, cadmium, inorganic arsenic, lead,
@@ -619,7 +772,13 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // amounts are grams); general foods still get no K1 estimate.
   }
   return {
-    for (final id in totals.keys) id: BudgetEstimate(totals[id]!, counts[id]!),
+    for (final id in totals.keys)
+      id: BudgetEstimate(
+        totals[id]!,
+        counts[id]!,
+        (details[id] ?? [])
+          ..sort((a, b) => b.value.compareTo(a.value)),
+      ),
   };
 }
 
