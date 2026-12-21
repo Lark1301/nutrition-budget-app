@@ -365,6 +365,14 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                         _BudgetRow(
                           result: r,
                           estimate: estimates[r.nutrientId],
+                          measured: budgetMeasuredDetailsFromIntakes(
+                            displayedIntakes,
+                            r.nutrientId,
+                            r.scope,
+                            quickWaterMl: r.nutrientId == 'water'
+                                ? quickWaterMl
+                                : 0,
+                          ),
                           waterTotals: r.nutrientId == 'water'
                               ? waterTotals
                               : null,
@@ -428,9 +436,18 @@ class _BudgetRow extends StatefulWidget {
   final NutrientResult result;
   final BudgetEstimate? estimate;
 
+  /// Measured per-record breakdown (feedback 32), expandable like
+  /// the estimate sources; detail sum = measured total.
+  final BudgetEstimate? measured;
+
   /// Water row only: drinking volume vs total-water contribution.
   final BeverageWaterTotals? waterTotals;
-  const _BudgetRow({required this.result, this.estimate, this.waterTotals});
+  const _BudgetRow({
+    required this.result,
+    this.estimate,
+    this.measured,
+    this.waterTotals,
+  });
 
   @override
   State<_BudgetRow> createState() => _BudgetRowState();
@@ -438,9 +455,11 @@ class _BudgetRow extends StatefulWidget {
 
 class _BudgetRowState extends State<_BudgetRow> {
   bool _showEstimateSources = false;
+  bool _showMeasuredSources = false;
 
   NutrientResult get result => widget.result;
   BudgetEstimate? get estimate => widget.estimate;
+  BudgetEstimate? get measured => widget.measured;
   BeverageWaterTotals? get waterTotals => widget.waterTotals;
 
   String _fmt(double v) =>
@@ -542,6 +561,47 @@ class _BudgetRowState extends State<_BudgetRow> {
               '（纯水100%、牛奶87%等；上方总量为计入总水量，非饮水量）',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          if (measured != null && measured!.details.isNotEmpty)
+            InkWell(
+              onTap: () =>
+                  setState(() => _showMeasuredSources = !_showMeasuredSources),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  '实测 ${_fmt(measured!.total)}$unit'
+                  '（${measured!.records}条标签实测）'
+                  '${_showMeasuredSources ? ' ▾收起来源' : ' ▸点按查看实测来源'}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          if (measured != null && _showMeasuredSources)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final d in measured!.details)
+                    Text(
+                      '· ${d.foodName} ${d.amountLabel}：'
+                      '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
+                      '｜来源：${d.sourceLabel}｜${d.basisLabel}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  Text(
+                    '实测为标签/记录值逐条相加，明细合计=实测总量，'
+                    '达标判定按实测；用户/AI标注估算只进估算明细，不混入实测。',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
           if (estimate != null)

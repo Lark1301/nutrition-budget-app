@@ -21,7 +21,10 @@ import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_b
 import 'package:opennutritracker/features/diary/presentation/widgets/budget_level_panel.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/daily_nutrient_panel.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_sort_type.dart';
+import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
+import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/intake_vertical_list.dart';
+import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:provider/provider.dart';
 
@@ -323,90 +326,129 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
               sharePct: widget.breakfastSharePct,
               intakes: widget.breakfastIntake,
             ))
-              IntakeVerticalList(
-                day: widget.selectedDay,
-                title: S.of(context).breakfastLabel,
-                listIcon: Icons.bakery_dining_outlined,
-                addMealType: AddMealType.breakfastType,
-                intakeList: _sortByMeal[IntakeTypeEntity.breakfast]!.apply(
-                  widget.breakfastIntake,
+              _withCopyYesterday(
+                IntakeVerticalList(
+                  day: widget.selectedDay,
+                  title: S.of(context).breakfastLabel,
+                  listIcon: Icons.bakery_dining_outlined,
+                  addMealType: AddMealType.breakfastType,
+                  intakeList: _sortByMeal[IntakeTypeEntity.breakfast]!.apply(
+                    widget.breakfastIntake,
+                  ),
+                  onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onItemLongPressedCallback: onIntakeItemLongPressed,
+                  onItemTappedCallback: widget.onEditIntake,
+                  onCopyIntakeCallback: _showsCurrentDay
+                      ? null
+                      : widget.onCopyIntake,
+                  usesImperialUnits: widget.usesImperialUnits,
+                  showMealMacros: widget.showMealMacros,
+                  trackedDayEntity: trackedDay,
+                  mealKcalTarget: widget.breakfastKcalTarget,
+                  sortType: _sortByMeal[IntakeTypeEntity.breakfast],
+                  onSortTypeChanged: (sort) =>
+                      _setSortFor(IntakeTypeEntity.breakfast, sort),
                 ),
-                onDeleteIntakeCallback: _deleteIntakeOnShownDay,
-                onItemLongPressedCallback: onIntakeItemLongPressed,
-                onItemTappedCallback: widget.onEditIntake,
-                onCopyIntakeCallback: _showsCurrentDay
-                    ? null
-                    : widget.onCopyIntake,
-                usesImperialUnits: widget.usesImperialUnits,
-                showMealMacros: widget.showMealMacros,
-                trackedDayEntity: trackedDay,
-                mealKcalTarget: widget.breakfastKcalTarget,
-                sortType: _sortByMeal[IntakeTypeEntity.breakfast],
-                onSortTypeChanged: (sort) =>
-                    _setSortFor(IntakeTypeEntity.breakfast, sort),
+                IntakeTypeEntity.breakfast,
+                widget.breakfastIntake,
               ),
             if (IntakeVerticalList.isShown(
               sharePct: widget.lunchSharePct,
               intakes: widget.lunchIntake,
             ))
-              IntakeVerticalList(
-                day: widget.selectedDay,
-                title: S.of(context).lunchLabel,
-                listIcon: Icons.lunch_dining_outlined,
-                addMealType: AddMealType.lunchType,
-                intakeList: _sortByMeal[IntakeTypeEntity.lunch]!.apply(
-                  widget.lunchIntake,
+              _withCopyYesterday(
+                IntakeVerticalList(
+                  day: widget.selectedDay,
+                  title: S.of(context).lunchLabel,
+                  listIcon: Icons.lunch_dining_outlined,
+                  addMealType: AddMealType.lunchType,
+                  intakeList: _sortByMeal[IntakeTypeEntity.lunch]!.apply(
+                    widget.lunchIntake,
+                  ),
+                  onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onItemLongPressedCallback: onIntakeItemLongPressed,
+                  onItemTappedCallback: widget.onEditIntake,
+                  usesImperialUnits: widget.usesImperialUnits,
+                  showMealMacros: widget.showMealMacros,
+                  onCopyIntakeCallback: _showsCurrentDay
+                      ? null
+                      : widget.onCopyIntake,
+                  trackedDayEntity: trackedDay,
+                  mealKcalTarget: widget.lunchKcalTarget,
+                  sortType: _sortByMeal[IntakeTypeEntity.lunch],
+                  onSortTypeChanged: (sort) =>
+                      _setSortFor(IntakeTypeEntity.lunch, sort),
                 ),
-                onDeleteIntakeCallback: _deleteIntakeOnShownDay,
-                onItemLongPressedCallback: onIntakeItemLongPressed,
-                onItemTappedCallback: widget.onEditIntake,
-                usesImperialUnits: widget.usesImperialUnits,
-                showMealMacros: widget.showMealMacros,
-                onCopyIntakeCallback: _showsCurrentDay
-                    ? null
-                    : widget.onCopyIntake,
-                trackedDayEntity: trackedDay,
-                mealKcalTarget: widget.lunchKcalTarget,
-                sortType: _sortByMeal[IntakeTypeEntity.lunch],
-                onSortTypeChanged: (sort) =>
-                    _setSortFor(IntakeTypeEntity.lunch, sort),
+                IntakeTypeEntity.lunch,
+                widget.lunchIntake,
               ),
             if (IntakeVerticalList.isShown(
               sharePct: widget.dinnerSharePct,
               intakes: widget.dinnerIntake,
             ))
-              IntakeVerticalList(
-                day: widget.selectedDay,
-                title: S.of(context).dinnerLabel,
-                listIcon: Icons.dinner_dining_outlined,
-                addMealType: AddMealType.dinnerType,
-                intakeList: _sortByMeal[IntakeTypeEntity.dinner]!.apply(
-                  widget.dinnerIntake,
+              _withCopyYesterday(
+                IntakeVerticalList(
+                  day: widget.selectedDay,
+                  title: S.of(context).dinnerLabel,
+                  listIcon: Icons.dinner_dining_outlined,
+                  addMealType: AddMealType.dinnerType,
+                  intakeList: _sortByMeal[IntakeTypeEntity.dinner]!.apply(
+                    widget.dinnerIntake,
+                  ),
+                  onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onItemLongPressedCallback: onIntakeItemLongPressed,
+                  onItemTappedCallback: widget.onEditIntake,
+                  onCopyIntakeCallback: _showsCurrentDay
+                      ? null
+                      : widget.onCopyIntake,
+                  usesImperialUnits: widget.usesImperialUnits,
+                  showMealMacros: widget.showMealMacros,
+                  mealKcalTarget: widget.dinnerKcalTarget,
+                  sortType: _sortByMeal[IntakeTypeEntity.dinner],
+                  onSortTypeChanged: (sort) =>
+                      _setSortFor(IntakeTypeEntity.dinner, sort),
                 ),
-                onDeleteIntakeCallback: _deleteIntakeOnShownDay,
-                onItemLongPressedCallback: onIntakeItemLongPressed,
-                onItemTappedCallback: widget.onEditIntake,
-                onCopyIntakeCallback: _showsCurrentDay
-                    ? null
-                    : widget.onCopyIntake,
-                usesImperialUnits: widget.usesImperialUnits,
-                showMealMacros: widget.showMealMacros,
-                mealKcalTarget: widget.dinnerKcalTarget,
-                sortType: _sortByMeal[IntakeTypeEntity.dinner],
-                onSortTypeChanged: (sort) =>
-                    _setSortFor(IntakeTypeEntity.dinner, sort),
+                IntakeTypeEntity.dinner,
+                widget.dinnerIntake,
               ),
             if (IntakeVerticalList.isShown(
               sharePct: widget.snackSharePct,
               intakes: widget.snackIntake,
             ))
+              _withCopyYesterday(
+                IntakeVerticalList(
+                  day: widget.selectedDay,
+                  title: S.of(context).snackLabel,
+                  listIcon: CustomIcons.food_apple_outline,
+                  addMealType: AddMealType.snackType,
+                  intakeList: _sortByMeal[IntakeTypeEntity.snack]!.apply(
+                    widget.snackIntake,
+                  ),
+                  onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onItemLongPressedCallback: onIntakeItemLongPressed,
+                  onItemTappedCallback: widget.onEditIntake,
+                  usesImperialUnits: widget.usesImperialUnits,
+                  showMealMacros: widget.showMealMacros,
+                  onCopyIntakeCallback: _showsCurrentDay
+                      ? null
+                      : widget.onCopyIntake,
+                  trackedDayEntity: trackedDay,
+                  mealKcalTarget: widget.snackKcalTarget,
+                  sortType: _sortByMeal[IntakeTypeEntity.snack],
+                  onSortTypeChanged: (sort) =>
+                      _setSortFor(IntakeTypeEntity.snack, sort),
+                ),
+                IntakeTypeEntity.snack,
+                widget.snackIntake,
+              ),
+            _withCopyYesterday(
               IntakeVerticalList(
                 day: widget.selectedDay,
-                title: S.of(context).snackLabel,
-                listIcon: CustomIcons.food_apple_outline,
-                addMealType: AddMealType.snackType,
-                intakeList: _sortByMeal[IntakeTypeEntity.snack]!.apply(
-                  widget.snackIntake,
+                title: S.of(context).supplementLabel,
+                listIcon: IntakeTypeEntity.supplement.getIconData(),
+                addMealType: AddMealType.supplementType,
+                intakeList: _sortByMeal[IntakeTypeEntity.supplement]!.apply(
+                  widget.supplementIntake,
                 ),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                 onItemLongPressedCallback: onIntakeItemLongPressed,
@@ -417,31 +459,12 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     ? null
                     : widget.onCopyIntake,
                 trackedDayEntity: trackedDay,
-                mealKcalTarget: widget.snackKcalTarget,
-                sortType: _sortByMeal[IntakeTypeEntity.snack],
+                sortType: _sortByMeal[IntakeTypeEntity.supplement],
                 onSortTypeChanged: (sort) =>
-                    _setSortFor(IntakeTypeEntity.snack, sort),
+                    _setSortFor(IntakeTypeEntity.supplement, sort),
               ),
-            IntakeVerticalList(
-              day: widget.selectedDay,
-              title: S.of(context).supplementLabel,
-              listIcon: IntakeTypeEntity.supplement.getIconData(),
-              addMealType: AddMealType.supplementType,
-              intakeList: _sortByMeal[IntakeTypeEntity.supplement]!.apply(
-                widget.supplementIntake,
-              ),
-              onDeleteIntakeCallback: _deleteIntakeOnShownDay,
-              onItemLongPressedCallback: onIntakeItemLongPressed,
-              onItemTappedCallback: widget.onEditIntake,
-              usesImperialUnits: widget.usesImperialUnits,
-              showMealMacros: widget.showMealMacros,
-              onCopyIntakeCallback: _showsCurrentDay
-                  ? null
-                  : widget.onCopyIntake,
-              trackedDayEntity: trackedDay,
-              sortType: _sortByMeal[IntakeTypeEntity.supplement],
-              onSortTypeChanged: (sort) =>
-                  _setSortFor(IntakeTypeEntity.supplement, sort),
+              IntakeTypeEntity.supplement,
+              widget.supplementIntake,
             ),
             // 1-to-7 level nutrition budget panel (GY framework).
             // Always shown (even on an empty day, totals read 0) so the
@@ -496,6 +519,217 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
   Function(IntakeEntity, TrackedDayEntity?) get _deleteIntakeOnShownDay {
     final day = widget.selectedDay;
     return (intake, _) => widget.onDeleteIntake(intake, day);
+  }
+
+  bool _copyingYesterday = false;
+
+  /// Copy-from-yesterday row under each meal section (feedback
+  /// 26, two layers): one-click whole meal, or pick individual
+  /// items from yesterday's same meal. Never whole-day.
+  Widget _withCopyYesterday(
+    Widget section,
+    IntakeTypeEntity type,
+    List<IntakeEntity> current,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        section,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Dimens.spacing16),
+          child: Wrap(
+            spacing: Dimens.spacing8,
+            children: [
+              Semantics(
+                identifier: 'copy-yesterday-meal-${type.name}',
+                child: TextButton.icon(
+                  onPressed: _copyingYesterday
+                      ? null
+                      : () => _copyYesterdayMeal(type, current),
+                  icon: const Icon(Icons.content_copy_rounded, size: 16),
+                  label: const Text('复制昨日此餐'),
+                ),
+              ),
+              Semantics(
+                identifier: 'copy-yesterday-items-${type.name}',
+                child: TextButton.icon(
+                  onPressed: _copyingYesterday
+                      ? null
+                      : () => _copyYesterdayItems(type, current),
+                  icon: const Icon(Icons.checklist_rounded, size: 16),
+                  label: const Text('选昨日条目复制'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<List<IntakeEntity>> _yesterdayIntakes(IntakeTypeEntity type) async {
+    final yesterday = DateTime(
+      widget.selectedDay.year,
+      widget.selectedDay.month,
+      widget.selectedDay.day,
+    ).subtract(const Duration(days: 1));
+    final get = locator<GetIntakeUsecase>();
+    return switch (type) {
+      IntakeTypeEntity.breakfast => get.getBreakfastIntakeByDay(yesterday),
+      IntakeTypeEntity.lunch => get.getLunchIntakeByDay(yesterday),
+      IntakeTypeEntity.dinner => get.getDinnerIntakeByDay(yesterday),
+      IntakeTypeEntity.snack => get.getSnackIntakeByDay(yesterday),
+      IntakeTypeEntity.supplement => get.getSupplementIntakeByDay(yesterday),
+    };
+  }
+
+  Future<void> _copyYesterdayMeal(
+    IntakeTypeEntity type,
+    List<IntakeEntity> current,
+  ) async {
+    final yesterday = await _yesterdayIntakes(type);
+    if (!mounted) return;
+    if (yesterday.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('昨天这一餐没有记录')));
+      return;
+    }
+    await _confirmAndCopy(yesterday, type, current);
+  }
+
+  Future<void> _copyYesterdayItems(
+    IntakeTypeEntity type,
+    List<IntakeEntity> current,
+  ) async {
+    final yesterday = await _yesterdayIntakes(type);
+    if (!mounted) return;
+    if (yesterday.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('昨天这一餐没有记录')));
+      return;
+    }
+    final selected = await showDialog<List<IntakeEntity>>(
+      context: context,
+      builder: (dialogContext) {
+        final checked = List.filled(yesterday.length, true);
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('选昨日条目复制'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: yesterday.length,
+                itemBuilder: (context, index) {
+                  final item = yesterday[index];
+                  final unit = item.unit.split('#').first;
+                  return CheckboxListTile(
+                    value: checked[index],
+                    onChanged: (v) =>
+                        setDialogState(() => checked[index] = v ?? false),
+                    title: Text(item.meal.name ?? '（未命名食物）'),
+                    subtitle: Text(
+                      '${item.amount == item.amount.roundToDouble() ? item.amount.toStringAsFixed(0) : item.amount}$unit',
+                    ),
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop([
+                  for (var i = 0; i < yesterday.length; i++)
+                    if (checked[i]) yesterday[i],
+                ]),
+                child: const Text('复制所选'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (selected == null || selected.isEmpty || !mounted) return;
+    await _confirmAndCopy(selected, type, current);
+  }
+
+  /// Merge vs overwrite confirmation when the target meal already
+  /// has entries; appends exactly (food, amount, unit, estimate
+  /// marks ride on the meal object) to the selected day.
+  Future<void> _confirmAndCopy(
+    List<IntakeEntity> items,
+    IntakeTypeEntity type,
+    List<IntakeEntity> current,
+  ) async {
+    if (_copyingYesterday) return;
+    var overwrite = false;
+    if (current.isNotEmpty) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('这一餐已有记录'),
+          content: Text(
+            '要复制 ${items.length} 条过来。合并是追加在现有记录后面；'
+            '覆盖是先删掉现有 ${current.length} 条再复制。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('overwrite'),
+              child: const Text('覆盖'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('merge'),
+              child: const Text('合并追加'),
+            ),
+          ],
+        ),
+      );
+      if (choice == null || !mounted) return;
+      overwrite = choice == 'overwrite';
+    }
+    setState(() => _copyingYesterday = true);
+    try {
+      final day = DateTime(
+        widget.selectedDay.year,
+        widget.selectedDay.month,
+        widget.selectedDay.day,
+        12,
+      );
+      if (overwrite) {
+        for (final existing in current) {
+          widget.onDeleteIntake(existing, widget.selectedDay);
+        }
+      }
+      final bloc = locator<MealDetailBloc>();
+      for (final item in items) {
+        await bloc.addIntake(
+          context,
+          item.unit,
+          item.amount.toString(),
+          type,
+          item.meal,
+          day,
+        );
+      }
+      locator<HomeBloc>().add(const LoadItemsEvent());
+      locator<CalendarDayBloc>().add(LoadCalendarDayEvent(widget.selectedDay));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('已复制 ${items.length} 条到这一餐')));
+      }
+    } finally {
+      if (mounted) setState(() => _copyingYesterday = false);
+    }
   }
 
   void showCopyOrDeleteIntakeDialog(

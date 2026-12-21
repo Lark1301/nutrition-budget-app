@@ -30,6 +30,7 @@ import 'package:opennutritracker/features/add_meal/presentation/widgets/meal_ite
 import 'package:opennutritracker/features/add_meal/presentation/widgets/partial_results_notice.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/products_bloc.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/meal_relevance_ranker.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
@@ -547,8 +548,14 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       // answered so one outage doesn't block the other's
                       // results, but it is tracked separately from a genuine
                       // zero-result answer so the two never look the same.
-                      if (_productsPending(ps, query) ||
-                          _foodPending(fs, query)) {
+                      // Local library results are synchronous and
+                      // never wait on a remote source (feedback 29):
+                      // a slow/failed external source must not hide
+                      // them behind the spinner.
+                      final library = searchLocalFoodLibrary(query);
+                      if (library.isEmpty &&
+                          (_productsPending(ps, query) ||
+                              _foodPending(fs, query))) {
                         return _pendingSpinner;
                       }
                       // A provider timeout or rate limit doesn't fail the
@@ -570,7 +577,15 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       final foods = fs is FoodLoadedState
                           ? fs.food
                           : const <MealEntity>[];
-                      final merged = mergeAndRankMeals(products, foods, query);
+                      // Complete local-library entries first, then
+                      // merged remote results with all-empty entries
+                      // ranked last (feedback 30).
+                      final merged = [
+                        ...library,
+                        ...rankCompleteMealsFirst(
+                          mergeAndRankMeals(products, foods, query),
+                        ),
+                      ];
                       final imperial = ps is ProductsLoadedState
                           ? ps.usesImperialUnits
                           : (fs is FoodLoadedState
@@ -730,7 +745,12 @@ class _AddMealScreenState extends State<AddMealScreen> {
                 } else if (state is FoodLoadingState) {
                   return _pendingSpinner;
                 } else if (state is FoodLoadedState) {
-                  if (state.food.isEmpty) {
+                  final library = searchLocalFoodLibrary(query);
+                  final results = [
+                    ...library,
+                    ...rankCompleteMealsFirst(state.food),
+                  ];
+                  if (results.isEmpty) {
                     return Flexible(
                       child: _foodPending(state, query)
                           ? _pendingSpinner
@@ -749,13 +769,16 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       container: true,
                       child: ListView.builder(
                         itemCount:
-                          state.food.length + (state.remoteSourceEmpty ? 1 : 0),
+                            results.length +
+                            (state.remoteSourceEmpty && library.isEmpty
+                                ? 1
+                                : 0),
                         itemBuilder: (context, index) {
-                          if (index == state.food.length) {
+                          if (index == results.length) {
                             return const NoResultsWidget();
                           }
                           return _mealCard(
-                            state.food[index],
+                            results[index],
                             state.usesImperialUnits,
                           );
                         },
@@ -763,6 +786,18 @@ class _AddMealScreenState extends State<AddMealScreen> {
                     ),
                   );
                 } else if (state is FoodFailedState) {
+                  // External failure never hides local library
+                  // results (feedback 29).
+                  final library = searchLocalFoodLibrary(query);
+                  if (library.isNotEmpty) {
+                    return Flexible(
+                      child: ListView.builder(
+                        itemCount: library.length,
+                        itemBuilder: (context, index) =>
+                            _mealCard(library[index], false),
+                      ),
+                    );
+                  }
                   return ErrorDialog(
                     errorText: S.of(context).errorFetchingProductData,
                     onRefreshPressed: _onFoodRefreshButtonPressed,
@@ -913,6 +948,32 @@ class _AddMealScreenState extends State<AddMealScreen> {
     MealEntity meal,
     bool usesImperialUnits,
   ) async {
+    // All-empty entry (feedback 30): warn before adding, logging
+    // it as-is would record a silent zero.
+    if (mealHasNoNutritionData(meal)) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('这条没有营养数据'),
+          content: Text(
+            '「${meal.name ?? ''}」能量和三大营养素全是 0，'
+            '直接添加会记成 0。建议改选本地食物库的完整条目，'
+            '或打开后手动补全。仍要添加吗？',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('仍要添加'),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !mounted) return;
+    }
     final code = meal.code ?? '';
     // A second tap while the first is still fetching would add it twice.
     if (_quickAdding.contains(code)) return;

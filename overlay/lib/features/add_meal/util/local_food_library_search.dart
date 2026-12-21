@@ -1,0 +1,288 @@
+import 'package:opennutritracker/core/utils/calc/food_library.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+
+/// Local food-library search (feedback 29/30, GY 2026-12-21).
+///
+/// The 387-entry library (Chinese/Spanish/English names, USDA SR
+/// Legacy typical values) used to feed only the estimate layer, so
+/// searching `huevo crudo` found nothing local and an external
+/// all-zero entry could be picked instead. Now the library is a
+/// first-class local search source: all three languages match,
+/// singular/plural and word order are normalised, a one-letter
+/// typo in a longer word still matches (`crude` -> `crudo`), and
+/// it never depends on a remote source answering.
+///
+/// Library values are typical-composition ESTIMATES: every value
+/// on the returned meal is declared in `estimatedNutrientIds`, so
+/// logging one feeds the estimate totals, never the measured
+/// judgement. The name/brands say so in the result list.
+
+const _accentFold = {
+  'á': 'a',
+  'à': 'a',
+  'ä': 'a',
+  'â': 'a',
+  'é': 'e',
+  'è': 'e',
+  'ë': 'e',
+  'ê': 'e',
+  'í': 'i',
+  'ì': 'i',
+  'ï': 'i',
+  'î': 'i',
+  'ó': 'o',
+  'ò': 'o',
+  'ö': 'o',
+  'ô': 'o',
+  'ú': 'u',
+  'ù': 'u',
+  'ü': 'u',
+  'û': 'u',
+  'ñ': 'n',
+  'ç': 'c',
+};
+
+/// Lowercase, accent-folded, punctuation as spaces.
+String normalizeFoodSearchText(String text) {
+  final buffer = StringBuffer();
+  for (final ch in text.toLowerCase().split('')) {
+    final folded = _accentFold[ch] ?? ch;
+    buffer.write(
+      RegExp(r'[a-z0-9\u4e00-\u9fff]').hasMatch(folded) ? folded : ' ',
+    );
+  }
+  return buffer.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+/// Crude singular stem for Spanish/English plurals: huevos->huevo,
+/// tomates->tomate, eggs->egg, berries->berry. Chinese tokens pass
+/// through untouched.
+String _stem(String token) {
+  if (token.length <= 3) return token;
+  if (token.endsWith('ies')) return '${token.substring(0, token.length - 3)}y';
+  if (token.endsWith('es') && !token.endsWith('ses') && token.length > 4) {
+    return token.substring(0, token.length - 1);
+  }
+  if (token.endsWith('s')) return token.substring(0, token.length - 1);
+  return token;
+}
+
+List<String> _tokens(String text) => normalizeFoodSearchText(
+  text,
+).split(' ').where((t) => t.isNotEmpty).map(_stem).toList();
+
+/// Edit distance capped at 2 (typo tolerance stays conservative).
+int _editDistance(String a, String b) {
+  if ((a.length - b.length).abs() > 2) return 3;
+  var prev = List.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final cur = [i, ...List.filled(b.length, 0)];
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+      cur[j] = [
+        prev[j] + 1,
+        cur[j - 1] + 1,
+        prev[j - 1] + cost,
+      ].reduce((x, y) => x < y ? x : y);
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+bool _tokenMatches(String queryToken, String aliasToken) {
+  if (queryToken == aliasToken) return true;
+  // Chinese: substring either way (鸡蛋 in 鸡蛋面条, 菠菜 in 菠菜（生）).
+  final cjk = RegExp(r'[\u4e00-\u9fff]');
+  if (cjk.hasMatch(queryToken) || cjk.hasMatch(aliasToken)) {
+    return aliasToken.contains(queryToken) || queryToken.contains(aliasToken);
+  }
+  if (aliasToken.startsWith(queryToken) && queryToken.length >= 3) {
+    return true;
+  }
+  // One-letter typo in a word of 4+ letters (crude -> crudo).
+  if (queryToken.length >= 4 &&
+      aliasToken.length >= 4 &&
+      _editDistance(queryToken, aliasToken) <= 1) {
+    return true;
+  }
+  return false;
+}
+
+/// Score 0..1: fraction of query tokens matched by one alias,
+/// exact-alias bonus. Any single token matching surfaces the food
+/// (huevos crudo finds the egg even though the alias is singular),
+/// fuller matches rank first.
+double foodLibraryMatchScore(FoodLibraryEntry entry, String query) {
+  final queryTokens = _tokens(query);
+  if (queryTokens.isEmpty) return 0;
+  var best = 0.0;
+  for (final alias in entry.aliases) {
+    final aliasTokens = _tokens(alias);
+    if (aliasTokens.isEmpty) continue;
+    var matched = 0;
+    for (final qt in queryTokens) {
+      if (aliasTokens.any((at) => _tokenMatches(qt, at))) matched++;
+    }
+    var score = matched / queryTokens.length;
+    if (matched == queryTokens.length &&
+        aliasTokens.length == queryTokens.length) {
+      score += 0.2;
+    }
+    if (score > best) best = score;
+  }
+  return best;
+}
+
+/// Whole-egg foods recorded by the piece (feedback 31): 1 piece is
+/// about 50 g edible (M egg). Egg white/yolk/noodles/cake are not
+/// whole eggs and stay gram-based.
+bool isWholeEggFoodName(String? name) {
+  final n = normalizeFoodSearchText(name ?? '');
+  if (n.isEmpty) return false;
+  const excluded = [
+    '蛋清',
+    '蛋黄',
+    '面条',
+    '蛋糕',
+    '蛋挞',
+    'clara',
+    'yema',
+    'fideos',
+    'noodle',
+    'cake',
+    'white',
+    'yolk',
+  ];
+  if (excluded.any(n.contains)) return false;
+  const markers = [
+    '鸡蛋',
+    '水煮蛋',
+    '煎蛋',
+    '炒蛋',
+    '茶叶蛋',
+    '卤蛋',
+    'huevo',
+    'huevos',
+    'egg',
+    'eggs',
+  ];
+  final tokens = n.split(' ');
+  return markers.any(
+    (m) => RegExp(r'[\u4e00-\u9fff]').hasMatch(m)
+        ? n.contains(m)
+        : tokens.contains(m),
+  );
+}
+
+const double eggPieceGrams = 50;
+
+/// Library entry as a loggable meal. All values declared estimates.
+MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry) {
+  final v = entry.nutrientsPer100g;
+  double? pick(String id) => v[id];
+  final extra = <String, double>{
+    for (final e in v.entries)
+      if (!_dedicatedIds.contains(e.key)) e.key: e.value,
+  };
+  final isEgg =
+      isWholeEggFoodName(entry.nameZh) || isWholeEggFoodName(entry.nameEs);
+  return MealEntity(
+    code: 'library:${entry.nameZh}',
+    name: entry.nameZh,
+    brands: '本地食物库·${entry.nameEs}（估算）',
+    url: null,
+    mealQuantity: '100',
+    mealUnit: 'g',
+    servingQuantity: isEgg ? eggPieceGrams : null,
+    servingUnit: isEgg ? 'g' : null,
+    servingSize: isEgg ? '1颗（约50g）' : null,
+    nutriments: MealNutrimentsEntity(
+      energyKcal100: pick('energy'),
+      carbohydrates100: pick('carbohydrates'),
+      fat100: pick('fat'),
+      proteins100: pick('protein'),
+      sugars100: null,
+      saturatedFat100: pick('saturatedFat'),
+      fiber100: pick('fibre'),
+      transFat100: pick('transFat'),
+      cholesterol100: pick('cholesterol'),
+      sodium100: pick('sodium'),
+      potassium100: pick('potassium'),
+      magnesium100: pick('magnesium'),
+      calcium100: pick('calcium'),
+      iron100: pick('iron'),
+      zinc100: pick('zinc'),
+      phosphorus100: pick('phosphorus'),
+      vitaminC100: pick('vitaminC'),
+      vitaminD100: pick('vitaminD'),
+      vitaminB6100: pick('vitaminB6'),
+      vitaminB12100: pick('vitaminB12'),
+      niacin100: pick('niacinNE'),
+      extraNutrients100: extra.isEmpty ? null : extra,
+      estimatedNutrientIds: v.keys.toList(),
+    ),
+    source: MealSourceEntity.custom,
+    detailed: true,
+  );
+}
+
+const _dedicatedIds = {
+  'energy',
+  'carbohydrates',
+  'fat',
+  'protein',
+  'saturatedFat',
+  'fibre',
+  'transFat',
+  'cholesterol',
+  'sodium',
+  'potassium',
+  'magnesium',
+  'calcium',
+  'iron',
+  'zinc',
+  'phosphorus',
+  'vitaminC',
+  'vitaminD',
+  'vitaminB6',
+  'vitaminB12',
+  'niacinNE',
+};
+
+/// Ranked local-library results for [query] (best first, capped).
+List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
+  if (query.trim().length < 2) return const [];
+  final scored = <(double, FoodLibraryEntry)>[];
+  for (final entry in foodLibraryPhaseA) {
+    final score = foodLibraryMatchScore(entry, query);
+    if (score > 0) scored.add((score, entry));
+  }
+  scored.sort((a, b) => b.$1.compareTo(a.$1));
+  return [for (final s in scored.take(limit)) mealFromFoodLibraryEntry(s.$2)];
+}
+
+/// True when a search result carries no usable nutrition at all
+/// (feedback 30: 0 kcal and every macro 0/absent). Such entries
+/// are labelled in results, ranked after complete entries, and
+/// warned about before adding — logging one as-is records a
+/// silent zero day.
+bool mealHasNoNutritionData(MealEntity meal) {
+  final n = meal.nutriments;
+  bool empty(double? v) => v == null || v == 0;
+  return empty(n.energyKcal100) &&
+      empty(n.carbohydrates100) &&
+      empty(n.fat100) &&
+      empty(n.proteins100);
+}
+
+/// Stable partition: complete entries first, all-empty last.
+List<MealEntity> rankCompleteMealsFirst(List<MealEntity> meals) {
+  final complete = <MealEntity>[];
+  final empty = <MealEntity>[];
+  for (final m in meals) {
+    (mealHasNoNutritionData(m) ? empty : complete).add(m);
+  }
+  return [...complete, ...empty];
+}

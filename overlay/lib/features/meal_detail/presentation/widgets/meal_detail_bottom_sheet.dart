@@ -11,6 +11,7 @@ import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
@@ -230,7 +231,8 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                                 // #629: a serving the app cannot scale
                                 // is a no-op dressed as a unit.
                                 if (widget.product.scalableServingQuantity !=
-                                    null)
+                                        null ||
+                                    isWholeEggFoodName(widget.product.name))
                                   _getServingDropdownItem(context),
                                 if (widget.product.isSolid ||
                                     !widget.product.isLiquid &&
@@ -584,11 +586,27 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     // description should fall through to the constructed label so the option
     // doesn't render blank — otherwise '' wins over the ?? fallback (#495).
     final servingSize = widget.product.servingSize;
+    // Whole eggs (feedback 31): the unit is the piece, labelled
+    // honestly. A per-dose egg entry (servingQuantity 1, values
+    // already per piece) shows its dose label as 颗, never g; an
+    // egg with no serving data counts 1 piece = about 50 g.
+    final isEgg = isWholeEggFoodName(widget.product.name);
+    final eggLabel = !isEgg
+        ? null
+        : widget.product.scalableServingQuantity == null
+        ? '颗（1颗≈50g）'
+        : widget.product.servingQuantity == 1
+        ? '颗（每颗基准）'
+        : (servingSize != null && servingSize.contains('颗')
+              ? servingSize
+              : '颗（约${widget.product.servingQuantity?.toStringAsFixed(0)}g）');
     // Serving labels are stored in English (see MealEntity._spServingLabel);
     // translate the common household units at display time.
-    final servingLabel = (servingSize != null && servingSize.trim().isNotEmpty)
-        ? localizeServingLabel(S.of(context), servingSize)
-        : '${S.of(context).servingLabel} (${widget.product.servingQuantity} ${widget.product.servingUnit})';
+    final servingLabel =
+        eggLabel ??
+        ((servingSize != null && servingSize.trim().isNotEmpty)
+            ? localizeServingLabel(S.of(context), servingSize)
+            : '${S.of(context).servingLabel} (${widget.product.servingQuantity} ${widget.product.servingUnit})');
     // The label is the food's own text, in grams or millilitres (#1368).
     final servingText = widget.usesImperialUnits
         ? imperialServingLabel(S.of(context), servingLabel)

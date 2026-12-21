@@ -395,6 +395,116 @@ class BudgetEstimate {
   const BudgetEstimate(this.total, this.records, [this.details = const []]);
 }
 
+/// Which source an intake counts as (same rule as
+/// [budgetRecordFromIntake]).
+IntakeSource intakeSourceOf(IntakeEntity intake) {
+  final label = '${intake.meal.name ?? ''} ${intake.meal.brands ?? ''}';
+  return intake.type.name == 'supplement' ||
+          label.contains('【补剂】') ||
+          label.contains('补充剂') ||
+          label.toLowerCase().contains('supplement')
+      ? IntakeSource.supplement
+      : label.contains('【强化】')
+      ? IntakeSource.fortifiedFood
+      : IntakeSource.food;
+}
+
+bool _scopeIncludes(SourceScope scope, IntakeSource source) => switch (scope) {
+  SourceScope.allSources => true,
+  SourceScope.foodOnly => source != IntakeSource.supplement,
+  SourceScope.supplementOnly => source == IntakeSource.supplement,
+  SourceScope.supplementAndFortified =>
+    source == IntakeSource.supplement || source == IntakeSource.fortifiedFood,
+};
+
+/// Measured per-record breakdown for one nutrient (feedback 32,
+/// GY 2026-12-21): the measured total expands exactly like the
+/// estimate total. Mirrors [budgetRecordFromIntake] amount-for-
+/// amount (scope filter, declared estimates excluded, salt->sodium
+/// canonical, vitamin D2+D3 added into vitaminD, liquids counted
+/// toward water by water ratio), so the detail sum equals the
+/// measured total the engine judged. [quickWaterMl] is the home
+/// quick-water total in the same window (water row only).
+BudgetEstimate budgetMeasuredDetailsFromIntakes(
+  List<IntakeEntity> intakes,
+  String nutrientId,
+  SourceScope scope, {
+  double quickWaterMl = 0,
+}) {
+  final details = <BudgetEstimateDetail>[];
+  String fmtN(double v) =>
+      v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  final unit = NutrientUnits.canonical[nutrientId] ?? '';
+  for (final i in intakes) {
+    if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
+    final record = budgetRecordFromIntake(i);
+    final value = record.amounts[nutrientId];
+    if (value == null || !value.isFinite) continue;
+    final n = i.meal.nutriments;
+    final amountUnit = i.unit.split('#').first.trim();
+    final amountLabel =
+        '${i.amount == i.amount.roundToDouble() ? i.amount.toStringAsFixed(0) : i.amount}$amountUnit';
+    final String basis;
+    if (nutrientId == 'water') {
+      final ml = liquidMlOfIntake(i) ?? 0;
+      final ratio = beverageWaterRatio(
+        '${i.meal.name ?? ''} ${i.meal.brands ?? ''}',
+      );
+      basis =
+          '液体 ${fmtN(ml)}ml × 含水比例 ${ratio.toStringAsFixed(2)}'
+          ' = ${fmtN(value)}ml';
+    } else if (nutrientId == 'sodium' &&
+        (n.sodium100 == null || n.isEstimated('sodium')) &&
+        n.salt100 != null) {
+      basis =
+          '每100$amountUnit 盐 ${fmtN(n.salt100!)}g × $amountLabel'
+          ' ÷ 2.5 换算钠 ${fmtN(value)}mg';
+    } else if (nutrientId == 'vitaminD') {
+      final parts = <String>[
+        if (n.vitaminD100 != null && !n.isEstimated('vitaminD'))
+          '未分型 ${fmtN(n.vitaminD100!)}µg/100$amountUnit',
+        if ((n.extraNutrients100?['vitaminD2'] ?? 0) > 0 &&
+            !n.isEstimated('vitaminD2'))
+          'D2 ${fmtN(n.extraNutrients100!['vitaminD2']!)}µg/100$amountUnit',
+        if ((n.extraNutrients100?['vitaminD3'] ?? 0) > 0 &&
+            !n.isEstimated('vitaminD3'))
+          'D3 ${fmtN(n.extraNutrients100!['vitaminD3']!)}µg/100$amountUnit',
+      ];
+      basis = '${parts.join(' + ')} × $amountLabel';
+    } else {
+      final per100 = _per100Value(n, nutrientId);
+      basis = per100 == null
+          ? '标签值 × $amountLabel'
+          : '每100$amountUnit ${fmtN(per100)}$unit × $amountLabel';
+    }
+    details.add(
+      BudgetEstimateDetail(
+        foodName: (i.meal.name ?? '').trim().isEmpty
+            ? '（未命名食物）'
+            : i.meal.name!.trim(),
+        amountLabel: amountLabel,
+        sourceLabel: '标签实测',
+        basisLabel: basis,
+        value: value,
+      ),
+    );
+  }
+  if (nutrientId == 'water' && quickWaterMl > 0) {
+    details.add(
+      BudgetEstimateDetail(
+        foodName: '快速饮水',
+        amountLabel: '${fmtN(quickWaterMl)}ml',
+        sourceLabel: '标签实测',
+        basisLabel: '纯水 ${fmtN(quickWaterMl)}ml × 含水比例 1.00',
+        value: quickWaterMl,
+      ),
+    );
+  }
+  details.sort((a, b) => b.value.compareTo(a.value));
+  final total = details.fold(0.0, (sum, d) => sum + d.value);
+  return BudgetEstimate(total, details.length, details);
+}
+
 /// Spice names served by the hand spice table (vs specific-food
 /// vitamin C values), for source labelling only.
 bool _isSpiceName(String name) => [

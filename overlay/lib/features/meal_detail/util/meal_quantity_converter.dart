@@ -1,4 +1,5 @@
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
@@ -47,9 +48,15 @@ double convertQuantityToBaseUnit(
     // helper and that fix crossed on separate branches, so the rule lives
     // here now rather than in the two call sites it was lifted out of.
     final servingQuantity = meal.scalableServingQuantity;
+    if (servingQuantity != null) return quantity * servingQuantity;
+    // Whole eggs without serving data count by the piece
+    // (feedback 31): 1 piece = about 50 g edible. A per-dose egg
+    // entry (servingQuantity 1, values already per piece) took the
+    // branch above and stays 1 piece = 1 entry unit.
+    if (isWholeEggFoodName(meal.name)) return quantity * eggPieceGrams;
     // A meal with no serving data can't be scaled — leave the amount alone
     // rather than guessing, matching UpdateKcalEvent.
-    return servingQuantity != null ? quantity * servingQuantity : quantity;
+    return quantity;
   }
   if (unit == UnitDropdownItem.oz.toString()) {
     return UnitCalc.ozToG(quantity);
