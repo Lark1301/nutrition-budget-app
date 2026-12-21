@@ -955,6 +955,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
     nutrients: [
       NutrientBudget(
         nutrientId: 'protein',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(0.83, basis: BudgetBasis.perKgBodyWeight),
         // 未设UL；2倍PRI（约1.66g/kg）被认为是安全的，软上限。
         upper: BudgetBound(
@@ -966,6 +967,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'carbohydrates',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(45, basis: BudgetBasis.percentOfEnergy),
         upper: BudgetBound(60, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 4,
@@ -973,6 +975,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'fat',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(20, basis: BudgetBasis.percentOfEnergy),
         upper: BudgetBound(35, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
@@ -981,53 +984,62 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'fibre',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(25),
       ),
       NutrientBudget(
         nutrientId: 'potassium',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(3500),
         note: 'EFSA未设上限；肾功能异常者不要自行补钾',
       ),
       NutrientBudget(
         nutrientId: 'magnesium',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(350),
         note: '上限只计补剂+强化食品，见5级；按元素镁',
       ),
       NutrientBudget(
         nutrientId: 'vitaminC',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(110),
         note: 'EFSA未设上限；补剂软上限见7级',
       ),
       NutrientBudget(
         nutrientId: 'vitaminB1',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(0.1, basis: BudgetBasis.perMegajoule),
         note: '0.1mg/MJ（按个人TDEE换算，资料缺失回退2000 kcal约0.8mg）；未设上限',
       ),
       NutrientBudget(
         nutrientId: 'vitaminB2',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(1.6),
         note: '未设上限',
       ),
       NutrientBudget(
         nutrientId: 'pantothenicAcid',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(5),
         note: '未设上限',
       ),
       NutrientBudget(
         nutrientId: 'biotin',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(40), // µg
         note: '未设上限',
       ),
       NutrientBudget(
         nutrientId: 'niacinNE',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(1.6, basis: BudgetBasis.perMegajoule),
         note: '1.6mg NE/MJ（按个人TDEE换算，资料缺失回退2000 kcal约13mg NE）；上限只计补剂，见5级',
@@ -1040,12 +1052,14 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'choline',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(400),
         note: '未设上限',
       ),
       NutrientBudget(
         nutrientId: 'linoleicAcid',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(4, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
@@ -1053,6 +1067,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'alphaLinolenicAcid',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(0.5, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
@@ -1060,6 +1075,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'water',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(2500), // mL，含食物水分
         note: '2.5L，含食物中的水分',
@@ -1267,18 +1283,21 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
     nutrients: [
       NutrientBudget(
         nutrientId: 'vitaminAPreformed',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(5250), // µg RE/week = 750/day
         upper: BudgetBound(21000), // 3000/day average
         note: '只计预制维生素A，β-胡萝卜素不计入上限；单日尖峰有意义（尤其孕期），不要把一周量一天吃完',
       ),
       NutrientBudget(
         nutrientId: 'selenium',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(490), // 70/day
         upper: BudgetBound(1785), // 255/day average
         note: '单日尖峰有意义；巴西坚果含量差异极大',
       ),
       NutrientBudget(
         nutrientId: 'iodine',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(1050), // 150/day
         upper: BudgetBound(4200), // 600/day average
         note: '按元素碘；单日尖峰有意义；海藻海带、牛奶波动大',
@@ -1292,6 +1311,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
     nutrients: [
       NutrientBudget(
         nutrientId: 'iron',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(77), // 11/day
         // 无UL，安全水平40mg/天。
         upper: BudgetBound(280, strength: BudgetStrength.safeLevel),
@@ -1299,6 +1319,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'zinc',
+        scope: SourceScope.foodOnly,
         // PRI按植酸摄入分档11.7–14.0mg/天（全范围9.4–16.3），取分档下限。
         lower: BudgetBound(81.9),
         upper: BudgetBound(175), // 25/day
@@ -1306,11 +1327,13 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'copper',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(11.2), // 1.6/day
         upper: BudgetBound(35), // 5/day
       ),
       NutrientBudget(
         nutrientId: 'manganese',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(21), // 3/day
         // 安全水平8mg/天。
         upper: BudgetBound(56, strength: BudgetStrength.safeLevel),
@@ -1318,23 +1341,27 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'molybdenum',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(455), // µg/week = 65/day
         upper: BudgetBound(4200), // 0.6mg/day
       ),
       NutrientBudget(
         nutrientId: 'phosphorus',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(3850), // 550/day
         note: '未设上限；加工食品磷酸盐添加剂吸收近乎完全',
       ),
       NutrientBudget(
         nutrientId: 'vitaminE',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(91), // 13/day α-生育酚
         upper: BudgetBound(2100), // 300/day
         note: 'EFSA保留原值，仍在审查',
       ),
       NutrientBudget(
         nutrientId: 'vitaminD',
+        scope: SourceScope.foodOnly,
         lower: BudgetBound(105), // µg/week = 15/day
         upper: BudgetBound(700), // 100/day average
         note: '以验血为准',
@@ -1348,18 +1375,21 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
     nutrients: [
       NutrientBudget(
         nutrientId: 'vitaminK1',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(490), // µg/week = 70/day
         note: 'AI只针对叶绿醌K1，K2不并入；未设上限；服抗凝药者不要自行补充',
       ),
       NutrientBudget(
         nutrientId: 'vitaminB12',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(28), // µg/week = 4/day
         note: '未设上限；单次吸收有限，宜分散吃',
       ),
       NutrientBudget(
         nutrientId: 'carotenoids',
+        scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         note:
             '无推荐量，EFSA/IOM未设UL（官方未设）；β-胡萝卜素补剂<15mg/天EFSA 2012认为无安全顾虑（非UL），吸烟者慎用补剂；不计入维生素A上限',

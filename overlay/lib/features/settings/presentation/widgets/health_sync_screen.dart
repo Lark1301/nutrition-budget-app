@@ -324,7 +324,10 @@ class _HealthSyncScreenState extends State<HealthSyncScreen> {
                       vertical: Dimens.spacing8,
                     ),
                     child: Text(
-                      s.healthSyncUnavailableLabel,
+                      kIsWeb
+                          ? '网页版无法同步 Apple Health / Health Connect（原生版设置里可同步）。'
+                                '请手动记录体重和活动，TDEE 按资料与活动量计算，不假装已同步。'
+                          : s.healthSyncUnavailableLabel,
                       style: textTheme.bodySmall,
                     ),
                   ),

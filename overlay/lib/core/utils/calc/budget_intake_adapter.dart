@@ -656,10 +656,16 @@ double _saturatedFatRatio(String name) {
   return 0.3;
 }
 
-/// nutrientId -> estimate over [intakes] (already window-filtered).
+/// nutrientId -> estimate over [intakes] (already window-filtered),
+/// filtered to [scope] exactly like the measured detail (feedback
+/// 34): a supplement-side row must never include food estimates
+/// (spinach/chickpea vitamin C in the supplement row), and a
+/// food-side row must never include supplement estimates (Centrum
+/// in the non-supplement row). Detail sum = row estimate total.
 Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
-  List<IntakeEntity> intakes,
-) {
+  List<IntakeEntity> intakes, {
+  SourceScope scope = SourceScope.allSources,
+}) {
   final totals = <String, double>{};
   final counts = <String, int>{};
   final details = <String, List<BudgetEstimateDetail>>{};
@@ -694,6 +700,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
   String unitOf(String id) => NutrientUnits.canonical[id] ?? '';
 
   for (final i in intakes) {
+    if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
     final n = i.meal.nutriments;
     final factor = i.amount / 100.0;
     final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}'.toLowerCase();

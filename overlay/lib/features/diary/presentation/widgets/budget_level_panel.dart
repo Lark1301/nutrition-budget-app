@@ -252,9 +252,16 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                 referenceEnergyKcal: referenceEnergyKcal,
                 referenceEnergyIsPersonal: personalEnergy != null,
               );
-        final estimates = budgetEstimatesFromIntakes(
-          _weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes,
-        );
+        // Estimates are computed per row scope (feedback 34): the
+        // supplement-side estimate excludes food, the food-side
+        // estimate excludes supplements, same as measured detail.
+        final estimateIntakes = _weekly
+            ? (data?.weekIntakes ?? widget.intakes)
+            : widget.intakes;
+        final estimatesByScope = <SourceScope, Map<String, BudgetEstimate>>{
+          for (final scope in SourceScope.values)
+            scope: budgetEstimatesFromIntakes(estimateIntakes, scope: scope),
+        };
         final split = vitaminSplitTotals(
           _weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes,
         );
@@ -364,7 +371,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       for (final r in level.nutrients)
                         _BudgetRow(
                           result: r,
-                          estimate: estimates[r.nutrientId],
+                          estimate: estimatesByScope[r.scope]?[r.nutrientId],
                           measured: budgetMeasuredDetailsFromIntakes(
                             displayedIntakes,
                             r.nutrientId,

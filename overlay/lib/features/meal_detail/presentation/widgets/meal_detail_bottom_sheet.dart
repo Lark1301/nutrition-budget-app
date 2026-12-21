@@ -19,6 +19,7 @@ import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dar
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/util/quick_serving_option.dart';
+import 'package:opennutritracker/features/insights/borrowed_logic.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 class MealDetailBottomSheet extends StatefulWidget {
@@ -68,6 +69,11 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
   /// a second tap would pass the duplicate check again and log the meal
   /// twice.
   bool _submitting = false;
+
+  /// Portion-reference estimate (borrowed feature 3): the amount
+  /// came from a hand/bowl anchor, so the whole entry is marked
+  /// estimated on submit, never measured.
+  bool _portionEstimated = false;
 
   @override
   void initState() {
@@ -275,6 +281,45 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                             ),
                           ),
                         ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: Dimens.spacing12),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Wrap(
+                            spacing: Dimens.spacing8,
+                            runSpacing: Dimens.spacing4,
+                            children: [
+                              const Chip(label: Text('份量参考（估算）')),
+                              for (final ref in portionReferences)
+                                ActionChip(
+                                  label: Text(ref.label),
+                                  onPressed: () {
+                                    setState(() => _portionEstimated = true);
+                                    final text = _formatQuantity(ref.amount);
+                                    widget.quantityTextController
+                                        .removeListener(_onQuantityChanged);
+                                    widget.quantityTextController.text = text;
+                                    widget.quantityTextController.addListener(
+                                      _onQuantityChanged,
+                                    );
+                                    widget.onQuantityOrUnitChanged(
+                                      text,
+                                      ref.unit,
+                                    );
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_portionEstimated)
+                        const Padding(
+                          padding: EdgeInsets.only(top: Dimens.spacing4),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text('份量为估算，整条按估算标记，不进实测判定'),
+                          ),
+                        ),
                       const SizedBox(height: Dimens.spacing16),
                       Semantics(
                         identifier: 'meal-detail-add',
@@ -468,7 +513,9 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       final state = widget.mealDetailBloc.state;
       logTray.add(
         LogTrayItem(
-          meal: widget.product,
+          meal: _portionEstimated
+              ? mealWithAllNutrientsEstimated(widget.product)
+              : widget.product,
           unit: storedBaseUnit(state.selectedUnit),
           amount: double.parse(
             state.totalQuantityConverted.replaceAll(',', '.'),
@@ -499,7 +546,9 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       widget.mealDetailBloc.state.selectedUnit,
       widget.mealDetailBloc.state.totalQuantityConverted,
       widget.intakeTypeEntity,
-      widget.product,
+      _portionEstimated
+          ? mealWithAllNutrientsEstimated(widget.product)
+          : widget.product,
       widget.day,
     );
 

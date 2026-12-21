@@ -18,6 +18,7 @@ import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dar
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_table_calendar.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/day_info_widget.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
+import 'package:opennutritracker/features/insights/insights_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 class DiaryPage extends StatefulWidget {
@@ -63,6 +64,9 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     _calendarDayBloc = locator<CalendarDayBloc>();
     _mealDetailBloc = locator<MealDetailBloc>();
     _activityDetailBloc = locator<ActivityDetailBloc>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeShowLightOnboarding(context);
+    });
     if (_diaryBloc.state is DiaryLoadedState) _loadedToday = _currentDate;
     super.initState();
   }
@@ -143,6 +147,19 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
               ),
             ),
           ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: Dimens.spacing8),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.insights_rounded, size: 18),
+              label: const Text('常用 · 趋势 · 导出'),
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const InsightsScreen())),
+            ),
+          ),
+        ),
         const SizedBox(height: Dimens.spacing8),
         // Swipe horizontally on the day's detail to step a day back / forward.
         GestureDetector(

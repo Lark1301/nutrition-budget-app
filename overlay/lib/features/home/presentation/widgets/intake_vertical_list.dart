@@ -1,5 +1,6 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/data/repository/recipe_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
@@ -449,28 +450,80 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     );
   }
 
+  /// Feedback 33: tapping Share must always give visible feedback.
+  /// Any failure (payload generation, QR dialog on web) falls back
+  /// to a plain dialog with the copyable code, or an explicit error
+  /// message — never silent no-reaction.
   Future<void> _shareIntakes(
     List<IntakeEntity> intakes, {
     required String title,
     required String fileBaseName,
   }) async {
-    final code = SharedMealPayload.fromIntakeList(
-      intakes,
-      recipeRepository: locator<RecipeRepository>(),
-    ).toJsonString();
-    final hasOtherProfiles =
-        locator<GetProfilesUsecase>().getProfiles().length > 1;
-    await showDialog(
-      context: context,
-      builder: (_) => ShareQrDialog(
-        title: title,
-        code: code,
-        fileBaseName: fileBaseName,
-        onCopyToProfile: hasOtherProfiles
-            ? () => showCopyToProfileSheet(context, intakes)
-            : null,
-      ),
-    );
+    String? code;
+    try {
+      code = SharedMealPayload.fromIntakeList(
+        intakes,
+        recipeRepository: locator<RecipeRepository>(),
+      ).toJsonString();
+      final hasOtherProfiles =
+          locator<GetProfilesUsecase>().getProfiles().length > 1;
+      if (!mounted) return;
+      await showDialog(
+        context: context,
+        useRootNavigator: true,
+        builder: (_) => ShareQrDialog(
+          title: title,
+          code: code!,
+          fileBaseName: fileBaseName,
+          onCopyToProfile: hasOtherProfiles
+              ? () => showCopyToProfileSheet(context, intakes)
+              : null,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      if (code != null) {
+        await showDialog(
+          context: context,
+          useRootNavigator: true,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(title),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('二维码弹窗打开失败，下面是分享代码，复制后发给对方导入：'),
+                  const SizedBox(height: 8),
+                  SelectableText(code!),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: code!));
+                  if (dialogContext.mounted) {
+                    ScaffoldMessenger.of(
+                      dialogContext,
+                    ).showSnackBar(const SnackBar(content: Text('分享代码已复制')));
+                  }
+                },
+                child: const Text('复制代码'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('关闭'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('分享失败：$e')));
+      }
+    }
   }
 
   Widget _buildSortMenu(BuildContext context) {
