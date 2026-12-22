@@ -46,7 +46,7 @@ void main() {
     expect(mealMatchesFoodQuery(huevos, '牛奶'), isFalse);
   });
 
-  test('own custom food ranks above library and remote results', () {
+  test('sparse own food does not outrank complete library entry (GY gate)', () {
     final huevos = _meal(name: 'Huevos', code: '8437000261452', fat: 9.51);
     final library = searchLocalFoodLibrary('鸡蛋');
     expect(library, isNotEmpty);
@@ -60,8 +60,10 @@ void main() {
       candidates: [remote, huevos],
       library: library,
     );
-    expect(merged.first.name, 'Huevos');
-    // Library entries follow, remote last; no duplicates.
+    // GY 2026-12-22 22:28 gate: first must be most complete/accurate;
+    // this sparse Huevos (4 nutrients) yields to 鸡蛋（生）.
+    expect(merged.first.name, '鸡蛋（生）');
+    // Own entry still present once, remote last; no duplicates.
     expect(merged.where((m) => m.name == 'Huevos').length, 1);
     expect(merged.last.name, '鸡蛋');
   });

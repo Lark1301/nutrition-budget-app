@@ -639,6 +639,8 @@ const _jsonExtraKeys = <String, String>{
   'alphalinolenicacid': 'alphaLinolenicAcid',
   'carotenoids': 'carotenoids',
   'water': 'water',
+  'monounsaturatedfat': 'monounsaturatedFat',
+  'polyunsaturatedfat': 'polyunsaturatedFat',
 };
 
 /// Declared estimated ids from `estimatedNutrients: [...]`
@@ -1002,6 +1004,32 @@ const _supplementAliases = <String, List<String>>{
   // alcohol". Alcohol is read only from a nutrition-table row by
   // [_scanAlcoholRow].
   'omega3EpaDha': ['epa+dha', 'epa + dha', 'omega-3', 'omega 3', '欧米伽3'],
+  'monounsaturatedFat': [
+    '单不饱和脂肪酸',
+    '单不饱和脂肪',
+    'grasas monoinsaturadas',
+    'monoinsaturadas',
+    'monounsaturated fat',
+    'monounsaturated',
+  ],
+  'polyunsaturatedFat': [
+    '多不饱和脂肪酸',
+    '多不饱和脂肪',
+    'grasas poliinsaturadas',
+    'poliinsaturadas',
+    'polyunsaturated fat',
+    'polyunsaturated',
+  ],
+  'linoleicAcid': ['亚油酸', 'ácido linoleico', 'acido linoleico', 'linoleic acid'],
+  'alphaLinolenicAcid': [
+    'α-亚麻酸',
+    'a-亚麻酸',
+    '亚麻酸',
+    'ácido alfa-linolénico',
+    'alpha-linolenic acid',
+  ],
+  'carotenoids': ['类胡萝卜素', '胡萝卜素', 'carotenoides', 'carotenoids'],
+  'water': ['水分', '含水量', 'water', 'agua', '水'],
   'addedSugars': [
     'zuccheri aggiunti',
     'azúcares añadidos',
@@ -1052,11 +1080,20 @@ Map<String, double> _scanSupplementNutrients(String lower) {
             (entry.key == 'vitaminD' && RegExp(r'[0-9]').hasMatch(text[end])
                 ? false
                 : true);
+        // Generic vitamin D: a following 2/3 naming D2/D3 excludes it,
+        // but a glued value （维生素D0.0µg, 维生素D25µg) does not.
         final digitAfterOk =
             entry.key != 'vitaminD' ||
             end >= text.length ||
-            !RegExp(r'[0-9]').hasMatch(text[end]);
-        if (beforeOk && afterOk && digitAfterOk) {
+            !RegExp(r'[23]').hasMatch(text[end]) ||
+            (end + 1 < text.length &&
+                RegExp(r'[0-9.]').hasMatch(text[end + 1]));
+        // Bare 水 must not fire inside 碳水化合物 (carbohydrates).
+        final waterOk =
+            alias != '水' ||
+            !((at > 0 && text[at - 1] == '碳') ||
+                (end < text.length && text[end] == '化'));
+        if (beforeOk && afterOk && digitAfterOk && waterOk) {
           aliases.add((at, end, entry.key));
         }
         from = at + 1;
@@ -1078,7 +1115,7 @@ Map<String, double> _scanSupplementNutrients(String lower) {
   // Number tokens with optional unit.
   final tokens = <_NumberToken>[];
   final tokenPattern = RegExp(
-    r'(\d[\d.,]*)\s*(µg|mcg|ug|mg|g|iu|ui|%)?(?![a-zà-ÿ])',
+    r'(?<![a-zà-ÿ0-9.,])(\d[\d.,]*)\s*(µg|mcg|ug|mg|g|iu|ui|%)?(?![a-zà-ÿ])',
   );
   for (final match in tokenPattern.allMatches(text)) {
     final amount = _parseNumberToken(match.group(1)!);
@@ -1101,6 +1138,19 @@ Map<String, double> _scanSupplementNutrients(String lower) {
     }
     tokens.add(_NumberToken(match.start, match.end, amount, unit));
   }
+  for (final alias in keptAliases) {
+    final rest = text.substring(alias.$2);
+    final glued = RegExp(
+      r'^(\d[\d.,]*)\s*(µg|mcg|ug|mg|g|iu|ui)(?![a-zà-ÿ])',
+    ).firstMatch(rest);
+    if (glued == null) continue;
+    final amount = _parseNumberToken(glued.group(1)!);
+    if (amount == null) continue;
+    if (tokens.any((t) => t.start == alias.$2)) continue;
+    tokens.add(
+      _NumberToken(alias.$2, alias.$2 + glued.end, amount, glued.group(2)),
+    );
+  }
   if (tokens.isEmpty) return const {};
 
   // Candidate pairings scored by distance; explicit units and µg
@@ -1113,6 +1163,13 @@ Map<String, double> _scanSupplementNutrients(String lower) {
           : alias.$1 - token.end;
       if (distance < 0 || distance > 80) continue;
       var score = distance.toDouble();
+      // A value before the alias across a list separator belongs to
+      // the previous item in a dense comma list; across a line break
+      // it is the OCR column shuffle and stays claimable.
+      if (token.end <= alias.$1 &&
+          RegExp(r'[,，;；、]').hasMatch(text.substring(token.end, alias.$1))) {
+        score += 20;
+      }
       if (token.unit == null) score += 40;
       if (token.unit == 'iu' || token.unit == 'ui') score += 6;
       // A value on a neighbouring line is the classic OCR shuffle;

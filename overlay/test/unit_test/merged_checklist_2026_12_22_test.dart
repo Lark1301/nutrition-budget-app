@@ -189,7 +189,7 @@ void main() {
         'nicotinamide',
         'nicotinicAcid',
       ]);
-      expect(nutrientParentChildren['sodium'], ['salt']);
+      expect(nutrientParentChildren['salt'], ['sodium']); // GY 2026-12-22 盐父钠子
       expect(nutrientParentChildren['vitaminAPreformed'], ['carotenoids']);
     });
   });

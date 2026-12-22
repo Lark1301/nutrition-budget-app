@@ -1,6 +1,7 @@
 import 'package:opennutritracker/core/utils/calc/food_library.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
 
 /// Local food-library search (feedback 29/30, GY 2026-12-21).
 ///
@@ -68,9 +69,15 @@ String _stem(String token) {
   return token;
 }
 
-List<String> _tokens(String text) => normalizeFoodSearchText(
-  text,
-).split(' ').where((t) => t.isNotEmpty).map(_stem).toList();
+/// Spanish function words carry no food identity (clara de huevo,
+/// farelo de aveia): never let them match (GY 2026-12-22 false hits).
+const _stopwords = {'de', 'la', 'el', 'con', 'los', 'las', 'un', 'una'};
+
+List<String> _tokens(String text) => normalizeFoodSearchText(text)
+    .split(' ')
+    .where((t) => t.isNotEmpty && !_stopwords.contains(t))
+    .map(_stem)
+    .toList();
 
 /// Edit distance capped at 2 (typo tolerance stays conservative).
 int _editDistance(String a, String b) {
@@ -96,6 +103,10 @@ bool _tokenMatches(String queryToken, String aliasToken) {
   // Chinese: substring either way (鸡蛋 in 鸡蛋面条, 菠菜 in 菠菜（生）).
   final cjk = RegExp(r'[\u4e00-\u9fff]');
   if (cjk.hasMatch(queryToken) || cjk.hasMatch(aliasToken)) {
+    // Substring matching needs at least 2 characters on both sides:
+    // a lone 生/熟 qualifier must not match 带皮生杏仁/维生素
+    // (GY 2026-12-22 false hits).
+    if (queryToken.length < 2 || aliasToken.length < 2) return false;
     return aliasToken.contains(queryToken) || queryToken.contains(aliasToken);
   }
   if (aliasToken.startsWith(queryToken) && queryToken.length >= 3) {
@@ -126,8 +137,17 @@ double foodLibraryMatchScore(FoodLibraryEntry entry, String query) {
       if (aliasTokens.any((at) => _tokenMatches(qt, at))) matched++;
     }
     var score = matched / queryTokens.length;
+    // Exact-alias bonus: single-character CJK qualifier tokens
+    // （生）/（熟） do not count against exactness, so 鸡蛋（生）
+    // ties 炒鸡蛋 on relevance and completeness decides
+    // (GY 2026-12-22: 鸡蛋（生） must rank first in-library).
+    final effectiveAliasTokens = aliasTokens
+        .where(
+          (at) => !(at.length == 1 && RegExp(r'[\u4e00-\u9fff]').hasMatch(at)),
+        )
+        .toList();
     if (matched == queryTokens.length &&
-        aliasTokens.length == queryTokens.length) {
+        effectiveAliasTokens.join(' ') == queryTokens.join(' ')) {
       score += 0.2;
     }
     if (score > best) best = score;
@@ -264,7 +284,11 @@ List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
   scored.sort((a, b) {
     final byScore = b.$1.compareTo(a.$1);
     if (byScore != 0) return byScore;
-    return b.$2.nutrientsPer100g.length.compareTo(a.$2.nutrientsPer100g.length);
+    // Completeness = filled non-zero nutrients, same definition as
+    // mealNutrientCompleteness (a field present but 0 is not data).
+    int filled(FoodLibraryEntry e) =>
+        e.nutrientsPer100g.values.where((v) => v != 0).length;
+    return filled(b.$2).compareTo(filled(a.$2));
   });
   return [for (final s in scored.take(limit)) mealFromFoodLibraryEntry(s.$2)];
 }
@@ -342,8 +366,10 @@ bool mealMatchesFoodQuery(MealEntity meal, String query) {
   if (name.contains(q) || brands.contains(q)) return true;
   if (name.isEmpty) return false;
   for (final entry in foodLibraryPhaseA) {
-    if (foodLibraryMatchScore(entry, query) > 0 &&
-        foodLibraryMatchScore(entry, meal.name ?? '') > 0) {
+    // Both sides must fully match (>= 1.0): a partial score let
+    // unrelated own foods bridge in via 生/de (GY 2026-12-22).
+    if (foodLibraryMatchScore(entry, query) >= 1.0 &&
+        foodLibraryMatchScore(entry, meal.name ?? '') >= 1.0) {
       return true;
     }
   }
@@ -358,10 +384,12 @@ bool isOwnCustomMeal(MealEntity meal) =>
         meal.source == MealSourceEntity.recipe) &&
     !(meal.code?.startsWith('library:') ?? false);
 
-/// Search-result order (GY 2026-12-22): the user's own foods first
-/// (most complete data on top), then local-library entries in their
-/// relevance order, then remote results most-complete-first. A manually
-/// supplemented food must never be buried under library/remote hits.
+/// Search-result order (GY 2026-12-22, delivery gate 22:28): the
+/// first result must be the most complete and accurate one. Own foods
+/// lead only when their best entry is clean (no impossible per-100
+/// values) and at least as complete as the library's best; a dirty or
+/// sparse own entry (the el granjero Huevos) must not outrank the
+/// library's 鸡蛋（生）. Dirty own entries sink below the library.
 List<MealEntity> ownMealsFirst({
   required List<MealEntity> candidates,
   required List<MealEntity> library,
@@ -375,9 +403,19 @@ List<MealEntity> ownMealsFirst({
       .where((m) => !isOwnCustomMeal(m))
       .where(fresh)
       .toList();
+  bool dirty(MealEntity m) =>
+      impossiblePer100Violations(m.nutriments).isNotEmpty;
+  final cleanOwn = rankCompleteMealsFirst(own.where((m) => !dirty(m)).toList());
+  final dirtyOwn = rankCompleteMealsFirst(own.where(dirty).toList());
+  final libraryBest = lib.isEmpty ? 0 : mealNutrientCompleteness(lib.first);
+  final ownLeads =
+      cleanOwn.isNotEmpty &&
+      mealNutrientCompleteness(cleanOwn.first) >= libraryBest;
   return [
-    ...rankCompleteMealsFirst(own),
+    if (ownLeads) ...cleanOwn,
     ...lib,
+    if (!ownLeads) ...cleanOwn,
+    ...dirtyOwn,
     ...rankCompleteMealsFirst(rest),
   ];
 }

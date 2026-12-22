@@ -224,8 +224,10 @@ Vitamina D3 (Colecalciferolo) 50 µg 1000%
       final nutriments = parsed.toNutriments();
       expect(nutriments.extraNutrients100?['vitaminK2'], 200);
       expect(nutriments.extraNutrients100?['vitaminD3'], 50);
-      // Legacy generic D total = D3 (EFSA equal counting).
-      expect(nutriments.vitaminD100, 50);
+      // Parent-child design (GY 2026-12-22 21:06): D3 rides its own
+      // child slot, the vitaminD total slot holds only the untyped
+      // remainder (null here); totals sum children once downstream.
+      expect(nutriments.vitaminD100, isNull);
     });
 
     test('values on the line before their names (column shuffle)', () {
