@@ -55,6 +55,12 @@ void main() {
     await tester.pump();
     expect(find.text('营养预算（1到7级）'), findsOneWidget);
     expect(find.textContaining('钠（各来源合计）'), findsOneWidget);
+    // Row details default collapsed (GY 2026-12-22): expand first rows.
+    for (final tile in find.textContaining('明细说明 ▸展开').evaluate().take(12).toList()) {
+      await tester.ensureVisible(find.byWidget(tile.widget));
+      await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
+      await tester.pump();
+    }
     expect(find.textContaining('超上限'), findsWidgets);
     expect(find.textContaining('纯上限，到线即止，不用凑足'), findsWidgets);
     expect(find.textContaining('越低越好'), findsWidgets);
@@ -70,8 +76,17 @@ void main() {
     expect(find.textContaining('卡路里'), findsNothing);
     expect(find.textContaining('千卡'), findsNothing);
     // Weekly toggle switches to the weekly table.
+    await tester.scrollUntilVisible(find.text('每周'), -200);
     await tester.tap(find.text('每周'));
     await tester.pump();
+    await tester.scrollUntilVisible(find.text('计算说明'), -200);
+    await tester.tap(
+      find.ancestor(
+        of: find.text('计算说明'),
+        matching: find.byType(ExpansionTile),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.textContaining('滚动7天累计'), findsOneWidget);
   });
 
@@ -138,6 +153,14 @@ void main() {
       ),
     );
     await tester.pump();
+    for (final tile in find.textContaining('明细说明 ▸展开').evaluate().take(40).toList()) {
+      await tester.ensureVisible(find.byWidget(tile.widget));
+      await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
+      await tester.pump();
+    }
+    await tester.ensureVisible(find.text('计算说明'));
+    await tester.tap(find.text('计算说明'));
+    await tester.pumpAndSettle();
     // 500x0.87+350 = 785ml total water; drinking volume 850ml.
     expect(find.textContaining('饮水/液体量 0.85L'), findsOneWidget);
     expect(find.textContaining('计入总水 0.79L'), findsOneWidget);

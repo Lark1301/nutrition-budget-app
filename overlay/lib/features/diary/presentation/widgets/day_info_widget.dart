@@ -296,12 +296,19 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
             // user's per-nutrient targets from Settings → Nutrient goals
             // when they've configured any (#173). No-op when there's
             // nothing logged for the current day yet.
-            if (_allIntakes.isNotEmpty)
-              DailyNutrientPanel(
-                intakes: _allIntakes,
-                selectedDay: widget.selectedDay,
-                trackedDay: widget.trackedDayEntity,
+            if (_allIntakes.isNotEmpty) ...[
+              const SizedBox(height: Dimens.spacing12),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Dimens.spacing16,
+                ),
+                child: DailyNutrientPanel(
+                  intakes: _allIntakes,
+                  selectedDay: widget.selectedDay,
+                  trackedDay: widget.trackedDayEntity,
+                ),
               ),
+            ],
             if (widget.showActivityTracking) ...[
               const SizedBox(height: Dimens.spacing8),
               ActivityVerticalList(

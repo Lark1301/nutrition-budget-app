@@ -48,8 +48,9 @@ void main() {
         'vitaminB1': 1.1,
         'iodine': 150.0,
       });
-      // Generic D total recomputed from the split form.
-      expect(entity.vitaminD100, 50);
+      // vitaminD storage = unspecified remainder only; D3 counted
+      // once by the adapter (parent auto-sum, no double count).
+      expect(entity.vitaminD100, isNull);
     });
 
     test('round trip preserves legacy and extra values', () {

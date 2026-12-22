@@ -377,7 +377,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '估算另计行（蓝紫斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：一色一义——绿=达标/无上限安全，灰蓝=下限0-50%，青蓝=下限50-99%，红=酒精有量/真超上限，深橙=蛋白质超软上限，橙黄=接近上限，实测段深蓝，估算段蓝紫斜纹。',
+                          '估算另计行（蓝紫斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：一色一义——绿=达标/无上限安全，灰蓝=下限0-50%，青蓝=下限50-99%，红=酒精有量/真超上限，深橙=蛋白质超软上限，橙黄=接近上限，状态色盖过实测段（超标整柱红），估算段蓝紫斜纹。',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
@@ -497,6 +497,7 @@ class _BudgetRowState extends State<_BudgetRow> {
   bool _showMeasuredSources = false;
   bool _showMissing = false;
   bool _showInfo = false;
+  bool _showDetails = false; // 计算说明默认折叠
 
   NutrientResult get result => widget.result;
   BudgetEstimate? get estimate => widget.estimate;
@@ -527,14 +528,17 @@ class _BudgetRowState extends State<_BudgetRow> {
     final r = result;
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final name = budgetNutrientNamesZh[r.nutrientId] ?? r.nutrientId;
-    final fraction = r.fractionOfUpperLimit ?? r.fractionOfLowerTarget;
+    final rawFraction = r.fractionOfUpperLimit ?? r.fractionOfLowerTarget;
+    // No-bound items (alcohol/cholesterol) still get a bar.
+    final fraction =
+        rawFraction ?? (r.total + (estimate?.total ?? 0) > 0 ? 1.0 : 0.0);
     final boundLabel = budgetBoundLabelZh(r);
     // Headline percentage counts measured + estimate when an estimate
     // exists, labeled 含估算; status judgement stays on measured.
     final bound = r.upperBudget ?? r.lowerBudget;
     final displayFraction = (estimate != null && bound != null && bound > 0)
         ? (r.total + estimate!.total) / bound
-        : fraction;
+        : rawFraction;
     final percentText = displayFraction == null
         ? ''
         : ' · ${r.upperBudget == null
@@ -574,175 +578,198 @@ class _BudgetRowState extends State<_BudgetRow> {
               ),
             ],
           ),
-          if (fraction != null)
-            estimate == null
-                ? LinearProgressIndicator(
+          estimate == null
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(8.0),
+                  child: LinearProgressIndicator(
                     value: fraction.clamp(0.0, 1.0),
-                    color: color,
-                  )
-                : _TwoSegmentBar(
-                    measuredFraction: fraction,
-                    estimateFraction:
-                        estimate!.total / (r.upperBudget ?? r.lowerBudget ?? 1),
-                    measuredColor: NutrientBarColors.measured,
-                    // Blue-purple, fully distinct from the orange/amber
-                    // near-limit warning colour (GY 2026-12-20).
-                    estimateColor: NutrientBarColors.estimate,
+                    minHeight: 8.0,
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(color),
                   ),
-          if (waterTotals != null)
-            Text(
-              '饮水/液体量 ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)}L，'
-              '其中按含水比例计入总水 '
-              '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)}L'
-              '（纯水100%、牛奶87%等；上方总量为计入总水量，非饮水量）',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          if (measured != null && measured!.details.isNotEmpty)
-            InkWell(
-              onTap: () =>
-                  setState(() => _showMeasuredSources = !_showMeasuredSources),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  '实测 ${_fmt(measured!.total)}$unit'
-                  '（${measured!.records}条标签实测）'
-                  '${_showMeasuredSources ? ' ▾收起来源' : ' ▸点按查看实测来源'}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                )
+              : _TwoSegmentBar(
+                  measuredFraction: fraction,
+                  estimateFraction:
+                      estimate!.total / (r.upperBudget ?? r.lowerBudget ?? 1),
+                  measuredColor: color, // status colour covers measured
+                  // Blue-purple, fully distinct from the orange/amber
+                  // near-limit warning colour (GY 2026-12-20).
+                  estimateColor: NutrientBarColors.estimate,
+                ),
+          InkWell(
+            onTap: () => setState(() => _showDetails = !_showDetails),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                _showDetails ? '明细说明 ▾收起' : '明细说明 ▸展开',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
-          if (measured != null && _showMeasuredSources)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final d in measured!.details)
-                    Text(
-                      '· ${d.foodName} ${d.amountLabel}：'
-                      '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
-                      '｜来源：${d.sourceLabel}｜${d.basisLabel}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  Text(
-                    '实测为标签/记录值逐条相加，明细合计=实测总量，'
-                    '达标判定按实测；用户/AI标注估算只进估算明细，不混入实测。',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (estimate != null)
-            InkWell(
-              onTap: () =>
-                  setState(() => _showEstimateSources = !_showEstimateSources),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  (r.nutrientId == 'water'
-                          ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
-                                '（${estimate!.records}条固体食物按含水比例估算，非实测）；'
-                                '实测+估算合计 ${((r.total + estimate!.total) / 1000).toStringAsFixed(2)}L'
-                                '${_combinedPercentText(r, r.total + estimate!.total)}'
-                          : '估算另计 ${_fmt(estimate!.total)}$unit'
-                                '（${estimate!.records}条按具体食物/类别典型值估算，非实测）；'
-                                '实测 ${_fmt(r.total)}+估算 ${_fmt(estimate!.total)}'
-                                '=合计 ${_fmt(r.total + estimate!.total)}$unit'
-                                '${_combinedPercentText(r, r.total + estimate!.total)}') +
-                      (_showEstimateSources ? ' ▾收起来源' : ' ▸点按查看估算来源'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          if (estimate != null && _showEstimateSources)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final d in estimate!.details)
-                    Text(
-                      '· ${d.foodName} ${d.amountLabel}：'
-                      '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
-                      '｜来源：${d.sourceLabel}'
-                      '${d.matchedEntry != null ? '｜匹配：${d.matchedEntry}' : ''}'
-                      '｜${d.basisLabel}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  Text(
-                    '估算为典型值推算，非标签实测，不参与达标判定；'
-                    '标签写了的营养素按实测计，不走估算。',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (r.note != null && r.note!.isNotEmpty)
-            Text(
-              '说明：${r.note}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          Builder(
-            builder: (context) {
-              final missing = widget.missingDetails;
-              // Estimate-covered records are not missing: only truly
-              // uncovered records keep the 数据不完整 label.
-              final statusText =
-                  r.status == BudgetStatus.incompleteData && missing.isEmpty
-                  ? '估算已补齐缺项（判定按实测）'
-                  : budgetStatusLabelZh(r);
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  InkWell(
-                    onTap: missing.isEmpty
-                        ? null
-                        : () => setState(() => _showMissing = !_showMissing),
-                    child: Text(
-                      statusText +
-                          (r.pureUpperLimit ? ' · 纯上限，到线即止，不用凑足' : '') +
-                          (missing.isNotEmpty
-                              ? ' · ${missing.length}条记录缺此项'
-                                    '${_showMissing ? ' ▾收起' : ' ▸点按查看哪几条'}'
-                              : ''),
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: color),
-                    ),
-                  ),
-                  if (_showMissing)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8, top: 2),
-                      child: Text(
-                        missing.map((m) => '· $m 缺$name').join('\n'),
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                      ),
-                    ),
-                ],
-              );
-            },
           ),
+          if (_showDetails) ...[
+            if (waterTotals != null)
+              Text(
+                '饮水/液体量 ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)}L，'
+                '其中按含水比例计入总水 '
+                '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)}L'
+                '（纯水100%、牛奶87%等；上方总量为计入总水量，非饮水量）',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            if (measured != null && measured!.details.isNotEmpty)
+              InkWell(
+                onTap: () => setState(
+                  () => _showMeasuredSources = !_showMeasuredSources,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    '实测 ${_fmt(measured!.total)}$unit'
+                    '（${measured!.records}条标签实测）'
+                    '${_showMeasuredSources ? ' ▾收起来源' : ' ▸点按查看实测来源'}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            if (measured != null && _showMeasuredSources)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final d in measured!.details)
+                      Text(
+                        '· ${d.foodName} ${d.amountLabel}：'
+                        '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
+                        '｜来源：${d.sourceLabel}｜${d.basisLabel}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    Text(
+                      '实测为标签/记录值逐条相加，明细合计=实测总量，'
+                      '达标判定按实测；用户/AI标注估算只进估算明细，不混入实测。',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (estimate != null)
+              InkWell(
+                onTap: () => setState(
+                  () => _showEstimateSources = !_showEstimateSources,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    (r.nutrientId == 'water'
+                            ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
+                                  '（${estimate!.records}条固体食物按含水比例估算，非实测）；'
+                                  '实测+估算合计 ${((r.total + estimate!.total) / 1000).toStringAsFixed(2)}L'
+                                  '${_combinedPercentText(r, r.total + estimate!.total)}'
+                            : '估算另计 ${_fmt(estimate!.total)}$unit'
+                                  '（${estimate!.records}条按具体食物/类别典型值估算，非实测）；'
+                                  '实测 ${_fmt(r.total)}+估算 ${_fmt(estimate!.total)}'
+                                  '=合计 ${_fmt(r.total + estimate!.total)}$unit'
+                                  '${_combinedPercentText(r, r.total + estimate!.total)}') +
+                        (_showEstimateSources ? ' ▾收起来源' : ' ▸点按查看估算来源'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            if (estimate != null && _showEstimateSources)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final d in estimate!.details)
+                      Text(
+                        '· ${d.foodName} ${d.amountLabel}：'
+                        '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
+                        '｜来源：${d.sourceLabel}'
+                        '${d.matchedEntry != null ? '｜匹配：${d.matchedEntry}' : ''}'
+                        '｜${d.basisLabel}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    Text(
+                      '估算为典型值推算，非标签实测，不参与达标判定；'
+                      '标签写了的营养素按实测计，不走估算。',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (r.note != null && r.note!.isNotEmpty)
+              Text(
+                '说明：${r.note}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            Builder(
+              builder: (context) {
+                final missing = widget.missingDetails;
+                // Estimate-covered records are not missing: only truly
+                // uncovered records keep the 数据不完整 label.
+                final statusText = r.nutrientId == 'biotin'
+                    ? '食物库暂无生物素估算（判定按实测，不算数据不完整）'
+                    : r.status == BudgetStatus.incompleteData && missing.isEmpty
+                    ? '估算已补齐缺项（判定按实测）'
+                    : budgetStatusLabelZh(r);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      onTap: missing.isEmpty
+                          ? null
+                          : () => setState(() => _showMissing = !_showMissing),
+                      child: Text(
+                        statusText +
+                            (r.pureUpperLimit ? ' · 纯上限，到线即止，不用凑足' : '') +
+                            (missing.isNotEmpty
+                                ? ' · ${missing.length}条记录缺此项'
+                                      '${_showMissing ? ' ▾收起' : ' ▸点按查看哪几条'}'
+                                : ''),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: color),
+                      ),
+                    ),
+                    if (_showMissing)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8, top: 2),
+                        child: Text(
+                          missing.map((m) => '· $m 缺$name').join('\n'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
           if (nutrientInfoFor(r.nutrientId) != null)
             InkWell(
               onTap: () => setState(() => _showInfo = !_showInfo),
@@ -805,23 +832,23 @@ class _TwoSegmentBar extends StatelessWidget {
               '实测${(measuredFraction * 100).toStringAsFixed(0)}%，'
               '估算另加${(estimateFraction * 100).toStringAsFixed(0)}%，'
               '合计${((measuredFraction + estimateFraction) * 100).toStringAsFixed(0)}%',
-          child: Container(
-            height: 4,
-            decoration: BoxDecoration(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8.0),
+            child: Container(
+              height: 8,
               color: track,
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: Row(
-              children: [
-                Container(width: measuredW, color: measuredColor),
-                SizedBox(
-                  width: estimateW,
-                  child: CustomPaint(
-                    painter: _EstimateHatchPainter(estimateColor),
-                    size: Size(estimateW, 4),
+              child: Row(
+                children: [
+                  Container(width: measuredW, color: measuredColor),
+                  SizedBox(
+                    width: estimateW,
+                    child: CustomPaint(
+                      painter: _EstimateHatchPainter(estimateColor),
+                      size: Size(estimateW, 8),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );

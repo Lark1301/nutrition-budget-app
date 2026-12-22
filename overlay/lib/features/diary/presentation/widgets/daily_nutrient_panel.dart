@@ -132,7 +132,6 @@ class DailyNutrientPanel extends StatefulWidget {
   State<DailyNutrientPanel> createState() => _DailyNutrientPanelState();
 }
 
-
 /// EFSA summary panel (GY 2026-12-22): same position/style as the
 /// upstream IOM panel, but references are EFSA PRI/AI from the
 /// budget definitions, coverage is the full daily (30) + weekly
@@ -142,7 +141,7 @@ class DailyNutrientPanel extends StatefulWidget {
 /// NutrientBarColors). The 1-7 level panel below keeps the graded
 /// scope-split verdicts; this panel answers "达标没有" at a glance.
 class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
-  bool _expanded = true;
+  bool _expanded = false; // GY 2026-12-22: default collapsed
   Future<_PanelData>? _panelDataFuture;
   final Set<String> _showInfo = {};
 
@@ -175,7 +174,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     } catch (_) {
       weekIntakes = widget.intakes;
     }
-    return _PanelData(user: user, visibility: const {}, weekIntakes: weekIntakes);
+    return _PanelData(
+      user: user,
+      visibility: const {},
+      weekIntakes: weekIntakes,
+    );
   }
 
   Future<List<IntakeEntity>> _fetchLastSevenDaysIntakes(DateTime anchor) async {
@@ -204,8 +207,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     for (final level in defs) {
       for (final nb in level.nutrients) {
         final existing = byId[nb.nutrientId];
-        if (existing == null ||
-            (existing.lower == null && nb.lower != null)) {
+        if (existing == null || (existing.lower == null && nb.lower != null)) {
           byId[nb.nutrientId] = NutrientBudget(
             nutrientId: nb.nutrientId,
             lower: nb.lower,
@@ -247,8 +249,13 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           ageYears: user?.age,
         );
         const contaminants = {
-          'methylmercury', 'cadmium', 'inorganicArsenic', 'lead',
-          'acrylamide', 'polycyclicAromaticHydrocarbons', 'nitrite',
+          'methylmercury',
+          'cadmium',
+          'inorganicArsenic',
+          'lead',
+          'acrylamide',
+          'polycyclicAromaticHydrocarbons',
+          'nitrite',
           'sulfite',
         };
         final dailyBudgets = _summaryBudgets(dailyDefs);
@@ -353,9 +360,14 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final combined = r.total + (est?.total ?? 0);
     final bound = r.upperBudget ?? r.lowerBudget;
-    final fraction = bound == null || bound == 0 ? null : combined / bound;
-    final measuredFraction =
-        bound == null || bound == 0 ? 0.0 : r.total / bound;
+    // No-bound items (alcohol/cholesterol) still get a bar: full
+    // status-colour bar when present, empty green track when zero.
+    final fraction = bound == null || bound == 0
+        ? (combined > 0 ? 1.0 : 0.0)
+        : combined / bound;
+    final measuredFraction = bound == null || bound == 0
+        ? (r.total > 0 ? 1.0 : 0.0)
+        : r.total / bound;
     final color = nutrientBarColor(r, combinedTotal: combined);
     String fmt(double v) =>
         v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -369,52 +381,52 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
               Flexible(
                 child: Text(
                   '${fmt(combined)}$unit'
                   '${bound != null ? ' / ${fmt(bound)}$unit' : ''}'
-                  '${fraction != null ? ' · ${(fraction * 100).toStringAsFixed(0)}%' : ''}'
+                  '${bound != null ? ' · ${(fraction * 100).toStringAsFixed(0)}%' : ''}'
                   '${est != null ? '（含估算）' : ''}',
                   textAlign: TextAlign.end,
                 ),
               ),
             ],
           ),
-          if (fraction != null)
-            est == null
-                ? LinearProgressIndicator(
+          est == null
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(8.0),
+                  child: LinearProgressIndicator(
                     value: fraction.clamp(0.0, 1.0),
-                    color: color,
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final width = constraints.maxWidth;
-                      final measuredW =
-                          measuredFraction.clamp(0.0, 1.0) * width;
-                      final combinedW = fraction.clamp(0.0, 1.0) * width;
-                      final estimateW = (combinedW - measuredW).clamp(
-                        0.0,
-                        width,
-                      );
-                      return Container(
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                    minHeight: 8.0,
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(color),
+                  ),
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    final measuredW = measuredFraction.clamp(0.0, 1.0) * width;
+                    final combinedW = fraction.clamp(0.0, 1.0) * width;
+                    final estimateW = (combinedW - measuredW).clamp(0.0, width);
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(8.0),
+                      child: Container(
+                        height: 8,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
                         child: Row(
                           children: [
                             Container(
                               width: measuredW,
-                              color: NutrientBarColors.measured,
+                              // Status colour covers the measured
+                              // segment (sodium over = red bar);
+                              // estimate keeps its hatch.
+                              color: color,
                             ),
                             SizedBox(
                               width: estimateW,
@@ -422,14 +434,15 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                                 painter: _HatchPainter(
                                   NutrientBarColors.estimate,
                                 ),
-                                size: Size(estimateW, 4),
+                                size: Size(estimateW, 8),
                               ),
                             ),
                           ],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
+                ),
           if (info != null)
             InkWell(
               onTap: () => setState(() {
@@ -477,7 +490,11 @@ class _HatchPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = 2;
     for (var x = -size.height; x < size.width; x += 6) {
-      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), stripe);
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x + size.height, 0),
+        stripe,
+      );
     }
   }
 
@@ -586,4 +603,3 @@ class _PanelData {
     required this.weekIntakes,
   });
 }
-

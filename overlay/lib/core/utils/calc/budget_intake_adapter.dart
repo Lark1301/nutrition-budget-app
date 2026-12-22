@@ -1747,10 +1747,25 @@ List<String> budgetMissingDetailsFromIntakes(
   String nutrientId,
   SourceScope scope,
 ) {
+  // Biotin: the 387-food library carries no biotin values at all,
+  // so every record would read "missing" — that is a library gap,
+  // not incomplete user data. Panel labels it 食物库暂无估算.
+  if (nutrientId == 'biotin') return const [];
   const neverEstimated = {
-    'methylmercury', 'cadmium', 'inorganicArsenic', 'lead',
-    'acrylamide', 'pah', 'nitrite', 'sulfite', 'vitaminK2',
-    'folate', 'iodine', 'selenium', 'caffeine', 'alcohol',
+    'methylmercury',
+    'cadmium',
+    'inorganicArsenic',
+    'lead',
+    'acrylamide',
+    'pah',
+    'nitrite',
+    'sulfite',
+    'vitaminK2',
+    'folate',
+    'iodine',
+    'selenium',
+    'caffeine',
+    'alcohol',
   };
   final missing = <String>[];
   for (final i in intakes) {

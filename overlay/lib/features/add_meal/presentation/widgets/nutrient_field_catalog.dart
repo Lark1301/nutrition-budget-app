@@ -275,10 +275,9 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   // Legacy ids must not linger as duplicates in the extra map.
   extra.removeWhere((id, _) => legacyNutrientFieldIds.contains(id));
 
+  // vitaminD storage = unspecified remainder only; D2/D3 live in
+  // extra and the adapter sums them once (parent auto-sum in form).
   var vitaminD = v('vitaminD');
-  if (vitaminD == null && (v('vitaminD2') != null || v('vitaminD3') != null)) {
-    vitaminD = (v('vitaminD2') ?? 0) + (v('vitaminD3') ?? 0);
-  }
   // Salt <-> sodium cross-fill (salt g = sodium mg x 2.5 / 1000); sodium
   // is canonical, salt is its display conversion.
   var salt = v('salt');

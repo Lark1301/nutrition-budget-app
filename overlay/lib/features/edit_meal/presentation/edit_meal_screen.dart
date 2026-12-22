@@ -31,6 +31,7 @@ import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nu
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/bloc/edit_meal_bloc.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/widgets/default_meal_image.dart';
@@ -558,7 +559,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
           const SizedBox(height: 24),
           TextFormField(
             controller: _mealQuantityTextController,
-            inputFormatters: CustomTextInputFormatter.doubleOnly(),
+            inputFormatters: CustomTextInputFormatter.doubleOnly(
+              maxDecimals: 4,
+            ),
             decoration: InputDecoration(
               labelText: '${S.of(context).mealSizeLabel} ($unitSuffix)',
               border: const OutlineInputBorder(
@@ -570,7 +573,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
           const SizedBox(height: 16),
           TextFormField(
             controller: _servingQuantityTextController,
-            inputFormatters: CustomTextInputFormatter.doubleOnly(),
+            inputFormatters: CustomTextInputFormatter.doubleOnly(
+              maxDecimals: 4,
+            ),
             decoration: InputDecoration(
               labelText:
                   '${S.of(context).servingSizeLabelMetric} ($unitSuffix)',
@@ -583,7 +588,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
           const SizedBox(height: 16),
           TextFormField(
             controller: _baseQuantityTextController,
-            inputFormatters: CustomTextInputFormatter.doubleOnly(),
+            inputFormatters: CustomTextInputFormatter.doubleOnly(
+              maxDecimals: 4,
+            ),
             decoration: InputDecoration(
               labelText: '${S.of(context).baseQuantityLabel} ($unitSuffix)',
               border: const OutlineInputBorder(
@@ -636,7 +643,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
         const SizedBox(height: 16),
         TextFormField(
           controller: _kcalTextController,
-          inputFormatters: CustomTextInputFormatter.doubleOnly(),
+          inputFormatters: CustomTextInputFormatter.doubleOnly(maxDecimals: 4),
           decoration: InputDecoration(
             labelText: '${S.of(context).mealEnergyLabel} ($energyUnitSuffix)',
             helperText: energyHelper,
@@ -649,7 +656,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
         const SizedBox(height: 16),
         TextFormField(
           controller: _carbsTextController,
-          inputFormatters: CustomTextInputFormatter.doubleOnly(),
+          inputFormatters: CustomTextInputFormatter.doubleOnly(maxDecimals: 4),
           decoration: InputDecoration(
             labelText: S.of(context).mealCarbsLabel,
             helperText: macroHelper,
@@ -662,7 +669,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
         const SizedBox(height: 16),
         TextFormField(
           controller: _fatTextController,
-          inputFormatters: CustomTextInputFormatter.doubleOnly(),
+          inputFormatters: CustomTextInputFormatter.doubleOnly(maxDecimals: 4),
           decoration: InputDecoration(
             labelText: S.of(context).mealFatLabel,
             helperText: macroHelper,
@@ -675,7 +682,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
         const SizedBox(height: 16),
         TextFormField(
           controller: _proteinTextController,
-          inputFormatters: CustomTextInputFormatter.doubleOnly(),
+          inputFormatters: CustomTextInputFormatter.doubleOnly(maxDecimals: 4),
           decoration: InputDecoration(
             labelText: S.of(context).mealProteinLabel,
             helperText: macroHelper,
@@ -698,6 +705,12 @@ class _EditMealScreenState extends State<EditMealScreen> {
             '与1–7级预算定义对齐（64项）：宏量/矿物质/维生素/其他分组折叠，'
             'K1与K2、D2与D3分开填；留空=未知，不会按0算。钠为判定值，盐自动换算显示。',
             style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _importNutrientsFromExisting,
+            icon: const Icon(Icons.library_books_outlined),
+            label: const Text('从已有食物/食物库导入全部营养素'),
           ),
           const SizedBox(height: 8),
           NutrientGroupsForm(
@@ -1191,6 +1204,139 @@ class _EditMealScreenState extends State<EditMealScreen> {
   /// scan-time validator on the field handles bad codes (8–14 digits,
   /// EAN-13 check digit) — we don't double-validate here so the user can
   /// see and edit the raw scanned value before saving.
+
+  /// Import all nutrients from an existing custom food or the local
+  /// food library, overwriting this form's nutrient values only
+  /// (name/brands/barcode untouched, nothing written back to any
+  /// external library). Confirm before overwriting (GY 2026-12-22).
+  Future<void> _importNutrientsFromExisting() async {
+    final queryController = TextEditingController(
+      text: _nameTextController.text,
+    );
+    List<MealEntity> resultsFor(String q) {
+      final library = searchLocalFoodLibrary(q, limit: 20);
+      var custom = <MealEntity>[];
+      try {
+        custom = locator<CustomMealDataSource>()
+            .getAllCustomMeals()
+            .map(MealEntity.fromMealDBO)
+            .where(
+              (m) =>
+                  q.trim().isEmpty ||
+                  (m.name ?? '').toLowerCase().contains(
+                    q.trim().toLowerCase(),
+                  ) ||
+                  (m.brands ?? '').toLowerCase().contains(
+                    q.trim().toLowerCase(),
+                  ),
+            )
+            .toList();
+      } catch (_) {}
+      return rankCompleteMealsFirst([...custom, ...library]);
+    }
+
+    final picked = await showDialog<MealEntity>(
+      context: context,
+      builder: (dialogContext) {
+        var results = resultsFor(queryController.text);
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('导入营养素（数据最全在前）'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: queryController,
+                    decoration: const InputDecoration(
+                      hintText: '搜索已有食物/食物库，如 鸡蛋 / huevo',
+                    ),
+                    onChanged: (q) =>
+                        setDialogState(() => results = resultsFor(q)),
+                  ),
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: results.length,
+                      itemBuilder: (context, i) {
+                        final m = results[i];
+                        return ListTile(
+                          title: Text(m.name ?? '未命名'),
+                          subtitle: Text(
+                            '${m.brands ?? ''} · 已填${mealNutrientCompleteness(m)}项营养素',
+                          ),
+                          onTap: () => Navigator.of(dialogContext).pop(m),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('取消'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked == null || !mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('覆盖当前营养素？'),
+        content: Text(
+          '用「${picked.name ?? '未命名'}」的全部营养素覆盖本页数值'
+          '（名称/品牌/条码不变，只改本地记录）。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('覆盖导入'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final n = picked.nutriments;
+    final usesKj = Provider.of<EnergyUnitProvider>(
+      context,
+      listen: false,
+    ).usesKilojoules;
+    setState(() {
+      _kcalTextController.text = _formatStoredKcalForDisplay(
+        n.energyKcal100,
+        usesKj,
+      );
+      _carbsTextController.text = n.carbohydrates100.toStringOrEmpty();
+      _fatTextController.text = n.fat100.toStringOrEmpty();
+      _proteinTextController.text = n.proteins100.toStringOrEmpty();
+      _fiberTextController.text = n.fiber100.toStringOrEmpty();
+      _saturatedFatTextController.text = n.saturatedFat100.toStringOrEmpty();
+      _sugarsTextController.text = n.sugars100.toStringOrEmpty();
+      _sodiumTextController.text = n.sodium100.toStringOrEmpty();
+      _calciumTextController.text = n.calcium100.toStringOrEmpty();
+      _ironTextController.text = n.iron100.toStringOrEmpty();
+      _potassiumTextController.text = n.potassium100.toStringOrEmpty();
+      _magnesiumTextController.text = n.magnesium100.toStringOrEmpty();
+      _vitaminDTextController.text = n.vitaminD100.toStringOrEmpty();
+      _vitaminB12TextController.text = n.vitaminB12100.toStringOrEmpty();
+      _dryResidueTextController.text = n.dryResidue100.toStringOrEmpty();
+      _bicarbonateTextController.text = n.bicarbonate100.toStringOrEmpty();
+      _chlorideTextController.text = n.chloride100.toStringOrEmpty();
+      fillNutrientControllers(_nutrientControllers, n);
+      _estimatedIds = {...?n.estimatedNutrientIds};
+    });
+  }
+
   Future<void> _scanBarcodeIntoField() async {
     log.fine('Opening edit-meal barcode scanner');
     final navigator = Navigator.of(context);

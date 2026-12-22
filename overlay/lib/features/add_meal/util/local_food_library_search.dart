@@ -259,7 +259,13 @@ List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
     final score = foodLibraryMatchScore(entry, query);
     if (score > 0) scored.add((score, entry));
   }
-  scored.sort((a, b) => b.$1.compareTo(a.$1));
+  // Relevance first; within equal relevance, most complete data
+  // (most filled nutrients) on top (GY 2026-12-22).
+  scored.sort((a, b) {
+    final byScore = b.$1.compareTo(a.$1);
+    if (byScore != 0) return byScore;
+    return b.$2.nutrientsPer100g.length.compareTo(a.$2.nutrientsPer100g.length);
+  });
   return [for (final s in scored.take(limit)) mealFromFoodLibraryEntry(s.$2)];
 }
 
@@ -277,12 +283,46 @@ bool mealHasNoNutritionData(MealEntity meal) {
       empty(n.proteins100);
 }
 
-/// Stable partition: complete entries first, all-empty last.
+/// Number of filled nutrient fields (dedicated slots + extra map).
+int mealNutrientCompleteness(MealEntity meal) {
+  final n = meal.nutriments;
+  final slots = <double?>[
+    n.energyKcal100,
+    n.carbohydrates100,
+    n.fat100,
+    n.proteins100,
+    n.sugars100,
+    n.saturatedFat100,
+    n.fiber100,
+    n.transFat100,
+    n.cholesterol100,
+    n.sodium100,
+    n.potassium100,
+    n.magnesium100,
+    n.calcium100,
+    n.iron100,
+    n.zinc100,
+    n.phosphorus100,
+    n.vitaminC100,
+    n.vitaminD100,
+    n.vitaminB6100,
+    n.vitaminB12100,
+    n.niacin100,
+  ];
+  return slots.where((v) => v != null && v != 0).length +
+      (n.extraNutrients100?.values.where((v) => v != 0).length ?? 0);
+}
+
+/// Most complete data first (GY 2026-12-22): sort by filled
+/// nutrient count descending, stable for ties; all-empty last.
 List<MealEntity> rankCompleteMealsFirst(List<MealEntity> meals) {
-  final complete = <MealEntity>[];
-  final empty = <MealEntity>[];
-  for (final m in meals) {
-    (mealHasNoNutritionData(m) ? empty : complete).add(m);
-  }
-  return [...complete, ...empty];
+  final indexed = meals.asMap().entries.toList();
+  indexed.sort((a, b) {
+    final byCompleteness = mealNutrientCompleteness(
+      b.value,
+    ).compareTo(mealNutrientCompleteness(a.value));
+    if (byCompleteness != 0) return byCompleteness;
+    return a.key.compareTo(b.key);
+  });
+  return [for (final e in indexed) e.value];
 }

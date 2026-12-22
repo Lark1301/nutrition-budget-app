@@ -81,7 +81,7 @@ Map<String, double?> readNutrientControllers(
   Map<String, TextEditingController> controllers, {
   Set<String> excludeIds = const {},
 }) {
-  return {
+  final values = <String, double?>{
     for (final def in nutrientFieldCatalog)
       if (!excludeIds.contains(def.id))
         def.id: () {
@@ -96,7 +96,35 @@ Map<String, double?> readNutrientControllers(
           );
         }(),
   };
+  // Parent shows the total; storage keeps only the unspecified
+  // remainder so D2/D3 are never counted twice.
+  final dSplit = (values['vitaminD2'] ?? 0) + (values['vitaminD3'] ?? 0);
+  if (dSplit > 0 && values['vitaminD'] != null) {
+    final rest = values['vitaminD']! - dSplit;
+    values['vitaminD'] = rest > 0 ? rest : null;
+  }
+  return values;
 }
+
+/// Parent -> children (GY 2026-12-22): children default folded
+/// under the parent, parent auto-sums children, counted once.
+/// vitaminD = unspecified + D2 + D3 (stored vitaminD is the
+/// unspecified remainder only, adapter adds the split);
+/// niacinNE = tryptophan part + nicotinamide + nicotinic acid;
+/// sodium <-> salt is a unit conversion (sodium canonical);
+/// vitamin A preformed/carotenoids are grouped only (different
+/// units, never summed).
+const nutrientParentChildren = <String, List<String>>{
+  'sodium': ['salt'],
+  'vitaminAPreformed': ['carotenoids'],
+  'vitaminD': ['vitaminD2', 'vitaminD3'],
+  'niacinNE': ['nicotinamide', 'nicotinicAcid'],
+};
+
+final nutrientChildParent = <String, String>{
+  for (final e in nutrientParentChildren.entries)
+    for (final c in e.value) c: e.key,
+};
 
 String formatNutrientValue(double? value) {
   if (value == null) return '';
@@ -156,6 +184,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     if (oldWidget.estimatedIds != widget.estimatedIds &&
         !_sameSet(_estimatedIds, widget.estimatedIds)) {
       _estimatedIds = {...widget.estimatedIds};
+      _restsCaptured = false; // external refill: recapture remainders
     }
   }
 
@@ -192,7 +221,162 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     );
   }
 
+  double? _val(String id) => double.tryParse(
+    (controllers[id]?.text ?? '').trim().replaceAll(',', '.'),
+  );
+
+  // Unspecified remainders captured so parent = remainder + children.
+  double _dRest = 0;
+  double _niacinRest = 0;
+  bool _restsCaptured = false;
+
+  void _captureRests() {
+    final dSplit = (_val('vitaminD2') ?? 0) + (_val('vitaminD3') ?? 0);
+    final dTotal = _val('vitaminD');
+    _dRest = dTotal == null
+        ? 0
+        : (dSplit > 0 ? (dTotal - dSplit).clamp(0, double.infinity) : dTotal);
+    final nSplit = (_val('nicotinamide') ?? 0) + (_val('nicotinicAcid') ?? 0);
+    final nTotal = _val('niacinNE');
+    _niacinRest = nTotal == null
+        ? 0
+        : (nSplit > 0 ? (nTotal - nSplit).clamp(0, double.infinity) : nTotal);
+    _restsCaptured = true;
+    _syncParent('vitaminD');
+    _syncParent('niacinNE');
+  }
+
+  void _syncParent(String parent) {
+    if (parent == 'vitaminD') {
+      final total =
+          _dRest + (_val('vitaminD2') ?? 0) + (_val('vitaminD3') ?? 0);
+      controllers['vitaminD']?.text = total > 0
+          ? formatNutrientValue(total)
+          : '';
+    } else if (parent == 'niacinNE') {
+      final total =
+          _niacinRest +
+          (_val('nicotinamide') ?? 0) +
+          (_val('nicotinicAcid') ?? 0);
+      controllers['niacinNE']?.text = total > 0
+          ? formatNutrientValue(total)
+          : '';
+    }
+  }
+
+  void _onFieldChanged(String id) {
+    if (!_restsCaptured) _captureRests();
+    switch (id) {
+      case 'vitaminD2':
+      case 'vitaminD3':
+        _syncParent('vitaminD');
+      case 'vitaminD':
+        final split = (_val('vitaminD2') ?? 0) + (_val('vitaminD3') ?? 0);
+        _dRest = ((_val('vitaminD') ?? 0) - split).clamp(0, double.infinity);
+      case 'nicotinamide':
+      case 'nicotinicAcid':
+        _syncParent('niacinNE');
+      case 'niacinNE':
+        final split =
+            (_val('nicotinamide') ?? 0) + (_val('nicotinicAcid') ?? 0);
+        _niacinRest = ((_val('niacinNE') ?? 0) - split).clamp(
+          0,
+          double.infinity,
+        );
+      case 'sodium':
+        final v = _val('sodium');
+        controllers['salt']?.text = v == null
+            ? ''
+            : formatNutrientValue(v * 2.5 / 1000);
+      case 'salt':
+        final v = _val('salt');
+        controllers['sodium']?.text = v == null
+            ? ''
+            : formatNutrientValue(v * 400);
+    }
+    setState(() {});
+  }
+
+  Widget _buildField(BuildContext context, NutrientFieldDef def) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Dimens.spacing12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Semantics(
+              identifier: 'nutrient-field-${def.id}',
+              child: TextFormField(
+                controller: controllers[def.id],
+                inputFormatters: CustomTextInputFormatter.doubleOnly(
+                  maxDecimals: 4,
+                ),
+                onChanged: (_) => _onFieldChanged(def.id),
+                decoration: InputDecoration(
+                  labelText: def.labelZh,
+                  suffixIcon: selectableUnitsFor(def.unit).isEmpty
+                      ? null
+                      : DropdownButton<String>(
+                          value: _units[def.id] ?? def.unit,
+                          underline: const SizedBox.shrink(),
+                          items: [
+                            for (final u in selectableUnitsFor(def.unit))
+                              DropdownMenuItem(value: u, child: Text(u)),
+                          ],
+                          onChanged: (u) {
+                            if (u == null) return;
+                            setState(() {
+                              _units[def.id] = u;
+                              nutrientEntryUnits[def.id] = u;
+                            });
+                          },
+                        ),
+                  suffixText: selectableUnitsFor(def.unit).isEmpty
+                      ? def.unit
+                      : null,
+                  errorText:
+                      isImpossiblePer100(
+                        double.tryParse(
+                          (controllers[def.id]?.text ?? '').replaceAll(
+                            ',',
+                            '.',
+                          ),
+                        ),
+                        _units[def.id] ?? def.unit,
+                      )
+                      ? '超过100g/100g，不可能值，数据异常'
+                      : null,
+                  helperText: helperText,
+                  border: const OutlineInputBorder(
+                    borderRadius: Dimens.borderRadiusM,
+                  ),
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: Dimens.spacing8),
+          Semantics(
+            identifier: 'nutrient-estimated-toggle-${def.id}',
+            child: FilterChip(
+              label: const Text('估算'),
+              selected: _estimatedIds.contains(def.id),
+              onSelected: (selected) => _toggleEstimated(def.id, selected),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildGroup(BuildContext context, NutrientFieldGroup group) {
+    if (!_restsCaptured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_restsCaptured) setState(_captureRests);
+      });
+    }
     final defs = nutrientFieldCatalog
         .where((def) => def.group == group && !excludeIds.contains(def.id))
         .toList();
@@ -200,6 +384,13 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     final filled = defs
         .where((def) => (controllers[def.id]?.text.trim() ?? '').isNotEmpty)
         .length;
+    NutrientFieldDef? byId(String id) {
+      for (final d in defs) {
+        if (d.id == id) return d;
+      }
+      return null;
+    }
+
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       initiallyExpanded: group == NutrientFieldGroup.macro,
@@ -214,76 +405,29 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
         style: Theme.of(context).textTheme.bodySmall,
       ),
       children: [
-        for (final def in defs) ...[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Semantics(
-                  identifier: 'nutrient-field-${def.id}',
-                  child: TextFormField(
-                    controller: controllers[def.id],
-                    inputFormatters: CustomTextInputFormatter.doubleOnly(),
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      labelText: def.labelZh,
-                      suffixIcon: selectableUnitsFor(def.unit).isEmpty
-                          ? null
-                          : DropdownButton<String>(
-                              value: _units[def.id] ?? def.unit,
-                              underline: const SizedBox.shrink(),
-                              items: [
-                                for (final u in selectableUnitsFor(def.unit))
-                                  DropdownMenuItem(value: u, child: Text(u)),
-                              ],
-                              onChanged: (u) {
-                                if (u == null) return;
-                                setState(() {
-                                  _units[def.id] = u;
-                                  nutrientEntryUnits[def.id] = u;
-                                });
-                              },
-                            ),
-                      suffixText: selectableUnitsFor(def.unit).isEmpty
-                          ? def.unit
-                          : null,
-                      // Impossible per-100g value: red flag, data
-                      // itself is never silently changed.
-                      errorText: isImpossiblePer100(
-                            double.tryParse(
-                              (controllers[def.id]?.text ?? '').replaceAll(
-                                ',',
-                                '.',
-                              ),
-                            ),
-                            _units[def.id] ?? def.unit,
-                          )
-                          ? '超过100g/100g，不可能值，数据异常'
-                          : null,
-                      helperText: helperText,
-                      border: const OutlineInputBorder(
-                        borderRadius: Dimens.borderRadiusM,
+        for (final def in defs)
+          if (!nutrientChildParent.containsKey(def.id)) ...[
+            _buildField(context, def),
+            if (nutrientParentChildren[def.id] != null)
+              ExpansionTile(
+                tilePadding: const EdgeInsets.only(left: 16),
+                initiallyExpanded: false,
+                title: Text(
+                  def.id == 'vitaminAPreformed'
+                      ? '子项（类胡萝卜素，单独计不汇总）'
+                      : '子项（默认折叠，父项自动汇总，只算一次）',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                children: [
+                  for (final childId in nutrientParentChildren[def.id]!)
+                    if (byId(childId) != null)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 16),
+                        child: _buildField(context, byId(childId)!),
                       ),
-                    ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                  ),
-                ),
+                ],
               ),
-              const SizedBox(width: Dimens.spacing8),
-              Semantics(
-                identifier: 'nutrient-estimated-toggle-${def.id}',
-                child: FilterChip(
-                  label: const Text('估算'),
-                  selected: _estimatedIds.contains(def.id),
-                  onSelected: (selected) => _toggleEstimated(def.id, selected),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: Dimens.spacing12),
-        ],
+          ],
       ],
     );
   }
