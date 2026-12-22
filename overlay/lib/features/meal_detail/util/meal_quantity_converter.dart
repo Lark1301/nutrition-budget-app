@@ -58,6 +58,11 @@ double convertQuantityToBaseUnit(
     // rather than guessing, matching UpdateKcalEvent.
     return quantity;
   }
+  // Whole eggs by the piece (all sources, 2026-12-22): 1 piece =
+  // about 50 g edible, whatever serving data the record carries.
+  if (unit == UnitDropdownItem.piece.toString()) {
+    return quantity * eggPieceGrams;
+  }
   if (unit == UnitDropdownItem.oz.toString()) {
     return UnitCalc.ozToG(quantity);
   }

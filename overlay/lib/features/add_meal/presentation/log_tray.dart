@@ -187,6 +187,7 @@ String logTrayUnitLabel(BuildContext context, String unit, MealEntity meal) {
     UnitDropdownItem.gml => s.gramMilliliterUnit,
     UnitDropdownItem.oz => s.ozUnit,
     UnitDropdownItem.flOz => s.flOzUnit,
+    UnitDropdownItem.piece => '颗（1颗≈50g）',
     UnitDropdownItem.serving =>
       householdPortionLabel(
             meal.servingSize,

@@ -64,5 +64,9 @@ String storedUnit(String unit) {
 /// The unit written with a converted amount. A litre entry is stored
 /// as its millilitre amount (1 L = 1000 ml), so the diary never reads
 /// "1500 l"; every other unit keeps its stored spelling.
-String storedBaseUnit(String unit) =>
-    storedUnit(unit) == 'l' ? 'ml' : storedUnit(unit);
+String storedBaseUnit(String unit) => switch (storedUnit(unit)) {
+  'l' => 'ml',
+  // Egg pieces are stored as their gram amount (1 piece = 50 g).
+  'piece' => 'g',
+  final u => u,
+};

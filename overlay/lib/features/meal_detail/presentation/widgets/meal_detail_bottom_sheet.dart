@@ -236,9 +236,19 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                               items: <DropdownMenuItem<String>>[
                                 // #629: a serving the app cannot scale
                                 // is a no-op dressed as a unit.
-                                if (widget.product.scalableServingQuantity !=
-                                        null ||
-                                    isWholeEggFoodName(widget.product.name))
+                                if (isWholeEggFoodName(widget.product.name) &&
+                                    widget.product.servingQuantity != 1)
+                                  DropdownMenuItem(
+                                    value: UnitDropdownItem.piece.toString(),
+                                    child: const Text(
+                                      '颗（1颗≈50g）',
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                    ),
+                                  )
+                                else if (widget.product
+                                        .scalableServingQuantity !=
+                                    null)
                                   _getServingDropdownItem(context),
                                 if (widget.product.isSolid ||
                                     !widget.product.isLiquid &&

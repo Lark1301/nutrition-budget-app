@@ -3,6 +3,7 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
 
 /// Controllers for every catalog field, keyed by nutrientId. Screens
 /// own the map (create via [createNutrientControllers], dispose via
@@ -181,9 +182,23 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                   child: TextFormField(
                     controller: controllers[def.id],
                     inputFormatters: CustomTextInputFormatter.doubleOnly(),
+                    onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       labelText: def.labelZh,
                       suffixText: def.unit,
+                      // Impossible per-100g value: red flag, data
+                      // itself is never silently changed.
+                      errorText: isImpossiblePer100(
+                            double.tryParse(
+                              (controllers[def.id]?.text ?? '').replaceAll(
+                                ',',
+                                '.',
+                              ),
+                            ),
+                            def.unit,
+                          )
+                          ? '超过100g/100g，不可能值，数据异常'
+                          : null,
                       helperText: helperText,
                       border: const OutlineInputBorder(
                         borderRadius: Dimens.borderRadiusM,

@@ -17,6 +17,7 @@ import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/favourite_toggle_button.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/edit_meal_screen.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
@@ -177,9 +178,10 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     // falls through to weight/volume the same way it always did.
     // Whole eggs default to pieces (feedback 31), even without
     // serving data (1 piece = about 50 g in the converter).
+    final isEggPiece =
+        isWholeEggFoodName(meal.name) && meal.servingQuantity != 1;
     final preferServing =
-        (meal.scalableServingQuantity != null ||
-            isWholeEggFoodName(meal.name)) &&
+        (meal.scalableServingQuantity != null || isEggPiece) &&
         !_defaultToRawFoodUnits;
 
     _applyingInitialSelection = true;
@@ -189,7 +191,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
         // is true for a record whose serving is unparseable text, and nothing
         // can scale those — they defaulted to "1 serving" and logged 1 g.
         if (preferServing) {
-          _initialUnit = UnitDropdownItem.serving.toString();
+          _initialUnit = isEggPiece
+              ? UnitDropdownItem.piece.toString()
+              : UnitDropdownItem.serving.toString();
         } else if (meal.isLiquid) {
           _initialUnit = _usesImperialUnits
               ? UnitDropdownItem.flOz.toString()
@@ -495,6 +499,19 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                       ),
                     ],
                   ),
+                  for (final violation
+                      in impossiblePer100Violations(meal.nutriments))
+                    Padding(
+                      padding: const EdgeInsets.only(top: Dimens.spacing8),
+                      child: Text(
+                        violation,
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(
+                              color: Colors.red,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
                   const SizedBox(height: Dimens.spacing16),
                   Semantics(
                     identifier: 'meal-detail-supplement-nutrients',

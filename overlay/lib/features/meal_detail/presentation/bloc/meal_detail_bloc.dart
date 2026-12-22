@@ -348,7 +348,8 @@ enum UnitDropdownItem {
   gml,
   oz,
   flOz,
-  serving;
+  serving,
+  piece;
 
   UnitDropdownItem fromString(String value) {
     switch (value) {
@@ -366,6 +367,8 @@ enum UnitDropdownItem {
         return UnitDropdownItem.flOz;
       case 'serving':
         return UnitDropdownItem.serving;
+      case 'piece':
+        return UnitDropdownItem.piece;
       default:
         return UnitDropdownItem.gml;
     }
@@ -388,6 +391,8 @@ enum UnitDropdownItem {
         return 'fl.oz';
       case UnitDropdownItem.serving:
         return 'serving';
+      case UnitDropdownItem.piece:
+        return 'piece';
     }
   }
 }
