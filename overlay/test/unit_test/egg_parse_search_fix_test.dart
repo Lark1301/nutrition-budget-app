@@ -223,10 +223,10 @@ void representativeFoods() {
     // tier; 鸡胸肉（生） exact tier beats 火鸡胸肉; 杏仁 exact.
     const expectedFirst = {
       '鸡蛋': '鸡蛋（生）',
-      '牛奶': '低脂牛奶（1%）',
-      '燕麦': '燕麦粥',
+      '牛奶': '全脂牛奶',
+      '燕麦': '燕麦片',
       '鸡胸肉': '鸡胸肉（生）',
-      '菠菜': '菠菜（熟）',
+      '菠菜': '菠菜（生）',
       '杏仁': '杏仁',
     };
     expectedFirst.forEach((query, name) {

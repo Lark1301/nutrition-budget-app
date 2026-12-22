@@ -271,6 +271,72 @@ const _dedicatedIds = {
   'niacinNE',
 };
 
+/// Default-form tier for a generic-name search (GY 2026-12-22 22:46):
+/// searching 燕麦/牛奶 means the base form （燕麦片/全脂牛奶）, not a
+/// processed variant （燕麦粥/低脂牛奶） that merely has more filled
+/// nutrients. 3 = exact generic name, 2 = base form （生/原味/全脂/
+/// 干品， raw/plain/whole/entera), 1 = neutral, 0 = processed form
+/// （粥/低脂/脱脂/调味/熟， cooked/low-fat/skim/gachas). When the
+/// query itself names a form （低脂牛奶/燕麦粥）, no tier applies and
+/// relevance alone decides.
+int defaultFormTier(FoodLibraryEntry entry, String query) {
+  const baseMarkers = [
+    '（生）',
+    '（干）',
+    '原味',
+    '全脂',
+    'crudo',
+    'cruda',
+    'entera',
+    'entero',
+    'raw',
+    'plain',
+    'whole',
+  ];
+  const processedMarkers = [
+    '（熟）',
+    '低脂',
+    '脱脂',
+    '半脱脂',
+    '调味',
+    '风味',
+    '罐头',
+    '即食',
+    '速食',
+    '粥',
+    '面条',
+    '蛋糕',
+    'semidesnatada',
+    'desnatada',
+    'gachas',
+    'barrita',
+    'granola',
+    'cooked',
+    'lowfat',
+    'low fat',
+    'skim',
+    'flavored',
+    'flavoured',
+    'instant',
+  ];
+  final q = normalizeFoodSearchText(query);
+  bool queryNamesForm(String marker) =>
+      q.contains(normalizeFoodSearchText(marker));
+  if (baseMarkers.any(queryNamesForm) ||
+      processedMarkers.any(queryNamesForm)) {
+    return 1;
+  }
+  if (normalizeFoodSearchText(entry.nameZh) == q) return 3;
+  final names = entry.aliases.map(normalizeFoodSearchText).join(' | ');
+  final rawNames = entry.aliases.join(' | ');
+  bool has(String marker) =>
+      rawNames.contains(marker) ||
+      names.contains(normalizeFoodSearchText(marker));
+  if (processedMarkers.any(has)) return 0;
+  if (baseMarkers.any(has)) return 2;
+  return 1;
+}
+
 /// Ranked local-library results for [query] (best first, capped).
 List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
   if (query.trim().length < 2) return const [];
@@ -279,11 +345,18 @@ List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
     final score = foodLibraryMatchScore(entry, query);
     if (score > 0) scored.add((score, entry));
   }
-  // Relevance first; within equal relevance, most complete data
-  // (most filled nutrients) on top (GY 2026-12-22).
+  // Relevance first; within equal relevance the default/base form
+  // before processed variants (GY 2026-12-22 22:46: 燕麦->燕麦片 not
+  // 燕麦粥， 牛奶->全脂牛奶 not 低脂牛奶）; completeness (most filled
+  // nutrients) decides within the same form tier.
   scored.sort((a, b) {
     final byScore = b.$1.compareTo(a.$1);
     if (byScore != 0) return byScore;
+    final byForm = defaultFormTier(
+      b.$2,
+      query,
+    ).compareTo(defaultFormTier(a.$2, query));
+    if (byForm != 0) return byForm;
     // Completeness = filled non-zero nutrients, same definition as
     // mealNutrientCompleteness (a field present but 0 is not data).
     int filled(FoodLibraryEntry e) =>
