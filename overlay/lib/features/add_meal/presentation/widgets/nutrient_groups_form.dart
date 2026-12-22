@@ -115,7 +115,9 @@ Map<String, double?> readNutrientControllers(
 /// vitamin A preformed/carotenoids are grouped only (different
 /// units, never summed).
 const nutrientParentChildren = <String, List<String>>{
-  'sodium': ['salt'],
+  // Salt is the parent (labels print sal); sodium is its child,
+  // auto-converted (salt = sodium x 2.5), judgement still on sodium.
+  'salt': ['sodium'],
   'vitaminAPreformed': ['carotenoids'],
   'vitaminD': ['vitaminD2', 'vitaminD3'],
   'niacinNE': ['nicotinamide', 'nicotinicAcid'],
@@ -298,8 +300,12 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   }
 
   Widget _buildField(BuildContext context, NutrientFieldDef def) {
+    // Top padding: the floating label straddles the field's top border,
+    // half of it above the box. Without headroom the ExpansionTile (and
+    // the previous field) clips it — first-row and saturated-fat labels
+    // showed cut in half on device (GY 2026-12-22).
     return Padding(
-      padding: const EdgeInsets.only(bottom: Dimens.spacing12),
+      padding: const EdgeInsets.only(top: 12, bottom: Dimens.spacing12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -314,10 +320,13 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                 onChanged: (_) => _onFieldChanged(def.id),
                 decoration: InputDecoration(
                   labelText: def.labelZh,
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
                   suffixIcon: selectableUnitsFor(def.unit).isEmpty
                       ? null
                       : DropdownButton<String>(
-                          value: _units[def.id] ?? def.unit,
+                          // Canonical 'mL'/'L' must match item values.
+                          value: (_units[def.id] ?? def.unit).toLowerCase(),
                           underline: const SizedBox.shrink(),
                           items: [
                             for (final u in selectableUnitsFor(def.unit))
@@ -347,7 +356,20 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                       ? '超过100g/100g，不可能值，数据异常'
                       : null,
                   helperText: helperText,
-                  border: const OutlineInputBorder(
+                  // Filled style: with an outline border the floated
+                  // label straddles the top edge and reads as cut in
+                  // half (GY 2026-12-22); underline border keeps the
+                  // label fully inside the filled box.
+                  border: const UnderlineInputBorder(
+                    borderSide: BorderSide.none,
+                    borderRadius: Dimens.borderRadiusM,
+                  ),
+                  enabledBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide.none,
+                    borderRadius: Dimens.borderRadiusM,
+                  ),
+                  focusedBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide.none,
                     borderRadius: Dimens.borderRadiusM,
                   ),
                 ),
@@ -415,6 +437,8 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                 title: Text(
                   def.id == 'vitaminAPreformed'
                       ? '子项（类胡萝卜素，单独计不汇总）'
+                      : def.id == 'salt'
+                      ? '子项（钠，自动换算，判定看钠，只算一次）'
                       : '子项（默认折叠，父项自动汇总，只算一次）',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),

@@ -1,10 +1,13 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
+import 'package:opennutritracker/core/data/dbo/intake_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/core/data/repository/config_repository.dart';
 import 'package:opennutritracker/core/data/repository/favourite_meal_repository.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/add_tracked_day_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/utils/barcode_validator.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
@@ -81,6 +84,7 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
   final ConfigRepository _configRepository;
   final FavouriteMealRepository _favouriteMealRepository; // #1307
   final IntakeRepository _intakeRepository; // #1417
+  final AddTrackedDayUsecase? _addTrackedDayUsecase;
 
   /// The id a cleared barcode is replaced with, made once per editor. A Save
   /// retried after a failed one then saves the same meal again rather than a
@@ -93,8 +97,10 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
     this._customMealDataSource,
     this._configRepository,
     this._favouriteMealRepository,
-    this._intakeRepository,
-  ) : super(EditMealInitial()) {
+    this._intakeRepository, {
+    AddTrackedDayUsecase? addTrackedDayUsecase,
+  }) : _addTrackedDayUsecase = addTrackedDayUsecase,
+       super(EditMealInitial()) {
     on<InitializeEditMealEvent>((event, emit) async {
       emit(EditMealLoadingState());
 
@@ -211,6 +217,13 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
         nutrientTexts?['salt']?.toDoubleOrNull() == null) {
       catalogValues['salt'] = null;
     }
+    // Salt is the parent entry (labels print sal): a freshly typed salt
+    // with no sodium typed recomputes sodium in the mapping
+    // (sodium mg = salt g x 400), judgement still on sodium.
+    if (nutrientTexts?['salt']?.toDoubleOrNull() != null &&
+        sodiumText?.toDoubleOrNull() == null) {
+      catalogValues['sodium'] = null;
+    }
     final newMealNutriments = nutrimentsFromNutrientValues(
       catalogValues,
       base: old,
@@ -313,6 +326,57 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
       if (previous != null) {
         await _favouriteMealRepository.moveFavourite(previous, mealEntity);
       }
+    });
+  }
+
+  /// Rewrites the single diary entry [intakeId] so its meal snapshot is
+  /// the edited [meal] (GY 2026-12-22: editing from a diary entry syncs
+  /// that entry only — same-name history stays untouched). Amount, unit,
+  /// meal slot and timestamp are kept; the day's TrackedDay calorie/macro
+  /// totals are reconciled from the before/after diff. Returns false when
+  /// the entry no longer exists.
+  Future<bool> syncEditedMealToIntake({
+    required String intakeId,
+    required MealEntity meal,
+  }) {
+    return withTrackedDayLock(() async {
+      final before = await _intakeRepository.getIntakeById(intakeId);
+      if (before == null) return false;
+      final after = IntakeEntity(
+        id: before.id,
+        unit: before.unit,
+        amount: before.amount,
+        type: before.type,
+        meal: meal,
+        dateTime: before.dateTime,
+      );
+      await _intakeRepository.upsertAllIntakeDBOs([
+        IntakeDBO.fromIntakeEntity(after),
+      ]);
+      final addTrackedDay = _addTrackedDayUsecase;
+      if (addTrackedDay != null) {
+        final kcalDelta = after.totalKcal - before.totalKcal;
+        if (kcalDelta > 0) {
+          await addTrackedDay.addDayCaloriesTracked(after.dateTime, kcalDelta);
+        } else if (kcalDelta < 0) {
+          await addTrackedDay.removeDayCaloriesTracked(
+            after.dateTime,
+            -kcalDelta,
+          );
+        }
+        final carbsDelta = after.totalCarbsGram - before.totalCarbsGram;
+        final fatDelta = after.totalFatsGram - before.totalFatsGram;
+        final proteinDelta = after.totalProteinsGram - before.totalProteinsGram;
+        if (carbsDelta != 0 || fatDelta != 0 || proteinDelta != 0) {
+          await addTrackedDay.addDayMacrosTracked(
+            after.dateTime,
+            carbsTracked: carbsDelta,
+            fatTracked: fatDelta,
+            proteinTracked: proteinDelta,
+          );
+        }
+      }
+      return true;
     });
   }
 }

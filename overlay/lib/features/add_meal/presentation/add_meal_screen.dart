@@ -561,9 +561,11 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       // A provider timeout or rate limit doesn't fail the
                       // bloc: the use case falls back to local matches and
                       // flags the gap on the loaded state instead.
-                      final productsFailed = ps is ProductsFailedState ||
+                      final productsFailed =
+                          ps is ProductsFailedState ||
                           (ps is ProductsLoadedState && ps.remoteSourceFailed);
-                      final foodFailed = fs is FoodFailedState ||
+                      final foodFailed =
+                          fs is FoodFailedState ||
                           (fs is FoodLoadedState && fs.remoteSourceFailed);
                       final VoidCallback retryFailed =
                           productsFailed && foodFailed
@@ -580,12 +582,12 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       // Complete local-library entries first, then
                       // merged remote results with all-empty entries
                       // ranked last (feedback 30).
-                      final merged = [
-                        ...library,
-                        ...rankCompleteMealsFirst(
-                          mergeAndRankMeals(products, foods, query),
-                        ),
-                      ];
+                      // The user's own foods first (most complete on
+                      // top), then library, then remote (GY 2026-12-22).
+                      final merged = ownMealsFirst(
+                        candidates: mergeAndRankMeals(products, foods, query),
+                        library: library,
+                      );
                       final imperial = ps is ProductsLoadedState
                           ? ps.usesImperialUnits
                           : (fs is FoodLoadedState
@@ -602,8 +604,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
                           // which would overflow and push Retry off screen.
                           return SingleChildScrollView(
                             child: ErrorDialog(
-                              errorText:
-                                  S.of(context).errorFetchingProductData,
+                              errorText: S.of(context).errorFetchingProductData,
                               onRefreshPressed:
                                   _onAllSourcesRefreshButtonPressed,
                               retryIdentifier: 'search-all-retry',
@@ -746,10 +747,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
                   return _pendingSpinner;
                 } else if (state is FoodLoadedState) {
                   final library = searchLocalFoodLibrary(query);
-                  final results = [
-                    ...library,
-                    ...rankCompleteMealsFirst(state.food),
-                  ];
+                  final results = ownMealsFirst(
+                    candidates: state.food,
+                    library: library,
+                  );
                   if (results.isEmpty) {
                     return Flexible(
                       child: _foodPending(state, query)

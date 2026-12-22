@@ -57,6 +57,11 @@ class _EditMealScreenState extends State<EditMealScreen> {
 
   late bool _editOnly;
 
+  /// Diary entry this edit came from, when opened via a diary item's
+  /// Edit action. Saving rewrites that one entry's meal snapshot with
+  /// the edited food (GY 2026-12-22); same-name history is untouched.
+  String? _intakeId;
+
   late EditMealBloc _editMealBloc;
 
   /// Tracks the active form view (#232). Hydrated from ConfigDBO once the
@@ -173,6 +178,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
     _intakeTypeEntity = args.intakeTypeEntity;
     _usesImperialUnits = args.usesImperialUnits;
     _editOnly = args.editOnly;
+    _intakeId = args.intakeId;
     _logTray = args.logTray;
 
     _nameTextController.text = _mealEntity.name ?? "";
@@ -493,7 +499,18 @@ class _EditMealScreenState extends State<EditMealScreen> {
           controller: _nameTextController,
           decoration: InputDecoration(
             labelText: S.of(context).mealNameLabel,
-            border: const OutlineInputBorder(
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+            border: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            enabledBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            focusedBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
               borderRadius: Dimens.borderRadiusM,
             ),
           ),
@@ -504,7 +521,18 @@ class _EditMealScreenState extends State<EditMealScreen> {
           controller: _brandsTextController,
           decoration: InputDecoration(
             labelText: S.of(context).mealBrandsLabel,
-            border: const OutlineInputBorder(
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+            border: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            enabledBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            focusedBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
               borderRadius: Dimens.borderRadiusM,
             ),
           ),
@@ -521,7 +549,18 @@ class _EditMealScreenState extends State<EditMealScreen> {
             decoration: InputDecoration(
               labelText: S.of(context).customMealBarcodeLabel,
               hintText: S.of(context).customMealBarcodeHint,
-              border: const OutlineInputBorder(
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+              border: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: Dimens.borderRadiusM,
+              ),
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: Dimens.borderRadiusM,
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
                 borderRadius: Dimens.borderRadiusM,
               ),
               suffixIcon: Semantics(
@@ -564,7 +603,18 @@ class _EditMealScreenState extends State<EditMealScreen> {
             ),
             decoration: InputDecoration(
               labelText: '${S.of(context).mealSizeLabel} ($unitSuffix)',
-              border: const OutlineInputBorder(
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+              border: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: Dimens.borderRadiusM,
+              ),
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: Dimens.borderRadiusM,
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
                 borderRadius: Dimens.borderRadiusM,
               ),
             ),
@@ -579,7 +629,18 @@ class _EditMealScreenState extends State<EditMealScreen> {
             decoration: InputDecoration(
               labelText:
                   '${S.of(context).servingSizeLabelMetric} ($unitSuffix)',
-              border: const OutlineInputBorder(
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+              border: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: Dimens.borderRadiusM,
+              ),
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: Dimens.borderRadiusM,
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
                 borderRadius: Dimens.borderRadiusM,
               ),
             ),
@@ -593,7 +654,18 @@ class _EditMealScreenState extends State<EditMealScreen> {
             ),
             decoration: InputDecoration(
               labelText: '${S.of(context).baseQuantityLabel} ($unitSuffix)',
-              border: const OutlineInputBorder(
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+              border: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: Dimens.borderRadiusM,
+              ),
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: Dimens.borderRadiusM,
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide.none,
                 borderRadius: Dimens.borderRadiusM,
               ),
             ),
@@ -647,7 +719,20 @@ class _EditMealScreenState extends State<EditMealScreen> {
           decoration: InputDecoration(
             labelText: '${S.of(context).mealEnergyLabel} ($energyUnitSuffix)',
             helperText: energyHelper,
-            border: const OutlineInputBorder(
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+            // Filled style keeps the floated label inside the box
+            // (outline border straddles/cuts it, GY 2026-12-22).
+            border: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            enabledBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            focusedBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
               borderRadius: Dimens.borderRadiusM,
             ),
           ),
@@ -660,7 +745,20 @@ class _EditMealScreenState extends State<EditMealScreen> {
           decoration: InputDecoration(
             labelText: S.of(context).mealCarbsLabel,
             helperText: macroHelper,
-            border: const OutlineInputBorder(
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+            // Filled style keeps the floated label inside the box
+            // (outline border straddles/cuts it, GY 2026-12-22).
+            border: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            enabledBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            focusedBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
               borderRadius: Dimens.borderRadiusM,
             ),
           ),
@@ -673,7 +771,20 @@ class _EditMealScreenState extends State<EditMealScreen> {
           decoration: InputDecoration(
             labelText: S.of(context).mealFatLabel,
             helperText: macroHelper,
-            border: const OutlineInputBorder(
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+            // Filled style keeps the floated label inside the box
+            // (outline border straddles/cuts it, GY 2026-12-22).
+            border: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            enabledBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            focusedBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
               borderRadius: Dimens.borderRadiusM,
             ),
           ),
@@ -686,7 +797,20 @@ class _EditMealScreenState extends State<EditMealScreen> {
           decoration: InputDecoration(
             labelText: S.of(context).mealProteinLabel,
             helperText: macroHelper,
-            border: const OutlineInputBorder(
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+            // Filled style keeps the floated label inside the box
+            // (outline border straddles/cuts it, GY 2026-12-22).
+            border: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            enabledBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: Dimens.borderRadiusM,
+            ),
+            focusedBorder: const UnderlineInputBorder(
+              borderSide: BorderSide.none,
               borderRadius: Dimens.borderRadiusM,
             ),
           ),
@@ -1110,6 +1234,16 @@ class _EditMealScreenState extends State<EditMealScreen> {
         );
       }
 
+      // Editing from a diary entry syncs that one entry: its snapshot
+      // becomes the edited food and the day totals follow (GY
+      // 2026-12-22). History with the same name is not rewritten.
+      if (_editOnly && _intakeId != null) {
+        await _editMealBloc.syncEditedMealToIntake(
+          intakeId: _intakeId!,
+          meal: newMealEntity,
+        );
+      }
+
       if (!mounted) return;
       if (_editOnly) {
         Navigator.of(context).pop();
@@ -1312,6 +1446,10 @@ class _EditMealScreenState extends State<EditMealScreen> {
       listen: false,
     ).usesKilojoules;
     setState(() {
+      // Imported values are per-100; reset the base quantity so a
+      // previously typed base does not rescale them on save.
+      _baseQuantityTextController.text = '100';
+      baseQuantity = '100';
       _kcalTextController.text = _formatStoredKcalForDisplay(
         n.energyKcal100,
         usesKj,
@@ -1477,6 +1615,10 @@ class EditMealScreenArguments {
   final bool usesImperialUnits;
   final bool editOnly;
 
+  /// The diary entry being edited, when opened from one. Saving
+  /// rewrites that entry's meal snapshot with the edited food.
+  final String? intakeId;
+
   /// The add-food screen's "To log" list, handed on to the detail screen a
   /// new food opens in so that it adds there instead of logging.
   final LogTray? logTray;
@@ -1488,6 +1630,7 @@ class EditMealScreenArguments {
     this.usesImperialUnits, {
     this.editOnly = false,
     this.logTray,
+    this.intakeId,
   });
 }
 

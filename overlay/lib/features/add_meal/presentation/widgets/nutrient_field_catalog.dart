@@ -75,8 +75,9 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('cholesterol', '胆固醇', 'mg', NutrientFieldGroup.macro),
   NutrientFieldDef('water', '水', 'mL', NutrientFieldGroup.macro),
   // ---- 矿物质 ----
-  NutrientFieldDef('sodium', '钠', 'mg', NutrientFieldGroup.mineral),
+  // Salt first: packaging labels print sal, sodium is derived.
   NutrientFieldDef('salt', '盐', 'g', NutrientFieldGroup.mineral),
+  NutrientFieldDef('sodium', '钠', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('potassium', '钾', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('calcium', '钙', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('magnesium', '镁', 'mg', NutrientFieldGroup.mineral),

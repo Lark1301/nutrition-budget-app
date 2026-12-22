@@ -326,3 +326,58 @@ List<MealEntity> rankCompleteMealsFirst(List<MealEntity> meals) {
   });
   return [for (final e in indexed) e.value];
 }
+
+/// Whether a user's own meal (custom template / recipe / logged copy)
+/// answers [query], bridging languages through the food library's
+/// trilingual aliases (GY 2026-12-22): his manually supplemented egg is
+/// named "Huevos", so a search for 鸡蛋 never contained it and the food
+/// looked lost. Direct name/brand match first; otherwise the meal
+/// matches when one library entry matches both the query and the meal's
+/// name (鸡蛋 <-> 鸡蛋（生）/huevo crudo <-> Huevos).
+bool mealMatchesFoodQuery(MealEntity meal, String query) {
+  final q = normalizeFoodSearchText(query);
+  if (q.isEmpty) return false;
+  final name = normalizeFoodSearchText(meal.name ?? '');
+  final brands = normalizeFoodSearchText(meal.brands ?? '');
+  if (name.contains(q) || brands.contains(q)) return true;
+  if (name.isEmpty) return false;
+  for (final entry in foodLibraryPhaseA) {
+    if (foodLibraryMatchScore(entry, query) > 0 &&
+        foodLibraryMatchScore(entry, meal.name ?? '') > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// A meal the user made themselves (custom template or recipe), as
+/// opposed to a local-library entry (also source=custom, code
+/// 'library:…') or a remote product.
+bool isOwnCustomMeal(MealEntity meal) =>
+    (meal.source == MealSourceEntity.custom ||
+        meal.source == MealSourceEntity.recipe) &&
+    !(meal.code?.startsWith('library:') ?? false);
+
+/// Search-result order (GY 2026-12-22): the user's own foods first
+/// (most complete data on top), then local-library entries in their
+/// relevance order, then remote results most-complete-first. A manually
+/// supplemented food must never be buried under library/remote hits.
+List<MealEntity> ownMealsFirst({
+  required List<MealEntity> candidates,
+  required List<MealEntity> library,
+}) {
+  final seen = <String>{};
+  bool fresh(MealEntity m) =>
+      seen.add('${m.source.name}:${m.code ?? m.name ?? ''}');
+  final own = candidates.where(isOwnCustomMeal).where(fresh).toList();
+  final lib = library.where(fresh).toList();
+  final rest = candidates
+      .where((m) => !isOwnCustomMeal(m))
+      .where(fresh)
+      .toList();
+  return [
+    ...rankCompleteMealsFirst(own),
+    ...lib,
+    ...rankCompleteMealsFirst(rest),
+  ];
+}

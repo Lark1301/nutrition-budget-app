@@ -427,6 +427,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                             intakeEntity.type,
                             widget.usesImperialUnits,
                             editOnly: true,
+                            intakeId: intakeEntity.id,
                           ),
                         );
                       },
