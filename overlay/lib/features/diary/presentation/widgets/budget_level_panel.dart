@@ -13,6 +13,8 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_info.dart';
 
 /// 1-to-7 level nutrition budget panel (GY's framework, EFSA basis,
 /// adult-male default table). Minimal usable panel for phase 1B:
@@ -347,19 +349,39 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                     ],
                   ),
                   const SizedBox(height: Dimens.spacing8),
-                  Text(
-                    _weekly
-                        ? '滚动7天累计，按周预算核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。'
-                        : '按全天累计，到上限即止；纯上限项不用凑足。',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  Text(
-                    personalEnergyBasisLabelZh(personalEnergy),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  Text(
-                    '估算另计行（蓝紫斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。',
-                    style: Theme.of(context).textTheme.bodySmall,
+                  // 计算说明默认折叠 (GY 2026-12-22): one tap to expand.
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    initiallyExpanded: false,
+                    title: Text(
+                      '计算说明',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _weekly
+                              ? '滚动7天累计，按周预算核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。'
+                              : '按全天累计，到上限即止；纯上限项不用凑足。',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          personalEnergyBasisLabelZh(personalEnergy),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '估算另计行（蓝紫斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：一色一义——绿=达标/无上限安全，灰蓝=下限0-50%，青蓝=下限50-99%，红=酒精有量/真超上限，深橙=蛋白质超软上限，橙黄=接近上限，实测段深蓝，估算段蓝紫斜纹。',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                   ),
                   for (final level in results)
                     if (level.nutrients.isNotEmpty) ...[
@@ -383,6 +405,11 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                           waterTotals: r.nutrientId == 'water'
                               ? waterTotals
                               : null,
+                          missingDetails: budgetMissingDetailsFromIntakes(
+                            displayedIntakes,
+                            r.nutrientId,
+                            r.scope,
+                          ),
                         ),
                     ],
                   if (split.hasAny) ...[
@@ -449,11 +476,16 @@ class _BudgetRow extends StatefulWidget {
 
   /// Water row only: drinking volume vs total-water contribution.
   final BeverageWaterTotals? waterTotals;
+
+  /// Records truly missing this nutrient (estimate-covered records
+  /// excluded), expandable for error screening.
+  final List<String> missingDetails;
   const _BudgetRow({
     required this.result,
     this.estimate,
     this.measured,
     this.waterTotals,
+    this.missingDetails = const [],
   });
 
   @override
@@ -463,6 +495,8 @@ class _BudgetRow extends StatefulWidget {
 class _BudgetRowState extends State<_BudgetRow> {
   bool _showEstimateSources = false;
   bool _showMeasuredSources = false;
+  bool _showMissing = false;
+  bool _showInfo = false;
 
   NutrientResult get result => widget.result;
   BudgetEstimate? get estimate => widget.estimate;
@@ -513,15 +547,10 @@ class _BudgetRowState extends State<_BudgetRow> {
               '${(displayFraction * 100).toStringAsFixed(0)}%'
               '${estimate != null ? '（含估算）' : ''}';
     final budgetText = boundLabel.isEmpty ? '' : ' / $boundLabel';
-    final color = switch (r.status) {
-      BudgetStatus.over => Theme.of(context).colorScheme.error,
-      BudgetStatus.warning => Colors.orange,
-      BudgetStatus.lowerIsBetter => Colors.deepOrange,
-      BudgetStatus.incompleteData => Theme.of(
-        context,
-      ).colorScheme.onSurfaceVariant,
-      _ => Theme.of(context).colorScheme.primary,
-    };
+    final color = nutrientBarColor(
+      r,
+      combinedTotal: r.total + (estimate?.total ?? 0),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
@@ -555,10 +584,10 @@ class _BudgetRowState extends State<_BudgetRow> {
                     measuredFraction: fraction,
                     estimateFraction:
                         estimate!.total / (r.upperBudget ?? r.lowerBudget ?? 1),
-                    measuredColor: color,
+                    measuredColor: NutrientBarColors.measured,
                     // Blue-purple, fully distinct from the orange/amber
                     // near-limit warning colour (GY 2026-12-20).
-                    estimateColor: const Color(0xFF6C5CE7),
+                    estimateColor: NutrientBarColors.estimate,
                   ),
           if (waterTotals != null)
             Text(
@@ -669,14 +698,75 @@ class _BudgetRowState extends State<_BudgetRow> {
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-          Text(
-            budgetStatusLabelZh(r) +
-                (r.pureUpperLimit ? ' · 纯上限，到线即止，不用凑足' : '') +
-                (r.missingRecords > 0 ? ' · ${r.missingRecords}条记录缺此项' : ''),
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: color),
+          Builder(
+            builder: (context) {
+              final missing = widget.missingDetails;
+              // Estimate-covered records are not missing: only truly
+              // uncovered records keep the 数据不完整 label.
+              final statusText =
+                  r.status == BudgetStatus.incompleteData && missing.isEmpty
+                  ? '估算已补齐缺项（判定按实测）'
+                  : budgetStatusLabelZh(r);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: missing.isEmpty
+                        ? null
+                        : () => setState(() => _showMissing = !_showMissing),
+                    child: Text(
+                      statusText +
+                          (r.pureUpperLimit ? ' · 纯上限，到线即止，不用凑足' : '') +
+                          (missing.isNotEmpty
+                              ? ' · ${missing.length}条记录缺此项'
+                                    '${_showMissing ? ' ▾收起' : ' ▸点按查看哪几条'}'
+                              : ''),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: color),
+                    ),
+                  ),
+                  if (_showMissing)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8, top: 2),
+                      child: Text(
+                        missing.map((m) => '· $m 缺$name').join('\n'),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
+          if (nutrientInfoFor(r.nutrientId) != null)
+            InkWell(
+              onTap: () => setState(() => _showInfo = !_showInfo),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '${nutrientInfoFor(r.nutrientId)!.headline}'
+                  '${_showInfo ? ' ▾收起' : ' ▸官方说明'}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          if (_showInfo && nutrientInfoFor(r.nutrientId) != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
+              child: Text(
+                nutrientInfoFor(r.nutrientId)!.detailText,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
         ],
       ),
     );

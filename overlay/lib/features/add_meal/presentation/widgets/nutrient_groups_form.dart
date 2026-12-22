@@ -9,9 +9,41 @@ import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.da
 /// own the map (create via [createNutrientControllers], dispose via
 /// [disposeNutrientControllers]) so the same grouped form can sit in
 /// the paste-label confirmation, the edit-meal form and quick-add.
+/// Selected entry unit per nutrientId (GY 2026-12-22 unit choice):
+/// g/mg/µg and ml/l convert automatically to the canonical stored
+/// unit, so a label in mg never needs manual ÷1000. Reset whenever
+/// controllers are created/refilled.
+final Map<String, String> nutrientEntryUnits = {};
+
+const _massFactors = {'g': 1.0, 'mg': 0.001, 'µg': 0.000001};
+const _volumeFactors = {'ml': 1.0, 'mL': 1.0, 'l': 1000.0, 'L': 1000.0};
+
+/// Selectable entry units for a canonical [unit]; empty = fixed.
+List<String> selectableUnitsFor(String unit) {
+  if (_massFactors.containsKey(unit)) return const ['g', 'mg', 'µg'];
+  if (_volumeFactors.containsKey(unit)) return const ['ml', 'l'];
+  if (unit == 'kcal') return const ['kcal', 'kJ'];
+  return const [];
+}
+
+double _toCanonical(double v, String from, String canonical) {
+  if (from == canonical) return v;
+  if (_massFactors.containsKey(from) && _massFactors.containsKey(canonical)) {
+    return v * _massFactors[from]! / _massFactors[canonical]!;
+  }
+  if (_volumeFactors.containsKey(from) &&
+      _volumeFactors.containsKey(canonical)) {
+    return v * _volumeFactors[from]! / _volumeFactors[canonical]!;
+  }
+  if (from == 'kJ' && canonical == 'kcal') return v / 4.184;
+  if (from == 'kcal' && canonical == 'kJ') return v * 4.184;
+  return v;
+}
+
 Map<String, TextEditingController> createNutrientControllers(
   MealNutrimentsEntity? initial,
 ) {
+  nutrientEntryUnits.clear();
   final values = initial == null
       ? const <String, double?>{}
       : nutrientValuesFromEntity(initial);
@@ -35,6 +67,7 @@ void fillNutrientControllers(
   Map<String, TextEditingController> controllers,
   MealNutrimentsEntity n,
 ) {
+  nutrientEntryUnits.clear();
   final values = nutrientValuesFromEntity(n);
   for (final def in nutrientFieldCatalog) {
     controllers[def.id]?.text = formatNutrientValue(values[def.id]);
@@ -51,9 +84,17 @@ Map<String, double?> readNutrientControllers(
   return {
     for (final def in nutrientFieldCatalog)
       if (!excludeIds.contains(def.id))
-        def.id: double.tryParse(
-          (controllers[def.id]?.text ?? '').trim().replaceAll(',', '.'),
-        ),
+        def.id: () {
+          final v = double.tryParse(
+            (controllers[def.id]?.text ?? '').trim().replaceAll(',', '.'),
+          );
+          if (v == null) return null;
+          return _toCanonical(
+            v,
+            nutrientEntryUnits[def.id] ?? def.unit,
+            def.unit,
+          );
+        }(),
   };
 }
 
@@ -96,6 +137,7 @@ class NutrientGroupsForm extends StatefulWidget {
 
 class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   late Set<String> _estimatedIds;
+  final Map<String, String> _units = {};
 
   Map<String, TextEditingController> get controllers => widget.controllers;
   Set<String> get excludeIds => widget.excludeIds;
@@ -185,7 +227,26 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       labelText: def.labelZh,
-                      suffixText: def.unit,
+                      suffixIcon: selectableUnitsFor(def.unit).isEmpty
+                          ? null
+                          : DropdownButton<String>(
+                              value: _units[def.id] ?? def.unit,
+                              underline: const SizedBox.shrink(),
+                              items: [
+                                for (final u in selectableUnitsFor(def.unit))
+                                  DropdownMenuItem(value: u, child: Text(u)),
+                              ],
+                              onChanged: (u) {
+                                if (u == null) return;
+                                setState(() {
+                                  _units[def.id] = u;
+                                  nutrientEntryUnits[def.id] = u;
+                                });
+                              },
+                            ),
+                      suffixText: selectableUnitsFor(def.unit).isEmpty
+                          ? def.unit
+                          : null,
                       // Impossible per-100g value: red flag, data
                       // itself is never silently changed.
                       errorText: isImpossiblePer100(
@@ -195,7 +256,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                                 '.',
                               ),
                             ),
-                            def.unit,
+                            _units[def.id] ?? def.unit,
                           )
                           ? '超过100g/100g，不可能值，数据异常'
                           : null,

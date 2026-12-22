@@ -328,7 +328,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                             value: VerticalListPopupMenuSelections.onDelete,
                             child: Text(S.of(context).deleteAllLabel),
                           ),
-                        if (totalKcal > 0)
+                        if (widget.intakeList.isNotEmpty)
                           PopupMenuItem<VerticalListPopupMenuSelections>(
                             value: VerticalListPopupMenuSelections.onShare,
                             child: Text(S.of(context).shareMealLabel),

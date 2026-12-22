@@ -20,6 +20,10 @@ import 'package:opennutritracker/features/diary/presentation/widgets/day_info_wi
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/insights/insights_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:flutter/services.dart';
+import 'package:opennutritracker/core/data/repository/recipe_repository.dart';
+import 'package:opennutritracker/core/presentation/widgets/share_qr_dialog.dart';
+import 'package:opennutritracker/features/home/domain/entity/shared_meal_payload.dart';
 
 class DiaryPage extends StatefulWidget {
   const DiaryPage({super.key});
@@ -173,7 +177,32 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
               } else if (state is CalendarDayLoading) {
                 return _getLoadingContent();
               } else if (state is CalendarDayLoaded) {
-                return DayInfoWidget(
+                final allIntakes = [
+                  ...state.breakfastIntakeList,
+                  ...state.lunchIntakeList,
+                  ...state.dinnerIntakeList,
+                  ...state.snackIntakeList,
+                  ...state.supplementIntakeList,
+                ];
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (allIntakes.isNotEmpty)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: const EdgeInsets.only(
+                            right: Dimens.spacing8,
+                          ),
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.share_rounded, size: 18),
+                            label: const Text('分享全天'),
+                            onPressed: () =>
+                                _shareWholeDay(context, allIntakes),
+                          ),
+                        ),
+                      ),
+                    DayInfoWidget(
                   trackedDayEntity: state.trackedDayEntity,
                   selectedDay: _selectedDate,
                   currentDay: _currentDate,
@@ -200,7 +229,9 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                   lunchSharePct: state.lunchSharePct,
                   dinnerSharePct: state.dinnerSharePct,
                   snackSharePct: state.snackSharePct,
-                  diarySortPreferences: state.diarySortPreferences,
+                      diarySortPreferences: state.diarySortPreferences,
+                    ),
+                  ],
                 );
               }
               return const SizedBox();
@@ -209,6 +240,74 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         ),
       ],
     );
+  }
+
+  /// Whole-day share (GY 2026-12-22): one code for all four meals
+  /// plus supplements. Import lands in the meal the receiver picks.
+  Future<void> _shareWholeDay(
+    BuildContext context,
+    List<IntakeEntity> intakes,
+  ) async {
+    String? code;
+    try {
+      code = SharedMealPayload.fromIntakeList(
+        intakes,
+        recipeRepository: locator<RecipeRepository>(),
+      ).toJsonString();
+      if (!context.mounted) return;
+      await showDialog(
+        context: context,
+        useRootNavigator: true,
+        builder: (_) => ShareQrDialog(
+          title: '分享全天（四餐+补剂）',
+          code: code!,
+          fileBaseName: 'day_qr',
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      if (code != null) {
+        await showDialog(
+          context: context,
+          useRootNavigator: true,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('分享全天（四餐+补剂）'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('二维码弹窗打开失败，下面是分享代码，复制后发给对方导入：'),
+                  const SizedBox(height: 8),
+                  SelectableText(code!),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: code!));
+                  if (dialogContext.mounted) {
+                    ScaffoldMessenger.of(
+                      dialogContext,
+                    ).showSnackBar(const SnackBar(content: Text('分享代码已复制')));
+                  }
+                },
+                child: const Text('复制代码'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('关闭'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('分享失败：$e')));
+      }
+    }
   }
 
   void _onDaySwipe(

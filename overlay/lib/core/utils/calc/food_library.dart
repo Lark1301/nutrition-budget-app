@@ -451,5 +451,30 @@ FoodLibraryEntry? matchFoodLibrary(String loggedName) {
       }
     }
   }
+  if (best != null) return best;
+  // Keyword capture (GY 2026-12-22): the ingredient keywords inside a
+  // longer logged name still match, e.g. 全麦小面包 -> 全麦面包 and
+  // 冷冻蓝莓 -> 蓝莓 (substring above). Chinese aliases of 3+ chars
+  // match as an ordered subsequence of the logged name; longest wins.
+  for (final entry in foodLibraryPhaseA) {
+    final a = entry.nameZh.toLowerCase();
+    final bare = a.replaceAll(RegExp(r'[（(].*?[）)]'), '').trim();
+    for (final candidate in {a, bare}) {
+      if (candidate.length < 3) continue;
+      if (!RegExp(r'[\u4e00-\u9fff]').hasMatch(candidate)) continue;
+      if (_isSubsequence(candidate, name) && candidate.length > bestLen) {
+        best = entry;
+        bestLen = candidate.length;
+      }
+    }
+  }
   return best;
+}
+
+bool _isSubsequence(String needle, String haystack) {
+  var i = 0;
+  for (var j = 0; j < haystack.length && i < needle.length; j++) {
+    if (haystack[j] == needle[i]) i++;
+  }
+  return i == needle.length;
 }

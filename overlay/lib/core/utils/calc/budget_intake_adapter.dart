@@ -1735,3 +1735,58 @@ VitaminSplitTotals vitaminSplitTotals(List<IntakeEntity> intakes) {
     k2Ug: k2,
   );
 }
+
+/// Records truly missing [nutrientId] (GY 2026-12-22): not reported
+/// on the label AND not covered by any estimate layer (declared,
+/// food-library, specific-food, category or ratio estimate). Only
+/// these are labelled 数据不完整 in the panel; estimate-covered
+/// records no longer count as missing. Returns food name + amount
+/// labels so the panel can expand the list for error screening.
+List<String> budgetMissingDetailsFromIntakes(
+  List<IntakeEntity> intakes,
+  String nutrientId,
+  SourceScope scope,
+) {
+  const neverEstimated = {
+    'methylmercury', 'cadmium', 'inorganicArsenic', 'lead',
+    'acrylamide', 'pah', 'nitrite', 'sulfite', 'vitaminK2',
+    'folate', 'iodine', 'selenium', 'caffeine', 'alcohol',
+  };
+  final missing = <String>[];
+  for (final i in intakes) {
+    if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
+    if (_reported(i, nutrientId)) continue;
+    final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}'.toLowerCase();
+    var covered = false;
+    if (!neverEstimated.contains(nutrientId)) {
+      final library = matchFoodLibrary(name);
+      covered =
+          (library?.nutrientsPer100g.containsKey(nutrientId) ?? false) ||
+          _categoryMicroEstimates(name).containsKey(nutrientId) ||
+          _specificFoodMicroEstimates(name).containsKey(nutrientId);
+      // Ratio estimates from a reported proxy.
+      final n = i.meal.nutriments;
+      if (!covered) {
+        covered = switch (nutrientId) {
+          'addedSugars' => n.sugars100 != null,
+          'saturatedFat' || 'transFat' => n.fat100 != null,
+          'fibre' => n.carbohydrates100 != null,
+          'vitaminAPreformed' => n.vitaminA100 != null,
+          'cholesterol' => RegExp(
+            r'蛋|egg|虾|蟹|肉|鸡|鱼|牛奶|奶酪|黄油|meat|chicken|fish|milk|cheese|butter|shrimp|crab|沙丁|鲭',
+          ).hasMatch(name),
+          'water' => true,
+          _ => false,
+        };
+      }
+    }
+    if (!covered) {
+      final unit = i.unit.split('#').first.trim();
+      final amount = i.amount == i.amount.roundToDouble()
+          ? i.amount.toStringAsFixed(0)
+          : '${i.amount}';
+      missing.add('${(i.meal.name ?? '未命名食物').trim()} $amount$unit');
+    }
+  }
+  return missing;
+}
