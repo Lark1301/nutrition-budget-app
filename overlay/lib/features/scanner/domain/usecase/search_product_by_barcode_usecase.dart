@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/core/domain/usecase/toggle_favourite_meal_usecase.dart';
 import 'package:opennutritracker/features/add_meal/data/repository/products_repository.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 
 /// Looks up the meal corresponding to a scanned barcode. Resolution order:
 ///
@@ -49,17 +50,35 @@ class SearchProductByBarcodeUseCase {
     // EAN-13 (0-prefixed) on one device and UPC-12 on another, and the
     // custom copy must still be found.
     String normalize(String code) => code.replaceFirst(RegExp(r'^0+'), '');
-    final customMatch = _customMealDataSource
-        .getAllCustomMeals()
-        .where(
-          (dbo) =>
-              dbo.code != null &&
-              (dbo.code == barcode ||
-                  normalize(dbo.code!) == normalize(barcode)),
-        )
-        .firstOrNull;
+    // Edited copies live beside the original under
+    // 'custom:<barcode>:<id>' (GY 2026-12-22 23:21); a scan resolves
+    // to the most complete copy of that barcode.
+    final customMatches =
+        _customMealDataSource
+            .getAllCustomMeals()
+            .where(
+              (dbo) =>
+                  dbo.code != null &&
+                  (dbo.code == barcode ||
+                      normalize(dbo.code!) == normalize(barcode) ||
+                      dbo.code!.startsWith('custom:$barcode:') ||
+                      dbo.code!.startsWith('custom:${normalize(barcode)}:') ||
+                      (dbo.code!.startsWith('custom:') &&
+                          normalize(
+                                dbo.code!.split(':').elementAtOrNull(1) ?? '',
+                              ) ==
+                              normalize(barcode))),
+            )
+            .map(MealEntity.fromMealDBO)
+            .toList()
+          ..sort(
+            (a, b) => mealNutrientCompleteness(
+              b,
+            ).compareTo(mealNutrientCompleteness(a)),
+          );
+    final customMatch = customMatches.firstOrNull;
     if (customMatch != null) {
-      return MealEntity.fromMealDBO(customMatch);
+      return customMatch;
     }
 
     final cachedMatch = _cachedOffMealDataSource.getDetailedByBarcode(barcode);

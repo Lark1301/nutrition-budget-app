@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_label.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
@@ -24,11 +25,20 @@ class LogTrayItem {
   /// the converted [amount] cannot reproduce it.
   final String amountLabel;
 
+  /// The quantity/unit as the user chose them (2 颗， 200 g), kept so
+  /// the tray row can reopen the quantity window with the same
+  /// values (GY 2026-12-22 23:22). Null on items built elsewhere;
+  /// the window then falls back to [amount] in [unit].
+  final double? quantity;
+  final String? displayUnit;
+
   const LogTrayItem({
     required this.meal,
     required this.unit,
     required this.amount,
     required this.amountLabel,
+    this.quantity,
+    this.displayUnit,
   });
 
   /// Energy for this amount, or 0 when the food carries none.
@@ -90,6 +100,12 @@ class LogTray extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Replaces the item at [index] (quantity edited in the tray).
+  void updateAt(int index, LogTrayItem item) {
+    _items[index] = item;
+    notifyListeners();
+  }
+
   /// Removes exactly these entries, by identity rather than position: two
   /// helpings of the same food are two entries, and only the ones named
   /// here go.
@@ -128,32 +144,78 @@ LogTrayItem? defaultLogTrayItem(
     return null;
   }
 
-  final String unit;
-  final double quantity;
-  if (meal.scalableServingQuantity != null && !defaultToRawFoodUnits) {
-    unit = UnitDropdownItem.serving.toString();
-    quantity = 1;
-  } else {
-    if (meal.isLiquid) {
-      unit = usesImperialUnits
-          ? UnitDropdownItem.flOz.toString()
-          : UnitDropdownItem.ml.toString();
-    } else if (meal.isSolid) {
-      unit = usesImperialUnits
-          ? UnitDropdownItem.oz.toString()
-          : UnitDropdownItem.g.toString();
-    } else {
-      unit = UnitDropdownItem.gml.toString();
-    }
-    quantity = usesImperialUnits ? 1 : 100;
-  }
-  return LogTrayItem(
-    meal: meal,
-    unit: storedBaseUnit(unit),
-    amount: convertQuantityToBaseUnit(quantity, unit, meal),
-    amountLabel: logTrayAmountLabel(context, quantity, unit, meal),
+  final (quantity, unit) = defaultQuantityUnit(
+    meal,
+    usesImperialUnits: usesImperialUnits,
+    defaultToRawFoodUnits: defaultToRawFoodUnits,
   );
+  return makeLogTrayItem(context, meal, quantity, unit);
 }
+
+/// The quantity/unit the quantity window opens with (GY 2026-12-22
+/// 23:22: tapping + shows a quantity window, not a silent default).
+/// Whole eggs open at 1 颗； one serving where scalable; else 100 g/ml.
+(double, String) defaultQuantityUnit(
+  MealEntity meal, {
+  required bool usesImperialUnits,
+  required bool defaultToRawFoodUnits,
+}) {
+  if (isWholeEggFoodName(meal.name) && !defaultToRawFoodUnits) {
+    return (1, UnitDropdownItem.piece.toString());
+  }
+  if (meal.scalableServingQuantity != null && !defaultToRawFoodUnits) {
+    return (1, UnitDropdownItem.serving.toString());
+  }
+  final unit = meal.isLiquid
+      ? (usesImperialUnits
+            ? UnitDropdownItem.flOz.toString()
+            : UnitDropdownItem.ml.toString())
+      : meal.isSolid
+      ? (usesImperialUnits
+            ? UnitDropdownItem.oz.toString()
+            : UnitDropdownItem.g.toString())
+      : UnitDropdownItem.gml.toString();
+  return (usesImperialUnits ? 1 : 100, unit);
+}
+
+/// Units the quantity window offers for [meal]: 颗 for whole eggs,
+/// serving where scalable, then the base g/ml (l for liquids).
+List<String> quantityUnitOptions(MealEntity meal) {
+  final units = <String>[];
+  if (isWholeEggFoodName(meal.name)) {
+    units.add(UnitDropdownItem.piece.toString());
+  }
+  if (meal.scalableServingQuantity != null) {
+    units.add(UnitDropdownItem.serving.toString());
+  }
+  if (meal.isLiquid) {
+    units.addAll([
+      UnitDropdownItem.ml.toString(),
+      UnitDropdownItem.l.toString(),
+    ]);
+  } else if (meal.isSolid) {
+    units.add(UnitDropdownItem.g.toString());
+  } else {
+    units.add(UnitDropdownItem.gml.toString());
+  }
+  return units;
+}
+
+/// A tray item for [quantity] of [meal] in [unit] as chosen in the
+/// quantity window; amount converted to base g/ml for storage.
+LogTrayItem makeLogTrayItem(
+  BuildContext context,
+  MealEntity meal,
+  double quantity,
+  String unit,
+) => LogTrayItem(
+  meal: meal,
+  unit: storedBaseUnit(unit),
+  amount: convertQuantityToBaseUnit(quantity, unit, meal),
+  amountLabel: logTrayAmountLabel(context, quantity, unit, meal),
+  quantity: quantity,
+  displayUnit: unit,
+);
 
 /// "1 slice", "200 g", "3 ×" — the amount as the user chose it.
 String logTrayAmountLabel(

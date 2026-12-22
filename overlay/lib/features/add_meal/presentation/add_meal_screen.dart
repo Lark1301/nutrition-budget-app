@@ -29,6 +29,7 @@ import 'package:opennutritracker/features/add_meal/presentation/widgets/no_resul
 import 'package:opennutritracker/features/add_meal/presentation/widgets/meal_item_card.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/partial_results_notice.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/quantity_dialog.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/products_bloc.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/meal_relevance_ranker.dart';
@@ -943,6 +944,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
     usesImperialUnits: usesImperialUnits,
     logTray: _logTray,
     onQuickAdd: () => _onQuickAddToTray(meal, usesImperialUnits),
+    onDeleted: () => _onSearchSubmit(_searchStringListener.value),
   );
 
   Future<void> _onQuickAddToTray(
@@ -995,12 +997,13 @@ class _AddMealScreenState extends State<AddMealScreen> {
     }
     if (!mounted) return;
     final state = _addMealBloc.state;
+    final defaultToRaw =
+        state is AddMealLoadedState && state.defaultToRawFoodUnits;
     final item = defaultLogTrayItem(
       context,
       meal,
       usesImperialUnits: usesImperialUnits,
-      defaultToRawFoodUnits:
-          state is AddMealLoadedState && state.defaultToRawFoodUnits,
+      defaultToRawFoodUnits: defaultToRaw,
     );
     if (item == null) {
       // Missing the values an amount needs; the detail screen says so.
@@ -1016,9 +1019,23 @@ class _AddMealScreenState extends State<AddMealScreen> {
       );
       return;
     }
+    // Quantity window (GY 2026-12-22 23:22): tapping + asks how much
+    // （鸡蛋颗/克） instead of silently adding the default amount.
+    final (quantity, unit) = defaultQuantityUnit(
+      meal,
+      usesImperialUnits: usesImperialUnits,
+      defaultToRawFoodUnits: defaultToRaw,
+    );
+    final chosen = await showQuantityDialog(
+      context,
+      meal: meal,
+      initialQuantity: quantity,
+      initialUnit: unit,
+    );
+    if (chosen == null || !mounted) return;
     // No snackbar: the count on the log button is the confirmation, and a
     // snackbar would sit over the next result someone is about to tap.
-    _logTray.add(item);
+    _logTray.add(chosen);
   }
 
   /// The full record behind a thin Open Food Facts search hit, so the +

@@ -407,7 +407,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     // custom id or mint a new one.
     final code = isBarcodeFormatValid(barcode)
         ? barcode
-        : (initial != null && initial.source == MealSourceEntity.custom
+        : (initial != null &&
+                  initial.source == MealSourceEntity.custom &&
+                  !(initial.code?.startsWith('library:') ?? false)
               ? initial.code
               : IdGenerator.getUniqueID());
     final base = initial?.nutriments ?? MealNutrimentsEntity.empty();
@@ -502,16 +504,19 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         // No custom-meal store registered (tests): save as new.
       }
     }
-    final meal = _buildMeal();
+    var meal = _buildMeal();
     if (widget.fillOnly) {
       Navigator.of(context).pop(meal);
       return;
     }
     setState(() => _saving = true);
     try {
-      await locator<EditMealBloc>().saveCustomMeal(
+      // Supplementing an existing food saves a new own entry beside
+      // the original (GY 2026-12-22 23:21), any entry path.
+      meal = await locator<EditMealBloc>().saveCustomMeal(
         meal,
         previous: _effectiveInitial,
+        asNewEntry: _effectiveInitial != null,
       );
     } catch (_) {
       if (mounted) {

@@ -2,6 +2,7 @@ import 'package:auto_size_text/auto_size_text.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/meal_value_unit_text.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -35,6 +36,10 @@ class MealItemCard extends StatelessWidget {
   /// amount without opening it. Null keeps the + opening the detail screen.
   final VoidCallback? onQuickAdd;
 
+  /// Called after the user deletes this own-library entry from the
+  /// card (long press / three-dot menu), so the list can refresh.
+  final VoidCallback? onDeleted;
+
   const MealItemCard({
     super.key,
     required this.day,
@@ -44,6 +49,7 @@ class MealItemCard extends StatelessWidget {
     this.favouriteSemanticsIdentifier,
     this.logTray,
     this.onQuickAdd,
+    this.onDeleted,
   });
 
   @override
@@ -63,67 +69,116 @@ class MealItemCard extends StatelessWidget {
         : null;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Dimens.spacing8),
-      child: AppCard(
-        onTap: () => _onItemPressed(context),
-        padding: const EdgeInsets.all(Dimens.spacing12),
-        child: Row(
-          children: [
-            _buildThumbnail(context, palette, accent, isRecipe, emoji),
-            const SizedBox(width: Dimens.spacing16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AutoSizeText.rich(
-                    TextSpan(
-                      text: mealEntity.name ?? "?",
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: palette.textStrong,
+      child: GestureDetector(
+        // Long press an own entry to delete it (GY 2026-12-22 23:25).
+        onLongPress: isDeletableOwnMeal(mealEntity)
+            ? () => _confirmDelete(context)
+            : null,
+        child: AppCard(
+          onTap: () => _onItemPressed(context),
+          padding: const EdgeInsets.all(Dimens.spacing12),
+          child: Row(
+            children: [
+              _buildThumbnail(context, palette, accent, isRecipe, emoji),
+              const SizedBox(width: Dimens.spacing16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AutoSizeText.rich(
+                      TextSpan(
+                        text: mealEntity.name ?? "?",
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: palette.textStrong,
+                            ),
+                        children: [
+                          TextSpan(
+                            text: ' ${mealEntity.brands ?? ""}',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: palette.textMuted),
+                          ),
+                        ],
                       ),
-                      children: [
-                        TextSpan(
-                          text: ' ${mealEntity.brands ?? ""}',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: palette.textMuted),
-                        ),
-                      ],
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: Dimens.spacing4),
-                  _buildSubtitle(context, palette, accent, isRecipe),
-                ],
-              ),
-            ),
-            const SizedBox(width: Dimens.spacing8),
-            // A builder row leaves the identifier out and its list carries
-            // one (AGENTS.md, "Dynamic lists"); the add-item sheet's fixed
-            // recent rows pass their own.
-            FavouriteToggleButton(
-              meal: mealEntity,
-              semanticsIdentifier: favouriteSemanticsIdentifier,
-            ),
-            Semantics(
-              identifier: 'meal-item-add',
-              child: IconButton(
-                style: IconButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  backgroundColor: accent,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: Dimens.borderRadiusM,
-                  ),
+                    const SizedBox(height: Dimens.spacing4),
+                    _buildSubtitle(context, palette, accent, isRecipe),
+                  ],
                 ),
-                icon: const Icon(Icons.add_rounded, size: 24),
-                onPressed: onQuickAdd ?? () => _onItemPressed(context),
               ),
-            ),
-          ],
+              const SizedBox(width: Dimens.spacing8),
+              // A builder row leaves the identifier out and its list carries
+              // one (AGENTS.md, "Dynamic lists"); the add-item sheet's fixed
+              // recent rows pass their own.
+              FavouriteToggleButton(
+                meal: mealEntity,
+                semanticsIdentifier: favouriteSemanticsIdentifier,
+              ),
+              if (isDeletableOwnMeal(mealEntity))
+                PopupMenuButton<String>(
+                  key: const Key('own-meal-menu'),
+                  icon: Icon(Icons.more_vert_rounded, color: palette.textMuted),
+                  onSelected: (value) {
+                    if (value == 'delete') _confirmDelete(context);
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'delete', child: Text('删除我的条目')),
+                  ],
+                ),
+              Semantics(
+                identifier: 'meal-item-add',
+                child: IconButton(
+                  style: IconButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                    backgroundColor: accent,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: Dimens.borderRadiusM,
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 24),
+                  onPressed: onQuickAdd ?? () => _onItemPressed(context),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  /// Delete this own-library entry after confirmation. Diary
+  /// records are snapshots and stay untouched (GY 2026-12-22 23:25).
+  Future<void> _confirmDelete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('删除我的条目？'),
+        content: Text(
+          '「${mealEntity.name ?? ''}」将从我的食物库删除。'
+          '日记里已记录的条目不受影响。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const Key('own-meal-delete-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await locator<CustomMealDataSource>().deleteCustomMeal(
+      mealEntity.code ?? mealEntity.name ?? '',
+    );
+    onDeleted?.call();
   }
 
   Widget _buildThumbnail(
@@ -212,7 +267,24 @@ class MealItemCard extends StatelessWidget {
             foreground: Theme.of(context).colorScheme.onErrorContainer,
           )
         : null;
+    // Origin badge (GY 2026-12-22 23:25): own entries get a filled
+    // accent 「我的」 badge, library originals a muted 「食物库」 one —
+    // distinguishable at a glance, not only by the brands text.
+    final origin = mealOriginBadge(mealEntity);
+    final originBadge = origin == null
+        ? null
+        : _labelChip(
+            context,
+            origin,
+            background: origin == '我的'
+                ? accent
+                : palette.textMuted.withValues(alpha: 0.12),
+            foreground: origin == '我的'
+                ? Theme.of(context).colorScheme.onPrimary
+                : palette.textMuted,
+          );
     final parts = <Widget>[
+      if (originBadge != null) Flexible(child: originBadge),
       if (emptyWarning != null) Flexible(child: emptyWarning),
       if (chip != null) Flexible(child: chip),
       if (quantity != null) Flexible(child: quantity),

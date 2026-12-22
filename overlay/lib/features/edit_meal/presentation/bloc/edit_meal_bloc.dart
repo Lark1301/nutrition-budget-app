@@ -54,14 +54,44 @@ String? codeAfterEdit(
   String Function() newId = IdGenerator.getUniqueID,
 }) {
   final oldCode = oldMealEntity.code;
+  if (barcodeOverride != null && barcodeOverride.isNotEmpty) {
+    return barcodeOverride;
+  }
+  // Editing a local-library entry mints a fresh own identity
+  // (GY 2026-12-22 23:21): keeping 'library:…' made search dedupe
+  // swallow the supplemented copy behind the library original.
+  if (oldCode != null && oldCode.startsWith('library:')) return newId();
   if (barcodeOverride == null) return oldCode;
-  if (barcodeOverride.isNotEmpty) return barcodeOverride;
   final hadBarcode =
       oldMealEntity.source == MealSourceEntity.custom &&
       oldCode != null &&
       isBarcodeFormatValid(oldCode);
   return hadBarcode ? newId() : oldCode;
 }
+
+/// The same meal under a different [code]; nothing else moves.
+MealEntity mealWithCode(MealEntity meal, String? code) => MealEntity(
+  code: code,
+  name: meal.name,
+  brands: meal.brands,
+  thumbnailImageUrl: meal.thumbnailImageUrl,
+  mainImageUrl: meal.mainImageUrl,
+  url: meal.url,
+  mealQuantity: meal.mealQuantity,
+  mealUnit: meal.mealUnit,
+  servingQuantity: meal.servingQuantity,
+  servingUnit: meal.servingUnit,
+  servingSize: meal.servingSize,
+  nutriments: meal.nutriments,
+  source: meal.source,
+  backendSource: meal.backendSource,
+  machineTranslatedName: meal.machineTranslatedName,
+  servingSizeIsLocalized: meal.servingSizeIsLocalized,
+  portions: meal.portions,
+  portionsUnavailable: meal.portionsUnavailable,
+  localImagePath: meal.localImagePath,
+  detailed: meal.detailed,
+);
 
 /// Custom meal form view mode (#232). Persisted on ConfigDBO so the form
 /// remembers which view the user prefers between sessions.
@@ -303,10 +333,46 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
   /// mid-way. Not tied to the profile the edit began on: the library is
   /// shared and the moves cover every profile, so a switch queued behind it
   /// just waits rather than dropping the user's save.
-  Future<void> saveCustomMeal(
+  /// With [asNewEntry] (GY 2026-12-22 23:21 final outcome): editing
+  /// any existing food, from any path, saves a NEW own entry beside
+  /// the original — the original stays (search ranks by completeness,
+  /// original second, deletable by hand), no diary entries move, no
+  /// favourite is rewritten. A code that would collide with an
+  /// existing custom entry (same barcode / internal id / library
+  /// identity) is recoded unique; a barcode collision keeps the
+  /// barcode readable in the code ('custom:BARCODE:ID') so a
+  /// scan still resolves to the most complete copy. Returns the
+  /// entity actually saved, so callers sync/log that identity.
+  Future<MealEntity> saveCustomMeal(
     MealEntity mealEntity, {
     MealEntity? previous,
+    bool asNewEntry = false,
   }) async {
+    if (asNewEntry) {
+      var toSave = mealEntity;
+      final existingCodes = _customMealDataSource
+          .getAllCustomMeals()
+          .map((m) => m.code)
+          .toSet();
+      final code = toSave.code;
+      if (code == null ||
+          code.startsWith('library:') ||
+          existingCodes.contains(code)) {
+        final fresh = IdGenerator.getUniqueID();
+        toSave = mealWithCode(
+          toSave,
+          code != null && isBarcodeFormatValid(code)
+              ? 'custom:$code:$fresh'
+              : fresh,
+        );
+      }
+      await withTrackedDayLock(() async {
+        await _customMealDataSource.saveCustomMeal(
+          MealDBO.fromMealEntity(toSave),
+        );
+      });
+      return toSave;
+    }
     final saved = MealDBO.fromMealEntity(mealEntity);
     final before = previous == null ? null : MealDBO.fromMealEntity(previous);
     await withTrackedDayLock(() async {
@@ -327,6 +393,7 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
         await _favouriteMealRepository.moveFavourite(previous, mealEntity);
       }
     });
+    return mealEntity;
   }
 
   /// Rewrites the single diary entry [intakeId] so its meal snapshot is

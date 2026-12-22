@@ -1226,11 +1226,16 @@ class _EditMealScreenState extends State<EditMealScreen> {
           _saveForLater ||
           isBarcodeFormatValid(rawBarcode) ||
           _mealEntity.source != MealSourceEntity.custom;
+      var savedMealEntity = newMealEntity;
       if (newMealEntity.source == MealSourceEntity.custom &&
           shouldPersistTemplate) {
-        await _editMealBloc.saveCustomMeal(
+        // Editing an existing food (any entry path) saves a new own
+        // entry beside the original (GY 2026-12-22 23:21); a brand-new
+        // custom food (placeholder with no name) saves as itself.
+        savedMealEntity = await _editMealBloc.saveCustomMeal(
           newMealEntity,
           previous: _mealEntity,
+          asNewEntry: (_mealEntity.name ?? '').isNotEmpty,
         );
       }
 
@@ -1240,7 +1245,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
       if (_editOnly && _intakeId != null) {
         await _editMealBloc.syncEditedMealToIntake(
           intakeId: _intakeId!,
-          meal: newMealEntity,
+          meal: savedMealEntity,
         );
       }
 
@@ -1252,7 +1257,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           NavigationOptions.mealDetailRoute,
           namedRouteOrFirst(NavigationOptions.addMealRoute),
           arguments: MealDetailScreenArguments(
-            newMealEntity,
+            savedMealEntity,
             _intakeTypeEntity,
             _day,
             usesImperialUnits,

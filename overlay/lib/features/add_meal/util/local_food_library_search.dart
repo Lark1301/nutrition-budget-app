@@ -322,8 +322,7 @@ int defaultFormTier(FoodLibraryEntry entry, String query) {
   final q = normalizeFoodSearchText(query);
   bool queryNamesForm(String marker) =>
       q.contains(normalizeFoodSearchText(marker));
-  if (baseMarkers.any(queryNamesForm) ||
-      processedMarkers.any(queryNamesForm)) {
+  if (baseMarkers.any(queryNamesForm) || processedMarkers.any(queryNamesForm)) {
     return 1;
   }
   if (normalizeFoodSearchText(entry.nameZh) == q) return 3;
@@ -457,6 +456,32 @@ bool isOwnCustomMeal(MealEntity meal) =>
         meal.source == MealSourceEntity.recipe) &&
     !(meal.code?.startsWith('library:') ?? false);
 
+/// Origin badge for search results (GY 2026-12-22 23:25: own vs
+/// library must be obvious at a glance). '我的' for the user's own
+/// entries — including a supplemented library copy saved before the
+/// edit-mints-new-identity fix (library code, more complete than the
+/// library original) — '食物库' for library originals, null for
+/// remote products (they carry their database chip already).
+String? mealOriginBadge(MealEntity meal) {
+  final code = meal.code ?? '';
+  if (code.startsWith('library:')) {
+    final name = code.substring('library:'.length);
+    final original = searchLocalFoodLibrary(
+      name,
+    ).where((l) => l.code == code).firstOrNull;
+    if (original != null &&
+        mealNutrientCompleteness(meal) > mealNutrientCompleteness(original)) {
+      return '我的';
+    }
+    return '食物库';
+  }
+  if (isOwnCustomMeal(meal)) return '我的';
+  return null;
+}
+
+/// Whether [meal] is a deletable own-library entry (custom box).
+bool isDeletableOwnMeal(MealEntity meal) => mealOriginBadge(meal) == '我的';
+
 /// Search-result order (GY 2026-12-22, delivery gate 22:28): the
 /// first result must be the most complete and accurate one. Own foods
 /// lead only when their best entry is clean (no impossible per-100
@@ -467,14 +492,37 @@ List<MealEntity> ownMealsFirst({
   required List<MealEntity> candidates,
   required List<MealEntity> library,
 }) {
+  // Rescue (GY 2026-12-22 23:21): a supplemented copy saved before
+  // the edit-mints-new-identity fix still carries the library code
+  // in the custom box. Candidates only ever hold library-coded
+  // meals from the custom box / intake history, never the library
+  // itself (that is [library]); one more complete than the library
+  // original is the user's supplemented version and counts as own,
+  // ranked by completeness with the original second. An unedited
+  // history copy (no more complete) stays a duplicate and drops.
+  bool isRescuedLibraryCopy(MealEntity m) {
+    if (!(m.code?.startsWith('library:') ?? false)) return false;
+    final original = library.where((l) => l.code == m.code).firstOrNull;
+    if (original == null) return true;
+    return mealNutrientCompleteness(m) > mealNutrientCompleteness(original);
+  }
+
+  bool isOwn(MealEntity m) => isOwnCustomMeal(m) || isRescuedLibraryCopy(m);
   final seen = <String>{};
-  bool fresh(MealEntity m) =>
+  bool freshOwn(MealEntity m) =>
+      seen.add('own:${m.source.name}:${m.code ?? m.name ?? ''}');
+  bool freshLib(MealEntity m) =>
+      seen.add('lib:${m.source.name}:${m.code ?? m.name ?? ''}');
+  bool freshRest(MealEntity m) =>
       seen.add('${m.source.name}:${m.code ?? m.name ?? ''}');
-  final own = candidates.where(isOwnCustomMeal).where(fresh).toList();
-  final lib = library.where(fresh).toList();
+  final own = candidates.where(isOwn).where(freshOwn).toList();
+  final lib = library.where(freshLib).toList();
+  // Unedited library-coded history copies duplicate the library
+  // original below; only supplemented ones (rescued above) show.
   final rest = candidates
-      .where((m) => !isOwnCustomMeal(m))
-      .where(fresh)
+      .where((m) => !isOwn(m))
+      .where((m) => !(m.code?.startsWith('library:') ?? false))
+      .where(freshRest)
       .toList();
   bool dirty(MealEntity m) =>
       impossiblePer100Violations(m.nutriments).isNotEmpty;
