@@ -1,0 +1,73 @@
+name: Android AAB (NutriTier)
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: Version name
+        default: '1.0.0'
+      version_code:
+        description: Version code (must increase every upload)
+        default: '1'
+permissions:
+  contents: read
+jobs:
+  build-aab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: overlay-repo
+      - name: Clone upstream OpenNutriTracker (pinned)
+        run: |
+          git clone https://github.com/simonoppowa/OpenNutriTracker.git app
+          cd app && git checkout 5048a9b57f4ab08b17699af556c280f7f058e07c
+      - name: Apply nutrition-budget overlay
+        run: cp -r overlay-repo/overlay/. app/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.6'
+          channel: stable
+          cache: true
+      - name: Set package id and app label
+        working-directory: app
+        run: |
+          sed -i 's/applicationId "com.opennutritracker.ont.opennutritracker"/applicationId "io.github.lark1301.nutritier"/' android/app/build.gradle
+          grep -E 'applicationId|namespace' android/app/build.gradle
+          grep -n 'android:label' android/app/src/main/AndroidManifest.xml || true
+      - name: Decode keystore from secrets
+        working-directory: app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "No keystore secret: smoke build only, not uploadable to Play."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          storeFile=upload-keystore.jks
+          EOF
+      - run: cp .env.example .env && flutter pub get
+        working-directory: app
+      - name: Build signed AAB
+        working-directory: app
+        run: >
+          flutter build appbundle --release
+          --build-name=${{ inputs.version_name }}
+          --build-number=${{ inputs.version_code }}
+      - name: Verify AAB exists
+        working-directory: app
+        run: |
+          ls -lh build/app/outputs/bundle/release/app-release.aab
+          unzip -l build/app/outputs/bundle/release/app-release.aab | head -20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nutritier-aab
+          path: app/build/app/outputs/bundle/release/app-release.aab
