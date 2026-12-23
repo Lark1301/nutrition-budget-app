@@ -1,8 +1,28 @@
-# NutriTier iOS build (GitHub Actions macOS) — v3 2026-12-23
+# NutriTier iOS build (GitHub Actions macOS) — v4 2026-12-24
 # GY: replace the WHOLE .github/workflows/ios-build.yml with this file.
 # Then Actions -> iOS Build (NutriTier) -> Run workflow.
 # upload_testflight defaults to true: a plain Run archives, signs and
 # uploads to TestFlight. Untick it for an unsigned smoke build only.
+#
+# v4 changes vs v3 (run #8: Archive step failed in 12s, exit 65,
+# before compiling; build.log artifact only 3.7 KB):
+#  Root cause: with CODE_SIGN_STYLE=Automatic, `xcodebuild archive`
+#  resolves a DEVELOPMENT provisioning profile (distribution signing
+#  normally happens at export). Development profiles require at
+#  least one registered device; this brand-new individual team has
+#  none (no Mac ever connected), so provisioning update fails with
+#  "Your team has no devices from which to generate a provisioning
+#  profile". v3 also left CODE_SIGN_IDENTITY = "Apple Distribution"
+#  in Release-full Runner+Widget next to Automatic style, which
+#  Xcode reports as conflicting provisioning settings.
+#  Fix: archive UNSIGNED (CODE_SIGNING_ALLOWED=NO) and let
+#  -exportArchive do all signing with the cloud-managed Apple
+#  Distribution certificate + App Store profile (no devices needed)
+#  via the Admin API key. Identity conflict removed in prepare step.
+#  Added gates: exported IPA entitlements must contain HealthKit +
+#  the app group (Runner) and the app group (widget), else fail
+#  before upload. Failure step re-emits error lines as ::error::
+#  annotations so they are readable without downloading logs.
 #
 # v3 changes vs v2 (run #7 green on macos-26, unsigned, 9m50s):
 #  1. runs-on macos-26 (v2 file said macos-15; GY's edit to macos-26
@@ -117,9 +137,14 @@ jobs:
           PBX=ios/Runner.xcodeproj/project.pbxproj
           sed -i '' -E "s/DEVELOPMENT_TEAM = [A-Z0-9]+;/DEVELOPMENT_TEAM = ${APPLE_TEAM_ID};/g" $PBX
           sed -i '' 's/CODE_SIGN_STYLE = Manual;/CODE_SIGN_STYLE = Automatic;/g' $PBX
+          # v4: drop the manually specified distribution identity;
+          # next to Automatic style it is a provisioning conflict.
+          # Archive is unsigned, export picks the identity itself.
+          sed -i '' 's/CODE_SIGN_IDENTITY = "Apple Distribution";/CODE_SIGN_IDENTITY = "";/g' $PBX
           grep -q "DEVELOPMENT_TEAM = ${APPLE_TEAM_ID};" $PBX
           ! grep -q 'DEVELOPMENT_TEAM = 79AJPC6DP3;' $PBX
           ! grep -q 'CODE_SIGN_STYLE = Manual;' $PBX
+          ! grep -q 'CODE_SIGN_IDENTITY = "Apple Distribution";' $PBX
           ! grep -q 'match AppStore' $PBX
           grep 'DEVELOPMENT_TEAM' $PBX | sort | uniq -c
           /usr/libexec/PlistBuddy -c 'Set :ITSAppUsesNonExemptEncryption false' ios/Runner/Info.plist \
@@ -155,22 +180,22 @@ jobs:
           set -o pipefail
           flutter build ios --release --config-only --flavor full \
             --build-name=1.0.0 --build-number=${{ github.run_number }} 2>&1 | tee build.log
-      - name: Archive (automatic cloud signing)
+      - name: Archive (unsigned; signing happens at export)
         if: ${{ inputs.upload_testflight }}
         working-directory: app
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -o pipefail
+          # v4: a signed automatic archive asks Apple for a
+          # development profile, which needs a registered device
+          # this team does not have (run #8 failure). Archive
+          # unsigned; -exportArchive signs for App Store with the
+          # cloud-managed distribution certificate, no devices.
           xcodebuild -workspace ios/Runner.xcworkspace \
             -scheme full -configuration Release-full \
             -destination 'generic/platform=iOS' \
             -archivePath build/NutriTier.xcarchive archive \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8 \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee -a build.log
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" 2>&1 | tee -a build.log
       - name: Export IPA
         if: ${{ inputs.upload_testflight }}
         working-directory: app
@@ -188,6 +213,33 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee -a build.log
           ls -lh build/ipa/*.ipa
+      - name: Verify IPA entitlements (HealthKit + app group)
+        if: ${{ inputs.upload_testflight }}
+        working-directory: app
+        run: |
+          set -euo pipefail
+          IPA=$(ls build/ipa/*.ipa | head -1)
+          rm -rf /tmp/ipa-check && mkdir -p /tmp/ipa-check
+          unzip -q "$IPA" -d /tmp/ipa-check
+          APP=$(ls -d /tmp/ipa-check/Payload/*.app | head -1)
+          echo "App: $APP"
+          codesign -d --entitlements :- "$APP" > /tmp/app-entitlements.txt 2>/dev/null || true
+          cat /tmp/app-entitlements.txt
+          grep -q 'com.apple.developer.healthkit' /tmp/app-entitlements.txt \
+            || { echo '::error::IPA missing HealthKit entitlement'; exit 1; }
+          grep -q 'group.io.github.lark1301.nutritier' /tmp/app-entitlements.txt \
+            || { echo '::error::IPA missing app group entitlement'; exit 1; }
+          APPEX=$(ls -d "$APP"/PlugIns/*.appex 2>/dev/null | head -1 || true)
+          if [ -n "$APPEX" ]; then
+            echo "Extension: $APPEX"
+            codesign -d --entitlements :- "$APPEX" > /tmp/appex-entitlements.txt 2>/dev/null || true
+            cat /tmp/appex-entitlements.txt
+            grep -q 'group.io.github.lark1301.nutritier' /tmp/appex-entitlements.txt \
+              || { echo '::error::Widget missing app group entitlement'; exit 1; }
+          else
+            echo '::error::No app extension (widget) found in IPA'; exit 1
+          fi
+          echo 'Entitlements OK'
       - name: Validate and upload to TestFlight (altool)
         if: ${{ inputs.upload_testflight }}
         working-directory: app
@@ -216,7 +268,14 @@ jobs:
         run: |
           if [ -f build.log ]; then
             echo '===== error lines ====='
-            grep -E 'error:|Error \(Xcode\)|FAILURE|Signing for|No signing certificate|provisioning profile|Authentication' build.log | head -50 || true
+            grep -E 'error:|Error \(Xcode\)|FAILURE|Signing for|No signing certificate|provisioning profile|no devices|conflicting provisioning|Cloud signing|Communication with Apple|No profiles|Authentication' build.log | head -50 > /tmp/errors.txt || true
+            cat /tmp/errors.txt
+            # Re-emit as annotations: readable via the public
+            # check-runs annotations API without log download.
+            while IFS= read -r line; do
+              esc=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g')
+              echo "::error::${esc}"
+            done < /tmp/errors.txt
             echo '===== last 120 lines ====='
             tail -120 build.log
           else
