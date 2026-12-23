@@ -1,0 +1,48 @@
+name: iOS Build (NutriTier)
+on:
+  workflow_dispatch:
+    inputs:
+      upload_testflight:
+        description: Upload to TestFlight (needs signing secrets)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: overlay-repo
+      - name: Clone upstream OpenNutriTracker (pinned)
+        run: |
+          git clone https://github.com/simonoppowa/OpenNutriTracker.git app
+          cd app && git checkout 5048a9b57f4ab08b17699af556c280f7f058e07c
+      - name: Apply nutrition-budget overlay
+        run: cp -r overlay-repo/overlay/. app/
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.6'
+          channel: stable
+          cache: true
+      - name: Set bundle id and display name
+        working-directory: app
+        run: |
+          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = [^;]*/PRODUCT_BUNDLE_IDENTIFIER = io.github.lark1301.nutritier/' ios/Runner.xcodeproj/project.pbxproj || true
+          grep -R "PRODUCT_BUNDLE_IDENTIFIER" ios/Runner.xcodeproj/project.pbxproj | head
+      - run: cp .env.example .env && flutter pub get
+        working-directory: app
+      - name: Build unsigned (smoke test, no secrets needed)
+        if: ${{ !inputs.upload_testflight }}
+        working-directory: app
+        run: flutter build ios --release --no-codesign
+      - name: Build IPA and upload TestFlight
+        if: ${{ inputs.upload_testflight }}
+        working-directory: app
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          echo "Signed path: install cert/profile from secrets, then:"
+          echo "flutter build ipa --release --export-options-plist=ios/ExportOptions.plist"
+          exit 1
