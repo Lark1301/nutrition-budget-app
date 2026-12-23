@@ -1,8 +1,24 @@
-# NutriTier iOS build (GitHub Actions macOS) — v4 2026-12-24
+# NutriTier iOS build (GitHub Actions macOS) — v5 2026-12-24
 # GY: replace the WHOLE .github/workflows/ios-build.yml with this file.
 # Then Actions -> iOS Build (NutriTier) -> Run workflow.
 # upload_testflight defaults to true: a plain Run archives, signs and
 # uploads to TestFlight. Untick it for an unsigned smoke build only.
+#
+# v5 changes vs v4 (v4 run: archive+export succeeded, entitlements
+# gate then failed with "IPA missing HealthKit entitlement"):
+#  Export signing computes entitlements as profile entitlements
+#  intersected with the entitlements already signed into the
+#  archive. v4 archived fully unsigned, so the archive carried NO
+#  entitlements and export stripped HealthKit (and possibly the
+#  app group). Fix per v4 contingency plan: after archiving,
+#  ad-hoc re-sign the archived app inside-out (nested frameworks/
+#  dylibs, then widget appex, then Runner.app) WITH concrete
+#  entitlements (app group expanded, HealthKit on Runner), then
+#  let -exportArchive re-sign for distribution, which preserves
+#  those entitlements. Archive entitlements are verified before
+#  export and the IPA gate after export is unchanged.
+#  Also: Show-build-errors grep anchored so SwiftCompile/export
+#  command echo lines no longer flood ::error:: annotations.
 #
 # v4 changes vs v3 (run #8: Archive step failed in 12s, exit 65,
 # before compiling; build.log artifact only 3.7 KB):
@@ -196,6 +212,77 @@ jobs:
             -archivePath build/NutriTier.xcarchive archive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" 2>&1 | tee -a build.log
+      - name: Ad-hoc re-sign archive with entitlements
+        if: ${{ inputs.upload_testflight }}
+        working-directory: app
+        run: |
+          set -euo pipefail
+          # v5: unsigned archive carries no entitlements, so export
+          # signing stripped HealthKit (v4 gate failure). Ad-hoc
+          # sign the archived bundle WITH entitlements first;
+          # -exportArchive re-signs for distribution and preserves
+          # them (profile ∩ archive entitlements).
+          # Entitlements mirror pinned upstream Runner.entitlements
+          # / CalorieWidget.entitlements with $(ONT_APP_GROUP_ID)
+          # expanded to the Release-full group id.
+          cat > /tmp/runner.entitlements <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.security.application-groups</key>
+            <array>
+              <string>group.io.github.lark1301.nutritier</string>
+            </array>
+            <key>com.apple.developer.healthkit</key>
+            <true/>
+            <key>com.apple.developer.healthkit.access</key>
+            <array/>
+          </dict>
+          </plist>
+          EOF
+          cat > /tmp/widget.entitlements <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.security.application-groups</key>
+            <array>
+              <string>group.io.github.lark1301.nutritier</string>
+            </array>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint /tmp/runner.entitlements /tmp/widget.entitlements
+          APP=$(ls -d build/NutriTier.xcarchive/Products/Applications/*.app | head -1)
+          echo "Archive app: $APP"
+          # Sign inside-out: nested frameworks/dylibs first (no
+          # entitlements), then the widget appex, then the app.
+          # Unsigned nested code would make the app seal fail.
+          find "$APP" -depth \( -name '*.framework' -o -name '*.dylib' \) -print0 \
+            | while IFS= read -r -d '' item; do
+                codesign --force --sign - --timestamp=none "$item"
+              done
+          APPEX=$(ls -d "$APP"/PlugIns/*.appex 2>/dev/null | head -1 || true)
+          if [ -z "$APPEX" ]; then
+            echo '::error::No app extension (widget) found in archive'; exit 1
+          fi
+          codesign --force --sign - --timestamp=none \
+            --entitlements /tmp/widget.entitlements "$APPEX"
+          codesign --force --sign - --timestamp=none \
+            --entitlements /tmp/runner.entitlements "$APP"
+          # Verify before export: fail here, not after upload.
+          codesign -d --entitlements :- "$APP" > /tmp/archive-app-entitlements.txt 2>/dev/null || true
+          cat /tmp/archive-app-entitlements.txt
+          grep -q 'com.apple.developer.healthkit' /tmp/archive-app-entitlements.txt \
+            || { echo '::error::Archive app missing HealthKit entitlement after ad-hoc signing'; exit 1; }
+          grep -q 'group.io.github.lark1301.nutritier' /tmp/archive-app-entitlements.txt \
+            || { echo '::error::Archive app missing app group entitlement after ad-hoc signing'; exit 1; }
+          codesign -d --entitlements :- "$APPEX" > /tmp/archive-appex-entitlements.txt 2>/dev/null || true
+          cat /tmp/archive-appex-entitlements.txt
+          grep -q 'group.io.github.lark1301.nutritier' /tmp/archive-appex-entitlements.txt \
+            || { echo '::error::Archive widget missing app group entitlement after ad-hoc signing'; exit 1; }
+          echo 'Archive entitlements OK'
       - name: Export IPA
         if: ${{ inputs.upload_testflight }}
         working-directory: app
@@ -268,7 +355,7 @@ jobs:
         run: |
           if [ -f build.log ]; then
             echo '===== error lines ====='
-            grep -E 'error:|Error \(Xcode\)|FAILURE|Signing for|No signing certificate|provisioning profile|no devices|conflicting provisioning|Cloud signing|Communication with Apple|No profiles|Authentication' build.log | head -50 > /tmp/errors.txt || true
+            grep -E '(^|[^A-Za-z])error: |Error \(Xcode\)|FAILURE|Signing for|No signing certificate|provisioning profile|no devices|conflicting provisioning|Cloud signing|Communication with Apple|No profiles|Authentication|missing .* entitlement' build.log | grep -vE 'SwiftCompile|SwiftExplicitDependency|^[[:space:]]*export ' | head -50 > /tmp/errors.txt || true
             cat /tmp/errors.txt
             # Re-emit as annotations: readable via the public
             # check-runs annotations API without log download.
