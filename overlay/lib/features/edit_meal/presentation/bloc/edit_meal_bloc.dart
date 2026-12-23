@@ -14,6 +14,7 @@ import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 
 part 'edit_meal_state.dart';
@@ -68,6 +69,46 @@ String? codeAfterEdit(
       isBarcodeFormatValid(oldCode);
   return hadBarcode ? newId() : oldCode;
 }
+
+/// [n] with a replaced extra map / estimate marks, every other
+/// field carried over. (The entity's own copyWith only carries the
+/// macros and would wipe the micronutrient slots.)
+MealNutrimentsEntity _withExtraAndMarks(
+  MealNutrimentsEntity n,
+  Map<String, double>? extra,
+  List<String>? marks,
+) => MealNutrimentsEntity(
+  energyKcal100: n.energyKcal100,
+  carbohydrates100: n.carbohydrates100,
+  fat100: n.fat100,
+  proteins100: n.proteins100,
+  sugars100: n.sugars100,
+  saturatedFat100: n.saturatedFat100,
+  fiber100: n.fiber100,
+  monounsaturatedFat100: n.monounsaturatedFat100,
+  polyunsaturatedFat100: n.polyunsaturatedFat100,
+  transFat100: n.transFat100,
+  cholesterol100: n.cholesterol100,
+  sodium100: n.sodium100,
+  salt100: n.salt100,
+  potassium100: n.potassium100,
+  magnesium100: n.magnesium100,
+  calcium100: n.calcium100,
+  iron100: n.iron100,
+  zinc100: n.zinc100,
+  phosphorus100: n.phosphorus100,
+  vitaminA100: n.vitaminA100,
+  vitaminC100: n.vitaminC100,
+  vitaminD100: n.vitaminD100,
+  vitaminB6100: n.vitaminB6100,
+  vitaminB12100: n.vitaminB12100,
+  niacin100: n.niacin100,
+  dryResidue100: n.dryResidue100,
+  bicarbonate100: n.bicarbonate100,
+  chloride100: n.chloride100,
+  extraNutrients100: extra,
+  estimatedNutrientIds: marks,
+);
 
 /// The same meal under a different [code]; nothing else moves.
 MealEntity mealWithCode(MealEntity meal, String? code) => MealEntity(
@@ -241,6 +282,31 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
             nutrientTexts['vitaminD3']?.toDoubleOrNull() != null)) {
       catalogValues['vitaminD'] = null;
     }
+    // The grouped form's vitamin D parent field shows the TOTAL
+    // (unspecified remainder + D2 + D3), but storage keeps only the
+    // remainder and the adapter adds D2/D3 on top. Storing the form
+    // total verbatim double-counted the split (D3 10 edited and
+    // saved judged as 20; audit 2026-12-22 §12). Convert a typed
+    // parent total back to the remainder here, mirroring
+    // readNutrientControllers. Untouched fields (simple mode, legacy
+    // callers) keep the stored remainder as-is. A typed parent
+    // smaller than the split cannot contain it, so it is the
+    // remainder itself and is kept, never dropped.
+    final parentDTyped =
+        vitaminDText?.toDoubleOrNull() != null ||
+        nutrientTexts?['vitaminD']?.toDoubleOrNull() != null;
+    if (parentDTyped && catalogValues['vitaminD'] != null) {
+      final total = catalogValues['vitaminD']!;
+      final split =
+          (catalogValues['vitaminD2'] ?? 0) + (catalogValues['vitaminD3'] ?? 0);
+      if (split > 0) {
+        catalogValues['vitaminD'] = total > split
+            ? total - split
+            : total < split
+            ? total
+            : null;
+      }
+    }
     // Sodium is canonical; a freshly typed sodium invalidates the
     // inherited salt display value (recomputed in the mapping).
     if (sodiumText?.toDoubleOrNull() != null &&
@@ -254,10 +320,47 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
         sodiumText?.toDoubleOrNull() == null) {
       catalogValues['sodium'] = null;
     }
-    final newMealNutriments = nutrimentsFromNutrientValues(
+    var newMealNutriments = nutrimentsFromNutrientValues(
       catalogValues,
       base: old,
       estimatedIds: estimatedIds,
+    );
+    // Salt/sodium are one quantity in two units: an estimate mark on
+    // either must cover both, or the unmarked twin is judged as
+    // measured (audit 2026-12-22 §12). The catalog mapping prunes
+    // marks per field, so link them on the built entity.
+    // Explicit preformed vitamin A (typed in the form, or inherited
+    // in extra from a food-library entry) is also stamped into
+    // extra['vitaminAPreformed']: the legacy vitaminA100 slot alone
+    // is RAE from OFF/FDC and must not be judged as preformed, so
+    // the adapter needs this explicit marker (audit §6). The legacy
+    // slot keeps the same value as a display mirror.
+    final marks = {...?newMealNutriments.estimatedNutrientIds};
+    if (marks.contains('salt') || marks.contains('sodium')) {
+      marks.addAll(const ['salt', 'sodium']);
+    }
+    final extra = {...?newMealNutriments.extraNutrients100};
+    final preformedTyped =
+        nutrientTexts?['vitaminAPreformed']?.toDoubleOrNull() != null;
+    final preformedInherited =
+        old.extraNutrients100?.containsKey('vitaminAPreformed') ?? false;
+    if (preformedTyped || preformedInherited) {
+      // Inherited-only (simple mode never showed the field): the
+      // catalog value is the null legacy slot, so keep the extra
+      // value rather than wiping the nutrient.
+      final preformed =
+          catalogValues['vitaminAPreformed'] ??
+          old.extraNutrients100?['vitaminAPreformed'];
+      if (preformed != null) {
+        extra['vitaminAPreformed'] = preformed;
+      } else {
+        extra.remove('vitaminAPreformed');
+      }
+    }
+    newMealNutriments = _withExtraAndMarks(
+      newMealNutriments,
+      extra.isEmpty ? null : extra,
+      marks.isEmpty ? null : marks.toList(),
     );
     return MealEntity(
       // #167: a user-typed or scanned barcode wins over whatever came

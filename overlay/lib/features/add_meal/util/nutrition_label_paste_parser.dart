@@ -184,6 +184,9 @@ class ParsedNutritionLabel {
       fat100 != null ||
       proteins100 != null ||
       sugars100 != null ||
+      saturatedFat100 != null ||
+      transFat100 != null ||
+      fiber100 != null ||
       salt100 != null ||
       sodiumMg100 != null ||
       potassiumMg100 != null ||
@@ -192,6 +195,9 @@ class ParsedNutritionLabel {
       phosphorusMg100 != null ||
       ironMg100 != null ||
       zincMg100 != null ||
+      cholesterolMg100 != null ||
+      vitaminCMg100 != null ||
+      vitaminDUg100 != null ||
       dryResidueMg100 != null ||
       bicarbonateMg100 != null ||
       chlorideMg100 != null ||
@@ -380,10 +386,16 @@ String _normKey(String key) => key
     .replaceAll('ú', 'u');
 
 ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
-  double? num(List<String> keys) {
+  // [nutrientId] is the catalog id whose canonical unit a string
+  // value's unit suffix converts to ("calciumMg": "0.12 g" is
+  // 120 mg, not 0.12 mg). Without it the bare number is taken as-is
+  // (energy, serving grams).
+  double? num(List<String> keys, [String? nutrientId]) {
     for (final key in keys) {
       final value = flat[_normKey(key)];
-      final parsed = _toDouble(value);
+      final parsed = nutrientId == null
+          ? _toDouble(value)
+          : _valueWithUnit(value, nutrientId);
       if (parsed != null) return parsed;
     }
     return null;
@@ -433,17 +445,23 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     'carbohydrates_100g',
     '碳水',
     '碳水化合物',
-  ]);
-  final sugars = num(['sugars', 'sugar', 'azucares', 'sugars_100g', '糖']);
-  final fat = num(['fat', 'grasas', 'fat_100g', '脂肪']);
+  ], 'carbohydrates');
+  final sugars = num([
+    'sugars',
+    'sugar',
+    'azucares',
+    'sugars_100g',
+    '糖',
+  ], 'sugars');
+  final fat = num(['fat', 'grasas', 'fat_100g', '脂肪'], 'fat');
   final saturatedFat = num([
     'saturatedFat',
     'grasasSaturadas',
     'saturated',
     'saturated-fat_100g',
     '饱和脂肪',
-  ]);
-  final transFat = num(['transFat', 'grasasTrans', '反式脂肪']);
+  ], 'saturatedFat');
+  final transFat = num(['transFat', 'grasasTrans', '反式脂肪'], 'transFat');
   final fiber = num([
     'fiber',
     'fibre',
@@ -452,7 +470,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     'fiber_100g',
     '膳食纤维',
     '纤维',
-  ]);
+  ], 'fibre');
   final protein = num([
     'protein',
     'proteins',
@@ -460,8 +478,8 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     'proteins_100g',
     '蛋白质',
     '蛋白',
-  ]);
-  final salt = num(['salt', 'sal', 'salt_100g', '盐']);
+  ], 'protein');
+  final salt = num(['salt', 'sal', 'salt_100g', '盐'], 'salt');
   final extra = _extraFromJson(flat);
   final estimatedAll =
       _truthy(flat[_normKey('estimated')]) ||
@@ -488,29 +506,64 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     fiber100: fiber,
     proteins100: protein,
     salt100: salt,
-    sodiumMg100: num(['sodiumMg', 'sodium', 'sodio', '钠']),
-    potassiumMg100: num(['potassiumMg', 'potassium', 'potasio', '钾']),
-    calciumMg100: num(['calciumMg', 'calcium', 'calcio', '钙']),
-    magnesiumMg100: num(['magnesiumMg', 'magnesium', 'magnesio', '镁']),
-    phosphorusMg100: num(['phosphorusMg', 'phosphorus', 'fosforo', '磷']),
-    ironMg100: num(['ironMg', 'iron', 'hierro', '铁']),
-    zincMg100: num(['zincMg', 'zinc', 'cinc', '锌']),
+    sodiumMg100: num(['sodiumMg', 'sodium', 'sodio', '钠'], 'sodium'),
+    potassiumMg100: num([
+      'potassiumMg',
+      'potassium',
+      'potasio',
+      '钾',
+    ], 'potassium'),
+    calciumMg100: num(['calciumMg', 'calcium', 'calcio', '钙'], 'calcium'),
+    magnesiumMg100: num([
+      'magnesiumMg',
+      'magnesium',
+      'magnesio',
+      '镁',
+    ], 'magnesium'),
+    phosphorusMg100: num([
+      'phosphorusMg',
+      'phosphorus',
+      'fosforo',
+      '磷',
+    ], 'phosphorus'),
+    ironMg100: num(['ironMg', 'iron', 'hierro', '铁'], 'iron'),
+    zincMg100: num(['zincMg', 'zinc', 'cinc', '锌'], 'zinc'),
     cholesterolMg100: num([
       'cholesterolMg',
       'cholesterol',
       'colesterol',
       '胆固醇',
-    ]),
-    vitaminCMg100: num(['vitaminCMg', 'vitaminC', 'vitaminaC', '维生素C']),
-    vitaminDUg100: num(['vitaminDUg', 'vitaminD', 'vitaminaD', '维生素D']),
-    dryResidueMg100: num(['dryResidueMg', 'dryResidue', 'residuoSeco', '干残渣']),
+    ], 'cholesterol'),
+    vitaminCMg100: num([
+      'vitaminCMg',
+      'vitaminC',
+      'vitaminaC',
+      '维生素C',
+    ], 'vitaminC'),
+    vitaminDUg100: num([
+      'vitaminDUg',
+      'vitaminD',
+      'vitaminaD',
+      '维生素D',
+    ], 'vitaminD'),
+    dryResidueMg100: num([
+      'dryResidueMg',
+      'dryResidue',
+      'residuoSeco',
+      '干残渣',
+    ], 'dryResidue'),
     bicarbonateMg100: num([
       'bicarbonateMg',
       'bicarbonate',
       'bicarbonatos',
       '碳酸氢盐',
-    ]),
-    chlorideMg100: num(['chlorideMg', 'chloride', 'cloruros', '氯化物']),
+    ], 'bicarbonate'),
+    chlorideMg100: num([
+      'chlorideMg',
+      'chloride',
+      'cloruros',
+      '氯化物',
+    ], 'chloride'),
     extraNutrients100: extra,
     perDose: perDose,
     doseLabel: str(['doseLabel', 'dose', '每片剂量']),
@@ -721,49 +774,105 @@ Map<String, double> _extraFromJson(Map<String, Object?> flat) {
   return extra;
 }
 
-/// A JSON value that may carry its unit ("200 µg", "2000 IU", "0.2 mg")
-/// converted to the nutrient's canonical unit.
+/// Unit spellings accepted after a number, longest first so `mg`
+/// never reads as `g` and `ml` never truncates the number before it.
+/// Shared by the JSON-string, supplement-scan and text-field paths.
+const _unitAlternation =
+    r'毫克|微克|毫升|千克|公斤|克|升|µg|μg|mcg|ug|mg|kg|ml|cl|dl|iu|ui|grams?|gramos?|gr|g|l';
+
+/// Normalise a unit spelling to one token: g / mg / µg / kg /
+/// ml / cl / dl / l / iu. Null for absent/unknown (already canonical).
+String? _normaliseUnit(String? unit) => switch (unit?.toLowerCase()) {
+  'g' || 'gr' || 'gram' || 'grams' || 'gramo' || 'gramos' || '克' => 'g',
+  'mg' || '毫克' => 'mg',
+  'µg' || 'μg' || 'mcg' || 'ug' || '微克' => 'µg',
+  'kg' || '千克' || '公斤' => 'kg',
+  'ml' || '毫升' => 'ml',
+  'cl' => 'cl',
+  'dl' => 'dl',
+  'l' || '升' => 'l',
+  'iu' || 'ui' => 'iu',
+  _ => null,
+};
+
+/// A JSON value that may carry its unit ("200 µg", "2000 IU", "0.2 mg",
+/// "0.12 g" for a mg field) converted to the nutrient's canonical
+/// unit. Bare numbers are already canonical.
 double? _valueWithUnit(Object? raw, String nutrientId) {
   if (raw is num) return raw.toDouble();
   if (raw is! String) return null;
+  final lowered = raw.trim().toLowerCase();
+  if (lowered.startsWith('trazas') ||
+      lowered.startsWith('trace') ||
+      lowered == '微量') {
+    return 0;
+  }
   final match = RegExp(
-    r'(\d[\d.,]*)\s*(µg|μg|mcg|ug|mg|g|iu|ui)?',
+    '(\\d[\\d.,]*)\\s*($_unitAlternation)?(?![a-zà-ÿ])',
     caseSensitive: false,
   ).firstMatch(raw.trim());
   if (match == null) return null;
   final amount = _parseNumberToken(match.group(1)!);
   if (amount == null) return null;
-  return _convertUnit(amount, match.group(2)?.toLowerCase(), nutrientId);
+  return _convertUnit(amount, match.group(2), nutrientId);
 }
 
 /// Convert [amount] given in [unit] to [nutrientId]'s canonical unit.
 /// IU factors: vitamin D 40 IU = 1 µg, vitamin A 1 IU = 0.3 µg RE,
-/// vitamin E 1 IU = 0.67 mg. Unknown/absent unit = already canonical.
+/// vitamin E 1 IU = 0.67 mg. Volume units convert to the canonical
+/// mL (water), or via 1 ml ≈ 1 g for mass-canonical nutrients.
+/// Unknown/absent unit = already canonical.
 double _convertUnit(double amount, String? unit, String nutrientId) {
   final canonical = nutrientFieldCatalog
       .firstWhere((def) => def.id == nutrientId)
       .unit;
   final isMicro = canonical.startsWith('µg');
-  switch (unit) {
-    case 'iu':
-    case 'ui':
-      if (nutrientId.startsWith('vitaminD')) return amount / 40;
-      if (nutrientId == 'vitaminAPreformed') return amount * 0.3;
-      if (nutrientId == 'vitaminE') return amount * 0.67;
-      return amount;
-    case 'µg':
-    case 'μg':
-    case 'mcg':
-    case 'ug':
-      return isMicro ? amount : amount / 1000;
-    case 'mg':
-      return isMicro ? amount * 1000 : amount;
-    case 'g':
-      if (isMicro) return amount * 1000000;
-      return canonical == 'mg' ? amount * 1000 : amount;
-    default:
-      return amount;
+  final isMg = canonical.startsWith('mg');
+  final isGram = canonical == 'g';
+  final isMl = canonical == 'mL';
+  // Grams represented by [amount] in a mass unit, or null.
+  double? grams = switch (_normaliseUnit(unit)) {
+    'µg' => amount / 1000000,
+    'mg' => amount / 1000,
+    'g' => amount,
+    'kg' => amount * 1000,
+    _ => null,
+  };
+  final millilitres = switch (_normaliseUnit(unit)) {
+    'ml' => amount,
+    'cl' => amount * 10,
+    'dl' => amount * 100,
+    'l' => amount * 1000,
+    _ => null,
+  };
+  // Same unit as canonical: no conversion, and no float round-trip
+  // ("锌3.97mg" must stay 3.97, not 3.9700000000000006).
+  final normalised = _normaliseUnit(unit);
+  if ((normalised == 'mg' && isMg) ||
+      (normalised == 'g' && isGram) ||
+      (normalised == 'µg' && isMicro) ||
+      (normalised == 'ml' && isMl)) {
+    return amount;
   }
+  // Snap binary float noise from the scaling (0.12 g -> 120 mg).
+  double snap(double v) => double.parse(v.toStringAsPrecision(12));
+  if (millilitres != null) {
+    if (isMl) return snap(millilitres);
+    grams = millilitres; // 1 ml ≈ 1 g for label purposes.
+  }
+  if (grams != null) {
+    if (isMicro) return snap(grams * 1000000);
+    if (isMg) return snap(grams * 1000);
+    if (isGram) return snap(grams);
+    if (isMl) return snap(grams); // mass given for a volume nutrient: 1 g ≈ 1 ml.
+    return amount;
+  }
+  if (_normaliseUnit(unit) == 'iu') {
+    if (nutrientId.startsWith('vitaminD')) return amount / 40;
+    if (nutrientId == 'vitaminAPreformed') return amount * 0.3;
+    if (nutrientId == 'vitaminE') return amount * 0.67;
+  }
+  return amount;
 }
 
 double? _toDouble(Object? value) {
@@ -1020,7 +1129,12 @@ const _supplementAliases = <String, List<String>>{
     'polyunsaturated fat',
     'polyunsaturated',
   ],
-  'linoleicAcid': ['亚油酸', 'ácido linoleico', 'acido linoleico', 'linoleic acid'],
+  'linoleicAcid': [
+    '亚油酸',
+    'ácido linoleico',
+    'acido linoleico',
+    'linoleic acid',
+  ],
   'alphaLinolenicAcid': [
     'α-亚麻酸',
     'a-亚麻酸',
@@ -1034,6 +1148,7 @@ const _supplementAliases = <String, List<String>>{
     'zuccheri aggiunti',
     'azúcares añadidos',
     'added sugars',
+    'added sugar',
     '添加糖',
   ],
 };
@@ -1093,7 +1208,16 @@ Map<String, double> _scanSupplementNutrients(String lower) {
             alias != '水' ||
             !((at > 0 && text[at - 1] == '碳') ||
                 (end < text.length && text[end] == '化'));
-        if (beforeOk && afterOk && digitAfterOk && waterOk) {
+        // "维生素D25µg" is generic vitamin D with a glued 25 µg
+        // value, not D2 with 5 µg: a D2/D3 alias immediately
+        // followed by another digit is the generic-D mention plus
+        // its amount, so the split alias must not claim it. (A real
+        // D2/D3 mention has a separator before its amount.)
+        final splitDigitOk =
+            (entry.key != 'vitaminD2' && entry.key != 'vitaminD3') ||
+            end >= text.length ||
+            !RegExp(r'[0-9]').hasMatch(text[end]);
+        if (beforeOk && afterOk && digitAfterOk && waterOk && splitDigitOk) {
           aliases.add((at, end, entry.key));
         }
         from = at + 1;
@@ -1112,10 +1236,12 @@ Map<String, double> _scanSupplementNutrients(String lower) {
     if (!inside) keptAliases.add(alias);
   }
 
-  // Number tokens with optional unit.
+  // Number tokens with optional unit. The unit table includes
+  // ml/cl/dl/l (water) and the digit lookahead stops backtracking
+  // from truncating "500ml" to a bare "50".
   final tokens = <_NumberToken>[];
   final tokenPattern = RegExp(
-    r'(?<![a-zà-ÿ0-9.,])(\d[\d.,]*)\s*(µg|mcg|ug|mg|g|iu|ui|%)?(?![a-zà-ÿ])',
+    '(?<![a-zà-ÿ0-9.,])(\\d[\\d.,]*)\\s*($_unitAlternation|%)?(?![a-zà-ÿ0-9])',
   );
   for (final match in tokenPattern.allMatches(text)) {
     final amount = _parseNumberToken(match.group(1)!);
@@ -1141,7 +1267,7 @@ Map<String, double> _scanSupplementNutrients(String lower) {
   for (final alias in keptAliases) {
     final rest = text.substring(alias.$2);
     final glued = RegExp(
-      r'^(\d[\d.,]*)\s*(µg|mcg|ug|mg|g|iu|ui)(?![a-zà-ÿ])',
+      '^(\\d[\\d.,]*)\\s*($_unitAlternation)(?![a-zà-ÿ0-9])',
     ).firstMatch(rest);
     if (glued == null) continue;
     final amount = _parseNumberToken(glued.group(1)!);
@@ -1265,6 +1391,67 @@ double? _scanAlcoholRow(String lower) {
   return null;
 }
 
+/// Catalog nutrientId (canonical unit source) for each dedicated
+/// text field, so a unit suffix converts instead of being dropped:
+/// "钙 0.12g" is 120 mg, "盐 500mg" is 0.5 g.
+const _textFieldNutrientIds = <String, String>{
+  'carbohydrates': 'carbohydrates',
+  'sugars': 'sugars',
+  'fat': 'fat',
+  'saturatedFat': 'saturatedFat',
+  'transFat': 'transFat',
+  'fiber': 'fibre',
+  'protein': 'protein',
+  'salt': 'salt',
+  'sodiumMg': 'sodium',
+  'potassiumMg': 'potassium',
+  'calciumMg': 'calcium',
+  'magnesiumMg': 'magnesium',
+  'phosphorusMg': 'phosphorus',
+  'ironMg': 'iron',
+  'zincMg': 'zinc',
+  'cholesterolMg': 'cholesterol',
+  'vitaminCMg': 'vitaminC',
+  'dryResidueMg': 'dryResidue',
+  'bicarbonateMg': 'bicarbonate',
+  'chlorideMg': 'chloride',
+};
+
+/// True when the [label] occurrence at [start] in [text] (already
+/// lower-cased) is merely the tail of a longer label belonging to a
+/// different nutrient — 糖 inside 添加糖 (added sugars, not total
+/// sugars), 脂肪 inside 饱和脂肪/单不饱和脂肪， "sugars" inside
+/// "added sugars". The longer label's own scan claims that value;
+/// the shorter field must not also take it.
+bool _isTailOfLongerLabel(String text, int start, String label, String key) {
+  final ownerId = _textFieldNutrientIds[key] ?? key;
+  bool tailOf(String longer, String longerOwnerId) {
+    final l = longer.toLowerCase();
+    return l.length > label.length &&
+        l.endsWith(label) &&
+        longerOwnerId != ownerId &&
+        start >= l.length - label.length &&
+        text.substring(
+              start - (l.length - label.length),
+              start + label.length,
+            ) ==
+            l;
+  }
+
+  for (final entry in _textLabels.entries) {
+    final entryOwner = _textFieldNutrientIds[entry.key] ?? entry.key;
+    for (final longer in entry.value) {
+      if (tailOf(longer, entryOwner)) return true;
+    }
+  }
+  for (final entry in _supplementAliases.entries) {
+    for (final longer in entry.value) {
+      if (tailOf(longer, entry.key)) return true;
+    }
+  }
+  return false;
+}
+
 ParsedNutritionLabel _parseText(String input) {
   final warnings = <String>[];
   final lower = input.toLowerCase();
@@ -1299,12 +1486,17 @@ ParsedNutritionLabel _parseText(String input) {
   // "Cloruros (Cl) . .29,2"), and the value sometimes lands alone on
   // the line before or after its name ("68.1\nCalcio (Ca).").
   final lines = lower.split('\n');
-  double? loneNumberOnLine(String line) {
+  // A lone value line, with its unit suffix when written ("0.12g"
+  // under a calcium heading is 120 mg, not 0.12 mg). A lone
+  // percentage is an NRV figure, never an amount.
+  (double, String?)? loneNumberOnLine(String line) {
     final match = RegExp(
-      r'^[\s.·•…\-–—:=<>~≈]*(trazas|trace|微量|\d[\d.,]*)'
-      r'[\s.·•…\-–—:=<>~≈]*(?:mg|g|µg|ug)?[\s.·•…]*$',
+      '^[\\s.·•…\\-–—:=<>~≈]*(trazas|trace|微量|\\d[\\d.,]*)'
+      '[\\s.·•…\\-–—:=<>~≈]*($_unitAlternation|%)?[\\s.·•…]*\$',
     ).firstMatch(line.trim());
-    return match == null ? null : _parseNumberToken(match.group(1)!);
+    if (match == null || match.group(2) == '%') return null;
+    final amount = _parseNumberToken(match.group(1)!);
+    return amount == null ? null : (amount, match.group(2));
   }
 
   // Parent/sub-row structure of EU labels: sugars is a sub-row of
@@ -1379,21 +1571,33 @@ ParsedNutritionLabel _parseText(String input) {
 
   double? field(String key) {
     final parentKey = parentOfSubRow[key];
+    final nutrientId = _textFieldNutrientIds[key]!;
+    double convert((double, String?) value) =>
+        _convertUnit(value.$1, value.$2, nutrientId);
     for (final label in _textLabels[key]!) {
       // Number (or "trazas") right after the label, allowing :, =, <, ~,
       // leader dots/bullets, "de los cuales" remnants and OCR spacing.
       // The lookahead stops plain "grasas" from stealing the
       // saturated-fat value, and "sal" from matching inside other words.
       // Separators only between label and number, so a missing value
-      // cannot steal the next nutrient's number.
+      // cannot steal the next nutrient's number. The unit suffix is
+      // captured and converted ("钙 0.12g" → 120 mg); a % suffix is an
+      // NRV figure, not an amount, and is skipped.
       final pattern = RegExp(
         '${RegExp.escape(label)}(?![a-záéíóúñç])'
         r'(?:\s*\([^)]*\))?(?:\s*a\s*\d+\s*°?c)?(?:\s*de los cuales)?'
         r'[\s.·•…\-–—:=<>~≈]*'
-        r'(trazas|trace|微量|\d[\d.,]*)',
+        '(trazas|trace|微量|\\d[\\d.,]*)\\s*($_unitAlternation|%)?(?![a-zà-ÿ0-9])',
       );
       for (final match in pattern.allMatches(lower)) {
-        final valueStart = match.end - match.group(1)!.length;
+        if (_isTailOfLongerLabel(lower, match.start, label, key)) {
+          continue; // e.g. 糖 inside 添加糖: not total sugars.
+        }
+        if (match.group(2) == '%') continue;
+        final valueStart =
+            // lastIndexOf: a parenthetical "(100g)" before the value
+            // may contain the same digits; the value itself is last.
+            match.start + match.group(0)!.lastIndexOf(match.group(1)!);
         final crossesLine = lower
             .substring(match.start, valueStart)
             .contains('\n');
@@ -1402,17 +1606,33 @@ ParsedNutritionLabel _parseText(String input) {
             parentClaimsValue(parentKey, valueStart)) {
           continue; // Loose value belongs to the pending parent row.
         }
-        return _parseNumberToken(match.group(1)!);
+        final amount = _parseNumberToken(match.group(1)!);
+        if (amount == null) continue;
+        return convert((amount, match.group(2)));
       }
-      // Value alone on the line before/after the name line.
+      // Value alone on the line before/after the name line. The name
+      // occurrence must not be the tail of a longer label either
+      // （添加糖 on its own line is not the total-sugars row).
+      bool lineHasLabel(int i) {
+        var from = 0;
+        while (true) {
+          final at = lines[i].indexOf(label, from);
+          if (at < 0) return false;
+          if (!_isTailOfLongerLabel(lower, lineStarts[i] + at, label, key)) {
+            return true;
+          }
+          from = at + 1;
+        }
+      }
+
       for (var i = 0; i < lines.length; i++) {
-        if (!lines[i].contains(label)) continue;
+        if (!lineHasLabel(i)) continue;
         if (i > 0) {
           final before = loneNumberOnLine(lines[i - 1]);
           if (before != null &&
               !(parentKey != null &&
                   parentClaimsValue(parentKey, lineStarts[i - 1]))) {
-            return before;
+            return convert(before);
           }
         }
         if (i + 1 < lines.length) {
@@ -1420,7 +1640,7 @@ ParsedNutritionLabel _parseText(String input) {
           if (after != null &&
               !(parentKey != null &&
                   parentClaimsValue(parentKey, lineStarts[i + 1]))) {
-            return after;
+            return convert(after);
           }
         }
         // Parent row whose value landed after its sub-row label
@@ -1428,7 +1648,7 @@ ParsedNutritionLabel _parseText(String input) {
         if (subRowsOfParent.containsKey(key)) {
           for (var j = i + 1; j < lines.length && j <= i + 3; j++) {
             final lone = loneNumberOnLine(lines[j]);
-            if (lone != null) return lone;
+            if (lone != null) return convert(lone);
             if (!isSubRowLine(lines[j], key)) break;
           }
         }
@@ -1572,15 +1792,9 @@ ParsedNutritionLabel _parseText(String input) {
     if (scaledAny) warnings.add('标签为 mg/L，已除以10换算为每100ml');
   }
 
-  // Sodium on EU labels is sometimes in grams; a value under 10 with a
-  // "g" right after it is grams, convert to mg.
-  var sodiumMg = values['sodiumMg'];
-  if (sodiumMg != null && sodiumMg < 10) {
-    final sodiumGram = RegExp(
-      r'(?:sodio|sodium|钠)\s*[:=]?\s*\d[\d.,]*\s*g\b',
-    ).hasMatch(lower);
-    if (sodiumGram) sodiumMg = sodiumMg * 1000;
-  }
+  // Sodium given in grams ("sodio 0,4 g") is already converted to
+  // mg by field()'s unit-suffix handling, like every other field.
+  final sodiumMg = values['sodiumMg'];
 
   // Plausibility gate on the final per-100 values (after serving /
   // per-litre scaling): no macro or alcohol can exceed 100 g/100 g.

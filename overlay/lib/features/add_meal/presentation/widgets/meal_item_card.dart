@@ -3,6 +3,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
+import 'package:opennutritracker/core/data/data_source/recipe_data_source.dart';
+import 'package:opennutritracker/core/domain/usecase/delete_recipe_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/meal_value_unit_text.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -52,12 +54,49 @@ class MealItemCard extends StatelessWidget {
     this.onDeleted,
   });
 
+  /// What deleting this card can actually reach (audit 2026-12-22
+  /// §8 fake deletes): a recipe card must delete the recipe itself,
+  /// not the custom box; an own entry surviving only as a history /
+  /// favourite snapshot has no template to delete and must say so
+  /// instead of pretending. Existence is checked against the boxes
+  /// at build time, so after a template is deleted and the list
+  /// refreshes, the resurfacing snapshot card switches to the
+  /// explicit not-deletable state. When the data sources are not
+  /// wired (widget tests, early startup) the previous behaviour —
+  /// own entries deletable — is kept.
+  _OwnMealDeleteState get _deleteState {
+    if (!isDeletableOwnMeal(mealEntity)) {
+      return _OwnMealDeleteState.notOwn;
+    }
+    if (mealEntity.source == MealSourceEntity.recipe) {
+      final code = mealEntity.code;
+      if (code == null) return _OwnMealDeleteState.snapshotOnly;
+      if (!locator.isRegistered<RecipeDataSource>()) {
+        return _OwnMealDeleteState.deletableRecipe;
+      }
+      return locator<RecipeDataSource>().getRecipeById(code) != null
+          ? _OwnMealDeleteState.deletableRecipe
+          : _OwnMealDeleteState.snapshotOnly;
+    }
+    if (!locator.isRegistered<CustomMealDataSource>()) {
+      return _OwnMealDeleteState.deletableTemplate;
+    }
+    final key = mealEntity.code ?? mealEntity.name ?? '';
+    final exists = locator<CustomMealDataSource>().getAllCustomMeals().any(
+      (m) => (m.code ?? m.name) == key,
+    );
+    return exists
+        ? _OwnMealDeleteState.deletableTemplate
+        : _OwnMealDeleteState.snapshotOnly;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     final accent = Theme.of(context).colorScheme.primary;
     final isRecipe = mealEntity.source == MealSourceEntity.recipe;
+    final deleteState = _deleteState;
     // Colored emoji is reserved for FDC base-food items where the head
     // noun reliably identifies the food ("Milk, fluid, nonfat..." → milk).
     // OFF products are branded, so a head-noun match would often be
@@ -70,10 +109,15 @@ class MealItemCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Dimens.spacing8),
       child: GestureDetector(
-        // Long press an own entry to delete it (GY 2026-12-22 23:25).
-        onLongPress: isDeletableOwnMeal(mealEntity)
-            ? () => _confirmDelete(context)
-            : null,
+        // Long press an own entry to delete it (GY 2026-12-22 23:25);
+        // a snapshot-only own entry explains why it cannot be deleted.
+        onLongPress: switch (deleteState) {
+          _OwnMealDeleteState.notOwn => null,
+          _OwnMealDeleteState.snapshotOnly => () => _showSnapshotOnlyDialog(
+            context,
+          ),
+          _ => () => _confirmDelete(context, deleteState),
+        },
         child: AppCard(
           onTap: () => _onItemPressed(context),
           padding: const EdgeInsets.all(Dimens.spacing12),
@@ -118,15 +162,31 @@ class MealItemCard extends StatelessWidget {
                 meal: mealEntity,
                 semanticsIdentifier: favouriteSemanticsIdentifier,
               ),
-              if (isDeletableOwnMeal(mealEntity))
+              if (deleteState != _OwnMealDeleteState.notOwn)
                 PopupMenuButton<String>(
                   key: const Key('own-meal-menu'),
                   icon: Icon(Icons.more_vert_rounded, color: palette.textMuted),
                   onSelected: (value) {
-                    if (value == 'delete') _confirmDelete(context);
+                    if (value == 'delete') {
+                      _confirmDelete(context, deleteState);
+                    }
                   },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'delete', child: Text('删除我的条目')),
+                  itemBuilder: (context) => [
+                    if (deleteState == _OwnMealDeleteState.snapshotOnly)
+                      const PopupMenuItem<String>(
+                        value: 'snapshot-only',
+                        enabled: false,
+                        child: Text('仅历史/收藏快照，无模板可删'),
+                      )
+                    else
+                      PopupMenuItem<String>(
+                        value: 'delete',
+                        child: Text(
+                          deleteState == _OwnMealDeleteState.deletableRecipe
+                              ? '删除食谱'
+                              : '删除我的条目',
+                        ),
+                      ),
                   ],
                 ),
               Semantics(
@@ -150,16 +210,30 @@ class MealItemCard extends StatelessWidget {
     );
   }
 
-  /// Delete this own-library entry after confirmation. Diary
-  /// records are snapshots and stay untouched (GY 2026-12-22 23:25).
-  Future<void> _confirmDelete(BuildContext context) async {
+  /// Delete this own entry after confirmation: the recipe itself
+  /// for a recipe card, the custom-box template otherwise. Diary
+  /// records are snapshots and stay untouched (GY 2026-12-22
+  /// 23:25) — the wording says a logged/starred snapshot may still
+  /// surface afterwards, so the delete never looks fake when it
+  /// does (audit §8).
+  Future<void> _confirmDelete(
+    BuildContext context,
+    _OwnMealDeleteState deleteState,
+  ) async {
+    final isRecipe = deleteState == _OwnMealDeleteState.deletableRecipe;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('删除我的条目？'),
+        title: Text(isRecipe ? '删除食谱？' : '删除我的条目？'),
         content: Text(
-          '「${mealEntity.name ?? ''}」将从我的食物库删除。'
-          '日记里已记录的条目不受影响。',
+          isRecipe
+              ? '「${mealEntity.name ?? ''}」食谱本体将删除。'
+                    '日记里已记录的条目不受影响；'
+                    '若已收藏，收藏中会保留最后快照。'
+              : '「${mealEntity.name ?? ''}」将从我的食物库删除模板。'
+                    '日记里已记录的条目不受影响；'
+                    '若曾记录或收藏，搜索/最近/收藏中仍可能以快照出现，'
+                    '快照无模板可删。',
         ),
         actions: [
           TextButton(
@@ -175,10 +249,41 @@ class MealItemCard extends StatelessWidget {
       ),
     );
     if (confirmed != true) return;
-    await locator<CustomMealDataSource>().deleteCustomMeal(
-      mealEntity.code ?? mealEntity.name ?? '',
-    );
+    if (isRecipe) {
+      final code = mealEntity.code ?? '';
+      if (locator.isRegistered<DeleteRecipeUseCase>()) {
+        await locator<DeleteRecipeUseCase>().delete(code);
+      } else {
+        await locator<RecipeDataSource>().deleteRecipe(code);
+      }
+    } else {
+      await locator<CustomMealDataSource>().deleteCustomMeal(
+        mealEntity.code ?? mealEntity.name ?? '',
+      );
+    }
     onDeleted?.call();
+  }
+
+  /// Explicit not-deletable state for an own entry that survives
+  /// only as a history/favourite snapshot (audit §8).
+  Future<void> _showSnapshotOnlyDialog(BuildContext context) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('无模板可删'),
+        content: Text(
+          '「${mealEntity.name ?? ''}」只剩日记/收藏里的快照，'
+          '我的食物库里没有它的模板，所以没有可删的模板。'
+          '日记记录不会被删除；收藏可在星标处取消。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildThumbnail(
@@ -228,11 +333,29 @@ class MealItemCard extends StatelessWidget {
     bool isRecipe,
   ) {
     if (isRecipe) {
-      return _labelChip(
-        context,
-        S.of(context).additionalInfoLabelRecipe,
-        background: accent.withValues(alpha: 0.16),
-        foreground: accent,
+      // A recipe is the user's own entry too: show 我的 beside the
+      // recipe chip so the badge matches its deletability (§9).
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: _labelChip(
+              context,
+              '我的',
+              background: accent,
+              foreground: Theme.of(context).colorScheme.onPrimary,
+            ),
+          ),
+          const SizedBox(width: Dimens.spacing8),
+          Flexible(
+            child: _labelChip(
+              context,
+              S.of(context).additionalInfoLabelRecipe,
+              background: accent.withValues(alpha: 0.16),
+              foreground: accent,
+            ),
+          ),
+        ],
       );
     }
 
@@ -353,4 +476,12 @@ class MealItemCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// See [MealItemCard._deleteState].
+enum _OwnMealDeleteState {
+  notOwn,
+  deletableTemplate,
+  deletableRecipe,
+  snapshotOnly,
 }

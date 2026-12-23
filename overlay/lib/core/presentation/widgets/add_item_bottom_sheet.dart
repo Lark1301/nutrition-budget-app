@@ -35,6 +35,12 @@ class AddItemBottomSheet extends StatefulWidget {
 }
 
 class _AddItemBottomSheetState extends State<AddItemBottomSheet> {
+  /// Recent cards whose own template/recipe was deleted from this
+  /// sheet. The intake history behind them is untouched, but the
+  /// card the user just deleted must not linger tappable in the
+  /// open sheet (audit 2026-12-22 §8); reopening the sheet shows
+  /// the history snapshot again, then explicitly not deletable.
+  final Set<String> _removedRecentIntakeIds = {};
   // The two top entries behave identically: both jump straight to
   // their add screen. "Add food" opens the suggested meal type (or
   // the one the time of day suggests); the meal tiles below remain
@@ -293,7 +299,11 @@ class _AddItemBottomSheetState extends State<AddItemBottomSheet> {
         // getRecentIntake() already returns the most-recent *unique* foods
         // (the data source dedupes by meal), so take the first few for quick
         // re-logging. Tapping a card opens its detail pre-filled.
-        final recent = intakes.take(4).toList();
+        final recent = intakes
+            .where((i) => !_removedRecentIntakeIds.contains(i.id))
+            .take(4)
+            .toList();
+        if (recent.isEmpty) return const SizedBox.shrink();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -314,6 +324,8 @@ class _AddItemBottomSheetState extends State<AddItemBottomSheet> {
                 usesImperialUnits: widget.usesImperialUnits,
                 favouriteSemanticsIdentifier:
                     'add-item-recent-favourite-${index + 1}',
+                onDeleted: () =>
+                    setState(() => _removedRecentIntakeIds.add(intake.id)),
               ),
             const Divider(indent: 16, endIndent: 16),
           ],

@@ -785,7 +785,9 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
       context: context,
       builder: (context) => const DeleteDialog(),
     );
-    if (shouldDeleteIntake != null) {
+    // DeleteDialog: confirm pops true, cancel pops null (verified
+    // upstream); == true so a future false-on-cancel cannot delete.
+    if (shouldDeleteIntake == true) {
       widget.onDeleteIntake(intakeEntity, day);
     }
   }
@@ -812,7 +814,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
         context: context,
         builder: (context) => const DeleteDialog(),
       );
-      if (shouldDelete != null) {
+      if (shouldDelete == true) {
         widget.onDeleteActivity(activityEntity, day);
       }
     } else {

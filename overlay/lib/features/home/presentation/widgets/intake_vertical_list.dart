@@ -411,7 +411,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                           context: context,
                           builder: (context) => const DeleteDialog(),
                         );
-                        if (shouldDelete != null) {
+                        if (shouldDelete == true) {
                           widget.onDeleteIntakeCallback(
                             intakeEntity,
                             widget.trackedDayEntity,

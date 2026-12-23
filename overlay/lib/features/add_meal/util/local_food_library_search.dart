@@ -456,30 +456,143 @@ bool isOwnCustomMeal(MealEntity meal) =>
         meal.source == MealSourceEntity.recipe) &&
     !(meal.code?.startsWith('library:') ?? false);
 
+/// The library original behind a `library:<name>` code, or null when
+/// the library no longer carries that entry. Exact-name lookup, not
+/// a search: a search's top-10 cut must not make an original look
+/// missing (or a copy look like the original).
+MealEntity? libraryOriginalForCode(String code) {
+  if (!code.startsWith('library:')) return null;
+  final name = code.substring('library:'.length);
+  for (final entry in foodLibraryPhaseA) {
+    if (entry.nameZh == name) return mealFromFoodLibraryEntry(entry);
+  }
+  return null;
+}
+
+/// True when a library-coded [meal] differs from the library
+/// [original] in anything the user could have edited: name/brands,
+/// serving, any nutrient value (null vs 0 counts — clearing a wrong
+/// field is an edit), the extra-nutrient map, or the estimated
+/// marks. Audit 2026-12-22 §1: the old rescue compared completeness
+/// only, so a copy that merely corrected a value, dropped a wrong
+/// field or changed a mark (completeness equal or lower) was
+/// swallowed by search and had no delete entry. An unedited copy
+/// (a history/favourite snapshot of the original itself) compares
+/// equal on every field and still deduplicates away.
+bool isModifiedLibraryCopy(MealEntity meal, MealEntity original) {
+  if (meal.name != original.name ||
+      meal.brands != original.brands ||
+      meal.thumbnailImageUrl != original.thumbnailImageUrl ||
+      meal.mainImageUrl != original.mainImageUrl ||
+      meal.url != original.url ||
+      meal.mealQuantity != original.mealQuantity ||
+      meal.mealUnit != original.mealUnit ||
+      meal.servingQuantity != original.servingQuantity ||
+      meal.servingUnit != original.servingUnit ||
+      meal.servingSize != original.servingSize) {
+    return true;
+  }
+  final a = meal.nutriments;
+  final b = original.nutriments;
+  final slotsA = <double?>[
+    a.energyKcal100,
+    a.carbohydrates100,
+    a.fat100,
+    a.proteins100,
+    a.sugars100,
+    a.saturatedFat100,
+    a.fiber100,
+    a.monounsaturatedFat100,
+    a.polyunsaturatedFat100,
+    a.transFat100,
+    a.cholesterol100,
+    a.sodium100,
+    a.salt100,
+    a.potassium100,
+    a.magnesium100,
+    a.calcium100,
+    a.iron100,
+    a.zinc100,
+    a.phosphorus100,
+    a.vitaminA100,
+    a.vitaminC100,
+    a.vitaminD100,
+    a.vitaminB6100,
+    a.vitaminB12100,
+    a.niacin100,
+    a.dryResidue100,
+    a.bicarbonate100,
+    a.chloride100,
+  ];
+  final slotsB = <double?>[
+    b.energyKcal100,
+    b.carbohydrates100,
+    b.fat100,
+    b.proteins100,
+    b.sugars100,
+    b.saturatedFat100,
+    b.fiber100,
+    b.monounsaturatedFat100,
+    b.polyunsaturatedFat100,
+    b.transFat100,
+    b.cholesterol100,
+    b.sodium100,
+    b.salt100,
+    b.potassium100,
+    b.magnesium100,
+    b.calcium100,
+    b.iron100,
+    b.zinc100,
+    b.phosphorus100,
+    b.vitaminA100,
+    b.vitaminC100,
+    b.vitaminD100,
+    b.vitaminB6100,
+    b.vitaminB12100,
+    b.niacin100,
+    b.dryResidue100,
+    b.bicarbonate100,
+    b.chloride100,
+  ];
+  for (var i = 0; i < slotsA.length; i++) {
+    if (slotsA[i] != slotsB[i]) return true;
+  }
+  final extraA = a.extraNutrients100 ?? const <String, double>{};
+  final extraB = b.extraNutrients100 ?? const <String, double>{};
+  if (extraA.length != extraB.length) return true;
+  for (final e in extraA.entries) {
+    if (extraB[e.key] != e.value) return true;
+  }
+  final marksA = (a.estimatedNutrientIds ?? const <String>[]).toSet();
+  final marksB = (b.estimatedNutrientIds ?? const <String>[]).toSet();
+  return marksA.length != marksB.length || !marksA.containsAll(marksB);
+}
+
 /// Origin badge for search results (GY 2026-12-22 23:25: own vs
 /// library must be obvious at a glance). '我的' for the user's own
-/// entries — including a supplemented library copy saved before the
-/// edit-mints-new-identity fix (library code, more complete than the
-/// library original) — '食物库' for library originals, null for
+/// entries — including a library copy saved before the
+/// edit-mints-new-identity fix (library code, but modified against
+/// the library original at any completeness, audit §1) — '食物库'
+/// for library originals and their unedited snapshots, null for
 /// remote products (they carry their database chip already).
 String? mealOriginBadge(MealEntity meal) {
   final code = meal.code ?? '';
   if (code.startsWith('library:')) {
-    final name = code.substring('library:'.length);
-    final original = searchLocalFoodLibrary(
-      name,
-    ).where((l) => l.code == code).firstOrNull;
-    if (original != null &&
-        mealNutrientCompleteness(meal) > mealNutrientCompleteness(original)) {
-      return '我的';
-    }
-    return '食物库';
+    final original = libraryOriginalForCode(code);
+    // The library no longer carries this entry, so a library-coded
+    // meal can only be the user's surviving copy.
+    if (original == null) return '我的';
+    return isModifiedLibraryCopy(meal, original) ? '我的' : '食物库';
   }
   if (isOwnCustomMeal(meal)) return '我的';
   return null;
 }
 
-/// Whether [meal] is a deletable own-library entry (custom box).
+/// Whether [meal] is the user's own entry and so carries the delete
+/// menu. The card still verifies a template/recipe actually exists
+/// before offering deletion: a snapshot-only own entry (history or
+/// favourite, template already gone) is explicitly not deletable
+/// there instead of fake-deleting (audit 2026-12-22 §8).
 bool isDeletableOwnMeal(MealEntity meal) => mealOriginBadge(meal) == '我的';
 
 /// Search-result order (GY 2026-12-22, delivery gate 22:28): the
@@ -492,19 +605,22 @@ List<MealEntity> ownMealsFirst({
   required List<MealEntity> candidates,
   required List<MealEntity> library,
 }) {
-  // Rescue (GY 2026-12-22 23:21): a supplemented copy saved before
-  // the edit-mints-new-identity fix still carries the library code
-  // in the custom box. Candidates only ever hold library-coded
-  // meals from the custom box / intake history, never the library
-  // itself (that is [library]); one more complete than the library
-  // original is the user's supplemented version and counts as own,
-  // ranked by completeness with the original second. An unedited
-  // history copy (no more complete) stays a duplicate and drops.
+  // Rescue (GY 2026-12-22 23:21; audit §1): a copy saved before the
+  // edit-mints-new-identity fix still carries the library code in
+  // the custom box. Candidates only ever hold library-coded meals
+  // from the custom box / intake history, never the library itself
+  // (that is [library]); one modified against the library original
+  // — supplemented, corrected, field dropped or mark changed, at
+  // ANY completeness — is the user's version and counts as own,
+  // with the original kept beside it. An unedited history copy
+  // stays a duplicate and drops.
   bool isRescuedLibraryCopy(MealEntity m) {
     if (!(m.code?.startsWith('library:') ?? false)) return false;
-    final original = library.where((l) => l.code == m.code).firstOrNull;
+    final original =
+        library.where((l) => l.code == m.code).firstOrNull ??
+        libraryOriginalForCode(m.code!);
     if (original == null) return true;
-    return mealNutrientCompleteness(m) > mealNutrientCompleteness(original);
+    return isModifiedLibraryCopy(m, original);
   }
 
   bool isOwn(MealEntity m) => isOwnCustomMeal(m) || isRescuedLibraryCopy(m);
@@ -518,7 +634,7 @@ List<MealEntity> ownMealsFirst({
   final own = candidates.where(isOwn).where(freshOwn).toList();
   final lib = library.where(freshLib).toList();
   // Unedited library-coded history copies duplicate the library
-  // original below; only supplemented ones (rescued above) show.
+  // original below; only modified ones (rescued above) show.
   final rest = candidates
       .where((m) => !isOwn(m))
       .where((m) => !(m.code?.startsWith('library:') ?? false))

@@ -40,13 +40,31 @@ double _toCanonical(double v, String from, String canonical) {
   return v;
 }
 
+/// Catalog values as the form displays them. Storage keeps vitaminD
+/// as the unspecified remainder only (D2/D3 in extra), but the parent
+/// field shows the TOTAL (remainder + D2 + D3) — filling it with the
+/// bare remainder made the capture step clamp a remainder smaller
+/// than the split to 0 and lose it (audit 2026-12-22 §12). An explicit
+/// preformed vitamin A held only in extra (food-library entries) is
+/// shown too; the catalog mapping would otherwise overwrite it with
+/// the null legacy slot.
+Map<String, double?> _displayValues(MealNutrimentsEntity n) {
+  final values = nutrientValuesFromEntity(n);
+  final dParts = [values['vitaminD'], values['vitaminD2'], values['vitaminD3']];
+  if (dParts.any((v) => v != null)) {
+    values['vitaminD'] = dParts.fold<double>(0, (sum, v) => sum + (v ?? 0));
+  }
+  values['vitaminAPreformed'] ??= n.extraNutrients100?['vitaminAPreformed'];
+  return values;
+}
+
 Map<String, TextEditingController> createNutrientControllers(
   MealNutrimentsEntity? initial,
 ) {
   nutrientEntryUnits.clear();
   final values = initial == null
       ? const <String, double?>{}
-      : nutrientValuesFromEntity(initial);
+      : _displayValues(initial);
   return {
     for (final def in nutrientFieldCatalog)
       def.id: TextEditingController(text: formatNutrientValue(values[def.id])),
@@ -68,7 +86,7 @@ void fillNutrientControllers(
   MealNutrimentsEntity n,
 ) {
   nutrientEntryUnits.clear();
-  final values = nutrientValuesFromEntity(n);
+  final values = _displayValues(n);
   for (final def in nutrientFieldCatalog) {
     controllers[def.id]?.text = formatNutrientValue(values[def.id]);
   }
@@ -97,11 +115,18 @@ Map<String, double?> readNutrientControllers(
         }(),
   };
   // Parent shows the total; storage keeps only the unspecified
-  // remainder so D2/D3 are never counted twice.
+  // remainder so D2/D3 are never counted twice. A parent value
+  // SMALLER than the split cannot be a total containing it, so it is
+  // the unspecified remainder itself and is kept, never dropped
+  // (audit 2026-12-22 §12: remainder < split was clamped away).
   final dSplit = (values['vitaminD2'] ?? 0) + (values['vitaminD3'] ?? 0);
   if (dSplit > 0 && values['vitaminD'] != null) {
-    final rest = values['vitaminD']! - dSplit;
-    values['vitaminD'] = rest > 0 ? rest : null;
+    final total = values['vitaminD']!;
+    values['vitaminD'] = total > dSplit
+        ? total - dSplit
+        : total < dSplit
+        ? total
+        : null;
   }
   return values;
 }
@@ -173,19 +198,31 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   Set<String> get excludeIds => widget.excludeIds;
   String? get helperText => widget.helperText;
 
+  /// Salt and sodium are one quantity in two units (salt = sodium
+  /// x 2.5): marking either as estimated marks both, otherwise the
+  /// unmarked twin was judged as measured (audit 2026-12-22 §12).
+  static Set<String> _linkSaltSodium(Set<String> ids) {
+    final out = {...ids};
+    if (out.contains('salt') || out.contains('sodium')) {
+      out.addAll(const ['salt', 'sodium']);
+    }
+    return out;
+  }
+
   @override
   void initState() {
     super.initState();
-    _estimatedIds = {...widget.estimatedIds};
+    _estimatedIds = _linkSaltSodium(widget.estimatedIds);
   }
 
   @override
   void didUpdateWidget(NutrientGroupsForm oldWidget) {
     super.didUpdateWidget(oldWidget);
     // External refill (paste parse / reopened meal) replaces marks.
+    final incoming = _linkSaltSodium(widget.estimatedIds);
     if (oldWidget.estimatedIds != widget.estimatedIds &&
-        !_sameSet(_estimatedIds, widget.estimatedIds)) {
-      _estimatedIds = {...widget.estimatedIds};
+        !_sameSet(_estimatedIds, incoming)) {
+      _estimatedIds = incoming;
       _restsCaptured = false; // external refill: recapture remainders
     }
   }
@@ -195,10 +232,14 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
 
   void _toggleEstimated(String id, bool estimated) {
     setState(() {
+      // Salt/sodium toggle together (one quantity, two units).
+      final ids = (id == 'salt' || id == 'sodium')
+          ? const ['salt', 'sodium']
+          : [id];
       if (estimated) {
-        _estimatedIds.add(id);
+        _estimatedIds.addAll(ids);
       } else {
-        _estimatedIds.remove(id);
+        _estimatedIds.removeAll(ids);
       }
     });
     widget.onEstimatedChanged?.call({..._estimatedIds});
@@ -223,9 +264,35 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     );
   }
 
-  double? _val(String id) => double.tryParse(
-    (controllers[id]?.text ?? '').trim().replaceAll(',', '.'),
-  );
+  static final _canonicalUnits = {
+    for (final def in nutrientFieldCatalog) def.id: def.unit,
+  };
+
+  /// Field value in the canonical stored unit, honouring the entry
+  /// unit the user picked for that field — parent/child sync must
+  /// not add mg to µg raw (audit 2026-12-22 §12).
+  double? _val(String id) {
+    final raw = double.tryParse(
+      (controllers[id]?.text ?? '').trim().replaceAll(',', '.'),
+    );
+    if (raw == null) return null;
+    final canonical = _canonicalUnits[id] ?? '';
+    return _toCanonical(raw, nutrientEntryUnits[id] ?? canonical, canonical);
+  }
+
+  /// Write a canonical-unit value back into a field, expressed in
+  /// that field's selected entry unit.
+  void _writeVal(String id, double? canonicalValue) {
+    if (canonicalValue == null) {
+      controllers[id]?.text = '';
+      return;
+    }
+    final canonical = _canonicalUnits[id] ?? '';
+    final entry = nutrientEntryUnits[id] ?? canonical;
+    controllers[id]?.text = formatNutrientValue(
+      _toCanonical(canonicalValue, canonical, entry),
+    );
+  }
 
   // Unspecified remainders captured so parent = remainder + children.
   double _dRest = 0;
@@ -235,9 +302,15 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   void _captureRests() {
     final dSplit = (_val('vitaminD2') ?? 0) + (_val('vitaminD3') ?? 0);
     final dTotal = _val('vitaminD');
+    // Parent is filled with the total (remainder + split). A parent
+    // value smaller than the split is a bare remainder that reached
+    // the form without the total conversion — keep it as the
+    // remainder instead of clamping it to 0 and losing it.
     _dRest = dTotal == null
         ? 0
-        : (dSplit > 0 ? (dTotal - dSplit).clamp(0, double.infinity) : dTotal);
+        : dTotal >= dSplit
+        ? dTotal - dSplit
+        : dTotal;
     final nSplit = (_val('nicotinamide') ?? 0) + (_val('nicotinicAcid') ?? 0);
     final nTotal = _val('niacinNE');
     _niacinRest = nTotal == null
@@ -252,17 +325,13 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     if (parent == 'vitaminD') {
       final total =
           _dRest + (_val('vitaminD2') ?? 0) + (_val('vitaminD3') ?? 0);
-      controllers['vitaminD']?.text = total > 0
-          ? formatNutrientValue(total)
-          : '';
+      _writeVal('vitaminD', total > 0 ? total : null);
     } else if (parent == 'niacinNE') {
       final total =
           _niacinRest +
           (_val('nicotinamide') ?? 0) +
           (_val('nicotinicAcid') ?? 0);
-      controllers['niacinNE']?.text = total > 0
-          ? formatNutrientValue(total)
-          : '';
+      _writeVal('niacinNE', total > 0 ? total : null);
     }
   }
 
@@ -287,14 +356,10 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
         );
       case 'sodium':
         final v = _val('sodium');
-        controllers['salt']?.text = v == null
-            ? ''
-            : formatNutrientValue(v * 2.5 / 1000);
+        _writeVal('salt', v == null ? null : v * 2.5 / 1000);
       case 'salt':
         final v = _val('salt');
-        controllers['sodium']?.text = v == null
-            ? ''
-            : formatNutrientValue(v * 400);
+        _writeVal('sodium', v == null ? null : v * 400);
     }
     setState(() {});
   }

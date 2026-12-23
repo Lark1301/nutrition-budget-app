@@ -405,7 +405,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (context) => const DeleteDialog(),
     );
 
-    if (deleteIntake != null) {
+    // DeleteDialog cancel pops null, confirm true; == true only.
+    if (deleteIntake == true) {
       await _homeBloc.deleteUserActivityItem(activityEntity);
       _homeBloc.add(const LoadItemsEvent());
       if (context.mounted) {
@@ -425,7 +426,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (context) => const DeleteDialog(),
     );
 
-    if (deleteIntake != null) {
+    // DeleteDialog cancel pops null, confirm true; == true only.
+    if (deleteIntake == true) {
       // The write can wait for the tracked-day lock (#1317), and Home
       // reloads only once it is stored, so it does not show the old totals.
       await _homeBloc.deleteIntakeItem(intakeEntity);

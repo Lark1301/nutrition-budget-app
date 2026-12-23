@@ -1,6 +1,7 @@
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/food_library.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 
 /// Adapter from OpenNutriTracker's [IntakeEntity] to the budget
@@ -14,9 +15,14 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 ///    mapped to the engine's `addedSugars` budget — that entry will
 ///    honestly report incomplete data until a source distinguishes
 ///    added sugar.
-///  * `vitaminA100` is µg RAE (preformed + carotenoid conversion),
-///    not preformed vitamin A only, so it is NOT mapped to
-///    `vitaminAPreformed` (whose cap counts preformed only).
+///  * `vitaminA100` from OFF/FDC is µg RAE (preformed + carotenoid
+///    conversion), not preformed only, so it is NOT mapped to
+///    `vitaminAPreformed` (whose cap counts preformed only). But the
+///    entry form/parser field labelled 维生素A（预formed/视黄醇）
+///    stores into that same legacy slot, and those entries are
+///    custom-source; an explicitly filled preformed value (custom
+///    source, or extra['vitaminAPreformed']) DOES enter measured
+///    judgement (audit 2026-12-22 §6).
 ///  * `niacin100` is preformed niacin (mg); mapped to `niacinNE`
 ///    as a lower bound (tryptophan contribution unknown).
 ///  * Sodium is the single accumulated quantity: it falls back to
@@ -27,6 +33,24 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 ///  * Source marking: 【补剂】/补充剂/supplement in the meal name
 ///    marks [IntakeSource.supplement], 【强化】 marks fortified;
 ///    default food (GY scheme 2026-12-20).
+/// Explicitly declared preformed vitamin A per 100, or null when the
+/// record only carries total RAE. Extra['vitaminAPreformed'] is the
+/// explicit marker (food library, edit-form stamp); otherwise a
+/// custom-source entry's vitaminA100 came from the form/parser field
+/// labelled preformed/retinol, while OFF/FDC/unknown vitaminA100 is
+/// RAE and stays out of the preformed judgement.
+double? _explicitPreformedPer100(IntakeEntity intake) {
+  final n = intake.meal.nutriments;
+  final extra = n.extraNutrients100?['vitaminAPreformed'];
+  if (extra != null && extra.isFinite) return extra;
+  if (intake.meal.source == MealSourceEntity.custom &&
+      n.vitaminA100 != null &&
+      n.vitaminA100!.isFinite) {
+    return n.vitaminA100;
+  }
+  return null;
+}
+
 IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   final n = intake.meal.nutriments;
   final factor = intake.amount / 100.0;
@@ -68,7 +92,19 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   if (extra != null) {
     for (final e in extra.entries) {
       if (n.isEstimated(e.key)) continue;
+      // Salt is display-only (sodium canonical, resolved below) and
+      // preformed vitamin A is resolved explicitly below so the
+      // legacy RAE slot can never double it.
+      if (e.key == 'salt' || e.key == 'vitaminAPreformed') continue;
       if (e.value.isFinite) amounts[e.key] = e.value * factor;
+    }
+  }
+  // Explicit preformed vitamin A enters measured judgement; bare
+  // RAE (OFF/FDC vitaminA100) does not (see _explicitPreformedPer100).
+  if (!n.isEstimated('vitaminAPreformed')) {
+    final preformed = _explicitPreformedPer100(intake);
+    if (preformed != null) {
+      amounts['vitaminAPreformed'] = preformed * factor;
     }
   }
   // Vitamin D judgement is EFSA-equal D2+D3 (1µg D2 = 1µg D3).
@@ -95,11 +131,15 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   // No 'salt' amount: sodium below is canonical, salt = sodium x 2.5
   // is display-only (see budgetAmountLabelZh / budgetBoundLabelZh).
 
+  // Salt/sodium are one quantity: an estimate mark on either twin
+  // keeps the whole quantity out of measured judgement (the
+  // unmarked twin used to slip in as measured; audit §12).
+  final saltSodiumEstimated = n.isEstimated('salt') || n.isEstimated('sodium');
   final sodiumMg = SaltSodium.resolveSodiumMg(
-    sodiumMg: (n.sodium100 == null || n.isEstimated('sodium'))
+    sodiumMg: (n.sodium100 == null || saltSodiumEstimated)
         ? null
         : n.sodium100! * factor,
-    saltG: (n.salt100 == null || n.isEstimated('salt'))
+    saltG: (n.salt100 == null || saltSodiumEstimated)
         ? null
         : n.salt100! * factor,
   );
@@ -454,7 +494,9 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
           '液体 ${fmtN(ml)}ml × 含水比例 ${ratio.toStringAsFixed(2)}'
           ' = ${fmtN(value)}ml';
     } else if (nutrientId == 'sodium' &&
-        (n.sodium100 == null || n.isEstimated('sodium')) &&
+        (n.sodium100 == null ||
+            n.isEstimated('sodium') ||
+            n.isEstimated('salt')) &&
         n.salt100 != null) {
       basis =
           '每100$amountUnit 盐 ${fmtN(n.salt100!)}g × $amountLabel'
@@ -712,22 +754,32 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // (_reported treats marked ids as reported), so a nutrient is
     // never counted twice for one food.
     final markedIds = n.estimatedNutrientIds ?? const <String>[];
+    var saltSodiumEstimateAdded = false;
     for (final id in markedIds) {
       if (id == 'vitaminD2' || id == 'vitaminD3') continue;
-      final per100 = _per100Value(n, id);
-      if (per100 == null || !per100.isFinite) continue;
-      // Sodium declared via salt only: convert, same canonical mg.
-      if (id == 'salt' && n.sodium100 == null) {
+      // Salt/sodium are one quantity: a mark on either twin yields
+      // exactly one sodium estimate (previously salt-only marked
+      // with a stored sodium value produced no estimate at all,
+      // while the sodium slipped into measured; audit §12).
+      if (id == 'salt' || id == 'sodium') {
+        if (saltSodiumEstimateAdded) continue;
+        saltSodiumEstimateAdded = true;
+        final sodiumPer100 =
+            n.sodium100 ?? (n.salt100 == null ? null : n.salt100! * 400);
+        if (sodiumPer100 == null || !sodiumPer100.isFinite) continue;
         add(
           'sodium',
-          per100 * 400 * factor,
+          sodiumPer100 * factor,
           intake: i,
           sourceLabel: '用户/AI标注估算',
-          basisLabel: '每100g 盐${fmtN(per100)}g × ${fmtN(i.amount)}g（钠=盐÷2.5）',
+          basisLabel: n.sodium100 != null
+              ? '每100g ${fmtN(sodiumPer100)}mg × ${fmtN(i.amount)}g'
+              : '每100g 盐${fmtN(n.salt100!)}g × ${fmtN(i.amount)}g（钠=盐÷2.5）',
         );
         continue;
       }
-      if (id == 'salt') continue; // sodium row carries it
+      final per100 = _per100Value(n, id);
+      if (per100 == null || !per100.isFinite) continue;
       add(
         id,
         per100 * factor,
@@ -745,7 +797,9 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
         (n.isEstimated('vitaminD3')
             ? (n.extraNutrients100?['vitaminD3'] ?? 0)
             : 0));
-    if (markedD > 0 && !n.isEstimated('vitaminD')) {
+    // Storage vitaminD is the unspecified remainder, so marked
+    // D2/D3 are separate from a marked remainder and always add.
+    if (markedD > 0) {
       add(
         'vitaminD',
         markedD * factor,
@@ -755,7 +809,10 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
       );
     }
     // Added sugars from total sugars (no source distinguishes them).
-    if (!n.isEstimated('addedSugars') &&
+    // Every ratio/category estimate below first checks _reported:
+    // a label-reported (or declared-estimate) value must never get
+    // a second estimate stacked on it (audit 2026-12-22 §6).
+    if (!_reported(i, 'addedSugars') &&
         n.sugars100 != null &&
         n.sugars100!.isFinite) {
       final ratio = _addedSugarRatio(name);
@@ -769,7 +826,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     }
     // Saturated / trans fat from total fat when label omits them.
     if (n.fat100 != null && n.fat100!.isFinite) {
-      if (n.saturatedFat100 == null &&
+      if (!_reported(i, 'saturatedFat') &&
           !(library?.nutrientsPer100g.containsKey('saturatedFat') ?? false)) {
         final ratio = _saturatedFatRatio(name);
         add(
@@ -780,7 +837,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
           basisLabel: '总脂肪 ${fmtN(n.fat100! * factor)}g × $ratio',
         );
       }
-      if (n.transFat100 == null &&
+      if (!_reported(i, 'transFat') &&
           !(library?.nutrientsPer100g.containsKey('transFat') ?? false)) {
         final r = has(['饼干', '蛋糕', '油炸', 'biscuit', 'cake', 'fried'])
             ? 0.02
@@ -795,8 +852,11 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
       }
     }
     // Preformed vitamin A from total RAE: animal foods mostly
-    // preformed, plant foods mostly carotenoid (not counted).
-    if (!n.isEstimated('vitaminAPreformed') &&
+    // preformed, plant foods mostly carotenoid (not counted). Only
+    // for bare RAE — an explicitly declared preformed value is
+    // already measured (or a declared estimate) and _reported
+    // covers it, so no ratio estimate is stacked on it.
+    if (!_reported(i, 'vitaminAPreformed') &&
         n.vitaminA100 != null &&
         n.vitaminA100!.isFinite &&
         !(library?.nutrientsPer100g.containsKey('vitaminAPreformed') ??
@@ -828,7 +888,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     }
     // Cholesterol typical per-100g by type when label omits it;
     // plant foods ~0. Crude, labelled estimate.
-    if (n.cholesterol100 == null &&
+    if (!_reported(i, 'cholesterol') &&
         !(library?.nutrientsPer100g.containsKey('cholesterol') ?? false)) {
       double? per100;
       if (has(['蛋', 'egg'])) {
@@ -862,7 +922,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
       }
     }
     // Fibre from carbohydrates when omitted.
-    if (n.fiber100 == null &&
+    if (!_reported(i, 'fibre') &&
         !(library?.nutrientsPer100g.containsKey('fibre') ?? false) &&
         n.carbohydrates100 != null &&
         n.carbohydrates100!.isFinite) {
@@ -890,7 +950,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
       );
     }
     // Omega-3 EPA+DHA typical per-100g for oily fish (no field).
-    if (!n.isEstimated('omega3EpaDha') &&
+    if (!_reported(i, 'omega3EpaDha') &&
         !(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
         has(['沙丁鱼', 'sardine'])) {
       add(
@@ -900,7 +960,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
         sourceLabel: '类别典型值',
         basisLabel: '每100g 1900mg × ${fmtN(i.amount)}g',
       );
-    } else if (!n.isEstimated('omega3EpaDha') &&
+    } else if (!_reported(i, 'omega3EpaDha') &&
         !(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
         has(['鲭鱼', 'mackerel', 'caballa'])) {
       add(
@@ -910,7 +970,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
         sourceLabel: '类别典型值',
         basisLabel: '每100g 1060mg × ${fmtN(i.amount)}g',
       );
-    } else if (!n.isEstimated('omega3EpaDha') &&
+    } else if (!_reported(i, 'omega3EpaDha') &&
         !(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
         has(['三文鱼', 'salmon'])) {
       add(
@@ -924,8 +984,10 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // Food water estimate (feedback 8): solid food moisture by
     // category, estimate-only, never mixed into measured 'water'.
     // Liquids logged in ml/L are measured (adapter amounts), so
-    // they are excluded here to avoid double counting.
-    if (liquidMlOfIntake(i) == null && !n.isEstimated('water')) {
+    // they are excluded here to avoid double counting; a reported
+    // water value (extra['water'], e.g. egg 76.15g) likewise must
+    // not get a category moisture estimate stacked on it.
+    if (liquidMlOfIntake(i) == null && !_reported(i, 'water')) {
       final ratio = _foodWaterRatio(name);
       if (ratio != null) {
         add(
@@ -1168,6 +1230,8 @@ double? _per100Value(MealNutrimentsEntity n, String id) {
     'protein' => n.proteins100,
     'fat' => n.fat100,
     'saturatedFat' => n.saturatedFat100,
+    'monounsaturatedFat' => n.monounsaturatedFat100,
+    'polyunsaturatedFat' => n.polyunsaturatedFat100,
     'transFat' => n.transFat100,
     'cholesterol' => n.cholesterol100,
     'carbohydrates' => n.carbohydrates100,
@@ -1181,6 +1245,9 @@ double? _per100Value(MealNutrimentsEntity n, String id) {
     'iron' => n.iron100,
     'zinc' => n.zinc100,
     'phosphorus' => n.phosphorus100,
+    // Explicit preformed marker wins; the legacy slot is the mirror
+    // (or bare RAE for OFF/FDC, used only for the ratio estimate).
+    'vitaminAPreformed' => extra?['vitaminAPreformed'] ?? n.vitaminA100,
     'vitaminC' => n.vitaminC100,
     'vitaminD' => n.vitaminD100,
     'vitaminB6' => n.vitaminB6100,
@@ -1199,6 +1266,29 @@ bool _reported(IntakeEntity i, String id) {
   // library/category auto-estimate on top (no double counting).
   if (n.isEstimated(id)) return true;
   if (n.extraNutrients100?.containsKey(id) ?? false) return true;
+  // Parent nutrients are also reported when only a split form is:
+  // D3 alone must not get a library total-vitamin-D estimate
+  // stacked on it, likewise nicotinamide/nicotinic acid for NE
+  // (audit 2026-12-22 §6). Declared-estimate split forms count too.
+  if (id == 'vitaminD' &&
+      (n.isEstimated('vitaminD2') ||
+          n.isEstimated('vitaminD3') ||
+          (n.extraNutrients100?.containsKey('vitaminD2') ?? false) ||
+          (n.extraNutrients100?.containsKey('vitaminD3') ?? false))) {
+    return true;
+  }
+  if (id == 'niacinNE' &&
+      (n.isEstimated('nicotinamide') ||
+          n.isEstimated('nicotinicAcid') ||
+          (n.extraNutrients100?.containsKey('nicotinamide') ?? false) ||
+          (n.extraNutrients100?.containsKey('nicotinicAcid') ?? false))) {
+    return true;
+  }
+  // Explicit preformed vitamin A is reported; bare RAE is not, so
+  // the RAE ratio estimate can still cover OFF/FDC records.
+  if (id == 'vitaminAPreformed') {
+    return _explicitPreformedPer100(i) != null;
+  }
   return switch (id) {
     'energy' => n.energyKcal100 != null,
     'protein' => n.proteins100 != null,
