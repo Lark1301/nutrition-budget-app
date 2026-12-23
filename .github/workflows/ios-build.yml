@@ -26,23 +26,45 @@ jobs:
           flutter-version: '3.44.6'
           channel: stable
           cache: true
-      - name: Set bundle id and display name
+      - name: Disable Swift Package Manager (unsigned build)
+        run: flutter config --no-enable-swift-package-manager
+      - name: Set bundle ids, app group and display name
         working-directory: app
         run: |
-          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = [^;]*/PRODUCT_BUNDLE_IDENTIFIER = io.github.lark1301.nutritier/' ios/Runner.xcodeproj/project.pbxproj || true
-          grep -R "PRODUCT_BUNDLE_IDENTIFIER" ios/Runner.xcodeproj/project.pbxproj | head
+          PBX=ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = com.opennutritracker.ont.opennutritracker.develop.widget;/PRODUCT_BUNDLE_IDENTIFIER = io.github.lark1301.nutritier.develop.widget;/' $PBX
+          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = com.opennutritracker.ont.opennutritracker.widget;/PRODUCT_BUNDLE_IDENTIFIER = io.github.lark1301.nutritier.widget;/' $PBX
+          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = com.opennutritracker.ont.opennutritracker.develop;/PRODUCT_BUNDLE_IDENTIFIER = io.github.lark1301.nutritier.develop;/' $PBX
+          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = com.opennutritracker.ont.opennutritracker;/PRODUCT_BUNDLE_IDENTIFIER = io.github.lark1301.nutritier;/' $PBX
+          sed -i '' 's/ONT_APP_GROUP_ID = group.com.opennutritracker.ont.opennutritracker.develop;/ONT_APP_GROUP_ID = group.io.github.lark1301.nutritier.develop;/' $PBX
+          sed -i '' 's/ONT_APP_GROUP_ID = group.com.opennutritracker.ont.opennutritracker;/ONT_APP_GROUP_ID = group.io.github.lark1301.nutritier;/' $PBX
+          sed -i '' 's/BUNDLE_DISPLAY_NAME = OpenNutriTracker;/BUNDLE_DISPLAY_NAME = NutriTier;/' $PBX
+          sed -i '' 's/PROVISIONING_PROFILE_SPECIFIER = "match AppStore com.opennutritracker[^"]*";/PROVISIONING_PROFILE_SPECIFIER = "";/' $PBX
+          grep -q 'PRODUCT_BUNDLE_IDENTIFIER = io.github.lark1301.nutritier;' $PBX
+          grep -q 'PRODUCT_BUNDLE_IDENTIFIER = io.github.lark1301.nutritier.widget;' $PBX
+          grep -q 'ONT_APP_GROUP_ID = group.io.github.lark1301.nutritier;' $PBX
+          grep -q 'BUNDLE_DISPLAY_NAME = NutriTier;' $PBX
+          ! grep -q 'com.opennutritracker' $PBX
       - run: cp .env.example .env && flutter pub get
         working-directory: app
+      - name: Pod install
+        working-directory: app/ios
+        run: pod install
       - name: Build unsigned (smoke test, no secrets needed)
         if: ${{ !inputs.upload_testflight }}
         working-directory: app
-        run: flutter build ios --release --no-codesign --flavor full
-      - name: Build IPA and upload TestFlight
-        if: ${{ inputs.upload_testflight }}
-        working-directory: app
-        env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          echo "Signed path: install cert/profile from secrets, then:"
-          echo "flutter build ipa --release --export-options-plist=ios/ExportOptions.plist"
-          exit 1
+          set -o pipefail
+          flutter build ios --release --no-codesign --flavor full 2>&1 | tee build.log
+      - name: Show build errors
+        if: failure()
+        working-directory: app
+        run: |
+          grep -E 'error:|Error \(Xcode\)|FAILURE|Signing for' build.log | head -50 || true
+          tail -120 build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-build-log
+          path: app/build.log
+          retention-days: 7
