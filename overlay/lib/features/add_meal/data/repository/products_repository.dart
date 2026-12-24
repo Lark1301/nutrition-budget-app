@@ -4,6 +4,7 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/utils/env.dart';
 import 'package:opennutritracker/core/utils/off_country.dart';
 import 'package:opennutritracker/features/add_meal/data/data_sources/off_data_source.dart';
 import 'package:opennutritracker/features/add_meal/data/data_sources/sp_food_data_source.dart';
@@ -119,6 +120,14 @@ class ProductsRepository {
     String searchString, {
     bool forResolution = false,
   }) async {
+    // Placeholder backend config (store builds ship .env.example values):
+    // never send the search term to the dummy Supabase domain. The local
+    // food library and Open Food Facts cover search in that configuration.
+    final supabaseUrl = Env.supabaseProjectUrl;
+    if (!supabaseUrl.startsWith('https://') ||
+        supabaseUrl.contains('PROJECT_URL')) {
+      return const [];
+    }
     final spWordResponse = await _spBackendDataSource.fetchSearchWordResults(
       searchString,
       forResolution: forResolution,
