@@ -1,0 +1,113 @@
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
+
+/// Trend totals recomputed live from intakes (GY 2026-12-24).
+///
+/// The trends page used to plot [TrackedDayEntity.caloriesTracked],
+/// a running snapshot some intake paths (copy-yesterday, combo
+/// meals, share import, in-place edits) do not keep in step within
+/// a session: the diary showed 1668 kcal for today while the trend
+/// point said 586 and the streak counted 0. The diary sums intakes
+/// live, so the trend now does the same and only borrows the goals
+/// from the snapshot rows. Snapshot storage itself is untouched —
+/// the startup reconciler still owns repairing it on disk.
+///
+/// Days that have intakes but no snapshot row yet are synthesised
+/// with the most recent snapshot row's goals (0 when there is none),
+/// so a first log of the day still appears and counts for the
+/// streak. Days with a snapshot row but no intakes keep the row
+/// (goals/activity history) with live totals of 0.
+List<TrackedDayEntity> liveTrackedDays({
+  required List<TrackedDayEntity> snapshotDays,
+  required List<IntakeEntity> intakes,
+  required int dayStartOffsetMinutes,
+}) {
+  String keyOf(DateTime moment) =>
+      DayBoundaryCalc.dayKeyOf(moment, dayStartOffsetMinutes);
+
+  final totals =
+      <String, ({double kcal, double carbs, double fat, double protein})>{};
+  for (final intake in intakes) {
+    final key = keyOf(intake.dateTime);
+    final t = totals[key] ?? (kcal: 0.0, carbs: 0.0, fat: 0.0, protein: 0.0);
+    double finite(double v) => v.isFinite ? v : 0;
+    totals[key] = (
+      kcal: t.kcal + finite(intake.totalKcal),
+      carbs: t.carbs + finite(intake.totalCarbsGram),
+      fat: t.fat + finite(intake.totalFatsGram),
+      protein: t.protein + finite(intake.totalProteinsGram),
+    );
+  }
+
+  TrackedDayEntity withLiveTotals(
+    TrackedDayEntity row,
+    ({double kcal, double carbs, double fat, double protein})? t,
+  ) {
+    return TrackedDayEntity(
+      day: row.day,
+      calorieGoal: row.calorieGoal,
+      caloriesTracked: t?.kcal ?? 0,
+      carbsGoal: row.carbsGoal,
+      carbsTracked: t?.carbs ?? 0,
+      fatGoal: row.fatGoal,
+      fatTracked: t?.fat ?? 0,
+      proteinGoal: row.proteinGoal,
+      proteinTracked: t?.protein ?? 0,
+      fibreGoal: row.fibreGoal,
+      satFatGoal: row.satFatGoal,
+      sugarsGoal: row.sugarsGoal,
+      sodiumGoal: row.sodiumGoal,
+      calciumGoal: row.calciumGoal,
+      ironGoal: row.ironGoal,
+      potassiumGoal: row.potassiumGoal,
+      vitaminDGoal: row.vitaminDGoal,
+      vitaminB12Goal: row.vitaminB12Goal,
+      magnesiumGoal: row.magnesiumGoal,
+    );
+  }
+
+  final result = <TrackedDayEntity>[];
+  final covered = <String>{};
+  for (final row in snapshotDays) {
+    final key = keyOf(DateTime(row.day.year, row.day.month, row.day.day));
+    covered.add(key);
+    result.add(withLiveTotals(row, totals[key]));
+  }
+
+  // Intake days with no snapshot row: synthesise from the latest
+  // row's goals so rating/streak use a real goal when one exists.
+  final template = snapshotDays.isEmpty
+      ? null
+      : (snapshotDays.toList()..sort((a, b) => a.day.compareTo(b.day))).last;
+  for (final entry in totals.entries) {
+    if (covered.contains(entry.key)) continue;
+    final parts = entry.key.split('-').map(int.parse).toList();
+    final day = DateTime(parts[0], parts[1], parts[2]);
+    result.add(
+      withLiveTotals(
+        TrackedDayEntity(
+          day: day,
+          calorieGoal: template?.calorieGoal ?? 0,
+          caloriesTracked: 0,
+          carbsGoal: template?.carbsGoal,
+          fatGoal: template?.fatGoal,
+          proteinGoal: template?.proteinGoal,
+          fibreGoal: template?.fibreGoal,
+          satFatGoal: template?.satFatGoal,
+          sugarsGoal: template?.sugarsGoal,
+          sodiumGoal: template?.sodiumGoal,
+          calciumGoal: template?.calciumGoal,
+          ironGoal: template?.ironGoal,
+          potassiumGoal: template?.potassiumGoal,
+          vitaminDGoal: template?.vitaminDGoal,
+          vitaminB12Goal: template?.vitaminB12Goal,
+          magnesiumGoal: template?.magnesiumGoal,
+        ),
+        entry.value,
+      ),
+    );
+  }
+  result.sort((a, b) => a.day.compareTo(b.day));
+  return result;
+}

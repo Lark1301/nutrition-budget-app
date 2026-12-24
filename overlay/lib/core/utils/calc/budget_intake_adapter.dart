@@ -43,6 +43,13 @@ double? _explicitPreformedPer100(IntakeEntity intake) {
   final n = intake.meal.nutriments;
   final extra = n.extraNutrients100?['vitaminAPreformed'];
   if (extra != null && extra.isFinite) return extra;
+  // GY 2026-12-24 residual: an OFF/FDC product edited in simple
+  // mode becomes source=custom while its vitaminA100 is still
+  // total RAE; the edit stamps extra['vitaminATotalRAE'] so the
+  // custom-source heuristic below cannot judge RAE as preformed.
+  if (n.extraNutrients100?.containsKey('vitaminATotalRAE') ?? false) {
+    return null;
+  }
   if (intake.meal.source == MealSourceEntity.custom &&
       n.vitaminA100 != null &&
       n.vitaminA100!.isFinite) {

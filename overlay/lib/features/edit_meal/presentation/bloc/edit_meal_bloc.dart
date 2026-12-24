@@ -344,6 +344,20 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
         nutrientTexts?['vitaminAPreformed']?.toDoubleOrNull() != null;
     final preformedInherited =
         old.extraNutrients100?.containsKey('vitaminAPreformed') ?? false;
+    if (preformedTyped) {
+      // The user explicitly entered/confirmed preformed in the
+      // advanced form: any inherited RAE stamp no longer applies.
+      extra.remove('vitaminATotalRAE');
+    } else if (nutrientTexts == null &&
+        oldMealEntity.source != MealSourceEntity.custom &&
+        old.vitaminA100 != null &&
+        !preformedInherited) {
+      // Simple-mode edit of an OFF/FDC product: source flips to
+      // custom below, but vitaminA100 is still total RAE, not
+      // preformed. Stamp it so judgement keeps it out of the
+      // preformed cap (GY 2026-12-24 audit residual).
+      extra['vitaminATotalRAE'] = old.vitaminA100!;
+    }
     if (preformedTyped || preformedInherited) {
       // Inherited-only (simple mode never showed the field): the
       // catalog value is the null legacy slot, so keep the extra

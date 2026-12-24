@@ -100,16 +100,45 @@ int _editDistance(String a, String b) {
 
 bool _tokenMatches(String queryToken, String aliasToken) {
   if (queryToken == aliasToken) return true;
-  // Chinese: substring either way (鸡蛋 in 鸡蛋面条, 菠菜 in 菠菜（生）).
+  // Chinese: the alias may extend the query (菠菜 in 菠菜（生）),
+  // never the reverse — 鸡蛋面 must not match 鸡蛋 just because the
+  // query contains it (audit residual, GY 2026-12-24).
   final cjk = RegExp(r'[\u4e00-\u9fff]');
   if (cjk.hasMatch(queryToken) || cjk.hasMatch(aliasToken)) {
     // Substring matching needs at least 2 characters on both sides:
     // a lone 生/熟 qualifier must not match 带皮生杏仁/维生素
     // (GY 2026-12-22 false hits).
     if (queryToken.length < 2 || aliasToken.length < 2) return false;
-    return aliasToken.contains(queryToken) || queryToken.contains(aliasToken);
+    if (aliasToken.contains(queryToken)) return true;
+    // Reverse direction only when the query adds form qualifiers
+    // around the alias (菠菜熟 -> 菠菜, 炒鸡蛋 -> 鸡蛋): a food-
+    // changing extra character (鸡蛋面 -> 鸡蛋) is a different food.
+    const qualifiers = {
+      '生',
+      '熟',
+      '干',
+      '鲜',
+      '冷',
+      '冻',
+      '炒',
+      '煮',
+      '蒸',
+      '烤',
+      '煎',
+      '卤',
+    };
+    if (queryToken.contains(aliasToken)) {
+      final rest = queryToken.replaceFirst(aliasToken, '');
+      return rest.isNotEmpty && rest.split('').every(qualifiers.contains);
+    }
+    return false;
   }
-  if (aliasToken.startsWith(queryToken) && queryToken.length >= 3) {
+  // Latin prefix only for a short suffix (plural/ending variants):
+  // egg must not match eggplant, milk must not match milkshake
+  // (audit residual, GY 2026-12-24).
+  if (aliasToken.startsWith(queryToken) &&
+      queryToken.length >= 3 &&
+      aliasToken.length - queryToken.length <= 2) {
     return true;
   }
   // One-letter typo in a word of 4+ letters (crude -> crudo).
@@ -645,9 +674,24 @@ List<MealEntity> ownMealsFirst({
   final cleanOwn = rankCompleteMealsFirst(own.where((m) => !dirty(m)).toList());
   final dirtyOwn = rankCompleteMealsFirst(own.where(dirty).toList());
   final libraryBest = lib.isEmpty ? 0 : mealNutrientCompleteness(lib.first);
+  // GY 2026-12-24 residual: the user's own EDITED version of a
+  // library entry tops that entry even when the edit left it less
+  // complete than the original (a corrected value, a dropped wrong
+  // field) — editing mints a fresh identity under the same name, or
+  // the rescued copy still carries the library code. A merely
+  // sparse/dirty own food that is not an edit of a result here
+  // (the el granjero Huevos) still does not outrank the library,
+  // and library-internal form-priority order is untouched.
+  final libraryNames = {
+    for (final l in lib) normalizeFoodSearchText(l.name ?? ''),
+  };
+  bool isEditedVersionOfResult(MealEntity m) =>
+      isRescuedLibraryCopy(m) ||
+      libraryNames.contains(normalizeFoodSearchText(m.name ?? ''));
   final ownLeads =
       cleanOwn.isNotEmpty &&
-      mealNutrientCompleteness(cleanOwn.first) >= libraryBest;
+      (mealNutrientCompleteness(cleanOwn.first) >= libraryBest ||
+          cleanOwn.any(isEditedVersionOfResult));
   return [
     if (ownLeads) ...cleanOwn,
     ...lib,

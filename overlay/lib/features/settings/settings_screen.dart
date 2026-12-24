@@ -55,7 +55,6 @@ import 'package:opennutritracker/features/settings/presentation/widgets/macro_sp
 import 'package:opennutritracker/features/settings/presentation/widgets/nutrient_goals_screen.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/per_meal_kcal_share_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/settings_rows.dart';
-import 'package:opennutritracker/features/settings/presentation/support/support_screen.dart';
 
 /// What the settings route was opened *for*.
 ///
@@ -642,17 +641,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SettingsGroup(
               palette: palette,
               tiles: [
-                SettingsTile(
-                  identifier: 'settings-support',
-                  palette: palette,
-                  icon: Icons.favorite_rounded,
-                  title: S.of(context).settingsSupportLabel,
-                  subtitle: S.of(context).settingsSupportSubtitle,
-                  showChevron: true,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SupportScreen()),
-                  ),
-                ),
+                // GY 2026-12-24: Tip Jar / Support entry removed —
+                // purely free, non-lucrative positioning; no IAP entry.
                 SettingsTile(
                   palette: palette,
                   icon: Icons.policy_rounded,

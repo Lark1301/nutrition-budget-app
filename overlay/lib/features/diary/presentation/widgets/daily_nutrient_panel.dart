@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
@@ -132,6 +133,65 @@ class DailyNutrientPanel extends StatefulWidget {
   State<DailyNutrientPanel> createState() => _DailyNutrientPanelState();
 }
 
+/// Default-visible summary nutrients (GY 2026-12-24 approved plan):
+/// sodium, added sugars, saturated fat, total energy, protein,
+/// fibre — the six that answer "am I over / under" at a glance.
+const List<String> dailyPanelDefaultVisibleIds = [
+  'sodium',
+  'addedSugars',
+  'saturatedFat',
+  'energy',
+  'protein',
+  'fibre',
+];
+
+/// Settings visibility keys ([NutrientPanelKeys]) -> budget ids.
+const Map<String, String> _panelKeyToBudgetId = {
+  NutrientPanelKeys.fiber: 'fibre',
+  NutrientPanelKeys.sodium: 'sodium',
+  NutrientPanelKeys.saturatedFat: 'saturatedFat',
+  NutrientPanelKeys.sugar: 'addedSugars',
+  NutrientPanelKeys.calcium: 'calcium',
+  NutrientPanelKeys.iron: 'iron',
+  NutrientPanelKeys.potassium: 'potassium',
+  NutrientPanelKeys.vitaminD: 'vitaminD',
+  NutrientPanelKeys.vitaminB12: 'vitaminB12',
+  NutrientPanelKeys.magnesium: 'magnesium',
+};
+
+/// Which result rows show before "显示更多" (GY 2026-12-24):
+/// the six defaults, any alarm-red row (true upper-limit excess or
+/// alcohol present — promoted even if the user hid it, an over-limit
+/// must not hide), and rows the user explicitly switched on in
+/// Settings. A row the user explicitly switched off stays hidden
+/// unless it is alarm-red. Order follows [results] order.
+List<NutrientResult> dailyPanelVisibleResults(
+  List<NutrientResult> results,
+  Map<String, BudgetEstimate> estimates,
+  Map<String, bool> visibility,
+) {
+  final userOn = <String>{};
+  final userOff = <String>{};
+  visibility.forEach((key, visible) {
+    final id = _panelKeyToBudgetId[key] ?? key;
+    (visible ? userOn : userOff).add(id);
+  });
+  bool isAlarm(NutrientResult r) =>
+      nutrientBarColor(
+        r,
+        combinedTotal: r.total + (estimates[r.nutrientId]?.total ?? 0),
+      ) ==
+      NutrientBarColors.alarm;
+  return [
+    for (final r in results)
+      if (isAlarm(r) ||
+          userOn.contains(r.nutrientId) ||
+          (dailyPanelDefaultVisibleIds.contains(r.nutrientId) &&
+              !userOff.contains(r.nutrientId)))
+        r,
+  ];
+}
+
 /// EFSA summary panel (GY 2026-12-22): same position/style as the
 /// upstream IOM panel, but references are EFSA PRI/AI from the
 /// budget definitions, coverage is the full daily (30) + weekly
@@ -141,7 +201,11 @@ class DailyNutrientPanel extends StatefulWidget {
 /// NutrientBarColors). The 1-7 level panel below keeps the graded
 /// scope-split verdicts; this panel answers "达标没有" at a glance.
 class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
-  bool _expanded = false; // GY 2026-12-22: default collapsed
+  // GY 2026-12-24: no whole-panel collapse. Six defaults + alarm
+  // rows show; the rest sit behind one 显示更多 layer. Day/week
+  // switching keeps the expanded state (same State object).
+  bool _showMore = false;
+  bool _weekly = false;
   Future<_PanelData>? _panelDataFuture;
   final Set<String> _showInfo = {};
 
@@ -174,9 +238,16 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     } catch (_) {
       weekIntakes = widget.intakes;
     }
+    var visibility = const <String, bool>{};
+    try {
+      visibility = (await locator<GetConfigUsecase>().getConfig())
+          .nutrientPanelVisibility;
+    } catch (_) {
+      visibility = const {};
+    }
     return _PanelData(
       user: user,
-      visibility: const {},
+      visibility: visibility,
       weekIntakes: weekIntakes,
     );
   }
@@ -259,14 +330,12 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           'sulfite',
         };
         final dailyBudgets = _summaryBudgets(dailyDefs);
-        final dailyIds = dailyBudgets.map((b) => b.nutrientId).toSet();
-        final weeklyBudgets = _summaryBudgets(weeklyDefs)
-            .where(
-              (b) =>
-                  !dailyIds.contains(b.nutrientId) &&
-                  !contaminants.contains(b.nutrientId),
-            )
-            .toList();
+        // Week view shows the full weekly summary (same six
+        // defaults, weekly bounds, rolling 7 days), not only the
+        // weekly-only nutrients.
+        final weeklyBudgets = _summaryBudgets(
+          weeklyDefs,
+        ).where((b) => !contaminants.contains(b.nutrientId)).toList();
         List<NutrientResult> evaluate(
           List<NutrientBudget> budgets,
           List<IntakeEntity> intakes,
@@ -307,46 +376,74 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         final weeklyEstimates = budgetEstimatesFromIntakes(
           data?.weekIntakes ?? widget.intakes,
         );
+        final results = _weekly ? weeklyResults : dailyResults;
+        final estimates = _weekly ? weeklyEstimates : dailyEstimates;
+        final visible = dailyPanelVisibleResults(
+          results,
+          estimates,
+          data?.visibility ?? const {},
+        );
+        final visibleIds = visible.map((r) => r.nutrientId).toSet();
+        final hidden = [
+          for (final r in results)
+            if (!visibleIds.contains(r.nutrientId)) r,
+        ];
         return AppCard(
           child: Padding(
             padding: const EdgeInsets.all(Dimens.spacing16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                InkWell(
-                  onTap: () => setState(() => _expanded = !_expanded),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '今日营养素（EFSA）',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _weekly ? '每周营养素（滚动7天，EFSA）' : '今日营养素（EFSA）',
+                        style: Theme.of(context).textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      Icon(
-                        _expanded
+                    ),
+                    Semantics(
+                      identifier: 'daily-nutrient-panel-range',
+                      child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('日')),
+                          ButtonSegment(value: true, label: Text('周')),
+                        ],
+                        selected: {_weekly},
+                        onSelectionChanged: (sel) =>
+                            setState(() => _weekly = sel.first),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计'
+                  '（估算蓝紫斜纹段）；分级判定见下方1到7级预算。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                for (final r in visible)
+                  _row(context, r, estimates[r.nutrientId]),
+                if (_showMore)
+                  for (final r in hidden)
+                    _row(context, r, estimates[r.nutrientId]),
+                if (hidden.isNotEmpty)
+                  Semantics(
+                    identifier: 'daily-nutrient-panel-show-more',
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _showMore = !_showMore),
+                      icon: Icon(
+                        _showMore
                             ? Icons.expand_less_rounded
                             : Icons.expand_more_rounded,
                       ),
-                    ],
+                      label: Text(
+                        _showMore ? '收起' : '显示更多（另有${hidden.length}项）',
+                      ),
+                    ),
                   ),
-                ),
-                if (_expanded) ...[
-                  Text(
-                    '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计'
-                    '（估算蓝紫斜纹段）；分级判定见下方1到7级预算。',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  for (final r in dailyResults)
-                    _row(context, r, dailyEstimates[r.nutrientId]),
-                  const SizedBox(height: Dimens.spacing12),
-                  Text(
-                    '每周营养素（滚动7天，EFSA）',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  for (final r in weeklyResults)
-                    _row(context, r, weeklyEstimates[r.nutrientId]),
-                ],
               ],
             ),
           ),

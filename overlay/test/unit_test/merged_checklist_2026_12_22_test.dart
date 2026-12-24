@@ -264,7 +264,7 @@ void main() {
     });
   });
 
-  testWidgets('item1+6 daily panel default collapsed, alcohol bar exists', (
+  testWidgets('item1+6 daily panel six defaults + red promoted, alcohol bar exists', (
     tester,
   ) async {
     final intake = _intake(
@@ -294,11 +294,11 @@ void main() {
     );
     await tester.pump();
     expect(find.text('今日营养素（EFSA）'), findsOneWidget);
-    // Default collapsed: rows not rendered yet.
-    expect(find.textContaining('酒精'), findsNothing);
-    await tester.tap(find.text('今日营养素（EFSA）'));
-    await tester.pump();
+    // GY 2026-12-24: no whole-panel collapse. Six defaults show,
+    // alarm-red rows (sodium over, alcohol present) are promoted,
+    // the rest sit behind 显示更多.
     expect(find.textContaining('酒精'), findsWidgets);
+    expect(find.textContaining('显示更多'), findsOneWidget);
     // Bars exist incl. no-bound alcohol row.
     expect(find.byType(LinearProgressIndicator), findsWidgets);
     final bars = tester
