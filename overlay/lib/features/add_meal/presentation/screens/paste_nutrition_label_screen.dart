@@ -84,7 +84,6 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
 
   /// Restaurant-mode estimate + estimated plate grams to confirm.
   bool _estimated = false;
-  Set<String> _estimatedIds = {};
   double? _servingGrams;
 
   /// Paste mode: nutrition label vs restaurant whole-plate estimate.
@@ -235,7 +234,6 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         : UnitCalc.kcalToKj(n.energyKcal100!).round().toString();
     _syncingEnergy = false;
     fillNutrientControllers(_fields, n);
-    _estimatedIds = {...?n.estimatedNutrientIds};
     _fields['energy']!.text = _fieldText(n.energyKcal100);
   }
 
@@ -407,9 +405,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     // custom id or mint a new one.
     final code = isBarcodeFormatValid(barcode)
         ? barcode
-        : (initial != null &&
-                  initial.source == MealSourceEntity.custom &&
-                  !(initial.code?.startsWith('library:') ?? false)
+        : (initial != null && initial.source == MealSourceEntity.custom
               ? initial.code
               : IdGenerator.getUniqueID());
     final base = initial?.nutriments ?? MealNutrimentsEntity.empty();
@@ -457,11 +453,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           : (_estimated && _servingGrams != null
                 ? '整盘约${_servingGrams!.toStringAsFixed(0)}g（估算）'
                 : initial?.servingSize),
-      nutriments: nutrimentsFromNutrientValues(
-        values,
-        base: base,
-        estimatedIds: _estimatedIds,
-      ),
+      nutriments: nutrimentsFromNutrientValues(values, base: base),
       source: MealSourceEntity.custom,
       localImagePath: initial?.localImagePath,
       detailed: true,
@@ -480,7 +472,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     if (barcode.isNotEmpty && !isBarcodeFormatValid(barcode)) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('条码应为 6–20 位字母或数字，或留空')));
+      ).showSnackBar(const SnackBar(content: Text('条码应为 8–14 位数字，或留空')));
       return;
     }
     final plausibilityErrors = _computePlausibilityErrors();
@@ -504,19 +496,16 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         // No custom-meal store registered (tests): save as new.
       }
     }
-    var meal = _buildMeal();
+    final meal = _buildMeal();
     if (widget.fillOnly) {
       Navigator.of(context).pop(meal);
       return;
     }
     setState(() => _saving = true);
     try {
-      // Supplementing an existing food saves a new own entry beside
-      // the original (GY 2026-12-22 23:21), any entry path.
-      meal = await locator<EditMealBloc>().saveCustomMeal(
+      await locator<EditMealBloc>().saveCustomMeal(
         meal,
         previous: _effectiveInitial,
-        asNewEntry: _effectiveInitial != null,
       );
     } catch (_) {
       if (mounted) {
@@ -591,8 +580,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           const SizedBox(height: Dimens.spacing12),
           _textField(
             _barcodeController,
-            '条码（可空，支持字母，填了下次扫码优先用这一版）',
-            keyboardType: TextInputType.text,
+            '条码数字（可空，填了下次扫码优先用这一版）',
+            keyboardType: TextInputType.number,
             identifier: 'paste-label-barcode',
           ),
           const SizedBox(height: Dimens.spacing12),
@@ -683,8 +672,6 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             controllers: _fields,
             excludeIds: const {'energy'},
             helperText: _perDose ? '每片/粒/份含量' : '每 100$_unit',
-            estimatedIds: _estimatedIds,
-            onEstimatedChanged: (ids) => _estimatedIds = ids,
           ),
           if (_plausibilityErrors.isNotEmpty) ...[
             const SizedBox(height: Dimens.spacing16),
@@ -755,8 +742,18 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         ),
         const SizedBox(height: Dimens.spacing12),
         if (!_restaurantMode) ...[
+          Text(
+            '方式一（AI 读标签，推荐）：\n'
+            '1. 在下方选一个 AI，点「复制给 $_provider 的提示词」；\n'
+            '2. 打开该 AI，粘贴提示词并上传营养标签照片；\n'
+            '3. 复制它返回的 JSON；\n'
+            '4. 回到本页点「粘贴并解析」，核对下方表单后保存。\n'
+            '本 app 内不上传照片、不调用 AI；照片只发给你自己选的 AI'
+            '（方式一），或只在本机识别（方式二）。',
+          ),
+          const SizedBox(height: Dimens.spacing8),
           const Text(
-            '方式一（免费、本机 OCR；快捷指令仅用于标签 OCR，餐厅模式不用）：\n'
+            '方式二（免费、本机 OCR；快捷指令仅用于标签 OCR，餐厅模式不用）：\n'
             'iOS 快捷指令（一次性建好）：\n'
             '1. 打开「快捷指令」App → 右上角「+」新建；\n'
             '2. 添加动作「拍照」（或「选择照片」）；\n'
@@ -769,16 +766,6 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             '2. 对准/选中营养成分表区域，点「文字」；\n'
             '3. 全选识别出的文字 →「复制」；\n'
             '4. 回到本页点下方「粘贴并解析」。',
-          ),
-          const SizedBox(height: Dimens.spacing8),
-          Text(
-            '方式二（AI 读标签）：\n'
-            '1. 在下方选一个 AI，点「复制给 $_provider 的提示词」；\n'
-            '2. 打开该 AI，粘贴提示词并上传营养标签照片；\n'
-            '3. 复制它返回的 JSON；\n'
-            '4. 回到本页点「粘贴并解析」，核对下方表单后保存。\n'
-            '本 app 内不上传照片、不调用 AI；照片只发给你自己选的 AI'
-            '（方式二），或只在本机识别（方式一）。',
           ),
         ] else ...[
           Text(
