@@ -17,6 +17,7 @@ import 'package:opennutritracker/features/profile/presentation/bloc/profile_bloc
 import 'package:opennutritracker/features/profile/presentation/widgets/set_weight_dialog.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/weight_trend_chart.dart';
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
+import 'package:opennutritracker/features/trends/presentation/bloc/trends_live_totals.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_calc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -79,6 +80,12 @@ class _TrendsView extends StatelessWidget {
             const SizedBox(height: Dimens.spacing16),
             _CaloriesTrendCard(
               days: state.days,
+              rangeDays: state.windowDays,
+              palette: palette,
+            ),
+            const SizedBox(height: Dimens.spacing16),
+            _EnergyCompositionCard(
+              compositionByDay: state.energyCompositionByDay,
               rangeDays: state.windowDays,
               palette: palette,
             ),
@@ -387,6 +394,218 @@ class _CaloriesTrendCard extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Daily energy composition as stacked bars (GY 2026-12-25):
+/// protein / carbs / fat / alcohol kcal per day, converted from
+/// grams at 4/4/9/7 kcal/g (see [dailyEnergyComposition]). Days
+/// with no record are gaps — never zero-filled bars. Display only:
+/// no expenditure/net figures, and streak / daily-average cards do
+/// not read this data. Windows longer than 90 days show the most
+/// recent 90 so bars stay legible; the note says so.
+class _EnergyCompositionCard extends StatelessWidget {
+  final Map<DateTime, DailyEnergyComposition> compositionByDay;
+  final int rangeDays;
+  final AppPalette palette;
+  const _EnergyCompositionCard({
+    required this.compositionByDay,
+    required this.rangeDays,
+    required this.palette,
+  });
+
+  static const _alcoholColor = Color(0xFF8E6CC8);
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final s = S.of(context);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final shownDays = rangeDays > 90 ? 90 : rangeDays;
+    final segments = <(String, Color, double Function(DailyEnergyComposition))>[
+      (s.proteinLabel, palette.protein, (c) => c.proteinKcal),
+      (s.carbsLabel, palette.carbs, (c) => c.carbsKcal),
+      (s.fatLabel, palette.fat, (c) => c.fatKcal),
+      (s.alcoholLabel, _alcoholColor, (c) => c.alcoholKcal),
+    ];
+    final days = [
+      for (int i = 0; i < shownDays; i++)
+        today.subtract(Duration(days: shownDays - 1 - i)),
+    ];
+    double totalOf(DailyEnergyComposition c) =>
+        c.proteinKcal + c.carbsKcal + c.fatKcal + c.alcoholKcal;
+    final maxTotal = days.fold<double>(0, (m, d) {
+      final c = compositionByDay[d];
+      if (c == null) return m;
+      final t = totalOf(c);
+      return t > m ? t : m;
+    });
+    final maxY = maxTotal * 1.15 + 1;
+    final barWidth = shownDays <= 7
+        ? 20.0
+        : shownDays <= 30
+        ? 9.0
+        : 4.0;
+    return AppCard(
+      padding: const EdgeInsets.all(Dimens.spacing20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(s.trendsEnergyCompositionLabel, style: text.titleMedium),
+          const SizedBox(height: Dimens.spacing12),
+          Wrap(
+            spacing: Dimens.spacing16,
+            runSpacing: Dimens.spacing4,
+            children: [
+              for (final (label, color, _) in segments)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(label, style: text.bodySmall),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: Dimens.spacing16),
+          Semantics(
+            identifier: 'trends-energy-composition',
+            label: s.trendsEnergyCompositionLabel,
+            child: SizedBox(
+              height: 160,
+              child: BarChart(
+                BarChartData(
+                  maxY: maxY,
+                  alignment: BarChartAlignment.spaceAround,
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: maxY / 4,
+                  ),
+                  borderData: FlBorderData(show: false),
+                  titlesData: FlTitlesData(
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    leftTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 22,
+                        interval: shownDays <= 7
+                            ? 1
+                            : shownDays <= 30
+                            ? 5
+                            : 15,
+                        getTitlesWidget: (value, meta) {
+                          final i = value.toInt();
+                          if (i < 0 || i >= days.length) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              '${days[i].day}',
+                              style: text.bodySmall?.copyWith(
+                                color: palette.textMuted,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  barTouchData: BarTouchData(
+                    touchTooltipData: BarTouchTooltipData(
+                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                        final day = days[group.x];
+                        final c = compositionByDay[day];
+                        final date = '${day.month}/${day.day}';
+                        if (c == null) {
+                          return BarTooltipItem(
+                            '$date\n—',
+                            text.labelMedium ?? const TextStyle(),
+                          );
+                        }
+                        final lines = [
+                          for (final (label, _, valueOf) in segments)
+                            if (valueOf(c) > 0)
+                              '$label ${valueOf(c).round()} kcal',
+                        ];
+                        return BarTooltipItem(
+                          '$date · ${totalOf(c).round()} kcal'
+                          '${lines.isEmpty ? '' : '\n${lines.join('\n')}'}',
+                          text.labelMedium ?? const TextStyle(),
+                        );
+                      },
+                    ),
+                  ),
+                  barGroups: [
+                    for (int i = 0; i < days.length; i++)
+                      BarChartGroupData(
+                        x: i,
+                        barRods: [
+                          () {
+                            final c = compositionByDay[days[i]];
+                            if (c == null) {
+                              // No record: a gap, not a zero bar.
+                              return BarChartRodData(
+                                toY: 0,
+                                width: barWidth,
+                                color: Colors.transparent,
+                              );
+                            }
+                            var from = 0.0;
+                            final stack = <BarChartRodStackItem>[];
+                            for (final (_, color, valueOf) in segments) {
+                              final v = valueOf(c);
+                              if (v <= 0) continue;
+                              stack.add(
+                                BarChartRodStackItem(from, from + v, color),
+                              );
+                              from += v;
+                            }
+                            return BarChartRodData(
+                              toY: from,
+                              width: barWidth,
+                              color: Colors.transparent,
+                              rodStackItems: stack,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(4),
+                              ),
+                            );
+                          }(),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: Dimens.spacing8),
+          Text(
+            rangeDays > 90
+                ? '${s.trendsEnergyCompositionNote} (90d)'
+                : s.trendsEnergyCompositionNote,
+            style: text.bodySmall?.copyWith(color: palette.textMuted),
           ),
         ],
       ),

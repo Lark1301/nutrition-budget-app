@@ -21,7 +21,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Native health sync already exists upstream (settings); on web
 /// it is unavailable and manual weight/activity entry is the path.
 class InsightsScreen extends StatefulWidget {
-  const InsightsScreen({super.key});
+  /// Land directly on the combo-meals section (add-meal screen's
+  /// 常吃组合 entry, GY 2026-12-25) instead of the top of the page.
+  final bool scrollToCombos;
+  const InsightsScreen({super.key, this.scrollToCombos = false});
   @override
   State<InsightsScreen> createState() => _InsightsScreenState();
 }
@@ -32,6 +35,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
   String _trendNutrient = 'energy';
   int _trendDays = 7;
   List<Map<String, dynamic>> _combos = [];
+  final _comboSectionKey = GlobalKey();
+  bool _scrolledToCombos = false;
 
   static const _comboKey = 'combo_meals_v1';
 
@@ -53,6 +58,15 @@ class _InsightsScreenState extends State<InsightsScreen> {
           : (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
       _loading = false;
     });
+    if (widget.scrollToCombos && !_scrolledToCombos) {
+      _scrolledToCombos = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _comboSectionKey.currentContext;
+        if (target != null) {
+          Scrollable.ensureVisible(target, alignment: 0.05);
+        }
+      });
+    }
   }
 
   Future<void> _saveCombos() async {
@@ -295,6 +309,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   ),
                 const Divider(),
                 Row(
+                  key: _comboSectionKey,
                   children: [
                     Expanded(
                       child: Text(

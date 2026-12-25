@@ -63,6 +63,16 @@ class _QuantityDialogState extends State<_QuantityDialog> {
     super.dispose();
   }
 
+  String _summaryLine(double amountBase) {
+    final n = widget.meal.nutriments;
+    String v(double? per100, String unit, {int digits = 1}) => per100 == null
+        ? '—'
+        : '${(amountBase * per100 / 100).toStringAsFixed(digits)}$unit';
+    return '蛋白 ${v(n.proteins100, 'g')} · 碳水 ${v(n.carbohydrates100, 'g')}'
+        ' · 脂肪 ${v(n.fat100, 'g')} · 纤维 ${v(n.fiber100, 'g')}'
+        ' · 钠 ${v(n.sodium100, 'mg', digits: 0)}';
+  }
+
   double? get _quantity =>
       double.tryParse(_controller.text.trim().replaceAll(',', '.'));
 
@@ -125,6 +135,14 @@ class _QuantityDialogState extends State<_QuantityDialog> {
             Text(
               '${preview.amountLabel} · '
               '${logTrayKcalLabel(context, preview.kcal)}',
+            ),
+            const SizedBox(height: 4),
+            // Nutrition summary follows the amount live (batch 1:
+            // the dialog used to show kcal only). Missing values
+            // read as —, never 0.
+            Text(
+              _summaryLine(preview.amount),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ],

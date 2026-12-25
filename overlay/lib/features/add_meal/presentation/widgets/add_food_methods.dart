@@ -21,6 +21,18 @@ class AddFoodMethodTiles extends StatelessWidget {
   /// as a full-width button under the tiles when provided.
   final VoidCallback? onPasteLabelPressed;
 
+  /// Type a barcode by hand (GY 2026-12-25): the manual-entry dialog
+  /// used to live only inside the scanner, invisible when the camera
+  /// is denied/unavailable. Rendered beside the combo entry under
+  /// the method tiles.
+  final VoidCallback? onManualBarcodePressed;
+
+  /// Saved combo meals (GY 2026-12-25): straight to the combo
+  /// section of the insights screen. A combo is a stored whole-meal
+  /// template, distinct from this screen's temporary 待记录 list —
+  /// the label says so.
+  final VoidCallback? onCombosPressed;
+
   /// Whether the describe panel below is open, so its tile reads as on.
   final bool describeOpen;
 
@@ -35,6 +47,8 @@ class AddFoodMethodTiles extends StatelessWidget {
     required this.onSnapMealPressed,
     required this.onDescribePressed,
     this.onPasteLabelPressed,
+    this.onManualBarcodePressed,
+    this.onCombosPressed,
     required this.describeOpen,
     this.showAi = true,
   });
@@ -129,6 +143,53 @@ class AddFoodMethodTiles extends StatelessWidget {
             ),
           ],
         ),
+        if (onManualBarcodePressed != null || onCombosPressed != null) ...[
+          const SizedBox(height: Dimens.spacing8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (onManualBarcodePressed != null)
+                Expanded(
+                  child: Semantics(
+                    identifier: 'add-meal-method-manual-barcode',
+                    container: true,
+                    child: OutlinedButton.icon(
+                      onPressed: onManualBarcodePressed,
+                      icon: const Icon(Icons.keyboard_rounded, size: 18),
+                      label: const Text('输条码'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: Dimens.spacing12,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (onManualBarcodePressed != null && onCombosPressed != null)
+                const SizedBox(width: Dimens.spacing8),
+              if (onCombosPressed != null)
+                Expanded(
+                  child: Semantics(
+                    identifier: 'add-meal-method-combos',
+                    container: true,
+                    child: OutlinedButton.icon(
+                      onPressed: onCombosPressed,
+                      icon: const Icon(Icons.layers_rounded, size: 18),
+                      label: const Text(
+                        '常吃组合（存好的整餐）',
+                        textAlign: TextAlign.center,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: Dimens.spacing12,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }

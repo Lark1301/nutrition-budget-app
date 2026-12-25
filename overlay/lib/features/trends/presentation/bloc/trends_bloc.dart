@@ -91,12 +91,17 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
           }).toList();
         }
 
+        final windowIntakes = inWindow(
+          today.subtract(Duration(days: fetchDays - 1)),
+          today,
+        );
         days = liveTrackedDays(
           snapshotDays: days,
-          intakes: inWindow(
-            today.subtract(Duration(days: fetchDays - 1)),
-            today,
-          ),
+          intakes: windowIntakes,
+          dayStartOffsetMinutes: offsetMinutes,
+        );
+        final energyCompositionByDay = dailyEnergyComposition(
+          intakes: windowIntakes,
           dayStartOffsetMinutes: offsetMinutes,
         );
         priorWeek = liveTrackedDays(
@@ -164,6 +169,7 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
               caloriesProfile: user.caloriesProfile,
             ),
             usesImperialFoodUnits: config.usesImperialFoodUnits,
+            energyCompositionByDay: energyCompositionByDay,
           ),
         );
       } catch (e) {

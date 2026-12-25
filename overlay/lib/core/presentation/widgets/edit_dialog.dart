@@ -64,13 +64,33 @@ class _EditDialogState extends State<EditDialog> {
     _ => unit,
   };
 
+  String _summaryLine() {
+    final entered = double.tryParse(
+      amountEditingController.text.replaceAll(',', '.'),
+    );
+    if (entered == null || entered <= 0) return '—';
+    final amountBase = _storedAmount(entered, _unit);
+    final n = widget.intakeEntity.meal.nutriments;
+    String v(double? per100, String unit, {int digits = 1}) => per100 == null
+        ? '—'
+        : '${(amountBase * per100 / 100).toStringAsFixed(digits)}$unit';
+    final kcal = n.energyKcal100 == null
+        ? '—'
+        : '${(amountBase * n.energyKcal100! / 100).round()} kcal';
+    return '$kcal · 蛋白 ${v(n.proteins100, 'g')}'
+        ' · 碳水 ${v(n.carbohydrates100, 'g')} · 脂肪 ${v(n.fat100, 'g')}'
+        ' · 纤维 ${v(n.fiber100, 'g')} · 钠 ${v(n.sodium100, 'mg', digits: 0)}';
+  }
+
   @override
   void initState() {
     super.initState();
     _unit = _units.first;
     amountEditingController = TextEditingController(
-      text: _displayAmount(widget.intakeEntity.amount, _unit)
-          .toStringAsFixed(2),
+      text: _displayAmount(
+        widget.intakeEntity.amount,
+        _unit,
+      ).toStringAsFixed(2),
     );
   }
 
@@ -85,6 +105,7 @@ class _EditDialogState extends State<EditDialog> {
             controller: amountEditingController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: CustomTextInputFormatter.doubleOnly(),
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: S.of(context).quantityLabel,
               suffixIcon: _units.length < 2
@@ -94,7 +115,10 @@ class _EditDialogState extends State<EditDialog> {
                       underline: const SizedBox.shrink(),
                       items: [
                         for (final u in _units)
-                          DropdownMenuItem(value: u, child: Text(_unitLabel(u))),
+                          DropdownMenuItem(
+                            value: u,
+                            child: Text(_unitLabel(u)),
+                          ),
                       ],
                       onChanged: (u) {
                         if (u == null || u == _unit) return;
@@ -113,6 +137,15 @@ class _EditDialogState extends State<EditDialog> {
                       },
                     ),
               suffixText: _units.length < 2 ? _unitLabel(_unit) : null,
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Nutrition summary follows the amount live (batch 1).
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _summaryLine(),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
         ],

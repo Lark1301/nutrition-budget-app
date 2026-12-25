@@ -43,6 +43,7 @@ import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart'
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/util/hydrate_off_meal.dart';
+import 'package:opennutritracker/features/insights/insights_screen.dart';
 import 'package:opennutritracker/features/scanner/scanner_screen.dart';
 import 'package:opennutritracker/features/scanner/util/barcode_check_digit.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -272,6 +273,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
                           onDescribePressed: () =>
                               setState(() => _describeOpen = !_describeOpen),
                           onPasteLabelPressed: _openPasteLabel,
+                          onManualBarcodePressed: _onManualBarcodePressed,
+                          onCombosPressed: _openCombos,
                           describeOpen: _describeOpen,
                           showAi: !_aiHidden,
                         ),
@@ -998,6 +1001,39 @@ class _AddMealScreenState extends State<AddMealScreen> {
         _day,
         _mealType.getIntakeType(),
         logTray: _logTray,
+      ),
+    );
+  }
+
+  /// Manual barcode entry without opening the camera first
+  /// (GY 2026-12-25). Reuses the scanner's dialog + validation, then
+  /// routes through the scanner with the code as initialBarcode, so
+  /// the lookup, failure branch, day, intake type (supplement page
+  /// lands in the supplement meal) and log tray all behave exactly
+  /// as a scan. Search ordering is untouched.
+  Future<void> _onManualBarcodePressed() async {
+    final code = await showManualBarcodeEntryDialog(context);
+    if (!mounted || code == null) return;
+    Navigator.of(context).pushNamed(
+      NavigationOptions.scannerRoute,
+      arguments: ScannerScreenArguments(
+        _day,
+        _mealType.getIntakeType(),
+        initialBarcode: code,
+        logTray: _logTray,
+      ),
+    );
+  }
+
+  /// Saved combo meals live on the insights screen; land directly
+  /// on its combo section (GY 2026-12-25). Storage/backup/dedup of
+  /// combos are batch 4 — this is entry only. Note a combo logs
+  /// into today at its stored meal types (existing behaviour),
+  /// regardless of the day/meal this screen was opened for.
+  void _openCombos() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const InsightsScreen(scrollToCombos: true),
       ),
     );
   }

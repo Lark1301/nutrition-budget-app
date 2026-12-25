@@ -111,3 +111,56 @@ List<TrackedDayEntity> liveTrackedDays({
   result.sort((a, b) => a.day.compareTo(b.day));
   return result;
 }
+
+/// One day's energy composition in kcal, converted from macro grams
+/// (GY 2026-12-25 stacked bars): protein/carbs 4, fat 9, alcohol
+/// 7 kcal/g. This is a composition view, not a second calorie
+/// total — fibre, label rounding and missing macro fields make it
+/// differ from the recorded energy, and the card says so.
+typedef DailyEnergyComposition = ({
+  double proteinKcal,
+  double carbsKcal,
+  double fatKcal,
+  double alcoholKcal,
+});
+
+/// Per-day [DailyEnergyComposition] from the same live intakes the
+/// trend totals use, keyed by the intake's budget day (day-start
+/// offset applied, same as [liveTrackedDays]). Only days that have
+/// intakes appear in the map: a missing day is "no record", never
+/// a zero bar pretending the user ate nothing. A recorded day whose
+/// macros are all zero/missing maps to all-zero segments.
+///
+/// Alcohol grams come from `extraNutrients100['alcohol']` (g/100,
+/// the budget adapter's canonical slot); absent means no alcohol
+/// segment, not an estimate.
+Map<DateTime, DailyEnergyComposition> dailyEnergyComposition({
+  required List<IntakeEntity> intakes,
+  required int dayStartOffsetMinutes,
+}) {
+  double segment(double grams, double kcalPerGram) =>
+      grams.isFinite && grams > 0 ? grams * kcalPerGram : 0;
+  final byDay = <DateTime, DailyEnergyComposition>{};
+  for (final intake in intakes) {
+    final key = DayBoundaryCalc.dayKeyOf(
+      intake.dateTime,
+      dayStartOffsetMinutes,
+    );
+    final parts = key.split('-').map(int.parse).toList();
+    final day = DateTime(parts[0], parts[1], parts[2]);
+    final alcoholPer100 = intake.meal.nutriments.extraNutrients100?['alcohol'];
+    final alcoholGrams = alcoholPer100 == null
+        ? 0.0
+        : alcoholPer100 * intake.amount / 100.0;
+    final t =
+        byDay[day] ??
+        (proteinKcal: 0.0, carbsKcal: 0.0, fatKcal: 0.0, alcoholKcal: 0.0);
+    byDay[day] = (
+      proteinKcal: t.proteinKcal + segment(intake.totalProteinsGram, 4),
+      carbsKcal: t.carbsKcal + segment(intake.totalCarbsGram, 4),
+      fatKcal: t.fatKcal + segment(intake.totalFatsGram, 9),
+      alcoholKcal: t.alcoholKcal + segment(alcoholGrams, 7),
+    );
+  }
+  return byDay;
+}

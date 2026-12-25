@@ -83,7 +83,7 @@ void main() {
     test('appTitle is NutriTier, disclaimer keeps upstream credit', () {
       final zh = File('lib/l10n/intl_zh.arb').readAsStringSync();
       final en = File('lib/l10n/intl_en.arb').readAsStringSync();
-      expect(zh, contains('"appTitle": "食宝 NutriTier"'));
+      expect(zh, contains('"appTitle": "NutriTier"'));
       expect(en, contains('"appTitle": "NutriTier"'));
       expect(zh, contains('OpenNutriTracker不是医疗应用程序'));
     });

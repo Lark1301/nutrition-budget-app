@@ -27,6 +27,11 @@ class TrendsLoaded extends TrendsState {
   final int waterGoalMl;
   // #1306: water amounts follow the food unit preference (ml / fl oz).
   final bool usesImperialFoodUnits;
+  // Per-day macro/alcohol energy composition (kcal) for the stacked
+  // bars, from the same live intakes as [days]. Missing day = no
+  // record (never zero-filled). Display only: streak and daily
+  // averages do not read this.
+  final Map<DateTime, DailyEnergyComposition> energyCompositionByDay;
 
   const TrendsLoaded({
     required this.rangeDays,
@@ -39,21 +44,23 @@ class TrendsLoaded extends TrendsState {
     required this.waterByDay,
     required this.waterGoalMl,
     this.usesImperialFoodUnits = false,
+    this.energyCompositionByDay = const {},
   });
 
   @override
   List<Object?> get props => [
-        rangeDays,
-        windowDays,
-        days,
-        priorWeek,
-        weight,
-        bodyWeightUnit,
-        targetWeightKg,
-        waterByDay,
-        waterGoalMl,
-        usesImperialFoodUnits,
-      ];
+    rangeDays,
+    windowDays,
+    days,
+    priorWeek,
+    weight,
+    bodyWeightUnit,
+    targetWeightKg,
+    waterByDay,
+    waterGoalMl,
+    usesImperialFoodUnits,
+    energyCompositionByDay,
+  ];
 }
 
 class TrendsFailed extends TrendsState {
