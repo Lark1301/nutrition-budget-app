@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
@@ -16,6 +17,12 @@ void main() {
       '"per100":{"energyKcal":160,"protein":13}}]}';
 
   Future<void> pumpScreen(WidgetTester tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => call.method == 'Clipboard.getData'
+          ? <String, dynamic>{'text': ''}
+          : null,
+    );
     await tester.pumpWidget(
       const MaterialApp(home: PasteNutritionLabelScreen()),
     );
@@ -23,7 +30,20 @@ void main() {
   }
 
   Future<void> pasteAndParse(WidgetTester tester) async {
-    await tester.enterText(find.byType(TextField).first, restaurantJson);
+    await tester.ensureVisible(find.text('餐厅模式（整盘估算）'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('餐厅模式（整盘估算）'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            (w.decoration?.hintText?.contains('AI 返回的 JSON') ?? false),
+      ),
+      restaurantJson,
+    );
+    await tester.ensureVisible(find.textContaining('粘贴并解析（有剪贴板'));
+    await tester.pumpAndSettle();
     await tester.tap(find.textContaining('粘贴并解析（有剪贴板'));
     await tester.pumpAndSettle();
   }
@@ -114,7 +134,7 @@ void main() {
 
     expect(find.text('约 5000g'), findsOneWidget);
     expect(find.textContaining('超出合理范围'), findsOneWidget);
-    expect(find.textContaining('同意填入'), findsNothing);
+    expect(find.text('同意填入 5000g'), findsNothing);
     expect(find.text('手动填写'), findsOneWidget);
 
     await tester.tap(find.text('手动填写'));

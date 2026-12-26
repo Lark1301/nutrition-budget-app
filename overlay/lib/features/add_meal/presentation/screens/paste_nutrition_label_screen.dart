@@ -259,7 +259,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   }
 
   static String _trimNumber(double value) =>
-      double.parse(value.toStringAsFixed(3)).toStringOrEmpty();
+      (value == value.roundToDouble() ? value.toInt().toString() : double.parse(value.toStringAsFixed(3)).toString());
 
   static String _fieldText(double? value) =>
       value == null ? '' : _trimNumber(value);

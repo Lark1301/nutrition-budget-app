@@ -71,9 +71,9 @@ void main() {
       expect(daysInMonth(2023, 2), 28);
       expect(daysInMonth(2026, 4), 30);
       // Feb 30 from the wheels clamps to the real month end.
-      expect(birthdayFromWheels(2023, 2, 30), DateTime(2023, 2, 28));
-      expect(birthdayFromWheels(2024, 2, 30), DateTime(2024, 2, 29));
-      expect(birthdayFromWheels(2026, 4, 31), DateTime(2026, 4, 30));
+      expect(birthdayFromWheels(1993, 2, 30), DateTime(1993, 2, 28));
+      expect(birthdayFromWheels(1996, 2, 30), DateTime(1996, 2, 29));
+      expect(birthdayFromWheels(1996, 4, 31), DateTime(1996, 4, 30));
     });
 
     test('age counts the birthday itself, not the day before', () {
@@ -96,7 +96,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: const [S.delegate],
-          supportedLocales: S.delegate.supportedLocales,
+          supportedLocales: const [Locale('en')],
           home: Scaffold(
             body: BirthdayWheelDialog(
               initialBirthday: DateTime(1990, 6, 15),

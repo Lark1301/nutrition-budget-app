@@ -424,6 +424,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
               return const SizedBox();
             },
           ),
+        ),
             ],
           ),
         ),
