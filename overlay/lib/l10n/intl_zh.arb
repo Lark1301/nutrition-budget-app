@@ -1408,7 +1408,7 @@
   "addMealDescribeLabel": "描述",
   "bulkAddReviewTitle": "核对条目",
   "bulkAddRetakeLabel": "重拍",
-  "addToListLabel": "加入列表",
+  "addToListLabel": "先攒一餐",
   "bulkAddToListLabel": "\"{count, plural, =1{加入 1 项} other{加入 {count} 项}}\"",
   "@bulkAddToListLabel": {
     "placeholders": {

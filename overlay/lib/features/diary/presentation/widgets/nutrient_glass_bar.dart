@@ -6,9 +6,11 @@ import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_ba
 /// measured segment only. The estimate segment stays matte with a
 /// sparse diagonal hatch and no highlight, so measured (glossy) vs
 /// estimate (matte) reads as a texture difference, not just hue.
-/// Status never recolours the fill; it draws the border and the
-/// 100% budget tick at the right end (no seven-level ticks here —
-/// the graded scale lives in the 1-7 level panel).
+/// Status never recolours the fill, the border, or the 100% budget
+/// tick (GY 2026-12-26: the coloured number is signal enough) —
+/// this widget takes no state at all, so the frame cannot change
+/// colour. No seven-level ticks here; the graded scale lives in
+/// the 1-7 level panel.
 class NutrientGlassBar extends StatelessWidget {
   /// Measured fraction of the bound (may exceed 1; clamped).
   final double measuredFraction;
@@ -17,7 +19,6 @@ class NutrientGlassBar extends StatelessWidget {
   final double estimateFraction;
 
   final String nutrientId;
-  final NutrientAlarmState state;
   final VoidCallback? onTap;
 
   const NutrientGlassBar({
@@ -25,7 +26,6 @@ class NutrientGlassBar extends StatelessWidget {
     required this.measuredFraction,
     this.estimateFraction = 0,
     required this.nutrientId,
-    required this.state,
     this.onTap,
   });
 
@@ -36,7 +36,6 @@ class NutrientGlassBar extends StatelessWidget {
     final theme = Theme.of(context);
     final brightness = theme.brightness;
     final identity = nutrientIdentityColor(nutrientId, brightness);
-    final stateColor = nutrientStateNumberColor(state, brightness);
     final track = theme.colorScheme.surfaceContainerHighest;
     final estimateColor = brightness == Brightness.dark
         ? NutrientStateColors.estimateDark
@@ -45,8 +44,9 @@ class NutrientGlassBar extends StatelessWidget {
     final bar = LayoutBuilder(
       builder: (context, constraints) {
         // Border eats into the track; fractions use the inner width
-        // or a full bar overflows the Row by the border width.
-        final borderWidth = stateColor == null ? 0.5 : 1.2;
+        // or a full bar overflows the Row by the border width. The
+        // border is always the neutral outline, whatever the state.
+        const borderWidth = 0.5;
         final width = constraints.maxWidth - borderWidth * 2;
         final measuredW = measuredFraction.clamp(0.0, 1.0) * width;
         final combinedW =
@@ -58,7 +58,7 @@ class NutrientGlassBar extends StatelessWidget {
             color: track,
             borderRadius: BorderRadius.circular(height / 2),
             border: Border.all(
-              color: stateColor ?? theme.colorScheme.outlineVariant,
+              color: theme.colorScheme.outlineVariant,
               width: borderWidth,
             ),
           ),
@@ -101,19 +101,17 @@ class NutrientGlassBar extends StatelessWidget {
                       ),
                   ],
                 ),
-                // 100% budget line: a tick at the right end of the
-                // track, state-coloured when over / estimate-over.
+                // 100% budget line: a neutral tick at the right end
+                // of the track, same colour in every state.
                 Positioned(
                   right: 1,
                   top: 1,
                   bottom: 1,
                   child: Container(
                     width: 2,
-                    color:
-                        stateColor ??
-                        theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.45,
-                        ),
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.45,
+                    ),
                   ),
                 ),
               ],
@@ -162,6 +160,75 @@ class _MatteHatchPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MatteHatchPainter old) => old.color != color;
+}
+
+/// Amount fraction + percentage on one line, mock style (GY
+/// 2026-12-26): the fraction (e.g. `2,379 / 2,000 mg`) in muted
+/// text, the percentage bold in the state colour — the only place
+/// status colour shows. The percentage never truncates; a long
+/// fraction ellipsises instead. No per-row 含估算 label: the panel
+/// legend already explains the matte hatch means estimate.
+class NutrientAmountLine extends StatelessWidget {
+  final String amountText;
+
+  /// Optional muted qualifier before the percentage, e.g. 占上限.
+  final String? percentLabel;
+  final String? percentValue;
+  final NutrientAlarmState state;
+
+  const NutrientAmountLine({
+    super.key,
+    required this.amountText,
+    this.percentLabel,
+    this.percentValue,
+    required this.state,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final percentColor =
+        nutrientStateNumberColor(state, theme.brightness) ??
+        theme.colorScheme.onSurface;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            amountText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: TextStyle(color: muted),
+          ),
+        ),
+        if (percentValue != null) ...[
+          const SizedBox(width: 8),
+          Text.rich(
+            TextSpan(
+              children: [
+                if (percentLabel != null)
+                  TextSpan(
+                    text: percentLabel,
+                    style: TextStyle(color: muted),
+                  ),
+                TextSpan(
+                  text: percentValue,
+                  style: TextStyle(
+                    color: percentColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: 1,
+            softWrap: false,
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 /// Dashed vertical guide for parent/child nutrient rows.

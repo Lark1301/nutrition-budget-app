@@ -43,6 +43,7 @@ class MealDetailBottomSheet extends StatefulWidget {
   /// as it did before the list existed, and a second button starts a list
   /// instead (#1520). Once the list has items, the main button adds to it.
   final LogTray? logTray;
+  final bool embedded;
 
   const MealDetailBottomSheet({
     super.key,
@@ -55,6 +56,7 @@ class MealDetailBottomSheet extends StatefulWidget {
     required this.selectedUnit,
     this.usesImperialUnits = false,
     this.logTray,
+    this.embedded = false,
   });
 
   @override
@@ -167,162 +169,158 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     final missingFieldsText = _missingRequiredProductInfo().join('、');
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
-    return BottomSheet(
-      elevation: 0,
-      onClosing: () {},
-      enableDrag: false,
-      builder: (context) {
-        // Quick-quantity presets — one tap to a common portion instead of
-        // typing. Uses the food's own serving when it has one and 100 g
-        // for solids. Computed once so the collection-if below can drop
-        // the row entirely when nothing applies (no orphan SizedBox).
-        final quickOptions = productMissingRequiredInfo
-            ? const <QuickServingOption>[]
-            : quickServingOptionsFor(widget.product, S.of(context).gramUnit);
-        return Container(
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(color: palette.border, width: Dimens.hairline),
-            ),
-            color: palette.surface,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(Dimens.radiusL),
-              topRight: Radius.circular(Dimens.radiusL),
-            ),
+    Widget buildContent(BuildContext context) {
+      // Quick-quantity presets — one tap to a common portion instead of
+      // typing. Uses the food's own serving when it has one and 100 g
+      // for solids. Computed once so the collection-if below can drop
+      // the row entirely when nothing applies (no orphan SizedBox).
+      final quickOptions = productMissingRequiredInfo
+          ? const <QuickServingOption>[]
+          : quickServingOptionsFor(widget.product, S.of(context).gramUnit);
+      return Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: palette.border, width: Dimens.hairline),
           ),
-          child: SafeArea(
-            top: false,
-            child: Wrap(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16.0, 32.0, 16.0, 8.0),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              enabled: !productMissingRequiredInfo,
-                              controller: widget.quantityTextController,
-                              focusNode: _quantityFocusNode,
-                              onTap: _selectAllQuantityText,
-                              keyboardType: TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.allow(
-                                  RegExp(r'^\d+([.,]\d{0,2})?$'),
-                                ),
-                              ],
-                              decoration: InputDecoration(
-                                border: const OutlineInputBorder(
-                                  borderRadius: Dimens.borderRadiusM,
-                                ),
-                                labelText: S.of(context).quantityLabel,
-                              ),
+          color: palette.surface,
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(Dimens.radiusL),
+            topRight: Radius.circular(Dimens.radiusL),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Wrap(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16.0, 32.0, 16.0, 8.0),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            enabled: !productMissingRequiredInfo,
+                            controller: widget.quantityTextController,
+                            focusNode: _quantityFocusNode,
+                            onTap: _selectAllQuantityText,
+                            keyboardType: TextInputType.numberWithOptions(
+                              decimal: true,
                             ),
-                          ),
-                          const SizedBox(width: 16.0),
-                          Expanded(
-                            child: DropdownButtonFormField(
-                              isExpanded: true,
-                              itemHeight: null,
-                              // A dense field keeps the chosen serving to one
-                              // line, cutting off its weight at a large font.
-                              // The 4 pt padding keeps it as tall as the
-                              // quantity field at the default size.
-                              isDense: false,
-                              initialValue: widget.selectedUnit,
-                              key: ValueKey(widget.selectedUnit),
-                              decoration: InputDecoration(
-                                border: const OutlineInputBorder(
-                                  borderRadius: Dimens.borderRadiusM,
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 4,
-                                ),
-                                labelText: S.of(context).unitLabel,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'^\d+([.,]\d{0,2})?$'),
                               ),
-                              items: <DropdownMenuItem<String>>[
-                                // #629: a serving the app cannot scale
-                                // is a no-op dressed as a unit.
-                                if (isWholeEggFoodName(widget.product.name) &&
-                                    widget.product.servingQuantity != 1)
-                                  DropdownMenuItem(
-                                    value: UnitDropdownItem.piece.toString(),
-                                    child: const Text(
-                                      '颗（1颗≈50g）',
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                                  )
-                                else if (widget
-                                        .product
-                                        .scalableServingQuantity !=
-                                    null)
-                                  _getServingDropdownItem(context),
-                                if (widget.product.isSolid ||
-                                    !widget.product.isLiquid &&
-                                        !widget.product.isSolid)
-                                  ..._getSolidUnitDropdownItems(context),
-                                // GY 2026-12-26: local-library liquids
-                                // (milk/juice/oil) carry mealUnit 'g', so
-                                // name-matched liquids also offer ml/l.
-                                // Stored base stays grams; ml converts
-                                // at density ~1, labelled estimate below.
-                                if (widget.product.isLiquid ||
-                                    !widget.product.isLiquid &&
-                                        !widget.product.isSolid ||
-                                    isLiquidFoodName(
-                                      widget.product.name,
-                                      widget.product.brands,
-                                    ))
-                                  ..._getLiquidUnitDropdownItems(context),
-                                ..._getOtherDropdownItems(context),
-                              ],
-                              onChanged: (value) {
-                                widget.onQuantityOrUnitChanged(
-                                  widget.quantityTextController.text,
-                                  value,
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (quickOptions.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: Dimens.spacing12),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Wrap(
-                              spacing: Dimens.spacing8,
-                              children: [
-                                for (final option in quickOptions)
-                                  Semantics(
-                                    identifier: 'meal-detail-chip-${option.id}',
-                                    child: ActionChip(
-                                      label: Text(option.label),
-                                      onPressed: () =>
-                                          _onQuickServingSelected(option),
-                                    ),
-                                  ),
-                              ],
+                            ],
+                            decoration: InputDecoration(
+                              border: const OutlineInputBorder(
+                                borderRadius: Dimens.borderRadiusM,
+                              ),
+                              labelText: S.of(context).quantityLabel,
                             ),
                           ),
                         ),
+                        const SizedBox(width: 16.0),
+                        Expanded(
+                          child: DropdownButtonFormField(
+                            isExpanded: true,
+                            itemHeight: null,
+                            // A dense field keeps the chosen serving to one
+                            // line, cutting off its weight at a large font.
+                            // The 4 pt padding keeps it as tall as the
+                            // quantity field at the default size.
+                            isDense: false,
+                            initialValue: widget.selectedUnit,
+                            key: ValueKey(widget.selectedUnit),
+                            decoration: InputDecoration(
+                              border: const OutlineInputBorder(
+                                borderRadius: Dimens.borderRadiusM,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              labelText: S.of(context).unitLabel,
+                            ),
+                            items: <DropdownMenuItem<String>>[
+                              // #629: a serving the app cannot scale
+                              // is a no-op dressed as a unit.
+                              if (isWholeEggFoodName(widget.product.name) &&
+                                  widget.product.servingQuantity != 1)
+                                DropdownMenuItem(
+                                  value: UnitDropdownItem.piece.toString(),
+                                  child: const Text(
+                                    '颗（1颗≈50g）',
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                )
+                              else if (widget.product.scalableServingQuantity !=
+                                  null)
+                                _getServingDropdownItem(context),
+                              if (widget.product.isSolid ||
+                                  !widget.product.isLiquid &&
+                                      !widget.product.isSolid)
+                                ..._getSolidUnitDropdownItems(context),
+                              // GY 2026-12-26: local-library liquids
+                              // (milk/juice/oil) carry mealUnit 'g', so
+                              // name-matched liquids also offer ml/l.
+                              // Stored base stays grams; ml converts
+                              // at density ~1, labelled estimate below.
+                              if (widget.product.isLiquid ||
+                                  !widget.product.isLiquid &&
+                                      !widget.product.isSolid ||
+                                  isLiquidFoodName(
+                                    widget.product.name,
+                                    widget.product.brands,
+                                  ))
+                                ..._getLiquidUnitDropdownItems(context),
+                              ..._getOtherDropdownItems(context),
+                            ],
+                            onChanged: (value) {
+                              widget.onQuantityOrUnitChanged(
+                                widget.quantityTextController.text,
+                                value,
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (quickOptions.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: Dimens.spacing12),
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: Wrap(
                             spacing: Dimens.spacing8,
-                            runSpacing: Dimens.spacing4,
                             children: [
-                              const Chip(label: Text('份量参考（估算）')),
-                              for (final ref in portionReferences)
-                                ActionChip(
+                              for (final option in quickOptions)
+                                Semantics(
+                                  identifier: 'meal-detail-chip-${option.id}',
+                                  child: ActionChip(
+                                    label: Text(option.label),
+                                    onPressed: () =>
+                                        _onQuickServingSelected(option),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: Dimens.spacing12),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            const Chip(label: Text('份量参考（估算）')),
+                            for (final ref in portionReferences)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: Dimens.spacing8,
+                                ),
+                                child: ActionChip(
                                   label: Text(ref.label),
                                   onPressed: () {
                                     setState(() => _portionEstimated = true);
@@ -339,133 +337,139 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                                     );
                                   },
                                 ),
-                            ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (_portionEstimated)
+                      const Padding(
+                        padding: EdgeInsets.only(top: Dimens.spacing4),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('份量为估算，整条按估算标记，不进实测判定'),
+                        ),
+                      ),
+                    if (_volumeDensityEstimated)
+                      const Padding(
+                        padding: EdgeInsets.only(top: Dimens.spacing4),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('按密度≈1估算：1ml≈1g，整条按估算标记'),
+                        ),
+                      ),
+                    const SizedBox(height: Dimens.spacing16),
+                    Semantics(
+                      identifier: 'meal-detail-add',
+                      child: SizedBox(
+                        width: double.infinity, // Make button full width
+                        child: FilledButton.icon(
+                          onPressed: canSubmit
+                              ? () => onAddButtonPressed(
+                                  context,
+                                  toList: _addsToList,
+                                )
+                              : null,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: Dimens.spacing16,
+                            ),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: Dimens.borderRadiusM,
+                            ),
+                          ),
+                          icon: const Icon(Icons.add_rounded),
+                          label: Text(
+                            addsToList
+                                ? S.of(context).addToListLabel
+                                : S.of(context).addLabel,
                           ),
                         ),
                       ),
-                      if (_portionEstimated)
-                        const Padding(
-                          padding: EdgeInsets.only(top: Dimens.spacing4),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text('份量为估算，整条按估算标记，不进实测判定'),
+                    ),
+                    if (logTray != null && !addsToList)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Dimens.spacing8),
+                        child: Semantics(
+                          identifier: 'meal-detail-add-to-list',
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: canSubmit
+                                  ? () => onAddButtonPressed(
+                                      context,
+                                      toList: true,
+                                    )
+                                  : null,
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: Dimens.spacing12,
+                                ),
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: Dimens.borderRadiusM,
+                                ),
+                              ),
+                              icon: const Icon(Icons.playlist_add_rounded),
+                              label: Text(S.of(context).addToListLabel),
+                            ),
                           ),
                         ),
-                      if (_volumeDensityEstimated)
-                        const Padding(
-                          padding: EdgeInsets.only(top: Dimens.spacing4),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text('按密度≈1估算：1ml≈1g，整条按估算标记'),
-                          ),
+                      ),
+                    if (productMissingRequiredInfo) ...[
+                      const SizedBox(height: Dimens.spacing12),
+                      Text(
+                        '数据库缺少：$missingFieldsText。'
+                        '补齐后即可添加（没有的填 0，水类默认 0），'
+                        '并存为自定义食物，下次扫同一条码优先用这一版。',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.error,
                         ),
-                      const SizedBox(height: Dimens.spacing16),
+                      ),
+                      const SizedBox(height: Dimens.spacing8),
                       Semantics(
-                        identifier: 'meal-detail-add',
+                        identifier: 'meal-detail-supplement-missing',
                         child: SizedBox(
-                          width: double.infinity, // Make button full width
+                          width: double.infinity,
                           child: FilledButton.icon(
-                            onPressed: canSubmit
-                                ? () => onAddButtonPressed(
-                                    context,
-                                    toList: _addsToList,
-                                  )
-                                : null,
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => PasteNutritionLabelScreen(
+                                    initialMeal: widget.product,
+                                    day: widget.day,
+                                    intakeTypeEntity: widget.intakeTypeEntity,
+                                    usesImperialUnits: widget.usesImperialUnits,
+                                    logTray: widget.logTray,
+                                  ),
+                                ),
+                              );
+                            },
                             style: FilledButton.styleFrom(
                               padding: const EdgeInsets.symmetric(
                                 vertical: Dimens.spacing16,
                               ),
-                              shape: const RoundedRectangleBorder(
-                                borderRadius: Dimens.borderRadiusM,
-                              ),
                             ),
-                            icon: const Icon(Icons.add_rounded),
-                            label: Text(
-                              addsToList
-                                  ? S.of(context).addToListLabel
-                                  : S.of(context).addLabel,
-                            ),
+                            icon: const Icon(Icons.edit_note_rounded),
+                            label: const Text('手动补充营养信息（可填 0）'),
                           ),
                         ),
                       ),
-                      if (logTray != null && !addsToList)
-                        Padding(
-                          padding: const EdgeInsets.only(top: Dimens.spacing8),
-                          child: Semantics(
-                            identifier: 'meal-detail-add-to-list',
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: canSubmit
-                                    ? () => onAddButtonPressed(
-                                        context,
-                                        toList: true,
-                                      )
-                                    : null,
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: Dimens.spacing12,
-                                  ),
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: Dimens.borderRadiusM,
-                                  ),
-                                ),
-                                icon: const Icon(Icons.playlist_add_rounded),
-                                label: Text(S.of(context).addToListLabel),
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (productMissingRequiredInfo) ...[
-                        const SizedBox(height: Dimens.spacing12),
-                        Text(
-                          '数据库缺少：$missingFieldsText。'
-                          '补齐后即可添加（没有的填 0，水类默认 0），'
-                          '并存为自定义食物，下次扫同一条码优先用这一版。',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                        ),
-                        const SizedBox(height: Dimens.spacing8),
-                        Semantics(
-                          identifier: 'meal-detail-supplement-missing',
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => PasteNutritionLabelScreen(
-                                      initialMeal: widget.product,
-                                      day: widget.day,
-                                      intakeTypeEntity: widget.intakeTypeEntity,
-                                      usesImperialUnits:
-                                          widget.usesImperialUnits,
-                                      logTray: widget.logTray,
-                                    ),
-                                  ),
-                                );
-                              },
-                              style: FilledButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: Dimens.spacing16,
-                                ),
-                              ),
-                              icon: const Icon(Icons.edit_note_rounded),
-                              label: const Text('手动补充营养信息（可填 0）'),
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      );
+    }
+
+    if (widget.embedded) return buildContent(context);
+    return BottomSheet(
+      elevation: 0,
+      onClosing: () {},
+      enableDrag: false,
+      builder: buildContent,
     );
   }
 

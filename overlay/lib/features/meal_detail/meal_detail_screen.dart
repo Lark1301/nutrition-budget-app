@@ -298,23 +298,6 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
               return const Center(child: CircularProgressIndicator());
             },
           ),
-          bottomSheet: BlocSelector<MealDetailBloc, MealDetailState, String>(
-            bloc: _mealDetailBloc,
-            selector: (state) => state.selectedUnit,
-            builder: (context, selectedUnit) {
-              return MealDetailBottomSheet(
-                product: meal,
-                day: _day,
-                intakeTypeEntity: intakeTypeEntity,
-                selectedUnit: selectedUnit,
-                usesImperialUnits: _usesImperialUnits,
-                mealDetailBloc: _mealDetailBloc,
-                quantityTextController: quantityTextController,
-                onQuantityOrUnitChanged: onQuantityOrUnitChanged,
-                logTray: _logTray,
-              );
-            },
-          ),
         ),
       ),
     );
@@ -499,17 +482,30 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                       ),
                     ],
                   ),
-                  for (final violation
-                      in impossiblePer100Violations(meal.nutriments))
+                  const SizedBox(height: Dimens.spacing16),
+                  MealDetailBottomSheet(
+                    product: meal,
+                    day: _day,
+                    intakeTypeEntity: intakeTypeEntity,
+                    selectedUnit: selectedUnit,
+                    usesImperialUnits: _usesImperialUnits,
+                    mealDetailBloc: _mealDetailBloc,
+                    quantityTextController: quantityTextController,
+                    onQuantityOrUnitChanged: onQuantityOrUnitChanged,
+                    logTray: _logTray,
+                    embedded: true,
+                  ),
+                  for (final violation in impossiblePer100Violations(
+                    meal.nutriments,
+                  ))
                     Padding(
                       padding: const EdgeInsets.only(top: Dimens.spacing8),
                       child: Text(
                         violation,
-                        style: Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(
-                              color: Colors.red,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Colors.red,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   const SizedBox(height: Dimens.spacing16),
@@ -559,7 +555,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                           children: [SizedBox(height: 32), OffDisclaimer()],
                         )
                       : const SizedBox(),
-                  const SizedBox(height: 200.0), // height added to scroll
+                  const SizedBox(height: 32.0),
                 ],
               ),
             ),

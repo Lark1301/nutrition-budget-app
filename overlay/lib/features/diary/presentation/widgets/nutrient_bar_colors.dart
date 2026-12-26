@@ -6,7 +6,8 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 /// fixed identity colour (pastel family, darkened in light mode so
 /// it keeps >= 3:1 against the track, brightened in dark mode) and
 /// never changes with status. Status moves only the number colour
-/// and the bar border, derived from [NutrientAlarmState] — never
+/// (GY 2026-12-26: not the bar border), derived from
+/// [NutrientAlarmState] — never
 /// from comparing colours (that coupling would silently hide
 /// over-limit rows behind 显示更多 once fills became identity
 /// colours).
@@ -82,7 +83,7 @@ NutrientAlarmState nutrientAlarmState(
   return NutrientAlarmState.ok;
 }
 
-/// Number/border colours per state, light and dark. Dark red is
+/// Number colours per state, light and dark. Dark red is
 /// brightened to the #E86A5E level (>= 4.5:1 on a dark card); the
 /// light red #C23B2E only reaches 2.88:1 there.
 abstract final class NutrientStateColors {

@@ -26,6 +26,7 @@ import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dar
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
+import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_detail_macro_nutrients.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_detail_nutriments_table.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:provider/provider.dart';
@@ -128,10 +129,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // Batch 1: the macro summary is the energy-ring legend （蛋白/净碳水/
-  // 膳食纤维/脂肪 rows with grams), not MealDetailMacroNutrients.
   Finder inSummary(String label, Finder matching) => find.descendant(
-    of: find.ancestor(of: find.text(label), matching: find.byType(Row)),
+    of: find.widgetWithText(MealDetailMacroNutrients, label),
     matching: matching,
   );
 
@@ -144,21 +143,29 @@ void main() {
     await pumpMealDetail(tester, _driedApple(fat100: null));
 
     expect(
-      inSummary('脂肪', find.textContaining(missingNutrientPlaceholder)),
-      findsWidgets,
+      inSummary(l10nEn.fatLabel, find.text(missingNutrientPlaceholder)),
+      findsOneWidget,
     );
     expect(inTable(find.text(missingNutrientPlaceholder)), findsOneWidget);
     expect(find.textContaining('0.0 g'), findsNothing);
     expect(inTable(find.text('0.0g')), findsNothing);
 
+    await tester.scrollUntilVisible(
+      find.textContaining('数据库缺少'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('数据库缺少'), findsOneWidget);
-    expect(find.textContaining('脂肪'), findsWidgets);
+    expect(
+      find.textContaining('数据库缺少：${l10nEn.fatLabel}'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a real 0 g fat shows as 0, with no warning', (tester) async {
     await pumpMealDetail(tester, _driedApple(fat100: 0));
 
-    expect(inSummary('脂肪', find.textContaining('0g')), findsWidgets);
+    expect(inSummary(l10nEn.fatLabel, find.text('0.0 g')), findsOneWidget);
     expect(inTable(find.text('0.0g')), findsOneWidget);
     expect(find.text(missingNutrientPlaceholder), findsNothing);
 
@@ -173,9 +180,22 @@ void main() {
       _driedApple(energyKcal100: null, fat100: null),
     );
 
+    // The summary's kcal, its fat, and the table's energy and fat rows.
+    expect(find.text(missingNutrientPlaceholder), findsNWidgets(4));
     expect(inTable(find.text(missingNutrientPlaceholder)), findsNWidgets(2));
-    expect(find.textContaining('缺宏量数据'), findsOneWidget);
-    expect(find.textContaining('数据库缺少'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining(
+        '数据库缺少：${l10nEn.energyLabel}、${l10nEn.fatLabel}',
+      ),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining(
+        '数据库缺少：${l10nEn.energyLabel}、${l10nEn.fatLabel}',
+      ),
+      findsOneWidget,
+    );
   });
 }
 

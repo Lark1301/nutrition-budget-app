@@ -189,6 +189,88 @@ void main() {
     });
   });
 
+  group('parent/child dedupe (GY 2026-12-26 fibre duplicate)', () {
+    test('child suppressed only when its main row is rendered', () {
+      expect(
+        panelChildRowSuppressed('fibre', {'fibre', 'carbohydrates'}),
+        isTrue,
+      );
+      expect(panelChildRowSuppressed('fibre', {'carbohydrates'}), isFalse);
+      expect(
+        panelChildRowSuppressed('alphaLinolenicAcid', {
+          'omega3EpaDha',
+          'alphaLinolenicAcid',
+        }),
+        isTrue,
+      );
+      expect(panelParentChildIds['carbohydrates'], ['fibre']);
+      expect(panelParentChildIds['omega3EpaDha'], ['alphaLinolenicAcid']);
+    });
+
+    test('fibre main row keeps budget judgement and default visibility', () {
+      // Keeping the main row (not the carbs child) is what preserves
+      // the 25g budget bar/percent and alarm promotion path.
+      expect(dailyPanelDefaultVisibleIds, contains('fibre'));
+      final visible = dailyPanelVisibleResults(
+        [
+          _r(id: 'fibre', total: 14.6, lower: 25, upper: null),
+          _r(id: 'carbohydrates', total: 76, upper: 300),
+        ],
+        const {},
+        const {},
+      );
+      expect(visible.map((e) => e.nutrientId), contains('fibre'));
+      expect(
+        visible.map((e) => e.nutrientId),
+        isNot(contains('carbohydrates')),
+      );
+    });
+
+    testWidgets('expanded panel shows fibre and soluble rows once', (
+      tester,
+    ) async {
+      final intakes = [
+        _intake(
+          '面包',
+          const MealNutrimentsEntity(
+            energyKcal100: 260,
+            carbohydrates100: 50,
+            fat100: 3,
+            proteins100: 8,
+            sugars100: 3,
+            saturatedFat100: 0.5,
+            fiber100: 3,
+            sodium100: 400,
+          ),
+        ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DailyNutrientPanel(
+                intakes: intakes,
+                selectedDay: DateTime(2026, 12, 26),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.textContaining('显示更多'));
+      await tester.pump();
+      // Carbs main row is now rendered, but fibre must not repeat
+      // as its child; soluble/insoluble live under fibre only.
+      expect(find.text('碳水'), findsOneWidget);
+      expect(find.text('膳食纤维'), findsOneWidget);
+      expect(find.text('可溶性纤维'), findsOneWidget);
+      expect(find.text('不可溶性纤维'), findsOneWidget);
+      // ALA has its own main row once expanded: no Omega3 child copy
+      // (Omega3 EPA+DHA itself is a weekly-window row, absent here).
+      expect(find.text('ALA（α-亚麻酸）'), findsNothing);
+    });
+  });
+
   group('identity colours', () {
     test('six defaults keep >=3:1 vs light track, brightened in dark', () {
       const lightTrack = Color(0xFFE9EDEA);
@@ -350,6 +432,17 @@ void main() {
     );
     await tester.pump();
     expect(find.byType(NutrientGlassBar), findsWidgets);
+    // GY 2026-12-26: no per-row estimate label (legend explains the
+    // hatch); sodium fraction and percent share one line.
+    expect(find.textContaining('（含估算）'), findsNothing);
+    final sodiumAmount = find.text('3400 / 2000mg');
+    final sodiumPercent = find.text('170%');
+    expect(sodiumAmount, findsOneWidget);
+    expect(sodiumPercent, findsOneWidget);
+    expect(
+      tester.getCenter(sodiumAmount).dy,
+      closeTo(tester.getCenter(sodiumPercent).dy, 1),
+    );
     // Fibre is a default row; its soluble/insoluble children show
     // values only and honestly report missing split data.
     expect(find.text('可溶性纤维'), findsOneWidget);
@@ -365,5 +458,83 @@ void main() {
     expect(find.textContaining('当日食物贡献'), findsOneWidget);
     expect(find.text('咸火腿'), findsOneWidget);
     expect(find.text('面包'), findsOneWidget);
+  });
+
+  group('GY 2026-12-26 panel feedback', () {
+    testWidgets('amount fraction and percent share one line, percent '
+        'bold state colour, fraction muted', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: NutrientAmountLine(
+              amountText: '2379 / 2000mg',
+              percentValue: '119%',
+              state: NutrientAlarmState.alarm,
+            ),
+          ),
+        ),
+      );
+      final amount = find.text('2379 / 2000mg');
+      final percent = find.text('119%');
+      expect(amount, findsOneWidget);
+      expect(percent, findsOneWidget);
+      expect(
+        tester.getCenter(amount).dy,
+        closeTo(tester.getCenter(percent).dy, 1),
+      );
+      final rich = tester.widget<Text>(percent);
+      final spans = (rich.textSpan! as TextSpan).children!;
+      final percentSpan = spans.last as TextSpan;
+      expect(percentSpan.style!.color, NutrientStateColors.alarmLight);
+      expect(percentSpan.style!.fontWeight, FontWeight.w700);
+      final amountText = tester.widget<Text>(amount);
+      expect(amountText.maxLines, 1);
+      expect(amountText.style!.color, isNot(NutrientStateColors.alarmLight));
+    });
+
+    testWidgets('glass bar frame stays neutral (no state border/tick)', (
+      tester,
+    ) async {
+      late ThemeData theme;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                theme = Theme.of(context);
+                return const NutrientGlassBar(
+                  nutrientId: 'sodium',
+                  measuredFraction: 1,
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      final containers = tester.widgetList<Container>(
+        find.descendant(
+          of: find.byType(NutrientGlassBar),
+          matching: find.byType(Container),
+        ),
+      );
+      final framed = containers.where(
+        (c) =>
+            c.decoration is BoxDecoration &&
+            (c.decoration! as BoxDecoration).border != null,
+      );
+      expect(framed, hasLength(1));
+      final border =
+          (framed.single.decoration! as BoxDecoration).border! as Border;
+      expect(border.top.color, theme.colorScheme.outlineVariant);
+      expect(border.top.width, 0.5);
+      // No container in the bar uses the alarm red.
+      for (final c in containers) {
+        final d = c.decoration;
+        if (d is BoxDecoration) {
+          expect(d.color, isNot(NutrientStateColors.alarmLight));
+        }
+        expect(c.color, isNot(NutrientStateColors.alarmLight));
+      }
+    });
   });
 }

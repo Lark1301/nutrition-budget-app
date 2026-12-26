@@ -198,13 +198,32 @@ List<NutrientResult> dailyPanelVisibleResults(
   ];
 }
 
+/// Parent -> child nutrients that also exist as their own budget
+/// rows (碳水→膳食纤维, Omega3→ALA). A child renders as an
+/// indented sub-row only when its own main row is not currently
+/// rendered; otherwise the same value would appear twice (GY
+/// 2026-12-26: fibre main row + carbs child row). The main row
+/// wins because it carries the budget bar, percent, state colour,
+/// official note, tap-for-contribution and alarm promotion —
+/// none of which a value-only child row has. Display-only:
+/// evaluation, judgement and promotion are untouched.
+const Map<String, List<String>> panelParentChildIds = {
+  'carbohydrates': ['fibre'],
+  'omega3EpaDha': ['alphaLinolenicAcid'],
+};
+
+/// True when [childId]'s own main row is among [renderedIds], so
+/// a parent must not repeat it as a child row.
+bool panelChildRowSuppressed(String childId, Set<String> renderedIds) =>
+    renderedIds.contains(childId);
+
 /// EFSA summary panel (GY 2026-12-22): same position/style as the
 /// upstream IOM panel, but references are EFSA PRI/AI from the
 /// budget definitions, coverage is the full daily (30) + weekly
 /// (16, contaminants excluded) nutrient set, food+supplement are
 /// combined, and measured+estimate are combined with the estimate
 /// segment matte-hatched. Bar fill is the nutrient identity
-/// colour; status moves only number/border (see
+/// colour; status moves only the number colour (see
 /// NutrientAlarmState). The 1-7 level panel below keeps the graded
 /// scope-split verdicts; this panel answers "达标没有" at a glance.
 class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
@@ -395,6 +414,13 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           for (final r in results)
             if (!visibleIds.contains(r.nutrientId)) r,
         ];
+        // Rows actually on screen right now; a parent suppresses a
+        // child sub-row whose own main row is in this set, and
+        // keeps it when the main row is still behind 显示更多.
+        final renderedIds = {
+          ...visibleIds,
+          if (_showMore) ...hidden.map((r) => r.nutrientId),
+        };
         return AppCard(
           child: Padding(
             padding: const EdgeInsets.all(Dimens.spacing16),
@@ -429,7 +455,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                 Text(
                   '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计'
                   '（估算哑光斜纹段，判定只看实测）；柱色为营养素身份色，'
-                  '超标看数字与边框；点柱看食物贡献；分级判定见下方1到7级预算。',
+                  '超标看数字颜色；点柱看食物贡献；分级判定见下方1到7级预算。',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 for (final r in visible)
@@ -442,6 +468,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     _weekly
                         ? (data?.weekIntakes ?? widget.intakes)
                         : widget.intakes,
+                    renderedIds,
                   ),
                 if (_showMore)
                   for (final r in hidden)
@@ -454,6 +481,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                       _weekly
                           ? (data?.weekIntakes ?? widget.intakes)
                           : widget.intakes,
+                      renderedIds,
                     ),
                 if (hidden.isNotEmpty)
                   Semantics(
@@ -485,6 +513,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     List<NutrientResult> allResults,
     Map<String, BudgetEstimate> estimates,
     List<IntakeEntity> windowIntakes,
+    Set<String> renderedIds,
   ) {
     final name = budgetNutrientNamesZh[r.nutrientId] ?? r.nutrientId;
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
@@ -499,10 +528,6 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         ? (r.total > 0 ? 1.0 : 0.0)
         : r.total / bound;
     final state = nutrientAlarmState(r, combinedTotal: combined);
-    final numberColor = nutrientStateNumberColor(
-      state,
-      Theme.of(context).brightness,
-    );
     String fmt(double v) =>
         v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
     final info = nutrientInfoFor(r.nutrientId);
@@ -517,26 +542,23 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               Expanded(
                 child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
+              const SizedBox(width: Dimens.spacing8),
               Flexible(
-                child: Text(
-                  '${fmt(combined)}$unit'
-                  '${bound != null ? ' / ${fmt(bound)}$unit' : ''}'
-                  '${bound != null ? ' · ${(fraction * 100).toStringAsFixed(0)}%' : ''}'
-                  '${est != null ? '（含估算）' : ''}',
-                  textAlign: TextAlign.end,
-                  style: numberColor == null
-                      ? null
-                      : TextStyle(
-                          color: numberColor,
-                          fontWeight: FontWeight.w700,
-                        ),
+                flex: 2,
+                child: NutrientAmountLine(
+                  amountText: bound != null
+                      ? '${fmt(combined)} / ${fmt(bound)}$unit'
+                      : '${fmt(combined)}$unit',
+                  percentValue: bound != null
+                      ? '${(fraction * 100).toStringAsFixed(0)}%'
+                      : null,
+                  state: state,
                 ),
               ),
             ],
           ),
           NutrientGlassBar(
             nutrientId: r.nutrientId,
-            state: state,
             measuredFraction: measuredFraction,
             estimateFraction: fraction - measuredFraction,
             onTap: () => showNutrientContributionSheet(
@@ -553,7 +575,14 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           ),
           // Parent/child display hierarchy (values only, dashed
           // guide, no bars; aggregation untouched).
-          ..._childRows(context, r, allResults, estimates, windowIntakes),
+          ..._childRows(
+            context,
+            r,
+            allResults,
+            estimates,
+            windowIntakes,
+            renderedIds,
+          ),
           if (info != null)
             InkWell(
               onTap: () => setState(() {
@@ -596,6 +625,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     List<NutrientResult> allResults,
     Map<String, BudgetEstimate> estimates,
     List<IntakeEntity> windowIntakes,
+    Set<String> renderedIds,
   ) {
     NutrientResult? byId(String id) {
       for (final x in allResults) {
@@ -636,22 +666,25 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     String extraValue(List<String> keys, String unit) {
       final sum = extraNutrientTotalFromIntakes(windowIntakes, keys);
       if (!sum.any) return '无拆分数据';
-      return '${fmt(sum.total)}$unit${sum.estimated ? '（含估算）' : ''}';
+      return '${fmt(sum.total)}$unit';
     }
 
     final rows = <Widget>[];
-    if (r.nutrientId == 'carbohydrates' || r.nutrientId == 'fibre') {
+    // Generic dedupe: a child that has its own main row on screen
+    // is not repeated under its parent (fibre under carbs, ALA
+    // under Omega3). When the main row is still behind 显示更多,
+    // the child row stays so the value is never lost. Split-only
+    // children (可溶/不可溶, EPA/DHA) have no main row and always
+    // show, under the nearest rendered ancestor.
+    final fibreSuppressed = panelChildRowSuppressed('fibre', renderedIds);
+    if (r.nutrientId == 'fibre' ||
+        (r.nutrientId == 'carbohydrates' && !fibreSuppressed)) {
       if (r.nutrientId == 'carbohydrates') {
         final fibre = byId('fibre');
         if (fibre != null) {
           final est = estimates['fibre'];
           rows.add(
-            child(
-              1,
-              '膳食纤维',
-              '${fmt(fibre.total + (est?.total ?? 0))}g'
-                  '${est != null ? '（含估算）' : ''}',
-            ),
+            child(1, '膳食纤维', '${fmt(fibre.total + (est?.total ?? 0))}g'),
           );
         }
       }
@@ -673,19 +706,18 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         );
     }
     if (r.nutrientId == 'omega3EpaDha') {
-      final ala = byId('alphaLinolenicAcid');
-      final alaEst = estimates['alphaLinolenicAcid'];
-      rows
-        ..add(
+      if (!panelChildRowSuppressed('alphaLinolenicAcid', renderedIds)) {
+        final ala = byId('alphaLinolenicAcid');
+        final alaEst = estimates['alphaLinolenicAcid'];
+        rows.add(
           child(
             1,
             'ALA（α-亚麻酸）',
-            ala == null
-                ? '无拆分数据'
-                : '${fmt(ala.total + (alaEst?.total ?? 0))}g'
-                      '${alaEst != null ? '（含估算）' : ''}',
+            ala == null ? '无拆分数据' : '${fmt(ala.total + (alaEst?.total ?? 0))}g',
           ),
-        )
+        );
+      }
+      rows
         ..add(child(1, 'EPA', extraValue(const ['epa', 'EPA'], 'mg')))
         ..add(child(1, 'DHA', extraValue(const ['dha', 'DHA'], 'mg')));
     }

@@ -132,6 +132,17 @@ class AppPalette {
     return white >= _contrastRatio(black, background) ? Colors.white : black;
   }
 
+  /// [foreground] kept when it already meets WCAG AA (4.5:1) on
+  /// [background], otherwise replaced by [readableOn]. Label capsules
+  /// route through this so no foreground/background pairing — accent,
+  /// error container, muted tint, user-picked accent — can render
+  /// text the colour of its capsule (GY 2026-12-26 build16 report).
+  static Color readableForeground(Color foreground, Color background) {
+    return _contrastRatio(foreground, background) >= 4.5
+        ? foreground
+        : readableOn(background);
+  }
+
   /// WCAG 2.x contrast ratio between two opaque colours.
   static double _contrastRatio(Color a, Color b) {
     final la = a.computeLuminance();
@@ -174,6 +185,14 @@ class AppPalette {
     onError: brightness == Brightness.light
         ? Colors.white
         : const Color(0xFF690005),
+    // Explicit container pair, pastel pink with dark-red text in both
+    // modes (>7:1). Left unset, ColorScheme falls back to error/onError,
+    // so a future error-colour change could silently pair a capsule
+    // background with same-colour text.
+    errorContainer: brightness == Brightness.light
+        ? const Color(0xFFF9DEDC)
+        : const Color(0xFFF2B8B5),
+    onErrorContainer: const Color(0xFF690005),
     surface: surface,
     onSurface: textStrong,
     surfaceContainerLowest: canvas,

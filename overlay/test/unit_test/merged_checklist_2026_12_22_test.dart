@@ -313,14 +313,15 @@ void main() {
       expect(find.textContaining('酒精'), findsWidgets);
       expect(find.textContaining('显示更多'), findsOneWidget);
       // Glass identity bars exist incl. no-bound alcohol row; fill
-      // colour is identity, alarm shows in state/number/border.
+      // colour is identity, alarm shows only in the number colour
+      // (GY 2026-12-26: bar frame never recolours).
       expect(find.byType(NutrientGlassBar), findsWidgets);
-      final bars = tester
-          .widgetList<NutrientGlassBar>(find.byType(NutrientGlassBar))
-          .toList();
       expect(NutrientGlassBar.height, 12);
+      final amountLines = tester
+          .widgetList<NutrientAmountLine>(find.byType(NutrientAmountLine))
+          .toList();
       expect(
-        bars.any((b) => b.state == NutrientAlarmState.alarm),
+        amountLines.any((l) => l.state == NutrientAlarmState.alarm),
         isTrue,
         reason: 'sodium/alcohol over-limit must carry alarm state',
       );

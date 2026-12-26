@@ -379,7 +379,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字与边框——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点柱看食物贡献排行。',
+                          '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点柱看食物贡献排行。',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
@@ -536,22 +536,24 @@ class _BudgetRowState extends State<_BudgetRow> {
         rawFraction ?? (r.total + (estimate?.total ?? 0) > 0 ? 1.0 : 0.0);
     final boundLabel = budgetBoundLabelZh(r);
     // Headline percentage counts measured + estimate when an estimate
-    // exists, labeled 含估算; status judgement stays on measured.
+    // exists; no per-row estimate label (the legend explains the
+    // matte hatch), and status judgement stays on measured.
     final bound = r.upperBudget ?? r.lowerBudget;
     final displayFraction = (estimate != null && bound != null && bound > 0)
         ? (r.total + estimate!.total) / bound
         : rawFraction;
-    final percentText = displayFraction == null
-        ? ''
-        : ' · ${r.upperBudget == null
-                  ? '达推荐量'
-                  : r.lowerBudget != null && !r.pureUpperLimit
-                  ? '占区间上限'
-                  : r.upperStrength == BudgetStrength.official
-                  ? '占上限'
-                  : '占参考上限'}'
-              '${(displayFraction * 100).toStringAsFixed(0)}%'
-              '${estimate != null ? '（含估算）' : ''}';
+    final percentLabel = displayFraction == null
+        ? null
+        : r.upperBudget == null
+        ? '达推荐量'
+        : r.lowerBudget != null && !r.pureUpperLimit
+        ? '占区间上限'
+        : r.upperStrength == BudgetStrength.official
+        ? '占上限'
+        : '占参考上限';
+    final percentValue = displayFraction == null
+        ? null
+        : '${(displayFraction * 100).toStringAsFixed(0)}%';
     final budgetText = boundLabel.isEmpty ? '' : ' / $boundLabel';
     final state = nutrientAlarmState(
       r,
@@ -577,22 +579,18 @@ class _BudgetRowState extends State<_BudgetRow> {
               ),
               const SizedBox(width: Dimens.spacing8),
               Flexible(
-                child: Text(
-                  '${budgetAmountLabelZh(r)}$budgetText$percentText',
-                  textAlign: TextAlign.end,
-                  style: numberColor == null
-                      ? null
-                      : TextStyle(
-                          color: numberColor,
-                          fontWeight: FontWeight.w700,
-                        ),
+                flex: 2,
+                child: NutrientAmountLine(
+                  amountText: '${budgetAmountLabelZh(r)}$budgetText',
+                  percentLabel: percentLabel,
+                  percentValue: percentValue,
+                  state: state,
                 ),
               ),
             ],
           ),
           NutrientGlassBar(
             nutrientId: r.nutrientId,
-            state: state,
             measuredFraction: fraction,
             estimateFraction: estimate == null
                 ? 0
