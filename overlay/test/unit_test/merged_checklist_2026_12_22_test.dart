@@ -14,6 +14,7 @@ import 'package:opennutritracker/features/add_meal/util/local_food_library_searc
 import 'package:opennutritracker/features/diary/presentation/widgets/budget_level_panel.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/daily_nutrient_panel.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_glass_bar.dart';
 
 IntakeEntity _intake(MealNutrimentsEntity n, {String name = 'test'}) =>
     IntakeEntity(
@@ -61,40 +62,52 @@ NutrientResult _r({
 );
 
 void main() {
-  group('item2 colour logic', () {
-    test('sodium over upper = alarm red', () {
+  group('item2 state enum logic (scheme A)', () {
+    test('sodium over upper = alarm', () {
+      expect(nutrientAlarmState(_r(total: 2660)), NutrientAlarmState.alarm);
+    });
+    test('alcohol any amount alarms, zero ok', () {
       expect(
-        nutrientBarColor(_r(total: 2660)),
-        NutrientBarColors.alarm,
+        nutrientAlarmState(
+          _r(
+            id: 'alcohol',
+            total: 5,
+            upper: null,
+            status: BudgetStatus.lowerIsBetter,
+          ),
+        ),
+        NutrientAlarmState.alarm,
+      );
+      expect(
+        nutrientAlarmState(
+          _r(
+            id: 'alcohol',
+            total: 0,
+            upper: null,
+            status: BudgetStatus.lowerIsBetter,
+          ),
+        ),
+        NutrientAlarmState.ok,
       );
     });
-    test('alcohol any amount red, zero green', () {
+    test('protein soft cap, near limit warning', () {
       expect(
-        nutrientBarColor(
-          _r(id: 'alcohol', total: 5, upper: null, status: BudgetStatus.lowerIsBetter),
+        nutrientAlarmState(
+          _r(
+            id: 'protein',
+            total: 200,
+            upper: 116,
+            upperStrength: BudgetStrength.reference,
+          ),
         ),
-        NutrientBarColors.alarm,
+        NutrientAlarmState.softCap,
       );
       expect(
-        nutrientBarColor(
-          _r(id: 'alcohol', total: 0, upper: null, status: BudgetStatus.lowerIsBetter),
-        ),
-        NutrientBarColors.reached,
+        nutrientAlarmState(_r(total: 1900, status: BudgetStatus.warning)),
+        NutrientAlarmState.warning,
       );
     });
-    test('protein soft cap deep orange, near limit amber', () {
-      expect(
-        nutrientBarColor(
-          _r(id: 'protein', total: 200, upper: 116, upperStrength: BudgetStrength.reference),
-        ),
-        NutrientBarColors.softCap,
-      );
-      expect(
-        nutrientBarColor(_r(total: 1900, status: BudgetStatus.warning)),
-        NutrientBarColors.warning,
-      );
-    });
-    test('lower bands grey-blue / teal-blue / green; B1 green', () {
+    test('lower bands carry no signal; B1 ok', () {
       NutrientResult ca(double t) => _r(
         id: 'calcium',
         total: t,
@@ -102,11 +115,11 @@ void main() {
         upper: null,
         status: BudgetStatus.belowTarget,
       );
-      expect(nutrientBarColor(ca(300)), NutrientBarColors.farFromTarget);
-      expect(nutrientBarColor(ca(650)), NutrientBarColors.nearTarget);
-      expect(nutrientBarColor(ca(1100)), NutrientBarColors.reached);
+      expect(nutrientAlarmState(ca(300)), NutrientAlarmState.ok);
+      expect(nutrientAlarmState(ca(650)), NutrientAlarmState.ok);
+      expect(nutrientAlarmState(ca(1100)), NutrientAlarmState.ok);
       expect(
-        nutrientBarColor(
+        nutrientAlarmState(
           _r(
             id: 'vitaminB1',
             total: 5,
@@ -116,7 +129,7 @@ void main() {
             kind: UpperLimitKind.noUpperLimitSafe,
           ),
         ),
-        NutrientBarColors.reached,
+        NutrientAlarmState.ok,
       );
     });
   });
@@ -264,61 +277,56 @@ void main() {
     });
   });
 
-  testWidgets('item1+6 daily panel six defaults + red promoted, alcohol bar exists', (
-    tester,
-  ) async {
-    final intake = _intake(
-      const MealNutrimentsEntity(
-        energyKcal100: 100,
-        carbohydrates100: 10,
-        fat100: 5,
-        proteins100: 5,
-        sugars100: 1,
-        saturatedFat100: 1,
-        fiber100: 1,
-        sodium100: 3000,
-        extraNutrients100: {'alcohol': 10, 'cholesterol': 100},
-      ),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: DailyNutrientPanel(
-              intakes: [intake],
-              selectedDay: DateTime(2026, 12, 22),
+  testWidgets(
+    'item1+6 daily panel six defaults + red promoted, alcohol bar exists',
+    (tester) async {
+      final intake = _intake(
+        const MealNutrimentsEntity(
+          energyKcal100: 100,
+          carbohydrates100: 10,
+          fat100: 5,
+          proteins100: 5,
+          sugars100: 1,
+          saturatedFat100: 1,
+          fiber100: 1,
+          sodium100: 3000,
+          extraNutrients100: {'alcohol': 10, 'cholesterol': 100},
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DailyNutrientPanel(
+                intakes: [intake],
+                selectedDay: DateTime(2026, 12, 22),
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('今日营养素（EFSA）'), findsOneWidget);
-    // GY 2026-12-24: no whole-panel collapse. Six defaults show,
-    // alarm-red rows (sodium over, alcohol present) are promoted,
-    // the rest sit behind 显示更多.
-    expect(find.textContaining('酒精'), findsWidgets);
-    expect(find.textContaining('显示更多'), findsOneWidget);
-    // Bars exist incl. no-bound alcohol row.
-    expect(find.byType(LinearProgressIndicator), findsWidgets);
-    final bars = tester
-        .widgetList<LinearProgressIndicator>(
-          find.byType(LinearProgressIndicator),
-        )
-        .toList();
-    // Original IOM bar style: height 8, rounded clip.
-    expect(bars.every((b) => b.minHeight == 8.0), isTrue);
-    expect(find.byType(ClipRRect), findsWidgets);
-    expect(
-      bars.any(
-        (b) =>
-            b.valueColor?.value == NutrientBarColors.alarm ||
-            b.color == NutrientBarColors.alarm,
-      ),
-      isTrue,
-      reason: 'sodium/alcohol over-limit bar must be red',
-    );
-  });
+      );
+      await tester.pump();
+      expect(find.text('今日营养素（EFSA）'), findsOneWidget);
+      // GY 2026-12-24: no whole-panel collapse. Six defaults show,
+      // alarm-red rows (sodium over, alcohol present) are promoted,
+      // the rest sit behind 显示更多.
+      expect(find.textContaining('酒精'), findsWidgets);
+      expect(find.textContaining('显示更多'), findsOneWidget);
+      // Glass identity bars exist incl. no-bound alcohol row; fill
+      // colour is identity, alarm shows only in the number colour
+      // (GY 2026-12-26: bar frame never recolours).
+      expect(find.byType(NutrientGlassBar), findsWidgets);
+      expect(NutrientGlassBar.height, 12);
+      final amountLines = tester
+          .widgetList<NutrientAmountLine>(find.byType(NutrientAmountLine))
+          .toList();
+      expect(
+        amountLines.any((l) => l.state == NutrientAlarmState.alarm),
+        isTrue,
+        reason: 'sodium/alcohol over-limit must carry alarm state',
+      );
+    },
+  );
 
   testWidgets('item5 budget row details default collapsed', (tester) async {
     final intake = _intake(

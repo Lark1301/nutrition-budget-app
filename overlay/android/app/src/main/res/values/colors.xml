@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1573E0</color>
+    <color name="ic_launcher_background">#D6E8FD</color>
     <!-- Matches AppPalette.light.canvas so the OS launch screen blends into the
          Flutter splash (see lib/core/presentation/splash_screen.dart). -->
-    <color name="splash_background">#F7F4EF</color>
+    <color name="splash_background">#FDFEFF</color>
 
     <!-- Calorie home-screen widget: a dark card in both modes, so the
          snapshot's figures read the way the screenshots show them. -->
@@ -11,8 +11,8 @@
     <color name="calorie_widget_text">#FFFFFF</color>
     <color name="calorie_widget_text_secondary">#9AA0B5</color>
     <color name="calorie_widget_ring_track">#3A3F58</color>
-    <color name="calorie_widget_ring_progress">#37D3D4</color>
-    <color name="calorie_widget_protein">#6FCF7C</color>
+    <color name="calorie_widget_ring_progress">#7AB8FF</color>
+    <color name="calorie_widget_protein">#49C9B8</color>
     <color name="calorie_widget_carbs">#4FAFFF</color>
     <color name="calorie_widget_fat">#FF6E5E</color>
 </resources>
