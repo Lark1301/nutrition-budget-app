@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/disclaimer_consent_screen.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
 
 /// First screen shown on launch: the NutriTier ouroboros badge
@@ -40,16 +41,23 @@ class _SplashScreenState extends State<SplashScreen>
     // Accelerate in, then decelerate to a stop — mirrors the design mock's
     // cubic-bezier easing (0.45, 0, 0.12, 1). A single full turn (turns: 0 → 1)
     // leaves the badge back in its original upright position.
-    _spin = Tween<double>(begin: 0.0, end: 1.0).animate(CurvedAnimation(
-        parent: _controller, curve: const Cubic(0.45, 0.0, 0.12, 1.0)));
+    _spin = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Cubic(0.45, 0.0, 0.12, 1.0),
+      ),
+    );
 
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed) _goNext();
     });
 
     // Honour the OS "reduce motion" setting: skip the spin and move on.
-    final reduceMotion = WidgetsBinding.instance.platformDispatcher
-        .accessibilityFeatures.disableAnimations;
+    final reduceMotion = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
     if (reduceMotion) {
       _startTimer = Timer(const Duration(milliseconds: 600), _goNext);
     } else {
@@ -60,12 +68,28 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
-  void _goNext() {
+  Future<void> _goNext() async {
     if (_navigated || !mounted) return;
     _navigated = true;
-    Navigator.of(context).pushReplacementNamed(widget.userInitialized
+    final nextRoute = widget.userInitialized
         ? NavigationOptions.mainRoute
-        : NavigationOptions.onboardingRoute);
+        : NavigationOptions.onboardingRoute;
+    // First-launch disclaimer consent sits before onboarding/main.
+    // checkDisclaimerConsent fails open, so a preference-read problem
+    // can never strand the user on the splash.
+    final decision = await checkDisclaimerConsent(
+      userInitialized: widget.userInitialized,
+    );
+    if (!mounted) return;
+    if (decision == DisclaimerConsentDecision.show) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => DisclaimerConsentScreen(nextRoute: nextRoute),
+        ),
+      );
+    } else {
+      Navigator.of(context).pushReplacementNamed(nextRoute);
+    }
   }
 
   @override

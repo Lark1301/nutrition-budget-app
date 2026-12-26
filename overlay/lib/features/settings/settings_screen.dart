@@ -6,6 +6,8 @@ import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/core/l10n/shipped_locales.dart';
 import 'package:opennutritracker/core/presentation/sources_screen.dart';
+import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
+import 'package:opennutritracker/features/settings/presentation/widgets/feedback_screen.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_banner_version.dart';
 import 'package:opennutritracker/core/presentation/ai_assist_summary.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -47,7 +49,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:opennutritracker/core/utils/safe_url_launcher.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/diary_day_boundary_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/kcal_adjustment_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/kcal_goal_info_screen.dart';
@@ -217,6 +218,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         } else if (state is SettingsLoadedState) {
           final isDark = Theme.of(context).brightness == Brightness.dark;
           final palette = isDark ? AppPalette.dark : AppPalette.light;
+          final isZh = Localizations.localeOf(context).languageCode == 'zh';
           final error = Theme.of(context).colorScheme.error;
           // Built once, then wrapped in one of two shapes — because the
           // embedded form is not a scrollable and should not pretend to be.
@@ -387,6 +389,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.directions_run_rounded,
                   title: S.of(context).settingsShowActivityTracking,
+                  subtitle: isZh
+                      ? '关闭后：主页与日记不再显示活动区，「+」里也没有活动入口；已记活动不删。'
+                      : 'Off: activity sections and the + activity entry are '
+                            'hidden; logged activities are kept.',
                   value: state.showActivityTracking,
                   onChanged: (bool value) {
                     _settingsBloc.setShowActivityTracking(value);
@@ -403,6 +409,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.bar_chart_rounded,
                   title: S.of(context).settingsShowMealMacros,
+                  subtitle: isZh
+                      ? '关闭后：日记每餐标题下不再显示碳水/蛋白/脂肪小计，总量与预算不变。'
+                      : 'Off: per-meal carb/protein/fat subtotals are hidden '
+                            'in Diary; totals and budgets are unchanged.',
                   value: state.showMealMacros,
                   onChanged: (bool value) async {
                     // Every reload below reads the flag back, so it must
@@ -419,6 +429,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.science_rounded,
                   title: S.of(context).settingsShowMicronutrientsLabel,
+                  subtitle: isZh
+                      ? '关闭后：食物详情不再展开微量营养素表；预算面板的判定照常计算。'
+                      : 'Off: the micronutrient table is hidden on food pages; '
+                            'budget verdicts are still calculated.',
                   value: state.showMicronutrients,
                   onChanged: (bool value) {
                     _settingsBloc.setShowMicronutrients(value);
@@ -513,15 +527,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.notifications_rounded,
                   title: S.of(context).settingsNotificationsLabel,
                   subtitle: state.notificationsEnabled
-                      ? S
-                            .of(context)
-                            .settingsNotificationsTimeLabel(
-                              _formatNotificationTime(
-                                state.notificationHour,
-                                state.notificationMinute,
-                              ),
-                            )
-                      : null,
+                      ? '${S.of(context).settingsNotificationsTimeLabel(_formatNotificationTime(state.notificationHour, state.notificationMinute))}'
+                            '${isZh ? '；关闭后不再提醒记录，已记数据不受影响。' : '; turning off stops reminders, data is unaffected.'}'
+                      : (isZh
+                            ? '关闭状态：不会收到每日记录提醒。'
+                            : 'Off: no daily logging reminder.'),
                   value: state.notificationsEnabled,
                   onChanged: (bool value) =>
                       _onNotificationToggled(context, value, state),
@@ -668,10 +678,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 SettingsTile(
+                  identifier: 'settings-feedback',
                   palette: palette,
-                  icon: Icons.bug_report_rounded,
-                  title: S.of(context).settingsReportErrorLabel,
-                  onTap: () => _showReportErrorDialog(context),
+                  icon: Icons.feedback_rounded,
+                  title: isZh ? '反馈与帮助（常见问题）' : 'Feedback & help (FAQ)',
+                  subtitle: isZh
+                      ? '分类反馈、自动带版本，一键发邮件；附五问解答'
+                      : 'Categorised feedback by email, version attached; '
+                            'five FAQs included',
+                  showChevron: true,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          FeedbackScreen(fromPage: isZh ? '设置' : 'Settings'),
+                    ),
+                  ),
+                ),
+                SettingsTile(
+                  identifier: 'settings-replay-guide',
+                  palette: palette,
+                  icon: Icons.tips_and_updates_rounded,
+                  title: isZh ? '重播新手引导' : 'Replay starter guide',
+                  subtitle: isZh
+                      ? '三步浮泡：加食物 / 预算条 / 补剂，可跳过'
+                      : 'Three bubbles: add food / budget bars / supplements',
+                  onTap: () {
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                    BubbleGuideReplay.request();
+                  },
                 ),
                 SettingsTile(
                   palette: palette,
@@ -1410,33 +1444,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _showReportErrorDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(S.of(context).settingsReportErrorLabel),
-          content: Text(S.of(context).reportErrorDialogText),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-              child: Text(S.of(context).dialogCancelLabel),
-            ),
-            TextButton(
-              onPressed: () async {
-                _reportError(context);
-                Navigator.of(context).pop();
-              },
-              child: Text(S.of(context).dialogOKLabel),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   /// 通用粘贴导入：用户粘贴自己的食材文本/JSON（每100g口径），
   /// 解析后存入本机自定义食物库，按名称查重。app 不内置个人数据。
   Future<void> _showPasteImportDialog(BuildContext context) async {
@@ -1506,20 +1513,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _reportError(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final errorText = S.of(context).errorOpeningEmail;
-
-    // Cannot open email app: show error snackbar.
-    if (await tryLaunchExternalUrl(
-      "mailto:${AppConst.reportErrorEmail}?subject=Report_Error",
-      mode: LaunchMode.platformDefault,
-    )) {
-      return;
-    }
-    messenger.showSnackBar(SnackBar(content: Text(errorText)));
-  }
-
   void _showPrivacyDialog(
     BuildContext context,
     bool hasAcceptedAnonymousData, {
@@ -1547,6 +1540,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(S.of(context).sendCrashReports),
+                        subtitle: Text(
+                          Localizations.localeOf(context).languageCode == 'zh'
+                              ? '打开后：崩溃时发送匿名诊断（不含食物记录）；关闭后只存本机日志。'
+                              : 'On: anonymous crash diagnostics are sent '
+                                    '(no food records). Off: logs stay on '
+                                    'this device.',
+                        ),
                         value: switchActive,
                         onChanged: isDemoData
                             ? null
@@ -1686,7 +1686,7 @@ class _AccentTrailingSwatch extends StatelessWidget {
             colors: <Color>[
               Color(0xFFFF5252),
               Color(0xFFFFD740),
-              Color(0xFF69F0AE),
+              Color(0xFF7AB8FF),
               Color(0xFF40C4FF),
               Color(0xFFB388FF),
               Color(0xFFFF5252),
@@ -1695,9 +1695,13 @@ class _AccentTrailingSwatch extends StatelessWidget {
         ),
       );
     }
+    // No stored accent: preview the palette's default slate for the
+    // current brightness (Sky blue is the icon colour, not the default).
     final color = accentColor != null
         ? Color(accentColor!)
-        : const Color(0xFF43A047); // default green disc preview
+        : (Theme.of(context).brightness == Brightness.dark
+              ? AppPalette.dark.accent
+              : AppPalette.light.accent);
     return Container(
       width: 24,
       height: 24,

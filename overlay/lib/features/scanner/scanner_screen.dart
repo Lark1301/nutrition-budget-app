@@ -171,8 +171,8 @@ class _ScannerScreenState extends State<ScannerScreen>
                     ErrorDialog(
                       errorText:
                           state.type == ScannerFailedStateType.productNotFound
-                          ? S.of(context).errorProductNotFound
-                          : S.of(context).errorFetchingProductData,
+                              ? S.of(context).errorProductNotFound
+                              : S.of(context).errorFetchingProductData,
                       onRefreshPressed: _onRefreshButtonPressed,
                     ),
                     const SizedBox(height: Dimens.spacing16),
@@ -387,8 +387,59 @@ class _ScannerScreenState extends State<ScannerScreen>
   }
 
   Future<void> _showManualEntryDialog(BuildContext context) async {
-    final submitted = await showManualBarcodeEntryDialog(context);
-    if (!mounted || submitted == null) return;
+    final controller = TextEditingController();
+    final rootMessenger = ScaffoldMessenger.of(context);
+    final invalidMessage = S.of(context).scannerManualEntryInvalid;
+
+    final submitted = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: Dimens.shapeL,
+          title: Text(S.of(dialogContext).scannerManualEntryDialogTitle),
+          content: Semantics(
+            identifier: 'scanner-manual-entry-field',
+            child: TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.text,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+                LengthLimitingTextInputFormatter(20),
+              ],
+              decoration: InputDecoration(
+                hintText: S.of(dialogContext).scannerManualEntryFieldHint,
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(S.of(dialogContext).scannerManualEntryCancel),
+            ),
+            Semantics(
+              identifier: 'scanner-manual-entry-submit',
+              child: TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+                child: Text(S.of(dialogContext).scannerManualEntrySubmit),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted) return;
+    if (submitted == null || submitted.isEmpty) return;
+
+    // Alphanumeric warehouse codes (FNSKU) have no check digit.
+    if (RegExp(r'^\d+$').hasMatch(submitted) &&
+        !isValidBarcodeCheckDigit(submitted)) {
+      rootMessenger.showSnackBar(SnackBar(content: Text(invalidMessage)));
+      return;
+    }
+
     _scannedBarcode = submitted;
     log.fine('Manual barcode entered: $submitted');
     _scannerBloc.add(ScannerLoadProductEvent(barcode: submitted));
@@ -440,73 +491,6 @@ class _ScannerScreenState extends State<ScannerScreen>
   }
 }
 
-/// Manual barcode entry dialog, shared by the scanner screen and the
-/// add-meal screen's "输条码" entry (GY 2026-12-25: the manual path was
-/// buried inside the scanner, invisible when the camera is denied or
-/// unavailable). Returns the validated code, or null when cancelled,
-/// empty, or a numeric code whose check digit fails (a SnackBar
-/// explains that case). Alphanumeric warehouse codes (FNSKU) have no
-/// check digit and pass through. The caller owns the lookup: the
-/// scanner feeds its bloc, add-meal routes here with the code as
-/// [ScannerScreenArguments.initialBarcode] so day / intake type /
-/// log tray travel exactly as a scan would.
-Future<String?> showManualBarcodeEntryDialog(BuildContext context) async {
-  final controller = TextEditingController();
-  final rootMessenger = ScaffoldMessenger.of(context);
-  final invalidMessage = S.of(context).scannerManualEntryInvalid;
-
-  final submitted = await showDialog<String>(
-    context: context,
-    builder: (dialogContext) {
-      return AlertDialog(
-        shape: Dimens.shapeL,
-        title: Text(S.of(dialogContext).scannerManualEntryDialogTitle),
-        content: Semantics(
-          identifier: 'scanner-manual-entry-field',
-          child: TextField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: TextInputType.text,
-            textCapitalization: TextCapitalization.characters,
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
-              LengthLimitingTextInputFormatter(20),
-            ],
-            decoration: InputDecoration(
-              hintText: S.of(dialogContext).scannerManualEntryFieldHint,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(S.of(dialogContext).scannerManualEntryCancel),
-          ),
-          Semantics(
-            identifier: 'scanner-manual-entry-submit',
-            child: TextButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text.trim()),
-              child: Text(S.of(dialogContext).scannerManualEntrySubmit),
-            ),
-          ),
-        ],
-      );
-    },
-  );
-
-  if (!context.mounted) return null;
-  if (submitted == null || submitted.isEmpty) return null;
-
-  // Alphanumeric warehouse codes (FNSKU) have no check digit.
-  if (RegExp(r'^\d+$').hasMatch(submitted) &&
-      !isValidBarcodeCheckDigit(submitted)) {
-    rootMessenger.showSnackBar(SnackBar(content: Text(invalidMessage)));
-    return null;
-  }
-  return submitted;
-}
-
 class ScannerScreenArguments {
   // `day` and `intakeTypeEntity` are required for the normal logging flow
   // (the scanner routes into MealDetailScreen, which needs both). In
@@ -528,16 +512,16 @@ class ScannerScreenArguments {
     IntakeTypeEntity forIntakeType, {
     this.initialBarcode,
     this.logTray,
-  }) : day = forDay,
-       intakeTypeEntity = forIntakeType,
-       pickMode = false;
+  })  : day = forDay,
+        intakeTypeEntity = forIntakeType,
+        pickMode = false;
 
   /// Opens the scanner in "pick" mode: on a successful product load it pops
   /// the resulting [MealEntity] back to the caller instead of routing into
   /// the meal-detail logging screen. Used by the recipe ingredient picker.
   ScannerScreenArguments.pick({this.initialBarcode})
-    : day = null,
-      logTray = null,
-      intakeTypeEntity = null,
-      pickMode = true;
+      : day = null,
+        logTray = null,
+        intakeTypeEntity = null,
+        pickMode = true;
 }

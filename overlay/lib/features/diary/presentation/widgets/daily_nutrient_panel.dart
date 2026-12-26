@@ -14,6 +14,8 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/dri_reference.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_glass_bar.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_info.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
@@ -176,12 +178,16 @@ List<NutrientResult> dailyPanelVisibleResults(
     final id = _panelKeyToBudgetId[key] ?? key;
     (visible ? userOn : userOff).add(id);
   });
+  // Judged by the state enum, never by bar colour: fills are fixed
+  // identity colours now, so a colour comparison would silently
+  // stop promoting over-limit rows. Estimate-only excess is
+  // estimateOver, not alarm, and does not promote.
   bool isAlarm(NutrientResult r) =>
-      nutrientBarColor(
+      nutrientAlarmState(
         r,
         combinedTotal: r.total + (estimates[r.nutrientId]?.total ?? 0),
       ) ==
-      NutrientBarColors.alarm;
+      NutrientAlarmState.alarm;
   return [
     for (final r in results)
       if (isAlarm(r) ||
@@ -197,8 +203,9 @@ List<NutrientResult> dailyPanelVisibleResults(
 /// budget definitions, coverage is the full daily (30) + weekly
 /// (16, contaminants excluded) nutrient set, food+supplement are
 /// combined, and measured+estimate are combined with the estimate
-/// segment hatched blue-purple. One colour, one meaning (see
-/// NutrientBarColors). The 1-7 level panel below keeps the graded
+/// segment matte-hatched. Bar fill is the nutrient identity
+/// colour; status moves only number/border (see
+/// NutrientAlarmState). The 1-7 level panel below keeps the graded
 /// scope-split verdicts; this panel answers "达标没有" at a glance.
 class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   // GY 2026-12-24: no whole-panel collapse. Six defaults + alarm
@@ -421,14 +428,33 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                 ),
                 Text(
                   '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计'
-                  '（估算蓝紫斜纹段）；分级判定见下方1到7级预算。',
+                  '（估算哑光斜纹段，判定只看实测）；柱色为营养素身份色，'
+                  '超标看数字与边框；点柱看食物贡献；分级判定见下方1到7级预算。',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 for (final r in visible)
-                  _row(context, r, estimates[r.nutrientId]),
+                  _row(
+                    context,
+                    r,
+                    estimates[r.nutrientId],
+                    results,
+                    estimates,
+                    _weekly
+                        ? (data?.weekIntakes ?? widget.intakes)
+                        : widget.intakes,
+                  ),
                 if (_showMore)
                   for (final r in hidden)
-                    _row(context, r, estimates[r.nutrientId]),
+                    _row(
+                      context,
+                      r,
+                      estimates[r.nutrientId],
+                      results,
+                      estimates,
+                      _weekly
+                          ? (data?.weekIntakes ?? widget.intakes)
+                          : widget.intakes,
+                    ),
                 if (hidden.isNotEmpty)
                   Semantics(
                     identifier: 'daily-nutrient-panel-show-more',
@@ -452,20 +478,31 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     );
   }
 
-  Widget _row(BuildContext context, NutrientResult r, BudgetEstimate? est) {
+  Widget _row(
+    BuildContext context,
+    NutrientResult r,
+    BudgetEstimate? est,
+    List<NutrientResult> allResults,
+    Map<String, BudgetEstimate> estimates,
+    List<IntakeEntity> windowIntakes,
+  ) {
     final name = budgetNutrientNamesZh[r.nutrientId] ?? r.nutrientId;
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final combined = r.total + (est?.total ?? 0);
     final bound = r.upperBudget ?? r.lowerBudget;
     // No-bound items (alcohol/cholesterol) still get a bar: full
-    // status-colour bar when present, empty green track when zero.
+    // identity bar when present, empty track when zero.
     final fraction = bound == null || bound == 0
         ? (combined > 0 ? 1.0 : 0.0)
         : combined / bound;
     final measuredFraction = bound == null || bound == 0
         ? (r.total > 0 ? 1.0 : 0.0)
         : r.total / bound;
-    final color = nutrientBarColor(r, combinedTotal: combined);
+    final state = nutrientAlarmState(r, combinedTotal: combined);
+    final numberColor = nutrientStateNumberColor(
+      state,
+      Theme.of(context).brightness,
+    );
     String fmt(double v) =>
         v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
     final info = nutrientInfoFor(r.nutrientId);
@@ -487,59 +524,36 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                   '${bound != null ? ' · ${(fraction * 100).toStringAsFixed(0)}%' : ''}'
                   '${est != null ? '（含估算）' : ''}',
                   textAlign: TextAlign.end,
+                  style: numberColor == null
+                      ? null
+                      : TextStyle(
+                          color: numberColor,
+                          fontWeight: FontWeight.w700,
+                        ),
                 ),
               ),
             ],
           ),
-          est == null
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(8.0),
-                  child: LinearProgressIndicator(
-                    value: fraction.clamp(0.0, 1.0),
-                    minHeight: 8.0,
-                    backgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(color),
-                  ),
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    final measuredW = measuredFraction.clamp(0.0, 1.0) * width;
-                    final combinedW = fraction.clamp(0.0, 1.0) * width;
-                    final estimateW = (combinedW - measuredW).clamp(0.0, width);
-                    return ClipRRect(
-                      borderRadius: BorderRadius.circular(8.0),
-                      child: Container(
-                        height: 8,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        child: Row(
-                          children: [
-                            Container(
-                              width: measuredW,
-                              // Status colour covers the measured
-                              // segment (sodium over = red bar);
-                              // estimate keeps its hatch.
-                              color: color,
-                            ),
-                            SizedBox(
-                              width: estimateW,
-                              child: CustomPaint(
-                                painter: _HatchPainter(
-                                  NutrientBarColors.estimate,
-                                ),
-                                size: Size(estimateW, 8),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+          NutrientGlassBar(
+            nutrientId: r.nutrientId,
+            state: state,
+            measuredFraction: measuredFraction,
+            estimateFraction: fraction - measuredFraction,
+            onTap: () => showNutrientContributionSheet(
+              context,
+              nutrientId: r.nutrientId,
+              measured: budgetMeasuredDetailsFromIntakes(
+                windowIntakes,
+                r.nutrientId,
+                SourceScope.allSources,
+              ),
+              estimate: est,
+              windowLabel: _weekly ? '近7天' : '当日',
+            ),
+          ),
+          // Parent/child display hierarchy (values only, dashed
+          // guide, no bars; aggregation untouched).
+          ..._childRows(context, r, allResults, estimates, windowIntakes),
           if (info != null)
             InkWell(
               onTap: () => setState(() {
@@ -571,32 +585,136 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       ),
     );
   }
+
+  /// Indented dashed child rows: 碳水→膳食纤维→可溶/不可溶 and
+  /// Omega3→ALA/EPA/DHA. Child values come from the already
+  /// computed results / extra-nutrient sums; a child with no split
+  /// data shows 无拆分数据, never an invented zero.
+  List<Widget> _childRows(
+    BuildContext context,
+    NutrientResult r,
+    List<NutrientResult> allResults,
+    Map<String, BudgetEstimate> estimates,
+    List<IntakeEntity> windowIntakes,
+  ) {
+    NutrientResult? byId(String id) {
+      for (final x in allResults) {
+        if (x.nutrientId == id) return x;
+      }
+      return null;
+    }
+
+    String fmt(double v) =>
+        v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+    Widget child(int depth, String label, String value) => Padding(
+      padding: EdgeInsets.only(left: 12.0 * depth, top: 1),
+      child: Row(
+        children: [
+          const DashedGuide(height: 16),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    String extraValue(List<String> keys, String unit) {
+      final sum = extraNutrientTotalFromIntakes(windowIntakes, keys);
+      if (!sum.any) return '无拆分数据';
+      return '${fmt(sum.total)}$unit${sum.estimated ? '（含估算）' : ''}';
+    }
+
+    final rows = <Widget>[];
+    if (r.nutrientId == 'carbohydrates' || r.nutrientId == 'fibre') {
+      if (r.nutrientId == 'carbohydrates') {
+        final fibre = byId('fibre');
+        if (fibre != null) {
+          final est = estimates['fibre'];
+          rows.add(
+            child(
+              1,
+              '膳食纤维',
+              '${fmt(fibre.total + (est?.total ?? 0))}g'
+                  '${est != null ? '（含估算）' : ''}',
+            ),
+          );
+        }
+      }
+      final subDepth = r.nutrientId == 'carbohydrates' ? 2 : 1;
+      rows
+        ..add(
+          child(
+            subDepth,
+            '可溶性纤维',
+            extraValue(const ['solubleFibre', 'solubleFiber'], 'g'),
+          ),
+        )
+        ..add(
+          child(
+            subDepth,
+            '不可溶性纤维',
+            extraValue(const ['insolubleFibre', 'insolubleFiber'], 'g'),
+          ),
+        );
+    }
+    if (r.nutrientId == 'omega3EpaDha') {
+      final ala = byId('alphaLinolenicAcid');
+      final alaEst = estimates['alphaLinolenicAcid'];
+      rows
+        ..add(
+          child(
+            1,
+            'ALA（α-亚麻酸）',
+            ala == null
+                ? '无拆分数据'
+                : '${fmt(ala.total + (alaEst?.total ?? 0))}g'
+                      '${alaEst != null ? '（含估算）' : ''}',
+          ),
+        )
+        ..add(child(1, 'EPA', extraValue(const ['epa', 'EPA'], 'mg')))
+        ..add(child(1, 'DHA', extraValue(const ['dha', 'DHA'], 'mg')));
+    }
+    return rows;
+  }
 }
 
-class _HatchPainter extends CustomPainter {
-  final Color color;
-  const _HatchPainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = color.withValues(alpha: 0.35),
-    );
-    final stripe = Paint()
-      ..color = color
-      ..strokeWidth = 2;
-    for (var x = -size.height; x < size.width; x += 6) {
-      canvas.drawLine(
-        Offset(x, size.height),
-        Offset(x + size.height, 0),
-        stripe,
-      );
+/// Sum of extra-nutrient [keys] over [intakes] for display-only
+/// child rows. [any] is false when no record reports the split, so
+/// callers show 无拆分数据 instead of a fabricated zero.
+({double total, bool any, bool estimated}) extraNutrientTotalFromIntakes(
+  List<IntakeEntity> intakes,
+  List<String> keys,
+) {
+  var total = 0.0;
+  var any = false;
+  var estimated = false;
+  for (final intake in intakes) {
+    final n = intake.meal.nutriments;
+    for (final key in keys) {
+      final per100 = n.extraNutrients100?[key];
+      if (per100 != null && per100.isFinite) {
+        any = true;
+        total += per100 * intake.amount / 100.0;
+        if (n.isEstimated(key)) estimated = true;
+      }
     }
   }
-
-  @override
-  bool shouldRepaint(_HatchPainter old) => old.color != color;
+  return (total: total, any: any, estimated: estimated);
 }
 
 /// Pure-function helper that aggregates a list of intakes into per-nutrient

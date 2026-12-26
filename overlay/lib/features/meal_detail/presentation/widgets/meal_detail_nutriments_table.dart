@@ -18,12 +18,6 @@ class MealDetailNutrimentsTable extends StatelessWidget {
   final String? servingUnit;
   final bool showMicronutrients;
 
-  /// When set, every value scales from per-100 to this selected
-  /// amount in grams/ml and the header names it （本次份量）, so the
-  /// table recomputes live with quantity/spec (batch 1). Null keeps
-  /// the per-100 / per-serving reference table.
-  final double? selectedAmountBase;
-
   const MealDetailNutrimentsTable({
     super.key,
     required this.product,
@@ -31,7 +25,6 @@ class MealDetailNutrimentsTable extends StatelessWidget {
     this.servingQuantity,
     this.servingUnit,
     this.showMicronutrients = false,
-    this.selectedAmountBase,
   });
 
   @override
@@ -47,9 +40,7 @@ class MealDetailNutrimentsTable extends StatelessWidget {
             ?.copyWith(fontWeight: FontWeight.w700, color: palette.textMuted) ??
         const TextStyle();
 
-    final headerText = selectedAmountBase != null
-        ? '本次份量（${selectedAmountBase!.roundToPrecision(1)}g/ml）'
-        : usesImperialUnits && servingQuantity != null
+    final headerText = usesImperialUnits && servingQuantity != null
         ? "${S.of(context).perServingLabel} (${servingQuantity!.roundToPrecision(1)}${servingUnit ?? 'g/ml'})"
         : S.of(context).per100gmlLabel;
 
@@ -265,9 +256,6 @@ class MealDetailNutrimentsTable extends StatelessWidget {
   }
 
   double _adjustValueForServing(double value) {
-    if (selectedAmountBase != null) {
-      return value * selectedAmountBase! / 100;
-    }
     if (!usesImperialUnits || servingQuantity == null) {
       return value;
     }

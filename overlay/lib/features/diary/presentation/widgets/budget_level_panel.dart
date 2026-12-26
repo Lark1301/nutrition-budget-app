@@ -14,6 +14,8 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_glass_bar.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_info.dart';
 
 /// 1-to-7 level nutrition budget panel (GY's framework, EFSA basis,
@@ -377,7 +379,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '估算另计行（蓝紫斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：一色一义——绿=达标/无上限安全，灰蓝=下限0-50%，青蓝=下限50-99%，红=酒精有量/真超上限，深橙=蛋白质超软上限，橙黄=接近上限，状态色盖过实测段（超标整柱红），估算段蓝紫斜纹。',
+                          '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字与边框——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点柱看食物贡献排行。',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
@@ -551,9 +553,13 @@ class _BudgetRowState extends State<_BudgetRow> {
               '${(displayFraction * 100).toStringAsFixed(0)}%'
               '${estimate != null ? '（含估算）' : ''}';
     final budgetText = boundLabel.isEmpty ? '' : ' / $boundLabel';
-    final color = nutrientBarColor(
+    final state = nutrientAlarmState(
       r,
       combinedTotal: r.total + (estimate?.total ?? 0),
+    );
+    final numberColor = nutrientStateNumberColor(
+      state,
+      Theme.of(context).brightness,
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -574,31 +580,30 @@ class _BudgetRowState extends State<_BudgetRow> {
                 child: Text(
                   '${budgetAmountLabelZh(r)}$budgetText$percentText',
                   textAlign: TextAlign.end,
+                  style: numberColor == null
+                      ? null
+                      : TextStyle(
+                          color: numberColor,
+                          fontWeight: FontWeight.w700,
+                        ),
                 ),
               ),
             ],
           ),
-          estimate == null
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(8.0),
-                  child: LinearProgressIndicator(
-                    value: fraction.clamp(0.0, 1.0),
-                    minHeight: 8.0,
-                    backgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(color),
-                  ),
-                )
-              : _TwoSegmentBar(
-                  measuredFraction: fraction,
-                  estimateFraction:
-                      estimate!.total / (r.upperBudget ?? r.lowerBudget ?? 1),
-                  measuredColor: color, // status colour covers measured
-                  // Blue-purple, fully distinct from the orange/amber
-                  // near-limit warning colour (GY 2026-12-20).
-                  estimateColor: NutrientBarColors.estimate,
-                ),
+          NutrientGlassBar(
+            nutrientId: r.nutrientId,
+            state: state,
+            measuredFraction: fraction,
+            estimateFraction: estimate == null
+                ? 0
+                : estimate!.total / (r.upperBudget ?? r.lowerBudget ?? 1),
+            onTap: () => showNutrientContributionSheet(
+              context,
+              nutrientId: r.nutrientId,
+              measured: measured,
+              estimate: estimate,
+            ),
+          ),
           InkWell(
             onTap: () => setState(() => _showDetails = !_showDetails),
             child: Padding(
@@ -749,7 +754,7 @@ class _BudgetRowState extends State<_BudgetRow> {
                                 : ''),
                         style: Theme.of(
                           context,
-                        ).textTheme.bodySmall?.copyWith(color: color),
+                        ).textTheme.bodySmall?.copyWith(color: numberColor),
                       ),
                     ),
                     if (_showMissing)
@@ -798,91 +803,4 @@ class _BudgetRowState extends State<_BudgetRow> {
       ),
     );
   }
-}
-
-/// Same-axis two-segment progress bar: measured segment in the status
-/// color, estimate segment appended in blue-purple diagonal hatch
-/// (never amber/orange, which means near-limit warning), so the combined length
-/// reads as measured+estimate against the same bound. Fractions above
-/// 1 are clamped to the track; the numeric combined % stays exact.
-class _TwoSegmentBar extends StatelessWidget {
-  final double measuredFraction;
-  final double estimateFraction;
-  final Color measuredColor;
-  final Color estimateColor;
-  const _TwoSegmentBar({
-    required this.measuredFraction,
-    required this.estimateFraction,
-    required this.measuredColor,
-    required this.estimateColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final track = Theme.of(context).colorScheme.surfaceContainerHighest;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final measuredW = (measuredFraction.clamp(0.0, 1.0)) * width;
-        final combinedW =
-            ((measuredFraction + estimateFraction).clamp(0.0, 1.0)) * width;
-        final estimateW = (combinedW - measuredW).clamp(0.0, width);
-        return Semantics(
-          label:
-              '实测${(measuredFraction * 100).toStringAsFixed(0)}%，'
-              '估算另加${(estimateFraction * 100).toStringAsFixed(0)}%，'
-              '合计${((measuredFraction + estimateFraction) * 100).toStringAsFixed(0)}%',
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(8.0),
-            child: Container(
-              height: 8,
-              color: track,
-              child: Row(
-                children: [
-                  Container(width: measuredW, color: measuredColor),
-                  SizedBox(
-                    width: estimateW,
-                    child: CustomPaint(
-                      painter: _EstimateHatchPainter(estimateColor),
-                      size: Size(estimateW, 8),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Diagonal hatch for the estimate segment: blue-purple stripes on a
-/// lighter blue-purple ground, so estimate reads as "different kind
-/// of number" at a glance and can never be confused with the
-/// orange/amber near-limit warning segment.
-class _EstimateHatchPainter extends CustomPainter {
-  final Color color;
-  const _EstimateHatchPainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = color.withValues(alpha: 0.35),
-    );
-    final stripe = Paint()
-      ..color = color
-      ..strokeWidth = 2;
-    for (var x = -size.height; x < size.width; x += 6) {
-      canvas.drawLine(
-        Offset(x, size.height),
-        Offset(x + size.height, 0),
-        stripe,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_EstimateHatchPainter old) => old.color != color;
 }
