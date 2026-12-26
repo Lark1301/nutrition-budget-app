@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Three-step bubble (coach-mark) guide: add food -> budget bars ->
-/// supplements. Replaces the old light-onboarding dialog as the single
-/// first-run guide (2026-12-25 audit §5: never stack two first-run
-/// popups). Shown once to a brand-new user with no records, skippable,
-/// replayable from Settings.
+/// Three-step bubble (coach-mark) guide: add food -> level 1-7
+/// budget page -> supplements. Replaces the old light-onboarding
+/// dialog as the single first-run guide (2026-12-25 audit §5: never
+/// stack two first-run popups). Shown once to a brand-new user with
+/// no records, skippable, replayable from Settings.
 ///
-/// Anchors are [GlobalKey]s attached in MainScreen (add FAB, diary
+/// Anchors are [GlobalKey]s attached in MainScreen (add FAB, levels
 /// nav item). If an anchor is missing/off-screen the bubble falls back
 /// to a centred card, so a layout change can never break the guide.
 const bubbleGuideSeenKey = 'bubble_guide_seen_v1';
@@ -19,6 +19,12 @@ const legacyLightOnboardingSeenKey = 'light_onboarding_seen';
 abstract final class BubbleGuideAnchors {
   static final addFab = GlobalKey(debugLabel: 'bubble-anchor-add-fab');
   static final diaryNav = GlobalKey(debugLabel: 'bubble-anchor-diary-nav');
+
+  /// The 1-7 levels bottom-bar item (step 2). MainScreen still has to
+  /// attach this key to that nav item; until it does, step 2 uses the
+  /// centred-card fallback instead of highlighting the diary tab,
+  /// which the step no longer talks about.
+  static final levelsNav = GlobalKey(debugLabel: 'bubble-anchor-levels-nav');
 }
 
 /// Pure decision: show the guide only when neither the bubble guide
@@ -67,16 +73,16 @@ List<BubbleGuideStep> bubbleGuideSteps() => [
         'a scale and are labelled as estimates.',
   ),
   BubbleGuideStep(
-    anchor: BubbleGuideAnchors.diaryNav,
+    anchor: BubbleGuideAnchors.levelsNav,
     titleZh: '看预算条',
     bodyZh:
-        '点「日记」看 1–7 级营养预算条：实测与估算分开显示，'
+        '点底部「七级」看 1–7 级营养预算：实测与估算分开显示，'
         '点任意一行可看来源和计算说明。',
     titleEn: 'Budget bars',
     bodyEn:
-        'Open Diary for the level 1–7 nutrient budget bars. Measured '
-        'and estimated amounts are shown separately; tap a row for its '
-        'source and calculation notes.',
+        'Tap Levels in the bottom bar for the level 1–7 nutrient '
+        'budget. Measured and estimated amounts are shown separately; '
+        'tap a row for its source and calculation notes.',
   ),
   BubbleGuideStep(
     anchor: BubbleGuideAnchors.addFab,

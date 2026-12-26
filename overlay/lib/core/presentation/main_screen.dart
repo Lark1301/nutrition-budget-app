@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/import_workouts_usecase.dart';
+import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
+import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:opennutritracker/core/presentation/widgets/add_item_bottom_sheet.dart';
@@ -10,9 +15,10 @@ import 'package:opennutritracker/core/utils/health_rationale_service.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/meal_type_suggester.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
+import 'package:opennutritracker/features/budget_levels/budget_levels_page.dart';
 import 'package:opennutritracker/features/diary/diary_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/home_appbar.dart';
-import 'package:opennutritracker/features/home/home_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/main_appbar.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_page.dart';
@@ -26,7 +32,19 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
-  int _selectedPageIndex = 0;
+  /// Bottom-bar order (audit items 1+3, GY 2026-12-26): 1–7 budget
+  /// levels / merged home+diary / trends / you. The merged page
+  /// (DiaryPage: calendar + nutrient panel + meal sections, the full
+  /// logging flow) is the default landing page, so the app opens on
+  /// index 1, not on the levels page that now holds the old Home slot.
+  /// The old HomePage is no longer in the stack: its dashboard and
+  /// meal lists duplicated the merged page's panel and sections.
+  static const int _levelsPageIndex = 0;
+  static const int _mergedPageIndex = 1;
+  static const int _trendsPageIndex = 2;
+  static const int _youPageIndex = 3;
+
+  int _selectedPageIndex = _mergedPageIndex;
   bool _isDemoData = false;
   bool _showBubbleGuide = false;
 
@@ -43,6 +61,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadConfigDrivenUi();
+    // Health-workout auto-import used to hang off HomePage's
+    // init/resume; with Home merged away it lives here so the merged
+    // page keeps the same launch/resume import behaviour.
+    unawaited(_importHealthWorkouts());
     BubbleGuideReplay.requests.addListener(_onBubbleGuideReplay);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeShowBubbleGuide();
@@ -52,7 +74,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void _onBubbleGuideReplay() {
     if (!mounted) return;
     setState(() {
-      _selectedPageIndex = 0;
+      // Replay starts on the merged landing page, where the guide's
+      // diary-nav anchor now sits.
+      _selectedPageIndex = _mergedPageIndex;
       _showBubbleGuide = true;
     });
   }
@@ -105,6 +129,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // that an intent arrived.
     if (state == AppLifecycleState.resumed) {
       _maybeOpenHealthRationale();
+      unawaited(_importHealthWorkouts());
     }
   }
 
@@ -149,17 +174,39 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     await Navigator.of(context).pushNamed(NavigationOptions.healthSyncRoute);
   }
 
+  /// Picks up workouts that landed in the platform health store while
+  /// the app was away — at launch and on every resume. Debounced,
+  /// serialized and opt-in inside the use case, so this costs nothing
+  /// on an ordinary resume; the diary only reloads when something
+  /// actually came in. (Moved verbatim from the old HomePage when
+  /// home and diary merged; failures are swallowed by
+  /// [ImportWorkoutsUsecase.importIfDue].)
+  Future<void> _importHealthWorkouts() async {
+    final imported = await locator<ImportWorkoutsUsecase>().importIfDue();
+    if (imported == 0 || !mounted) return;
+    locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+    locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
+  }
+
+  /// No l10n key for the levels page yet (the panel's own strings are
+  /// still hard-coded phase-1B Chinese); keep the tab label in the
+  /// same two languages the guide uses until the arb catches up.
+  String get _levelsLabel =>
+      Localizations.localeOf(context).languageCode == 'zh' ? '七级' : 'Levels';
+
   @override
   void didChangeDependencies() {
     _bodyPages = [
-      const HomePage(),
+      const BudgetLevelsPage(),
       const DiaryPage(),
       const TrendsPage(),
       const ProfilePage(),
     ];
     _appbarPages = [
+      MainAppbar(title: _levelsLabel, iconData: Icons.layers_rounded),
+      // Merged page keeps the Home app bar (logo + app title): it is
+      // the landing page now, and the day's date heads its content.
       const HomeAppbar(),
-      MainAppbar(title: S.of(context).diaryLabel, iconData: Icons.book),
       MainAppbar(title: S.of(context).trendsLabel, iconData: Icons.insights),
       MainAppbar(title: S.of(context).youLabel, iconData: Icons.account_circle),
     ];
@@ -207,22 +254,24 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             child: Row(
               children: [
                 _NavItem(
-                  id: 'nav-home',
-                  icon: Icons.home_outlined,
-                  selectedIcon: Icons.home_rounded,
-                  label: S.of(context).homeLabel,
-                  index: 0,
+                  anchorKey: BubbleGuideAnchors.levelsNav,
+                  id: 'nav-levels',
+                  icon: Icons.layers_outlined,
+                  selectedIcon: Icons.layers_rounded,
+                  label: _levelsLabel,
+                  index: _levelsPageIndex,
                   selectedIndex: _selectedPageIndex,
                   palette: palette,
                   onTap: _setPage,
                 ),
                 _NavItem(
+                  // Bubble-guide anchor follows the merged page.
                   anchorKey: BubbleGuideAnchors.diaryNav,
                   id: 'nav-diary',
                   icon: Icons.book_outlined,
                   selectedIcon: Icons.book_rounded,
                   label: S.of(context).diaryLabel,
-                  index: 1,
+                  index: _mergedPageIndex,
                   selectedIndex: _selectedPageIndex,
                   palette: palette,
                   onTap: _setPage,
@@ -233,7 +282,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   icon: Icons.insights_outlined,
                   selectedIcon: Icons.insights_rounded,
                   label: S.of(context).trendsLabel,
-                  index: 2,
+                  index: _trendsPageIndex,
                   selectedIndex: _selectedPageIndex,
                   palette: palette,
                   onTap: _setPage,
@@ -243,7 +292,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   icon: Icons.account_circle_outlined,
                   selectedIcon: Icons.account_circle_rounded,
                   label: S.of(context).youLabel,
-                  index: 3,
+                  index: _youPageIndex,
                   selectedIndex: _selectedPageIndex,
                   palette: palette,
                   onTap: _setPage,
@@ -261,6 +310,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   void _setPage(int selectedIndex) {
+    // Tapping the page already shown is a no-op: no rebuild, no tick.
+    if (selectedIndex == _selectedPageIndex) return;
+    // Light selection tick on tab change (throttled, so a fast
+    // double-tap across tabs cannot buzz; no-op on web).
+    ThrottledHaptics.tryFire();
     setState(() {
       _selectedPageIndex = selectedIndex;
     });

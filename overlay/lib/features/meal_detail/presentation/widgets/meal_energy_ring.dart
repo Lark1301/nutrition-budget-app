@@ -10,6 +10,12 @@ import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_
 /// (null) is omitted from the ring, never drawn as zero. All gram values
 /// are the current-portion totals, so the ring centre and legend follow
 /// quantity/unit changes live (shares themselves are portion-invariant).
+///
+/// Colours are the shared [MacroColors] (audit item 4) and segments
+/// are glass (audit item 5): a static highlight stripe along the
+/// outer edge plus an inner shade, no BackdropFilter. The ring has
+/// no estimate segment; matte hatch remains the estimate texture in
+/// the nutrient panel, so glossy here always means measured.
 class MealEnergyRing extends StatelessWidget {
   final double totalKcal;
   final double? proteinG;
@@ -41,11 +47,12 @@ class MealEnergyRing extends StatelessWidget {
     final netCarbsG = (carbsG == null)
         ? null
         : math.max(0.0, carbsG! - (fiberG ?? 0));
+    final brightness = isDark ? Brightness.dark : Brightness.light;
     final segments = <(String, double?, double, Color)>[
-      (proteinLabel, proteinG, 4, palette.protein),
-      (carbsLabel, netCarbsG, 4, palette.carbs),
-      (fiberLabel, fiberG, 2, const Color(0xFF9B8BD4)),
-      (fatLabel, fatG, 9, palette.fat),
+      (proteinLabel, proteinG, 4, MacroColors.protein(brightness)),
+      (carbsLabel, netCarbsG, 4, MacroColors.carbs(brightness)),
+      (fiberLabel, fiberG, 2, MacroColors.fibre(brightness)),
+      (fatLabel, fatG, 9, MacroColors.fat(brightness)),
     ];
     final totalEnergy = segments.fold<double>(
       0,
@@ -76,9 +83,9 @@ class MealEnergyRing extends StatelessWidget {
                   ),
                   Text(
                     'kcal',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: palette.textMuted,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: palette.textMuted),
                   ),
                 ],
               ),
@@ -100,7 +107,17 @@ class MealEnergyRing extends StatelessWidget {
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: s.$4,
+                        // Same glass read as the ring segment.
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color.lerp(s.$4, Colors.white, 0.38)!,
+                            s.$4,
+                            Color.lerp(s.$4, Colors.black, 0.14)!,
+                          ],
+                          stops: const [0, 0.5, 1],
+                        ),
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -154,11 +171,44 @@ class _RingPainter extends CustomPainter {
         ..strokeCap = StrokeCap.butt
         ..color = s.$4;
       canvas.drawArc(arcRect, start, sweep, false, paint);
+      // Glass: static highlight stripe along the outer third and a
+      // soft shade along the inner edge (audit item 5). Radii are
+      // offset from the segment centreline; no BackdropFilter.
+      const highlightWidth = 4.5;
+      final highlightRect = arcRect.inflate(
+        stroke / 2 - highlightWidth / 2 - 1,
+      );
+      canvas.drawArc(
+        highlightRect,
+        start,
+        sweep,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = highlightWidth
+          ..strokeCap = StrokeCap.butt
+          ..color = Colors.white.withValues(alpha: 0.35),
+      );
+      const shadeWidth = 3.0;
+      final shadeRect = arcRect.deflate(stroke / 2 - shadeWidth / 2 - 0.5);
+      canvas.drawArc(
+        shadeRect,
+        start,
+        sweep,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = shadeWidth
+          ..strokeCap = StrokeCap.butt
+          ..color = Colors.black.withValues(alpha: 0.10),
+      );
       start += sweep;
     }
   }
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.segments != segments || old.totalEnergy != totalEnergy;
+      old.segments != segments ||
+      old.totalEnergy != totalEnergy ||
+      old.trackColor != trackColor;
 }

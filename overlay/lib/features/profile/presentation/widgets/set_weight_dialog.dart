@@ -61,6 +61,7 @@ class _SetWeightDialogState extends State<SetWeightDialog> {
     _stKg = widget.initialKg;
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
+    _freezeIntRange();
   }
 
   bool get _isLb => _unit == BodyWeightUnit.lb;
@@ -70,12 +71,18 @@ class _SetWeightDialogState extends State<SetWeightDialog> {
       _isLb ? UnitCalc.kgToLbs(_kg) : double.parse(_kg.toStringAsFixed(1));
 
   /// Wheel range around the starting weight, so nobody scrolls from 20
-  /// to 90. Wide enough for any real change in one sitting.
-  (int, int) get _intRange {
+  /// to 90. Wide enough for any real change in one sitting. Frozen
+  /// for the unit session (recomputed only on a kg/lbs toggle): the
+  /// range used to follow the scrolled value, so every detent changed
+  /// the wheel's key/labels and rebuilt its scroll state mid-drag —
+  /// the weight wheel could not follow the finger (audit item 2).
+  late (int, int) _intRange;
+
+  void _freezeIntRange() {
     final centre = _display.floor();
     final span = _isLb ? 130 : 60;
     final lo = (centre - span).clamp(2, 100000);
-    return (lo, centre + span);
+    _intRange = (lo, centre + span);
   }
 
   void _onWheelChanged(int intPart, int tenth) {
@@ -153,7 +160,10 @@ class _SetWeightDialogState extends State<SetWeightDialog> {
                 ],
                 selected: {_unit},
                 onSelectionChanged: (selection) {
-                  setState(() => _unit = selection.first);
+                  setState(() {
+                    _unit = selection.first;
+                    _freezeIntRange();
+                  });
                   widget.onUnitChanged?.call(_unit);
                 },
               ),

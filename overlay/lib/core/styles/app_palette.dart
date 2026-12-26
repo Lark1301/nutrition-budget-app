@@ -13,8 +13,39 @@ import 'package:flutter/material.dart';
 /// neutral), user-overridable via the accent picker / Material You; a
 /// stored user accent is never migrated. Colour identity lives in the
 /// pastel family instead: lavender/pink containers (see [colorScheme]),
-/// the fixed macro trio (carbs amber, fat coral, protein teal) and the
-/// nutrient panel's identity fills, which this calibration must not move.
+/// the fixed macro trio ([MacroColors]: protein salmon, carbs pale
+/// yellow, fat pale pink) and the nutrient panel's identity fills.
+/// The one definition of the macro colours (audit item 4,
+/// GY 2026-12-26): protein salmon, carbs pale yellow, fat pale pink,
+/// plus fibre lavender for the energy ring. [AppPalette], the trends
+/// stacked bars and the nutrient panel's identity fills all read
+/// these constants — no surface keeps its own copy, so the same
+/// macro can never be teal in one place and salmon in another.
+///
+/// Light values are the pastel hues darkened until the fill keeps
+/// >= 3:1 against the light track (the raw pastels measure
+/// 2.1-2.8:1 and wash out as bars); the glass gradient highlight
+/// restores the pastel read. Dark values are the bright pastels
+/// themselves (>= 6.6:1 on the dark surface).
+abstract final class MacroColors {
+  static const proteinLight = Color(0xFFC85A44); // salmon, darkened
+  static const proteinDark = Color(0xFFE8A598); // salmon pastel
+  static const carbsLight = Color(0xFFA87B1C); // pale yellow, darkened
+  static const carbsDark = Color(0xFFF2D98C); // pale yellow pastel
+  static const fatLight = Color(0xFFC26084); // pale pink, darkened
+  static const fatDark = Color(0xFFF4C6D4); // pale pink pastel
+  static const fibreLight = Color(0xFF7E6BB8); // lavender, darkened
+  static const fibreDark = Color(0xFFAFA3D3); // lavender pastel
+
+  static Color protein(Brightness b) =>
+      b == Brightness.dark ? proteinDark : proteinLight;
+  static Color carbs(Brightness b) =>
+      b == Brightness.dark ? carbsDark : carbsLight;
+  static Color fat(Brightness b) => b == Brightness.dark ? fatDark : fatLight;
+  static Color fibre(Brightness b) =>
+      b == Brightness.dark ? fibreDark : fibreLight;
+}
+
 class AppPalette {
   final Brightness brightness;
   final Color canvas; // scaffold background
@@ -64,9 +95,9 @@ class AppPalette {
     // both 7.58:1, on canvas 7.26:1, on primaryContainer 5.95:1 (AA).
     accent: Color(0xFF475569),
     onAccent: Color(0xFFFFFFFF),
-    carbsColor: Color(0xFFB87410),
-    fatColor: Color(0xFFD05536),
-    proteinColor: Color(0xFF1F8E80),
+    carbsColor: MacroColors.carbsLight,
+    fatColor: MacroColors.fatLight,
+    proteinColor: MacroColors.proteinLight,
     textStrong: Color(0xFF252B28),
     // 6.07:1 on surface, 5.82:1 on canvas, 5.23:1 on surfaceMuted: AA.
     textMuted: Color(0xFF5A655E),
@@ -86,9 +117,9 @@ class AppPalette {
     // canvas; onAccent #232A30 on it is 8.20:1 — well past WCAG AA.
     accent: Color(0xFFB9C4CE),
     onAccent: Color(0xFF232A30),
-    carbsColor: Color(0xFFF2B45A),
-    fatColor: Color(0xFFFF937B),
-    proteinColor: Color(0xFF49C9B8),
+    carbsColor: MacroColors.carbsDark,
+    fatColor: MacroColors.fatDark,
+    proteinColor: MacroColors.proteinDark,
     textStrong: Color(0xFFF2F0EA),
     // 8.48:1 on surface, 7.18:1 on surfaceMuted: AA for body text.
     textMuted: Color(0xFFB9BEB5),

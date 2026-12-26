@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 
 /// Panel visual scheme A (GY 2026-12-25/26, audit
@@ -138,12 +139,15 @@ const Map<String, Color> _identityLight = {
   'addedSugars': Color(0xFFA67C00),
   'saturatedFat': Color(0xFFB84A6E),
   'energy': Color(0xFF448A47),
-  'protein': Color(0xFFC85A44),
-  'fibre': Color(0xFF7E6BB8),
-  // Macros / energy family.
-  'fat': Color(0xFFB96F4E),
+  // Macro trio + fibre: the shared MacroColors definition (audit
+  // item 4), so panel bars, palette, trends and the energy ring
+  // always agree. Saturated fat / added sugars below stay in the
+  // fat-pink / carbs-yellow families, a shade apart from the parent.
+  'protein': MacroColors.proteinLight,
+  'fibre': MacroColors.fibreLight,
+  'fat': MacroColors.fatLight,
   'transFat': Color(0xFF9A5F73),
-  'carbohydrates': Color(0xFFA8743F),
+  'carbohydrates': MacroColors.carbsLight,
   'water': Color(0xFF357FA6),
   'cholesterol': Color(0xFF8E5570),
   'alcohol': Color(0xFF8E4A5B),
@@ -208,6 +212,19 @@ const _identityFallback = Color(0xFF6E7F96);
 /// value toward white so it stays readable on a dark track; the
 /// hue (the identity) does not change with status or theme.
 Color nutrientIdentityColor(String nutrientId, Brightness brightness) {
+  // Macros/fibre use their explicit dark pastels from MacroColors,
+  // not the generic white-mix, so dark panel bars match the dark
+  // palette/trends/ring exactly (audit item 4).
+  if (brightness == Brightness.dark) {
+    final macro = switch (nutrientId) {
+      'protein' => MacroColors.proteinDark,
+      'carbohydrates' => MacroColors.carbsDark,
+      'fat' => MacroColors.fatDark,
+      'fibre' => MacroColors.fibreDark,
+      _ => null,
+    };
+    if (macro != null) return macro;
+  }
   final base = _identityLight[nutrientId] ?? _identityFallback;
   if (brightness == Brightness.light) return base;
   return Color.lerp(base, Colors.white, 0.38)!;

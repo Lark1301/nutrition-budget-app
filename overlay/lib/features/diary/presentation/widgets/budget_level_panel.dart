@@ -17,6 +17,7 @@ import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_ba
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_glass_bar.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_info.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/panel_compute_cache.dart';
 
 /// 1-to-7 level nutrition budget panel (GY's framework, EFSA basis,
 /// adult-male default table). Minimal usable panel for phase 1B:
@@ -68,6 +69,14 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   static const _largeTextKey = 'budgetPanelLargeText';
   Future<_BudgetData>? _future;
 
+  // 卡顿治理 (audit §6): evaluation, per-scope estimates, vitamin
+  // split and water totals for the DISPLAYED window only, memoised
+  // under a key covering the record set, quick-water records,
+  // anchor date, window, sex/age/weight/height/activity and the
+  // build tag (see panel_compute_cache.dart). _largeText is a
+  // display-only switch and deliberately not in the key.
+  final PanelComputeMemo<_BudgetComputed> _computeMemo = PanelComputeMemo();
+
   @override
   void initState() {
     super.initState();
@@ -108,101 +117,131 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   }
 
   Future<_BudgetData> _load() async {
-    double? weightKg;
-    double? heightCm;
-    BudgetActivityLevel? activity;
-    BudgetSex sex = BudgetSex.male;
-    int? ageYears;
-    try {
-      final user = await locator<GetUserUsecase>().getUserData();
-      weightKg = user.weightKG;
-      // Onboarding profile drives the definition table; nonBinary
-      // falls back to the male table unless a calories profile
-      // says female.
-      sex =
-          user.gender == UserGenderEntity.female ||
-              user.caloriesProfile == CaloriesProfileEntity.estrogenTypical
-          ? BudgetSex.female
-          : BudgetSex.male;
-      ageYears = user.age;
-      // Existing profile fields, read-only: height + PAL category
-      // complete the Mifflin-St Jeor TDEE inputs.
-      heightCm = user.heightCM;
-      activity = switch (user.pal) {
-        UserPALEntity.sedentary => BudgetActivityLevel.sedentary,
-        UserPALEntity.lowActive => BudgetActivityLevel.lowActive,
-        UserPALEntity.active => BudgetActivityLevel.active,
-        UserPALEntity.veryActive => BudgetActivityLevel.veryActive,
-      };
-    } catch (_) {
-      weightKg = null;
-      heightCm = null;
-      activity = null;
-      ageYears = null;
-    }
-    var weekIntakes = widget.intakes;
-    try {
-      final anchor = widget.selectedDay ?? DateTime.now();
-      final getIntake = locator<GetIntakeUsecase>();
-      final all = <IntakeEntity>[];
-      for (var offset = 0; offset < 7; offset++) {
-        final day = DateTime(
-          anchor.year,
-          anchor.month,
-          anchor.day,
-        ).subtract(Duration(days: offset));
-        all
-          ..addAll(await getIntake.getBreakfastIntakeByDay(day))
-          ..addAll(await getIntake.getLunchIntakeByDay(day))
-          ..addAll(await getIntake.getDinnerIntakeByDay(day))
-          ..addAll(await getIntake.getSnackIntakeByDay(day))
-          ..addAll(await getIntake.getSupplementIntakeByDay(day));
+    // 卡顿治理 (audit §6): profile, week intakes and quick water
+    // are independent loads — run them concurrently instead of
+    // serially. Each keeps its own fallback, exactly as before.
+    Future<
+      ({
+        double? weightKg,
+        double? heightCm,
+        BudgetActivityLevel? activity,
+        BudgetSex sex,
+        int? ageYears,
+      })
+    >
+    loadProfile() async {
+      try {
+        final user = await locator<GetUserUsecase>().getUserData();
+        return (
+          weightKg: user.weightKG,
+          // Existing profile fields, read-only: height + PAL
+          // category complete the Mifflin-St Jeor TDEE inputs.
+          heightCm: user.heightCM,
+          activity: switch (user.pal) {
+            UserPALEntity.sedentary => BudgetActivityLevel.sedentary,
+            UserPALEntity.lowActive => BudgetActivityLevel.lowActive,
+            UserPALEntity.active => BudgetActivityLevel.active,
+            UserPALEntity.veryActive => BudgetActivityLevel.veryActive,
+          },
+          // Onboarding profile drives the definition table;
+          // nonBinary falls back to the male table unless a
+          // calories profile says female.
+          sex:
+              user.gender == UserGenderEntity.female ||
+                  user.caloriesProfile == CaloriesProfileEntity.estrogenTypical
+              ? BudgetSex.female
+              : BudgetSex.male,
+          ageYears: user.age,
+        );
+      } catch (_) {
+        return (
+          weightKg: null,
+          heightCm: null,
+          activity: null,
+          sex: BudgetSex.male,
+          ageYears: null,
+        );
       }
-      weekIntakes = all;
-    } catch (_) {
-      weekIntakes = widget.intakes;
     }
+
+    Future<List<IntakeEntity>> loadWeekIntakes() async {
+      try {
+        final anchor = widget.selectedDay ?? DateTime.now();
+        final getIntake = locator<GetIntakeUsecase>();
+        // 7 days x 5 meals = 35 queries in parallel (was 35 serial
+        // round-trips), assembled in the old serial order.
+        return await fetchPanelWeek<IntakeEntity>(
+          anchor: anchor,
+          fetchers: [
+            getIntake.getBreakfastIntakeByDay,
+            getIntake.getLunchIntakeByDay,
+            getIntake.getDinnerIntakeByDay,
+            getIntake.getSnackIntakeByDay,
+            getIntake.getSupplementIntakeByDay,
+          ],
+        );
+      } catch (_) {
+        return widget.intakes;
+      }
+    }
+
     // Quick-water entries (home chip) also count as measured
     // drinking water in the diary total, so top and diary agree
     // whichever way water was logged.
-    var quickWaterRecords = const <IntakeRecord>[];
-    try {
-      final anchor = widget.selectedDay ?? DateTime.now();
-      var offsetMinutes = 0;
+    Future<List<IntakeRecord>> loadQuickWater() async {
       try {
-        offsetMinutes = (await locator<GetConfigUsecase>().getConfig())
-            .dayStartOffsetTotalMinutes;
-      } catch (_) {}
-      final getWater = locator<GetWaterIntakeUsecase>();
-      final records = <IntakeRecord>[];
-      for (var offset = 0; offset < 7; offset++) {
-        final day = DateTime(
-          anchor.year,
-          anchor.month,
-          anchor.day,
-        ).subtract(Duration(days: offset));
-        for (final e in await getWater.getEntriesForDay(
-          day,
-          dayStartOffsetTotalMinutes: offsetMinutes,
-        )) {
-          records.add(
+        final anchor = widget.selectedDay ?? DateTime.now();
+        var offsetMinutes = 0;
+        try {
+          offsetMinutes = (await locator<GetConfigUsecase>().getConfig())
+              .dayStartOffsetTotalMinutes;
+        } catch (_) {}
+        final getWater = locator<GetWaterIntakeUsecase>();
+        // 7 day queries in parallel, assembled anchor-day-first
+        // as the old serial loop produced.
+        final entries = await fetchPanelWeek(
+          anchor: anchor,
+          fetchers: [
+            (day) => getWater.getEntriesForDay(
+              day,
+              dayStartOffsetTotalMinutes: offsetMinutes,
+            ),
+          ],
+        );
+        return [
+          for (final e in entries)
             IntakeRecord(
               date: e.dateTime,
               amounts: {'water': e.amountMl.toDouble()},
             ),
-          );
-        }
+        ];
+      } catch (_) {
+        return const [];
       }
-      quickWaterRecords = records;
-    } catch (_) {}
+    }
+
+    final loaded = await Future.wait<Object?>([
+      loadProfile(),
+      loadWeekIntakes(),
+      loadQuickWater(),
+    ]);
+    final profile =
+        loaded[0]
+            as ({
+              double? weightKg,
+              double? heightCm,
+              BudgetActivityLevel? activity,
+              BudgetSex sex,
+              int? ageYears,
+            });
     return _BudgetData(
-      weightKg: weightKg,
-      heightCm: heightCm,
-      activity: activity,
-      weekIntakes: weekIntakes,
-      sex: sex,
-      ageYears: ageYears,
-      quickWaterRecords: quickWaterRecords,
+      weightKg: profile.weightKg,
+      heightCm: profile.heightCm,
+      activity: profile.activity,
+      weekIntakes: loaded[1] as List<IntakeEntity>,
+      sex: profile.sex,
+      ageYears: profile.ageYears,
+      quickWaterRecords: loaded[2] as List<IntakeRecord>,
     );
   }
 
@@ -213,233 +252,306 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       builder: (context, snapshot) {
         final data = snapshot.data;
         final anchor = widget.selectedDay ?? DateTime.now();
-        // Personal TDEE from the existing profile (age/sex/weight/
-        // height/PAL); null = incomplete profile -> labelled
-        // 2000 kcal fallback for percent-of-energy bounds.
-        final personalEnergy = estimatePersonalEnergy(
-          sex: data?.sex ?? BudgetSex.male,
-          ageYears: data?.ageYears,
-          weightKg: data?.weightKg,
-          heightCm: data?.heightCm,
-          activity: data?.activity,
-        );
-        final referenceEnergyKcal =
-            personalEnergy?.tdeeKcal ?? BudgetEngine.referenceDailyEnergyKcal;
-        final definitions = budgetDefinitionsFor(
-          weekly: _weekly,
-          sex: data?.sex ?? BudgetSex.male,
-          ageYears: data?.ageYears,
-          personalTdeeKcal: personalEnergy?.tdeeKcal,
-        );
-        final results = _weekly
-            ? BudgetEngine.evaluateRolling7Days(
-                definitions,
-                [
-                  ...budgetRecordsFromIntakes(
-                    data?.weekIntakes ?? widget.intakes,
-                  ),
-                  ...?data?.quickWaterRecords,
-                ],
-                anchor,
-                bodyWeightKg: data?.weightKg,
-                referenceEnergyKcal: referenceEnergyKcal,
-                referenceEnergyIsPersonal: personalEnergy != null,
-              )
-            : BudgetEngine.evaluateDay(
-                definitions,
-                [
-                  ...budgetRecordsFromIntakes(widget.intakes),
-                  ...?data?.quickWaterRecords,
-                ],
-                anchor,
-                bodyWeightKg: data?.weightKg,
-                referenceEnergyKcal: referenceEnergyKcal,
-                referenceEnergyIsPersonal: personalEnergy != null,
-              );
-        // Estimates are computed per row scope (feedback 34): the
-        // supplement-side estimate excludes food, the food-side
-        // estimate excludes supplements, same as measured detail.
-        final estimateIntakes = _weekly
+        // 卡顿治理 (audit §6): compute ONLY the displayed window,
+        // memoised under a key covering the record set, quick-water
+        // records, anchor date, window, sex/age/weight/height/
+        // activity and the build tag. The old build re-ran the
+        // evaluation, all four estimate scopes, the vitamin split
+        // and the water totals on every rebuild.
+        final windowIntakes = _weekly
             ? (data?.weekIntakes ?? widget.intakes)
             : widget.intakes;
-        final estimatesByScope = <SourceScope, Map<String, BudgetEstimate>>{
-          for (final scope in SourceScope.values)
-            scope: budgetEstimatesFromIntakes(estimateIntakes, scope: scope),
-        };
-        final split = vitaminSplitTotals(
-          _weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes,
+        final quickWaterRecords =
+            data?.quickWaterRecords ?? const <IntakeRecord>[];
+        final quickWaterFp = intakeRecordListFingerprint(quickWaterRecords);
+        final computeKey = panelComputeKey(
+          panel: 'budgetLevelPanel',
+          weekly: _weekly,
+          anchor: anchor,
+          records: intakeListFingerprint(windowIntakes),
+          inputs: {
+            'sex': (data?.sex ?? BudgetSex.male).name,
+            'ageYears': data?.ageYears,
+            'weightKg': data?.weightKg,
+            'heightCm': data?.heightCm,
+            'activity': data?.activity?.name,
+            'quickWater': '${quickWaterFp.$1}.${quickWaterFp.$2}',
+          },
         );
-        // Drinking volume vs total-water contribution, for the
-        // water row: meal liquids by water ratio + quick water
-        // (pure water, 100% both ways), window-filtered like the
-        // evaluation (day, or rolling 7 days ending on anchor).
-        final anchorDay = DateTime(anchor.year, anchor.month, anchor.day);
-        final windowStart = _weekly
-            ? anchorDay.subtract(const Duration(days: 6))
-            : anchorDay;
-        bool inWindow(DateTime d) {
-          final day = DateTime(d.year, d.month, d.day);
-          return !day.isBefore(windowStart) && !day.isAfter(anchorDay);
-        }
+        final computed = _computeMemo.get(computeKey, () {
+          // Personal TDEE from the existing profile (age/sex/
+          // weight/height/PAL); null = incomplete profile ->
+          // labelled 2000 kcal fallback for percent-of-energy
+          // bounds.
+          final personalEnergy = estimatePersonalEnergy(
+            sex: data?.sex ?? BudgetSex.male,
+            ageYears: data?.ageYears,
+            weightKg: data?.weightKg,
+            heightCm: data?.heightCm,
+            activity: data?.activity,
+          );
+          final referenceEnergyKcal =
+              personalEnergy?.tdeeKcal ?? BudgetEngine.referenceDailyEnergyKcal;
+          final definitions = budgetDefinitionsFor(
+            weekly: _weekly,
+            sex: data?.sex ?? BudgetSex.male,
+            ageYears: data?.ageYears,
+            personalTdeeKcal: personalEnergy?.tdeeKcal,
+          );
+          final records = [
+            ...budgetRecordsFromIntakes(windowIntakes),
+            ...quickWaterRecords,
+          ];
+          final results = _weekly
+              ? BudgetEngine.evaluateRolling7Days(
+                  definitions,
+                  records,
+                  anchor,
+                  bodyWeightKg: data?.weightKg,
+                  referenceEnergyKcal: referenceEnergyKcal,
+                  referenceEnergyIsPersonal: personalEnergy != null,
+                )
+              : BudgetEngine.evaluateDay(
+                  definitions,
+                  records,
+                  anchor,
+                  bodyWeightKg: data?.weightKg,
+                  referenceEnergyKcal: referenceEnergyKcal,
+                  referenceEnergyIsPersonal: personalEnergy != null,
+                );
+          // Estimates are computed per row scope (feedback 34):
+          // the supplement-side estimate excludes food, the
+          // food-side estimate excludes supplements, same as
+          // measured detail. Only scopes actually present in the
+          // results are computed.
+          final presentScopes = <SourceScope>{
+            for (final level in results)
+              for (final r in level.nutrients) r.scope,
+          };
+          final estimatesByScope = <SourceScope, Map<String, BudgetEstimate>>{
+            for (final scope in presentScopes)
+              scope: budgetEstimatesFromIntakes(windowIntakes, scope: scope),
+          };
+          final split = vitaminSplitTotals(windowIntakes);
+          // Drinking volume vs total-water contribution, for the
+          // water row: meal liquids by water ratio + quick water
+          // (pure water, 100% both ways), window-filtered like
+          // the evaluation (day, or rolling 7 days ending on
+          // anchor).
+          final anchorDay = DateTime(anchor.year, anchor.month, anchor.day);
+          final windowStart = _weekly
+              ? anchorDay.subtract(const Duration(days: 6))
+              : anchorDay;
+          bool inWindow(DateTime d) {
+            final day = DateTime(d.year, d.month, d.day);
+            return !day.isBefore(windowStart) && !day.isAfter(anchorDay);
+          }
 
-        final displayedIntakes =
-            (_weekly ? (data?.weekIntakes ?? widget.intakes) : widget.intakes)
-                .where((i) => inWindow(i.dateTime))
-                .toList();
-        final beverageTotals = beverageWaterTotals(displayedIntakes);
-        final quickWaterMl = (data?.quickWaterRecords ?? const [])
-            .where((r) => inWindow(r.date))
-            .fold(0.0, (sum, r) => sum + (r.amounts['water'] ?? 0));
-        final waterTotals = BeverageWaterTotals(
-          beverageTotals.liquidVolumeMl + quickWaterMl,
-          beverageTotals.waterContentMl + quickWaterMl,
-        );
-        return AppCard(
-          child: Padding(
-            padding: const EdgeInsets.all(Dimens.spacing16),
-            child: MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(
-                  MediaQuery.textScalerOf(context).scale(1) *
-                      (_largeText ? 1.35 : 1.0),
+          final displayedIntakes = windowIntakes
+              .where((i) => inWindow(i.dateTime))
+              .toList();
+          final beverageTotals = beverageWaterTotals(displayedIntakes);
+          final quickWaterMl = quickWaterRecords
+              .where((r) => inWindow(r.date))
+              .fold(0.0, (sum, r) => sum + (r.amounts['water'] ?? 0));
+          final waterTotals = BeverageWaterTotals(
+            beverageTotals.liquidVolumeMl + quickWaterMl,
+            beverageTotals.waterContentMl + quickWaterMl,
+          );
+          return _BudgetComputed(
+            personalEnergy: personalEnergy,
+            results: results,
+            estimatesByScope: estimatesByScope,
+            split: split,
+            displayedIntakes: displayedIntakes,
+            quickWaterMl: quickWaterMl,
+            waterTotals: waterTotals,
+          );
+        });
+        final personalEnergy = computed.personalEnergy;
+        final results = computed.results;
+        final estimatesByScope = computed.estimatesByScope;
+        final split = computed.split;
+        final displayedIntakes = computed.displayedIntakes;
+        final quickWaterMl = computed.quickWaterMl;
+        final waterTotals = computed.waterTotals;
+        // RepaintBoundary: scrolling/dragging neighbouring meal
+        // lists composites this panel's cached layer instead of
+        // repainting every bar. No inner scrollable is introduced,
+        // so the outer drag/scroll gestures are untouched.
+        return RepaintBoundary(
+          child: AppCard(
+            child: Padding(
+              padding: const EdgeInsets.all(Dimens.spacing16),
+              child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(
+                    MediaQuery.textScalerOf(context).scale(1) *
+                        (_largeText ? 1.35 : 1.0),
+                  ),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '营养预算（1到7级）',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '营养预算（1到7级）',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
                         ),
-                      ),
-                      Semantics(
-                        identifier: 'budget-panel-window-toggle',
-                        child: SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(value: false, label: Text('每日')),
-                            ButtonSegment(value: true, label: Text('每周')),
-                          ],
-                          selected: {_weekly},
-                          onSelectionChanged: (s) =>
-                              setState(() => _weekly = s.first),
+                        Semantics(
+                          identifier: 'budget-panel-window-toggle',
+                          child: SegmentedButton<bool>(
+                            segments: const [
+                              ButtonSegment(value: false, label: Text('每日')),
+                              ButtonSegment(value: true, label: Text('每周')),
+                            ],
+                            selected: {_weekly},
+                            onSelectionChanged: (s) =>
+                                setState(() => _weekly = s.first),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '大字（仅放大本面板）',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Semantics(
-                        identifier: 'budget-panel-large-text-toggle',
-                        container: true,
-                        child: Switch(
-                          value: _largeText,
-                          onChanged: _setLargeText,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: Dimens.spacing8),
-                  // 计算说明默认折叠 (GY 2026-12-22): one tap to expand.
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    initiallyExpanded: false,
-                    title: Text(
-                      '计算说明',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      ],
                     ),
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          _weekly
-                              ? '滚动7天累计，按周预算核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。'
-                              : '按全天累计，到上限即止；纯上限项不用凑足。',
-                          style: Theme.of(context).textTheme.bodySmall,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '大字（仅放大本面板）',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          personalEnergyBasisLabelZh(personalEnergy),
-                          style: Theme.of(context).textTheme.bodySmall,
+                        Semantics(
+                          identifier: 'budget-panel-large-text-toggle',
+                          container: true,
+                          child: Switch(
+                            value: _largeText,
+                            onChanged: _setLargeText,
+                          ),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: Dimens.spacing8),
+                    // 计算说明默认折叠 (GY 2026-12-22): one tap to expand.
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      initiallyExpanded: false,
+                      title: Text(
+                        '计算说明',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点柱看食物贡献排行。',
-                          style: Theme.of(context).textTheme.bodySmall,
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _weekly
+                                ? '滚动7天累计，按周预算核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。'
+                                : '按全天累计，到上限即止；纯上限项不用凑足。',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  for (final level in results)
-                    if (level.nutrients.isNotEmpty) ...[
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            personalEnergyBasisLabelZh(personalEnergy),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点柱看食物贡献排行。',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                    for (final level in results)
+                      if (level.nutrients.isNotEmpty) ...[
+                        const SizedBox(height: Dimens.spacing12),
+                        Text(
+                          '${level.definition.level}级 · ${level.definition.name}',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        for (final (rowIndex, r) in level.nutrients.indexed)
+                          // Per-row RepaintBoundary + stable key
+                          // (level+index+nutrient+scope: the same
+                          // nutrient can appear in more than one
+                          // level, and the index guarantees uniqueness
+                          // within a level).
+                          RepaintBoundary(
+                            key: ValueKey(
+                              'budget-row-${level.definition.level}-'
+                              '$rowIndex-${r.nutrientId}-${r.scope.name}',
+                            ),
+                            child: _BudgetRow(
+                              result: r,
+                              estimate:
+                                  estimatesByScope[r.scope]?[r.nutrientId],
+                              // 卡顿治理 (audit §6): measured/missing
+                              // details are lazy loaders, not build-
+                              // time scans. The old build ran both
+                              // full-intake scans for EVERY row on
+                              // EVERY rebuild, although they are only
+                              // shown after 明细说明 is expanded or the
+                              // bar is tapped. The row memoises the
+                              // loaded values under detailsKey, so a
+                              // record/window/profile change reloads
+                              // them and stale details never show.
+                              detailsKey: computeKey,
+                              measuredLoader: () =>
+                                  budgetMeasuredDetailsFromIntakes(
+                                    displayedIntakes,
+                                    r.nutrientId,
+                                    r.scope,
+                                    quickWaterMl: r.nutrientId == 'water'
+                                        ? quickWaterMl
+                                        : 0,
+                                  ),
+                              waterTotals: r.nutrientId == 'water'
+                                  ? waterTotals
+                                  : null,
+                              missingDetailsLoader: () =>
+                                  budgetMissingDetailsFromIntakes(
+                                    displayedIntakes,
+                                    r.nutrientId,
+                                    r.scope,
+                                  ),
+                            ),
+                          ),
+                      ],
+                    if (split.hasAny) ...[
                       const SizedBox(height: Dimens.spacing12),
                       Text(
-                        '${level.definition.level}级 · ${level.definition.name}',
+                        '维生素D分型与K2（单独累计）',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
-                      for (final r in level.nutrients)
-                        _BudgetRow(
-                          result: r,
-                          estimate: estimatesByScope[r.scope]?[r.nutrientId],
-                          measured: budgetMeasuredDetailsFromIntakes(
-                            displayedIntakes,
-                            r.nutrientId,
-                            r.scope,
-                            quickWaterMl: r.nutrientId == 'water'
-                                ? quickWaterMl
-                                : 0,
-                          ),
-                          waterTotals: r.nutrientId == 'water'
-                              ? waterTotals
-                              : null,
-                          missingDetails: budgetMissingDetailsFromIntakes(
-                            displayedIntakes,
-                            r.nutrientId,
-                            r.scope,
-                          ),
-                        ),
+                      Text(
+                        '维D2 ${split.d2Ug.toStringAsFixed(1)}µg · '
+                        '维D3 ${split.d3Ug.toStringAsFixed(1)}µg'
+                        '${split.dUnspecifiedUg > 0 ? ' · 未分型 ${split.dUnspecifiedUg.toStringAsFixed(1)}µg' : ''}'
+                        ' · EFSA等值合计 ${split.dTotalEfsaUg.toStringAsFixed(1)}µg（判定口径）',
+                      ),
+                      Text(
+                        '效力估算 ${split.potencyEstimateUg.toStringAsFixed(1)}µg'
+                        '（D2按0.55折算，仅估算显示，不影响判定）',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      // K2: amount only, no progress bar, no target —
+                      // EFSA set no reference value for K2 and it is
+                      // never merged into the K1 verdict.
+                      Text(
+                        '维生素K2 ${split.k2Ug.toStringAsFixed(1)}µg · 无官方参考值'
+                        '（EFSA未设，不并入K1判定）',
+                      ),
                     ],
-                  if (split.hasAny) ...[
-                    const SizedBox(height: Dimens.spacing12),
-                    Text(
-                      '维生素D分型与K2（单独累计）',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    Text(
-                      '维D2 ${split.d2Ug.toStringAsFixed(1)}µg · '
-                      '维D3 ${split.d3Ug.toStringAsFixed(1)}µg'
-                      '${split.dUnspecifiedUg > 0 ? ' · 未分型 ${split.dUnspecifiedUg.toStringAsFixed(1)}µg' : ''}'
-                      ' · EFSA等值合计 ${split.dTotalEfsaUg.toStringAsFixed(1)}µg（判定口径）',
-                    ),
-                    Text(
-                      '效力估算 ${split.potencyEstimateUg.toStringAsFixed(1)}µg'
-                      '（D2按0.55折算，仅估算显示，不影响判定）',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    // K2: amount only, no progress bar, no target —
-                    // EFSA set no reference value for K2 and it is
-                    // never merged into the K1 verdict.
-                    Text(
-                      '维生素K2 ${split.k2Ug.toStringAsFixed(1)}µg · 无官方参考值'
-                      '（EFSA未设，不并入K1判定）',
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -447,6 +559,27 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       },
     );
   }
+}
+
+/// One displayed window's computed panel data (卡顿治理 audit §6),
+/// held by the State memo under a full-input key.
+class _BudgetComputed {
+  final PersonalEnergyEstimate? personalEnergy;
+  final List<LevelResult> results;
+  final Map<SourceScope, Map<String, BudgetEstimate>> estimatesByScope;
+  final VitaminSplitTotals split;
+  final List<IntakeEntity> displayedIntakes;
+  final double quickWaterMl;
+  final BeverageWaterTotals waterTotals;
+  const _BudgetComputed({
+    required this.personalEnergy,
+    required this.results,
+    required this.estimatesByScope,
+    required this.split,
+    required this.displayedIntakes,
+    required this.quickWaterMl,
+    required this.waterTotals,
+  });
 }
 
 class _BudgetData {
@@ -472,22 +605,31 @@ class _BudgetRow extends StatefulWidget {
   final NutrientResult result;
   final BudgetEstimate? estimate;
 
+  /// Identity of the panel computation these details belong to
+  /// (the memo key). When it changes, lazily loaded details are
+  /// dropped and reloaded on next use — never shown stale.
+  final String detailsKey;
+
   /// Measured per-record breakdown (feedback 32), expandable like
-  /// the estimate sources; detail sum = measured total.
-  final BudgetEstimate? measured;
+  /// the estimate sources; detail sum = measured total. Lazy:
+  /// only invoked when 明细说明 is expanded or the bar is tapped
+  /// (卡顿治理 audit §6), then memoised in State.
+  final BudgetEstimate Function() measuredLoader;
 
   /// Water row only: drinking volume vs total-water contribution.
   final BeverageWaterTotals? waterTotals;
 
   /// Records truly missing this nutrient (estimate-covered records
-  /// excluded), expandable for error screening.
-  final List<String> missingDetails;
+  /// excluded), expandable for error screening. Lazy like
+  /// [measuredLoader].
+  final List<String> Function() missingDetailsLoader;
   const _BudgetRow({
     required this.result,
     this.estimate,
-    this.measured,
+    required this.detailsKey,
+    required this.measuredLoader,
     this.waterTotals,
-    this.missingDetails = const [],
+    required this.missingDetailsLoader,
   });
 
   @override
@@ -503,8 +645,30 @@ class _BudgetRowState extends State<_BudgetRow> {
 
   NutrientResult get result => widget.result;
   BudgetEstimate? get estimate => widget.estimate;
-  BudgetEstimate? get measured => widget.measured;
   BeverageWaterTotals? get waterTotals => widget.waterTotals;
+
+  // Lazily loaded details, memoised per detailsKey.
+  String? _loadedDetailsKey;
+  BudgetEstimate? _measuredCache;
+  List<String>? _missingCache;
+
+  void _dropStaleDetails() {
+    if (_loadedDetailsKey != widget.detailsKey) {
+      _loadedDetailsKey = widget.detailsKey;
+      _measuredCache = null;
+      _missingCache = null;
+    }
+  }
+
+  BudgetEstimate get _measured {
+    _dropStaleDetails();
+    return _measuredCache ??= widget.measuredLoader();
+  }
+
+  List<String> get _missingDetails {
+    _dropStaleDetails();
+    return _missingCache ??= widget.missingDetailsLoader();
+  }
 
   String _fmt(double v) =>
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -528,6 +692,11 @@ class _BudgetRowState extends State<_BudgetRow> {
   @override
   Widget build(BuildContext context) {
     final r = result;
+    // Lazy details (卡顿治理 audit §6): loaded on first expansion
+    // or bar tap, memoised per detailsKey; collapsed rows and
+    // plain rebuilds never run the per-record scans.
+    final measured = _showDetails ? _measured : null;
+    final info = nutrientInfoFor(r.nutrientId);
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final name = budgetNutrientNamesZh[r.nutrientId] ?? r.nutrientId;
     final rawFraction = r.fractionOfUpperLimit ?? r.fractionOfLowerTarget;
@@ -584,10 +753,11 @@ class _BudgetRowState extends State<_BudgetRow> {
             estimateFraction: estimate == null
                 ? 0
                 : estimate!.total / (r.upperBudget ?? r.lowerBudget ?? 1),
+            // Measured detail loads on tap only (lazy, memoised).
             onTap: () => showNutrientContributionSheet(
               context,
               nutrientId: r.nutrientId,
-              measured: measured,
+              measured: _measured,
               estimate: estimate,
             ),
           ),
@@ -614,7 +784,7 @@ class _BudgetRowState extends State<_BudgetRow> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-            if (measured != null && measured!.details.isNotEmpty)
+            if (measured != null && measured.details.isNotEmpty)
               InkWell(
                 onTap: () => setState(
                   () => _showMeasuredSources = !_showMeasuredSources,
@@ -622,8 +792,8 @@ class _BudgetRowState extends State<_BudgetRow> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Text(
-                    '实测 ${_fmt(measured!.total)}$unit'
-                    '（${measured!.records}条标签实测）'
+                    '实测 ${_fmt(measured.total)}$unit'
+                    '（${measured.records}条标签实测）'
                     '${_showMeasuredSources ? ' ▾收起来源' : ' ▸点按查看实测来源'}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -637,7 +807,7 @@ class _BudgetRowState extends State<_BudgetRow> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final d in measured!.details)
+                    for (final d in measured.details)
                       Text(
                         '· ${d.foodName} ${d.amountLabel}：'
                         '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
@@ -717,7 +887,7 @@ class _BudgetRowState extends State<_BudgetRow> {
               ),
             Builder(
               builder: (context) {
-                final missing = widget.missingDetails;
+                final missing = _missingDetails;
                 // Estimate-covered records are not missing: only truly
                 // uncovered records keep the 数据不完整 label.
                 final statusText = r.nutrientId == 'biotin'
@@ -762,13 +932,13 @@ class _BudgetRowState extends State<_BudgetRow> {
               },
             ),
           ],
-          if (nutrientInfoFor(r.nutrientId) != null)
+          if (info != null)
             InkWell(
               onTap: () => setState(() => _showInfo = !_showInfo),
               child: Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  '${nutrientInfoFor(r.nutrientId)!.headline}'
+                  '${info.headline}'
                   '${_showInfo ? ' ▾收起' : ' ▸官方说明'}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -776,11 +946,11 @@ class _BudgetRowState extends State<_BudgetRow> {
                 ),
               ),
             ),
-          if (_showInfo && nutrientInfoFor(r.nutrientId) != null)
+          if (_showInfo && info != null)
             Padding(
               padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
               child: Text(
-                nutrientInfoFor(r.nutrientId)!.detailText,
+                info.detailText,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),

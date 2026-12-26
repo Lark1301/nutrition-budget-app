@@ -13,6 +13,7 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/set_weight_dialog.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/weight_trend_chart.dart';
@@ -20,6 +21,24 @@ import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.d
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_live_totals.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_calc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+
+/// Static glass gradient for a stacked-bar segment (audit item 5):
+/// a light stripe left of centre over the identity colour, darker
+/// at both edges — the same measured-is-glossy read as the nutrient
+/// glass bar, with no BackdropFilter. Estimate segments (matte
+/// hatch) live in the nutrient panel; this chart has no estimate
+/// split, so nothing here is drawn matte.
+LinearGradient _glassGradient(Color base) => LinearGradient(
+  begin: Alignment.centerLeft,
+  end: Alignment.centerRight,
+  colors: [
+    Color.lerp(base, Colors.black, 0.10)!,
+    Color.lerp(base, Colors.white, 0.34)!,
+    base,
+    Color.lerp(base, Colors.black, 0.14)!,
+  ],
+  stops: const [0, 0.30, 0.58, 1],
+);
 
 class TrendsPage extends StatefulWidget {
   const TrendsPage({super.key});
@@ -250,7 +269,13 @@ class _WeekDeltaChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final up = delta > 0;
-    final color = up ? palette.proteinColor : palette.fatColor;
+    // Up/down keeps its own semantics now that the macro colours are
+    // salmon/pink (audit item 4): energy green up, alarm red down.
+    final color = up
+        ? nutrientIdentityColor('energy', palette.brightness)
+        : (palette.brightness == Brightness.dark
+              ? NutrientStateColors.alarmDark
+              : NutrientStateColors.alarmLight);
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: Dimens.spacing12,
@@ -300,15 +325,10 @@ class _EnergyCompositionCard extends StatelessWidget {
     required this.palette,
   });
 
-  // Pastel identity colors (GY 2026-12-26 label palette): protein
-  // salmon, carbs pale yellow, fat pale pink, alcohol lavender.
-  // Dark variants brightened for contrast on the dark card.
-  static const _proteinLight = Color(0xFFC97B6B);
-  static const _proteinDark = Color(0xFFE8A598);
-  static const _carbsLight = Color(0xFFC9A227);
-  static const _carbsDark = Color(0xFFF2D98C);
-  static const _fatLight = Color(0xFFD48CA6);
-  static const _fatDark = Color(0xFFF4C6D4);
+  // Macro colours come from MacroColors, the single definition
+  // shared with the palette and the nutrient panel (audit item 4):
+  // protein salmon, carbs pale yellow, fat pale pink. Alcohol is
+  // not a macro and keeps its local lavender pair.
   static const _alcoholLight = Color(0xFF9A8AC8);
   static const _alcoholDark = Color(0xFFC4B8E8);
 
@@ -321,18 +341,15 @@ class _EnergyCompositionCard extends StatelessWidget {
     final shownDays = rangeDays > 90 ? 90 : rangeDays;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     double conv(double kcal) => EnergyDisplay.convert(context, kcal);
+    final brightness = isDark ? Brightness.dark : Brightness.light;
     final segments = <(String, Color, double Function(DailyEnergyComposition))>[
       (
         s.proteinLabel,
-        isDark ? _proteinDark : _proteinLight,
+        MacroColors.protein(brightness),
         (c) => conv(c.proteinKcal),
       ),
-      (
-        s.carbsLabel,
-        isDark ? _carbsDark : _carbsLight,
-        (c) => conv(c.carbsKcal),
-      ),
-      (s.fatLabel, isDark ? _fatDark : _fatLight, (c) => conv(c.fatKcal)),
+      (s.carbsLabel, MacroColors.carbs(brightness), (c) => conv(c.carbsKcal)),
+      (s.fatLabel, MacroColors.fat(brightness), (c) => conv(c.fatKcal)),
       (
         s.alcoholLabel,
         isDark ? _alcoholDark : _alcoholLight,
@@ -386,7 +403,7 @@ class _EnergyCompositionCard extends StatelessWidget {
                       width: 10,
                       height: 10,
                       decoration: BoxDecoration(
-                        color: color,
+                        gradient: _glassGradient(color),
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),
@@ -507,7 +524,12 @@ class _EnergyCompositionCard extends StatelessWidget {
                               final v = valueOf(c);
                               if (v <= 0) continue;
                               stack.add(
-                                BarChartRodStackItem(from, from + v, color),
+                                BarChartRodStackItem(
+                                  from,
+                                  from + v,
+                                  null,
+                                  gradient: _glassGradient(color),
+                                ),
                               );
                               from += v;
                             }
@@ -563,7 +585,9 @@ class _WaterTrendCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final color = palette.proteinColor;
+    // Water identity blue; palette.protein is salmon since the
+    // macro unification (audit item 4) and must not colour water.
+    final color = nutrientIdentityColor('water', palette.brightness);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     // Daily bars, not a line (GY 2026-12-26 batch A: no line charts
@@ -582,8 +606,7 @@ class _WaterTrendCard extends StatelessWidget {
     }
     final avgMl = loggedDays == 0 ? 0 : (sum / rangeDays).round();
     final goal = _toUnit(goalMl);
-    final maxWater =
-        values.fold<double>(0, (m, v) => (v ?? 0) > m ? v! : m);
+    final maxWater = values.fold<double>(0, (m, v) => (v ?? 0) > m ? v! : m);
     final maxY = [maxWater, goal].reduce((a, b) => a > b ? a : b) * 1.15 + 1;
 
     return AppCard(

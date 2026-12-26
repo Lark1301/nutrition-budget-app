@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
@@ -18,15 +19,14 @@ import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
-import 'package:opennutritracker/features/diary/presentation/widgets/budget_level_panel.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/daily_nutrient_panel.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_sort_type.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/intake_vertical_list.dart';
+import 'package:opennutritracker/features/home/presentation/widgets/quick_water_widget.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
-import 'package:provider/provider.dart';
 
 class DayInfoWidget extends StatefulWidget {
   final DateTime selectedDay;
@@ -225,6 +225,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
           ),
         ),
         const SizedBox(height: Dimens.spacing8),
+        if (_showsCurrentDay) _quickWaterRow(),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -485,16 +486,9 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
               IntakeTypeEntity.supplement,
               widget.supplementIntake,
             ),
-            // 1-to-7 level nutrition budget panel (GY framework).
-            // Always shown (even on an empty day, totals read 0) so the
-            // panel is discoverable before the first entry is logged.
-            ...[
-              const SizedBox(height: Dimens.spacing8),
-              BudgetLevelPanel(
-                intakes: _allIntakes,
-                selectedDay: widget.selectedDay,
-              ),
-            ],
+            // The 1-to-7 level budget panel used to sit here; it now
+            // has its own bottom-bar page (BudgetLevelsPage), so the
+            // diary no longer duplicates it at the bottom.
             const SizedBox(height: Dimens.spacing16),
           ],
         ),
@@ -532,6 +526,63 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
 
   bool get _showsCurrentDay =>
       DateUtils.isSameDay(widget.selectedDay, widget.currentDay);
+
+  /// Quick-water chip migrated from the old Home page (merged away
+  /// 2026-12-26): one row under the date, reusing [QuickWaterWidget]
+  /// and its LogWaterDialog unchanged. Shown only on the current
+  /// day — the chip total is today's and the dialog logs/undoes
+  /// today, so under a past date both would be mislabelled.
+  /// QuickWeight/Fasting were not migrated (the You page has them).
+  ///
+  /// Data comes from HomeBloc exactly as on Home: logging water,
+  /// undoing it, and meal-liquid changes all reload that bloc, so
+  /// the chip stays in step. With Home gone nothing loads the bloc
+  /// at startup any more, so the first build kicks the load (the
+  /// same thing HomePage's build did), which also refreshes the
+  /// calorie-widget snapshot Home used to publish.
+  Widget _quickWaterRow() {
+    final HomeBloc homeBloc;
+    try {
+      homeBloc = locator<HomeBloc>();
+      // A partial/test locator (a Fake bloc whose members throw)
+      // degrades to no row instead of crashing the diary;
+      // BudgetLevelPanel's internal loads guard the same way.
+      if (homeBloc.isClosed) return const SizedBox.shrink();
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        Dimens.spacing16,
+        0,
+        Dimens.spacing16,
+        Dimens.spacing8,
+      ),
+      child: BlocBuilder<HomeBloc, HomeState>(
+        bloc: homeBloc,
+        // Every reload passes through HomeLoadingState first; keep
+        // the chip on screen with its last values instead of
+        // blanking it until the new totals land.
+        buildWhen: (_, next) =>
+            next is HomeLoadedState || next is HomeInitial,
+        builder: (context, state) {
+          if (state is HomeInitial) {
+            homeBloc.add(const LoadItemsEvent());
+          }
+          if (state is! HomeLoadedState) {
+            // Reserve the chip's height so the diary does not jump
+            // when the first load lands.
+            return const SizedBox(height: 36);
+          }
+          return QuickWaterWidget(
+            waterMlToday: state.waterMlToday,
+            waterGoalMl: state.waterGoalMl,
+            usesImperialUnits: widget.usesImperialUnits,
+          );
+        },
+      ),
+    );
+  }
 
   /// A section's "delete all" deletes on the day it was listed under, so
   /// the callback is bound to that day per build.

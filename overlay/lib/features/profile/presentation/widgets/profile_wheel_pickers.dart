@@ -13,6 +13,16 @@ import 'package:opennutritracker/generated/l10n.dart';
 /// One labelled wheel column. [labels] are shown top-to-bottom;
 /// [initialIndex] is clamped into range.
 class ValueWheel extends StatefulWidget {
+  /// Row height, aligned with the unit wheel
+  /// (WheelOptionSelector.itemExtent, GY 2026-12-26 audit item 2):
+  /// 44 made each detent a long drag, so the wheel lagged the finger.
+  static const double itemExtent = 36;
+
+  /// Five rows visible (5 x [itemExtent]); same dialog footprint as
+  /// the old 180dp height, now an exact multiple of the row height
+  /// so the centre band and neighbours line up without a half row.
+  static const double height = itemExtent * 5;
+
   final List<String> labels;
   final int initialIndex;
   final ValueChanged<int> onChanged;
@@ -56,11 +66,16 @@ class _ValueWheelState extends State<ValueWheel> {
   @override
   void didUpdateWidget(ValueWheel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Unit toggles rebuild the wheel with a new label set; jump (no
-    // animation, no onChanged) so the same canonical value stays centred
-    // and merely looking at the other unit cannot drift the stored value.
-    if (oldWidget.labels.length != widget.labels.length ||
-        oldWidget.initialIndex != widget.initialIndex) {
+    // Jump only on a genuinely external change: a unit toggle or a
+    // month-length clamp (Jan 31 -> Feb 28, leap Feb 29 -> Feb 28)
+    // moves the centre to an index the wheel is not already on.
+    // The parent echoing the user's own scroll back as initialIndex
+    // lands on _selected and must not jump — jumpToItem mid-fling
+    // kills the momentum and is what made the wheel feel unresponsive
+    // (audit item 2). The clamp jump is suppressed (no tick, no
+    // onChanged), so the day settles on the clamped value once and
+    // never bounces back toward the invalid date.
+    if (_clampedInitial != _selected) {
       _selected = _clampedInitial;
       _suppressJumpEmit = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -105,13 +120,13 @@ class _ValueWheelState extends State<ValueWheel> {
     final text = Theme.of(context).textTheme;
     return SizedBox(
       width: widget.width,
-      height: 180,
+      height: ValueWheel.height,
       child: Stack(
         children: [
           Center(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 120),
-              height: 44,
+              height: ValueWheel.itemExtent,
               decoration: BoxDecoration(
                 color: scheme.primary.withValues(alpha: _flash ? 0.22 : 0.10),
                 borderRadius: BorderRadius.circular(10),
@@ -124,7 +139,7 @@ class _ValueWheelState extends State<ValueWheel> {
           ),
           ListWheelScrollView.useDelegate(
             controller: _controller,
-            itemExtent: 44,
+            itemExtent: ValueWheel.itemExtent,
             physics: const FixedExtentScrollPhysics(),
             diameterRatio: 1.6,
             onSelectedItemChanged: _onSelectedItemChanged,
@@ -235,42 +250,44 @@ class _BirthdayWheelDialogState extends State<BirthdayWheelDialog> {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-            Semantics(
-              identifier: 'birthday-wheel-year',
-              child: ValueWheel(
-                width: 92,
-                labels: [for (final y in years) '$y'],
-                initialIndex: _year - _firstYear,
-                onChanged: (i) => setState(() {
-                  _year = years[i];
-                  _day = _day.clamp(1, daysInMonth(_year, _month));
-                }),
+              Semantics(
+                identifier: 'birthday-wheel-year',
+                child: ValueWheel(
+                  width: 92,
+                  labels: [for (final y in years) '$y'],
+                  initialIndex: _year - _firstYear,
+                  onChanged: (i) => setState(() {
+                    _year = years[i];
+                    _day = _day.clamp(1, daysInMonth(_year, _month));
+                  }),
+                ),
               ),
-            ),
-            Semantics(
-              identifier: 'birthday-wheel-month',
-              child: ValueWheel(
-                width: 72,
-                labels: [for (var m = 1; m <= 12; m++) isZh ? '$m月' : '$m'],
-                initialIndex: _month - 1,
-                onChanged: (i) => setState(() {
-                  _month = i + 1;
-                  _day = _day.clamp(1, daysInMonth(_year, _month));
-                }),
+              Semantics(
+                identifier: 'birthday-wheel-month',
+                child: ValueWheel(
+                  width: 72,
+                  labels: [for (var m = 1; m <= 12; m++) isZh ? '$m月' : '$m'],
+                  initialIndex: _month - 1,
+                  onChanged: (i) => setState(() {
+                    _month = i + 1;
+                    _day = _day.clamp(1, daysInMonth(_year, _month));
+                  }),
+                ),
               ),
-            ),
-            Semantics(
-              identifier: 'birthday-wheel-day',
-              child: ValueWheel(
-                // Keyed by month length so a 31 -> 28 day switch rebuilds
-                // the wheel instead of leaving the selection past the end.
-                key: ValueKey('birthday-days-$dayCount'),
-                width: 72,
-                labels: [for (var d = 1; d <= dayCount; d++) isZh ? '$d日' : '$d'],
-                initialIndex: _day - 1,
-                onChanged: (i) => setState(() => _day = i + 1),
+              Semantics(
+                identifier: 'birthday-wheel-day',
+                child: ValueWheel(
+                  // Keyed by month length so a 31 -> 28 day switch rebuilds
+                  // the wheel instead of leaving the selection past the end.
+                  key: ValueKey('birthday-days-$dayCount'),
+                  width: 72,
+                  labels: [
+                    for (var d = 1; d <= dayCount; d++) isZh ? '$d日' : '$d',
+                  ],
+                  initialIndex: _day - 1,
+                  onChanged: (i) => setState(() => _day = i + 1),
+                ),
               ),
-            ),
             ],
           ),
           const SizedBox(height: 8),
@@ -282,9 +299,9 @@ class _BirthdayWheelDialogState extends State<BirthdayWheelDialog> {
               isZh
                   ? '${picked.year}年${picked.month}月${picked.day}日 · $age岁'
                   : '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')} · Age $age',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ],

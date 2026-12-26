@@ -17,6 +17,7 @@ import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_ba
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_glass_bar.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_info.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/panel_compute_cache.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 
@@ -235,6 +236,14 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   Future<_PanelData>? _panelDataFuture;
   final Set<String> _showInfo = {};
 
+  // 卡顿治理 (audit §6): evaluation + estimates for the DISPLAYED
+  // window only, memoised under a key covering the record set,
+  // anchor date, window, sex/age/weight and the build tag (see
+  // panel_compute_cache.dart). Parent rebuilds (scroll, drag)
+  // reuse it; any input change recomputes, so numbers always
+  // follow the records.
+  final PanelComputeMemo<_DailyComputed> _computeMemo = PanelComputeMemo();
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -251,50 +260,61 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   }
 
   Future<_PanelData> _loadPanelData() async {
-    UserEntity? user;
-    try {
-      user = await locator<GetUserUsecase>().getUserData();
-    } catch (_) {
-      user = null;
+    // 卡顿治理 (audit §6): user, week intakes and visibility are
+    // independent loads — run them concurrently instead of serially.
+    // Each keeps its own fallback, exactly as before.
+    Future<UserEntity?> loadUser() async {
+      try {
+        return await locator<GetUserUsecase>().getUserData();
+      } catch (_) {
+        return null;
+      }
     }
-    List<IntakeEntity> weekIntakes = widget.intakes;
-    try {
-      final anchor = widget.selectedDay ?? DateTime.now();
-      weekIntakes = await _fetchLastSevenDaysIntakes(anchor);
-    } catch (_) {
-      weekIntakes = widget.intakes;
+
+    Future<List<IntakeEntity>> loadWeek() async {
+      try {
+        final anchor = widget.selectedDay ?? DateTime.now();
+        return await _fetchLastSevenDaysIntakes(anchor);
+      } catch (_) {
+        return widget.intakes;
+      }
     }
-    var visibility = const <String, bool>{};
-    try {
-      visibility = (await locator<GetConfigUsecase>().getConfig())
-          .nutrientPanelVisibility;
-    } catch (_) {
-      visibility = const {};
+
+    Future<Map<String, bool>> loadVisibility() async {
+      try {
+        return (await locator<GetConfigUsecase>().getConfig())
+            .nutrientPanelVisibility;
+      } catch (_) {
+        return const {};
+      }
     }
+
+    final loaded = await Future.wait<Object?>([
+      loadUser(),
+      loadWeek(),
+      loadVisibility(),
+    ]);
     return _PanelData(
-      user: user,
-      visibility: visibility,
-      weekIntakes: weekIntakes,
+      user: loaded[0] as UserEntity?,
+      weekIntakes: loaded[1] as List<IntakeEntity>,
+      visibility: loaded[2] as Map<String, bool>,
     );
   }
 
-  Future<List<IntakeEntity>> _fetchLastSevenDaysIntakes(DateTime anchor) async {
+  Future<List<IntakeEntity>> _fetchLastSevenDaysIntakes(DateTime anchor) {
     final getIntakeUsecase = locator<GetIntakeUsecase>();
-    final all = <IntakeEntity>[];
-    for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
-      final day = DateTime(
-        anchor.year,
-        anchor.month,
-        anchor.day,
-      ).subtract(Duration(days: dayOffset));
-      all
-        ..addAll(await getIntakeUsecase.getBreakfastIntakeByDay(day))
-        ..addAll(await getIntakeUsecase.getLunchIntakeByDay(day))
-        ..addAll(await getIntakeUsecase.getDinnerIntakeByDay(day))
-        ..addAll(await getIntakeUsecase.getSnackIntakeByDay(day))
-        ..addAll(await getIntakeUsecase.getSupplementIntakeByDay(day));
-    }
-    return all;
+    // 7 days x 5 meals = 35 queries in parallel (was 35 serial
+    // round-trips), assembled in the old serial order.
+    return fetchPanelWeek<IntakeEntity>(
+      anchor: anchor,
+      fetchers: [
+        getIntakeUsecase.getBreakfastIntakeByDay,
+        getIntakeUsecase.getLunchIntakeByDay,
+        getIntakeUsecase.getDinnerIntakeByDay,
+        getIntakeUsecase.getSnackIntakeByDay,
+        getIntakeUsecase.getSupplementIntakeByDay,
+      ],
+    );
   }
 
   /// Dedupe definitions by nutrientId (all-source scope for the
@@ -335,75 +355,85 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             ? BudgetSex.female
             : BudgetSex.male;
         final anchor = widget.selectedDay ?? DateTime.now();
-        final dailyDefs = budgetDefinitionsFor(
-          weekly: false,
-          sex: sex,
-          ageYears: user?.age,
+        // 卡顿治理 (audit §6): compute ONLY the displayed window
+        // (the old build evaluated day AND week, plus estimates for
+        // both, on every rebuild), memoised under a key covering
+        // the record set, anchor date, window, sex/age/weight and
+        // the build tag. Toggling 日/周 computes the other window
+        // once and then hits the memo both ways.
+        final windowIntakes = _weekly
+            ? (data?.weekIntakes ?? widget.intakes)
+            : widget.intakes;
+        final computed = _computeMemo.get(
+          panelComputeKey(
+            panel: 'dailyNutrientPanel',
+            weekly: _weekly,
+            anchor: anchor,
+            records: intakeListFingerprint(windowIntakes),
+            inputs: {
+              'sex': sex.name,
+              'ageYears': user?.age,
+              'weightKg': user?.weightKG,
+            },
+          ),
+          () {
+            const contaminants = {
+              'methylmercury',
+              'cadmium',
+              'inorganicArsenic',
+              'lead',
+              'acrylamide',
+              'polycyclicAromaticHydrocarbons',
+              'nitrite',
+              'sulfite',
+            };
+            final defs = budgetDefinitionsFor(
+              weekly: _weekly,
+              sex: sex,
+              ageYears: user?.age,
+            );
+            // Week view shows the full weekly summary (same six
+            // defaults, weekly bounds, rolling 7 days), not only
+            // the weekly-only nutrients.
+            final budgets = _weekly
+                ? _summaryBudgets(
+                    defs,
+                  ).where((b) => !contaminants.contains(b.nutrientId)).toList()
+                : _summaryBudgets(defs);
+            final levelDefs = [
+              LevelDefinition(
+                level: 1,
+                window: _weekly ? BudgetWindow.weekly : BudgetWindow.daily,
+                name: 'summary',
+                nutrients: budgets,
+              ),
+            ];
+            final records = budgetRecordsFromIntakes(windowIntakes);
+            final evaluated = _weekly
+                ? BudgetEngine.evaluateRolling7Days(
+                    levelDefs,
+                    records,
+                    anchor,
+                    bodyWeightKg: user?.weightKG,
+                  )
+                : BudgetEngine.evaluateDay(
+                    levelDefs,
+                    records,
+                    anchor,
+                    bodyWeightKg: user?.weightKG,
+                  );
+            return _DailyComputed(
+              results: evaluated.first.nutrients,
+              estimates: budgetEstimatesFromIntakes(windowIntakes),
+              windowIntakes: windowIntakes,
+            );
+          },
         );
-        final weeklyDefs = budgetDefinitionsFor(
-          weekly: true,
-          sex: sex,
-          ageYears: user?.age,
-        );
-        const contaminants = {
-          'methylmercury',
-          'cadmium',
-          'inorganicArsenic',
-          'lead',
-          'acrylamide',
-          'polycyclicAromaticHydrocarbons',
-          'nitrite',
-          'sulfite',
-        };
-        final dailyBudgets = _summaryBudgets(dailyDefs);
-        // Week view shows the full weekly summary (same six
-        // defaults, weekly bounds, rolling 7 days), not only the
-        // weekly-only nutrients.
-        final weeklyBudgets = _summaryBudgets(
-          weeklyDefs,
-        ).where((b) => !contaminants.contains(b.nutrientId)).toList();
-        List<NutrientResult> evaluate(
-          List<NutrientBudget> budgets,
-          List<IntakeEntity> intakes,
-          bool weekly,
-        ) {
-          final defs = [
-            LevelDefinition(
-              level: 1,
-              window: weekly ? BudgetWindow.weekly : BudgetWindow.daily,
-              name: 'summary',
-              nutrients: budgets,
-            ),
-          ];
-          final records = budgetRecordsFromIntakes(intakes);
-          final results = weekly
-              ? BudgetEngine.evaluateRolling7Days(
-                  defs,
-                  records,
-                  anchor,
-                  bodyWeightKg: user?.weightKG,
-                )
-              : BudgetEngine.evaluateDay(
-                  defs,
-                  records,
-                  anchor,
-                  bodyWeightKg: user?.weightKG,
-                );
-          return results.first.nutrients;
-        }
-
-        final dailyResults = evaluate(dailyBudgets, widget.intakes, false);
-        final weeklyResults = evaluate(
-          weeklyBudgets,
-          data?.weekIntakes ?? widget.intakes,
-          true,
-        );
-        final dailyEstimates = budgetEstimatesFromIntakes(widget.intakes);
-        final weeklyEstimates = budgetEstimatesFromIntakes(
-          data?.weekIntakes ?? widget.intakes,
-        );
-        final results = _weekly ? weeklyResults : dailyResults;
-        final estimates = _weekly ? weeklyEstimates : dailyEstimates;
+        final results = computed.results;
+        final estimates = computed.estimates;
+        // Visibility split is O(rows) and depends on the settings
+        // map, so it stays outside the memo: a visibility change
+        // re-splits instantly without re-evaluating.
         final visible = dailyPanelVisibleResults(
           results,
           estimates,
@@ -421,84 +451,80 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           ...visibleIds,
           if (_showMore) ...hidden.map((r) => r.nutrientId),
         };
-        return AppCard(
-          child: Padding(
-            padding: const EdgeInsets.all(Dimens.spacing16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _weekly ? '每周营养素（滚动7天，EFSA）' : '今日营养素（EFSA）',
-                        style: Theme.of(context).textTheme.titleMedium,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+        // RepaintBoundary: scrolling/dragging neighbouring meal
+        // lists composites this panel's cached layer instead of
+        // repainting every bar. No inner scrollable is introduced,
+        // so the outer drag/scroll gestures are untouched.
+        return RepaintBoundary(
+          child: AppCard(
+            child: Padding(
+              padding: const EdgeInsets.all(Dimens.spacing16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _weekly ? '每周营养素（滚动7天，EFSA）' : '今日营养素（EFSA）',
+                          style: Theme.of(context).textTheme.titleMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
+                      Semantics(
+                        identifier: 'daily-nutrient-panel-range',
+                        child: SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(value: false, label: Text('日')),
+                            ButtonSegment(value: true, label: Text('周')),
+                          ],
+                          selected: {_weekly},
+                          onSelectionChanged: (sel) =>
+                              setState(() => _weekly = sel.first),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计'
+                    '（估算哑光斜纹段，判定只看实测）；柱色为营养素身份色，'
+                    '超标看数字颜色；点柱看食物贡献；分级判定见下方1到7级预算。',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  // Per-row RepaintBoundary + stable key: one row's
+                  // repaint (or alarm promotion reordering rows) does
+                  // not repaint/rebuild its neighbours. Hidden rows
+                  // stay unbuilt until 显示更多, as before.
+                  for (final r in visible)
+                    RepaintBoundary(
+                      key: ValueKey('daily-row-${r.nutrientId}'),
+                      child: _row(context, r, computed, renderedIds),
                     ),
+                  if (_showMore)
+                    for (final r in hidden)
+                      RepaintBoundary(
+                        key: ValueKey('daily-row-${r.nutrientId}'),
+                        child: _row(context, r, computed, renderedIds),
+                      ),
+                  if (hidden.isNotEmpty)
                     Semantics(
-                      identifier: 'daily-nutrient-panel-range',
-                      child: SegmentedButton<bool>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(value: false, label: Text('日')),
-                          ButtonSegment(value: true, label: Text('周')),
-                        ],
-                        selected: {_weekly},
-                        onSelectionChanged: (sel) =>
-                            setState(() => _weekly = sel.first),
+                      identifier: 'daily-nutrient-panel-show-more',
+                      child: TextButton.icon(
+                        onPressed: () => setState(() => _showMore = !_showMore),
+                        icon: Icon(
+                          _showMore
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                        ),
+                        label: Text(
+                          _showMore ? '收起' : '显示更多（另有${hidden.length}项）',
+                        ),
                       ),
                     ),
-                  ],
-                ),
-                Text(
-                  '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计'
-                  '（估算哑光斜纹段，判定只看实测）；柱色为营养素身份色，'
-                  '超标看数字颜色；点柱看食物贡献；分级判定见下方1到7级预算。',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                for (final r in visible)
-                  _row(
-                    context,
-                    r,
-                    estimates[r.nutrientId],
-                    results,
-                    estimates,
-                    _weekly
-                        ? (data?.weekIntakes ?? widget.intakes)
-                        : widget.intakes,
-                    renderedIds,
-                  ),
-                if (_showMore)
-                  for (final r in hidden)
-                    _row(
-                      context,
-                      r,
-                      estimates[r.nutrientId],
-                      results,
-                      estimates,
-                      _weekly
-                          ? (data?.weekIntakes ?? widget.intakes)
-                          : widget.intakes,
-                      renderedIds,
-                    ),
-                if (hidden.isNotEmpty)
-                  Semantics(
-                    identifier: 'daily-nutrient-panel-show-more',
-                    child: TextButton.icon(
-                      onPressed: () => setState(() => _showMore = !_showMore),
-                      icon: Icon(
-                        _showMore
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
-                      ),
-                      label: Text(
-                        _showMore ? '收起' : '显示更多（另有${hidden.length}项）',
-                      ),
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -509,12 +535,10 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   Widget _row(
     BuildContext context,
     NutrientResult r,
-    BudgetEstimate? est,
-    List<NutrientResult> allResults,
-    Map<String, BudgetEstimate> estimates,
-    List<IntakeEntity> windowIntakes,
+    _DailyComputed computed,
     Set<String> renderedIds,
   ) {
+    final est = computed.estimates[r.nutrientId];
     final name = budgetNutrientNamesZh[r.nutrientId] ?? r.nutrientId;
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final combined = r.total + (est?.total ?? 0);
@@ -556,25 +580,16 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             onTap: () => showNutrientContributionSheet(
               context,
               nutrientId: r.nutrientId,
-              measured: budgetMeasuredDetailsFromIntakes(
-                windowIntakes,
-                r.nutrientId,
-                SourceScope.allSources,
-              ),
+              // Computed on tap only, then memoised per nutrient
+              // in the cached window result.
+              measured: computed.measuredDetailsFor(r.nutrientId),
               estimate: est,
               windowLabel: _weekly ? '近7天' : '当日',
             ),
           ),
           // Parent/child display hierarchy (values only, dashed
           // guide, no bars; aggregation untouched).
-          ..._childRows(
-            context,
-            r,
-            allResults,
-            estimates,
-            windowIntakes,
-            renderedIds,
-          ),
+          ..._childRows(context, r, computed, renderedIds),
           if (info != null)
             InkWell(
               onTap: () => setState(() {
@@ -614,13 +629,12 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   List<Widget> _childRows(
     BuildContext context,
     NutrientResult r,
-    List<NutrientResult> allResults,
-    Map<String, BudgetEstimate> estimates,
-    List<IntakeEntity> windowIntakes,
+    _DailyComputed computed,
     Set<String> renderedIds,
   ) {
+    final estimates = computed.estimates;
     NutrientResult? byId(String id) {
-      for (final x in allResults) {
+      for (final x in computed.results) {
         if (x.nutrientId == id) return x;
       }
       return null;
@@ -656,7 +670,10 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     );
 
     String extraValue(List<String> keys, String unit) {
-      final sum = extraNutrientTotalFromIntakes(windowIntakes, keys);
+      // Memoised per key-group in the cached window result: the
+      // old build rescanned every intake for each split row on
+      // every rebuild.
+      final sum = computed.extraTotalFor(keys);
       if (!sum.any) return '无拆分数据';
       return '${fmt(sum.total)}$unit';
     }
@@ -829,6 +846,43 @@ class NutrientPanelKeys {
     vitaminB12,
     magnesium,
   ];
+}
+
+/// One displayed window's computed panel data (卡顿治理 audit §6).
+/// Held by the State memo under a full-input key; the lazy detail
+/// maps below are filled on first use (bar tap / split child row)
+/// and die with the entry when any input changes, so they can
+/// never outlive the records they were computed from.
+class _DailyComputed {
+  final List<NutrientResult> results;
+  final Map<String, BudgetEstimate> estimates;
+  final List<IntakeEntity> windowIntakes;
+
+  final Map<String, BudgetEstimate> _measuredDetails = {};
+  final Map<String, ({double total, bool any, bool estimated})> _extraTotals =
+      {};
+
+  _DailyComputed({
+    required this.results,
+    required this.estimates,
+    required this.windowIntakes,
+  });
+
+  BudgetEstimate measuredDetailsFor(String nutrientId) =>
+      _measuredDetails.putIfAbsent(
+        nutrientId,
+        () => budgetMeasuredDetailsFromIntakes(
+          windowIntakes,
+          nutrientId,
+          SourceScope.allSources,
+        ),
+      );
+
+  ({double total, bool any, bool estimated}) extraTotalFor(List<String> keys) =>
+      _extraTotals.putIfAbsent(
+        keys.join('|'),
+        () => extraNutrientTotalFromIntakes(windowIntakes, keys),
+      );
 }
 
 class _PanelData {

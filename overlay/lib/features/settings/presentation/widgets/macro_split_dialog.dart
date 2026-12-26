@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/reload_diary_and_trends.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
@@ -305,6 +306,7 @@ class _MacroSplitDialogState extends State<MacroSplitDialog> {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
+    final brightness = Theme.of(context).brightness;
     final totalPct = _carbsPct.round() + _proteinPct.round() + _fatPct.round();
     return AlertDialog(
       title: Row(
@@ -352,9 +354,8 @@ class _MacroSplitDialogState extends State<MacroSplitDialog> {
                   _MacroRow(
                     label: s.carbsLabel,
                     value: _carbsPct,
-                    color: const Color(
-                      0xFFB87410,
-                    ), // carbs amber (palette identity)
+                    // Shared MacroColors (audit item 4), not a local copy.
+                    color: MacroColors.carbs(brightness),
                     controller: _carbsController,
                     focusNode: _focusNodes[_MacroField.carbs]!,
                     semanticIdentifier: 'macro-split-carbs',
@@ -376,9 +377,7 @@ class _MacroSplitDialogState extends State<MacroSplitDialog> {
                   _MacroRow(
                     label: s.proteinLabel,
                     value: _proteinPct,
-                    color: const Color(
-                      0xFF1F8E80,
-                    ), // protein teal (palette identity)
+                    color: MacroColors.protein(brightness),
                     controller: _proteinController,
                     focusNode: _focusNodes[_MacroField.protein]!,
                     semanticIdentifier: 'macro-split-protein',
@@ -400,9 +399,7 @@ class _MacroSplitDialogState extends State<MacroSplitDialog> {
                   _MacroRow(
                     label: s.fatLabel,
                     value: _fatPct,
-                    color: const Color(
-                      0xFFD05536,
-                    ), // fat coral (palette identity)
+                    color: MacroColors.fat(brightness),
                     controller: _fatController,
                     focusNode: _focusNodes[_MacroField.fat]!,
                     semanticIdentifier: 'macro-split-fat',
