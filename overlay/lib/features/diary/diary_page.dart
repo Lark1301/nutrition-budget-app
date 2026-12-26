@@ -229,8 +229,12 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
   /// place in the meal instead of unseen at the list end (the fresh
   /// row's insertion position — 2026-12-26 audit: undo judged failed
   /// while the dinner header already counted the restored entry).
-  Future<void> _onTrashDeleteIntake(IntakeEntity intake) async {
-    final day = _selectedDate;
+  Future<void> _onTrashDeleteIntake(IntakeEntity intake) =>
+      _deleteIntakeWithUndo(intake, _selectedDate);
+
+  /// Unified undo for every delete path (trash drop, three-dot menu):
+  /// same 6s SnackBar, restore original meal/timestamp.
+  Future<void> _deleteIntakeWithUndo(IntakeEntity intake, DateTime day) async {
     await _calendarDayBloc.deleteIntakeItem(context, intake, day);
     _diaryBloc.add(const LoadDiaryYearEvent());
     _calendarDayBloc.add(LoadCalendarDayEvent(day));
@@ -565,15 +569,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     // another day (#1317). Not the current selection either, which moves
     // on with "today" if the boundary passes while the dialog is open
     // (#1360).
-    await _calendarDayBloc.deleteIntakeItem(context, intakeEntity, day);
-    _diaryBloc.add(const LoadDiaryYearEvent());
-    _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
-    _diaryBloc.updateHomePage();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(S.of(context).itemDeletedSnackbar)),
-      );
-    }
+    await _deleteIntakeWithUndo(intakeEntity, day);
   }
 
   void _onDeleteActivityItem(

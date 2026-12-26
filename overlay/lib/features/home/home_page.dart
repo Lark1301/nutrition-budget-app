@@ -24,6 +24,7 @@ import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.da
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
+import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/dashboard_widget.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/intake_vertical_list.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/fasting_home_chip.dart';
@@ -430,13 +431,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (deleteIntake == true) {
       // The write can wait for the tracked-day lock (#1317), and Home
       // reloads only once it is stored, so it does not show the old totals.
-      await _homeBloc.deleteIntakeItem(intakeEntity);
-      _homeBloc.add(const LoadItemsEvent());
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(S.of(context).itemDeletedSnackbar)),
-        );
-      }
+      await _deleteIntakeWithUndo(intakeEntity);
     }
   }
 
@@ -500,13 +495,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  /// Unified undo (same as diary trash/menu): 6s SnackBar, restore
+  /// original meal/timestamp, one restore per delete.
+  Future<void> _deleteIntakeWithUndo(IntakeEntity intake) async {
+    await _homeBloc.deleteIntakeItem(intake);
+    _homeBloc.add(const LoadItemsEvent());
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    var undoStarted = false;
+    messenger.showSnackBar(SnackBar(
+      duration: const Duration(seconds: 6),
+      behavior: SnackBarBehavior.floating,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+      content: Text('已删除 ${intake.meal.name ?? '条目'}'),
+      action: SnackBarAction(
+        label: '撤销',
+        onPressed: () async {
+          if (undoStarted) return;
+          undoStarted = true;
+          await locator<MealDetailBloc>().addIntake(context, intake.unit,
+              intake.amount.toString(), intake.type, intake.meal, intake.dateTime);
+          _homeBloc.add(const LoadItemsEvent());
+          messenger.showSnackBar(SnackBar(
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+            content: Text('已恢复 ${intake.meal.name ?? '条目'}'),
+          ));
+        },
+      ),
+    ));
+  }
+
   Future<void> onDeleteIntake(
     IntakeEntity intake,
     TrackedDayEntity? trackedDayEntity,
-  ) async {
-    await _homeBloc.deleteIntakeItem(intake);
-    _homeBloc.add(const LoadItemsEvent());
-  }
+  ) async => _deleteIntakeWithUndo(intake);
 
   void _confirmDelete(BuildContext context, IntakeEntity intake) async {
     bool? delete = await showDialog<bool>(
