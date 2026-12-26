@@ -38,6 +38,11 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
 
   DateTime? _currentDay;
 
+  /// The day the diary last asked to load (its selected day), for
+  /// followers that must stay in sync with it (budget page,
+  /// BUILD 20261226-11). Null before the first load.
+  DateTime? get currentDay => _currentDay;
+
   CalendarDayBloc(
     this._getUserActivityUsecase,
     this._getIntakeUsecase,
@@ -174,6 +179,7 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
         configData.mealKcalSharesPct[ConfigEntity.mealKeySnack] ?? 0,
         diarySortPreferences: config.diarySortPreferences,
         supplementIntakeList: supplementIntakeList,
+        day: day,
       ),
     );
   }

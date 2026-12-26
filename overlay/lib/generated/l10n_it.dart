@@ -226,7 +226,7 @@ class SIt extends S {
   String get appLicenseLabel => 'Licenza GPL-3.0';
 
   @override
-  String get appTitle => 'OpenNutriTracker';
+  String get appTitle => 'NutriTier';
 
   @override
   String appVersionName(String versionNumber) {

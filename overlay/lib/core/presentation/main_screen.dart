@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/import_workouts_usecase.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
+import 'package:opennutritracker/core/presentation/main_tab_request.dart';
 import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:opennutritracker/core/presentation/widgets/add_item_bottom_sheet.dart';
@@ -66,9 +67,19 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // page keeps the same launch/resume import behaviour.
     unawaited(_importHealthWorkouts());
     BubbleGuideReplay.requests.addListener(_onBubbleGuideReplay);
+    MainTabRequest.request.addListener(_onTabRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeShowBubbleGuide();
     });
+  }
+
+  /// Add-food flows request the diary tab before popping back
+  /// (BUILD 20261226-11), so the user lands where the entry sits.
+  void _onTabRequest() {
+    final index = MainTabRequest.request.value;
+    if (index == null || !mounted) return;
+    MainTabRequest.request.value = null;
+    _setPage(index);
   }
 
   void _onBubbleGuideReplay() {
@@ -117,6 +128,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     BubbleGuideReplay.requests.removeListener(_onBubbleGuideReplay);
+    MainTabRequest.request.removeListener(_onTabRequest);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -188,11 +200,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
   }
 
-  /// No l10n key for the levels page yet (the panel's own strings are
+  /// No l10n key for the budget page yet (the panel's own strings are
   /// still hard-coded phase-1B Chinese); keep the tab label in the
   /// same two languages the guide uses until the arb catches up.
-  String get _levelsLabel =>
-      Localizations.localeOf(context).languageCode == 'zh' ? '七级' : 'Levels';
+  /// GY 2026-12-26: the bottom-bar item is 「预算」/Budget (was
+  /// 「七级」/Levels); the 1-7 structure words stay inside the page.
+  String get _budgetLabel =>
+      Localizations.localeOf(context).languageCode == 'zh' ? '预算' : 'Budget';
 
   @override
   void didChangeDependencies() {
@@ -203,7 +217,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       const ProfilePage(),
     ];
     _appbarPages = [
-      MainAppbar(title: _levelsLabel, iconData: Icons.layers_rounded),
+      MainAppbar(title: _budgetLabel, iconData: Icons.layers_rounded),
       // Merged page keeps the Home app bar (logo + app title): it is
       // the landing page now, and the day's date heads its content.
       const HomeAppbar(),
@@ -258,7 +272,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   id: 'nav-levels',
                   icon: Icons.layers_outlined,
                   selectedIcon: Icons.layers_rounded,
-                  label: _levelsLabel,
+                  label: _budgetLabel,
                   index: _levelsPageIndex,
                   selectedIndex: _selectedPageIndex,
                   palette: palette,
@@ -312,6 +326,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void _setPage(int selectedIndex) {
     // Tapping the page already shown is a no-op: no rebuild, no tick.
     if (selectedIndex == _selectedPageIndex) return;
+    // Undo bars belong to the page that raised them; switching tabs
+    // dismisses them instead of letting them cover the next page
+    // (BUILD 20261226-11).
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     // Light selection tick on tab change (throttled, so a fast
     // double-tap across tabs cannot buzz; no-op on web).
     ThrottledHaptics.tryFire();

@@ -1,3 +1,4 @@
+import 'package:opennutritracker/core/utils/app_const.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/utils/safe_url_launcher.dart';
@@ -152,7 +153,10 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         const Duration(seconds: 3),
       );
       if (!mounted) return;
-      setState(() => _appVersion = '${info.version}+${info.buildNumber}');
+      setState(
+        () => _appVersion =
+            'BUILD ${AppConst.buildTag} (${info.version}+${info.buildNumber})',
+      );
     } catch (_) {
       // Version is a nice-to-have in the email, never a blocker.
     }

@@ -99,6 +99,11 @@ class DayInfoWidget extends StatefulWidget {
   /// to another meal or to the bottom trash bar, which the diary page
   /// shows while this reports true.
   final ValueChanged<bool>? onIntakeDragChanged;
+
+  /// Pointer-down inside a meal section (BUILD 20261226-11):
+  /// forwarded to the diary so its day-flip swipe ignores drags
+  /// that started on entries.
+  final ValueChanged<int>? onEntryPointerDown;
   final Function(BuildContext context, UserActivityEntity activity)?
   onEditActivity;
 
@@ -124,6 +129,7 @@ class DayInfoWidget extends StatefulWidget {
     this.onEditIntake,
     this.onEditActivity,
     this.onIntakeDragChanged,
+    this.onEntryPointerDown,
     this.breakfastKcalTarget = 0,
     this.lunchKcalTarget = 0,
     this.dinnerKcalTarget = 0,
@@ -290,6 +296,27 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                             totalFatsGoal: trackedDay.fatGoal ?? 0.0,
                             totalProteinsGoal: trackedDay.proteinGoal ?? 0.0,
                           ),
+                          const SizedBox(height: Dimens.spacing8),
+                          // Dual-caliber label (BUILD 20261226-11):
+                          // this card's goals are the stored
+                          // personal goal (IOM-2005 TDEE + weight-
+                          // goal/activity adjustment; macros as
+                          // energy shares, protein default 15%),
+                          // while the budget page's detail rows
+                          // use EFSA reference bounds / Mifflin
+                          // TDEE band and protein 0.83–1.66 g/kg.
+                          // Same day, two labelled calibers —
+                          // neither number is wrong.
+                          Text(
+                            Localizations.localeOf(context).languageCode == 'zh'
+                                ? '上方为个人目标口径（IOM TDEE＋体重目标/活动调整，蛋白按能量占比）；预算页明细为 EFSA 参考口径（蛋白 0.83–1.66 g/kg），两处数字不同是口径不同。'
+                                : 'Above: personal-goal caliber (IOM TDEE + weight-goal/activity adjustment; protein as energy share). Budget-page detail uses EFSA reference bounds (protein 0.83–1.66 g/kg) — different caliber, not an error.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -352,6 +379,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
+                  onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
                   onItemTappedCallback: widget.onEditIntake,
                   onCopyIntakeCallback: _showsCurrentDay
@@ -383,6 +411,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
+                  onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
                   onItemTappedCallback: widget.onEditIntake,
                   usesImperialUnits: widget.usesImperialUnits,
@@ -414,6 +443,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
+                  onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
                   onItemTappedCallback: widget.onEditIntake,
                   onCopyIntakeCallback: _showsCurrentDay
@@ -444,6 +474,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
+                  onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
                   onItemTappedCallback: widget.onEditIntake,
                   usesImperialUnits: widget.usesImperialUnits,
@@ -471,6 +502,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 ),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                 onItemDragCallback: widget.onIntakeDragChanged,
+                onEntryPointerDown: widget.onEntryPointerDown,
                 trackedDayLabel: widget.selectedDay,
                 onItemTappedCallback: widget.onEditIntake,
                 usesImperialUnits: widget.usesImperialUnits,
@@ -563,8 +595,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
         // Every reload passes through HomeLoadingState first; keep
         // the chip on screen with its last values instead of
         // blanking it until the new totals land.
-        buildWhen: (_, next) =>
-            next is HomeLoadedState || next is HomeInitial,
+        buildWhen: (_, next) => next is HomeLoadedState || next is HomeInitial,
         builder: (context, state) {
           if (state is HomeInitial) {
             homeBloc.add(const LoadItemsEvent());

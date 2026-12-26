@@ -848,7 +848,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
   LevelDefinition(
     level: 1,
     window: BudgetWindow.daily,
-    name: '无上限但伴污染物（每日表无此项，污染物按周算）',
+    name: '无上限但伴污染物',
     nutrients: [],
   ),
   LevelDefinition(

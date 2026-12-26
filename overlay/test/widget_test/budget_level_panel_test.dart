@@ -4,7 +4,10 @@ import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/budget_level_panel.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/daily_nutrient_panel.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 
 void main() {
   testWidgets('budget panel renders daily levels with framework labels', (
@@ -53,10 +56,11 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('营养预算（1到7级）'), findsOneWidget);
+    expect(find.text('营养预算 · 1–7级'), findsOneWidget);
     expect(find.textContaining('钠（各来源合计）'), findsOneWidget);
     // Row details default collapsed (GY 2026-12-22): expand first rows.
-    for (final tile in find.textContaining('明细说明 ▸展开').evaluate().take(12).toList()) {
+    for (final tile
+        in find.textContaining('明细说明 ▸展开').evaluate().take(12).toList()) {
       await tester.ensureVisible(find.byWidget(tile.widget));
       await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
       await tester.pump();
@@ -104,7 +108,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('营养预算（1到7级）'), findsOneWidget);
+    expect(find.text('营养预算 · 1–7级'), findsOneWidget);
     // Empty day still shows full-day bounds (saturated ~22g).
     expect(find.textContaining('参考上限 22.2g'), findsOneWidget);
     // GY 2026-12-26 (audit-20261226-6 §八): TDEE-conversion wording
@@ -163,7 +167,8 @@ void main() {
       ),
     );
     await tester.pump();
-    for (final tile in find.textContaining('明细说明 ▸展开').evaluate().take(40).toList()) {
+    for (final tile
+        in find.textContaining('明细说明 ▸展开').evaluate().take(40).toList()) {
       await tester.ensureVisible(find.byWidget(tile.widget));
       await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
       await tester.pump();
@@ -234,5 +239,181 @@ void main() {
     expect(find.textContaining('维生素K2 100.0µg · 无官方参考值'), findsOneWidget);
     expect(find.text('大字（仅放大本面板）'), findsOneWidget);
     expect(find.byType(Switch), findsOneWidget);
+  });
+
+  // GY 2026-12-26 21:40 (BUILD 20261226-11): daily table shows
+  // the 1级 placeholder row and all 1-7 headings; macro colours
+  // are the five-colour set finalised 21:52, panel identity
+  // colours for the five macros read the same definition.
+  testWidgets('daily panel shows 1-7 headings incl 1级 placeholder', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: BudgetLevelPanel(
+              intakes: const [],
+              selectedDay: DateTime(2026, 12, 26),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (var level = 1; level <= 7; level++) {
+      expect(
+        find.textContaining('$level级 ·'),
+        findsOneWidget,
+        reason: 'level $level heading',
+      );
+    }
+    expect(find.text('1级 · 无上限但伴污染物'), findsOneWidget);
+    expect(find.textContaining('污染物按周表累计'), findsOneWidget);
+    expect(find.textContaining('7级 · 补剂，无上限，不易超'), findsOneWidget);
+  });
+
+  test('macro colours are the GY five-colour set, identity same source', () {
+    const five = <String, Color>{
+      'protein': Color(0xFF1F8FCE),
+      'carbohydrates': Color(0xFFAA6B14),
+      'fat': Color(0xFFF24157),
+      'alcohol': Color(0xFFA648F1),
+      'fibre': Color(0xFF3F8B5A),
+    };
+    for (final b in Brightness.values) {
+      // One hex per nutrient, same on light and dark.
+      expect(MacroColors.protein(b), five['protein']);
+      expect(MacroColors.carbs(b), five['carbohydrates']);
+      expect(MacroColors.fat(b), five['fat']);
+      expect(MacroColors.alcohol(b), five['alcohol']);
+      expect(MacroColors.fibre(b), five['fibre']);
+      // Panel identity fills for the five macros are the same
+      // definition, not a pastel copy.
+      for (final e in five.entries) {
+        expect(nutrientIdentityColor(e.key, b), e.value, reason: e.key);
+      }
+    }
+    // Non-macro identity family unchanged.
+    expect(
+      nutrientIdentityColor('sodium', Brightness.light),
+      const Color(0xFF2F7FB8),
+    );
+    expect(
+      nutrientIdentityColor('addedSugars', Brightness.light),
+      const Color(0xFFA67C00),
+    );
+    expect(
+      nutrientIdentityColor('saturatedFat', Brightness.light),
+      const Color(0xFFB84A6E),
+    );
+    // Dual-track contrast: each of the five keeps >= 3:1 against
+    // both the light track #E9EDEA and the dark track #2A3138.
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);
+    }
+
+    const lightTrack = Color(0xFFE9EDEA);
+    const darkTrack = Color(0xFF2A3138);
+    for (final e in five.entries) {
+      expect(
+        contrast(e.value, lightTrack),
+        greaterThanOrEqualTo(3),
+        reason: '${e.key} vs light track',
+      );
+      expect(
+        contrast(e.value, darkTrack),
+        greaterThanOrEqualTo(3),
+        reason: '${e.key} vs dark track',
+      );
+    }
+  });
+
+  test('daily panel default-visible set is the GY six', () {
+    // 钠/添加糖/饱和脂肪/总能量/蛋白质/膳食纤维 — carbohydrates
+    // and total fat are NOT defaults (they sit behind 显示更多
+    // unless alarm-promoted or user-enabled).
+    expect(dailyPanelDefaultVisibleIds, [
+      'sodium',
+      'addedSugars',
+      'saturatedFat',
+      'energy',
+      'protein',
+      'fibre',
+    ]);
+  });
+
+  // GY 2026-12-26 bug: estimate-only 添加糖 showed measured 0.0g
+  // beside a combined 79%. Amount and percent must share the
+  // combined source, with the split spelled out. The source
+  // label is also the contribution entry: tap expands the ranking
+  // in place, tap again collapses it.
+  testWidgets('estimate-only added sugar: amount matches percent, '
+      'source label toggles contribution', (tester) async {
+    final intake = IntakeEntity(
+      id: 'cola',
+      unit: 'g',
+      amount: 100,
+      type: IntakeTypeEntity.breakfast,
+      dateTime: DateTime(2026, 12, 26, 8),
+      meal: const MealEntity(
+        code: 'cola',
+        name: '可乐',
+        url: null,
+        mealQuantity: null,
+        mealUnit: 'g',
+        servingQuantity: null,
+        servingUnit: null,
+        servingSize: null,
+        source: MealSourceEntity.off,
+        nutriments: MealNutrimentsEntity(
+          energyKcal100: 42,
+          carbohydrates100: 10.6,
+          fat100: 0,
+          proteins100: 0,
+          // Total sugars only: added sugars are estimated (cola
+          // ratio 0.95, so 41.6g total -> 39.5g estimated),
+          // measured added sugar stays 0.
+          sugars100: 41.6,
+          saturatedFat100: 0,
+          fiber100: 0,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: BudgetLevelPanel(
+              intakes: [intake],
+              selectedDay: DateTime(2026, 12, 26),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    // Combined 39.5g of the 50.0g reference cap = 79%, and the
+    // amount line shows that same 39.5g, never a bare 0.0g.
+    expect(find.textContaining('39.5g（实测0.0g+估算39.5g）'), findsOneWidget);
+    expect(find.textContaining('79%'), findsWidgets);
+    expect(find.textContaining('0.0g / 参考上限 50.0g'), findsNothing);
+    // Contribution entry: source label + ›, tap area is the name
+    // and amount lines; same area collapses again.
+    final entry = find.textContaining('添加糖（各来源合计）›');
+    expect(entry, findsOneWidget);
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pump();
+    expect(find.textContaining('食物贡献（各来源合计'), findsOneWidget);
+    expect(find.textContaining('可乐'), findsWidgets);
+    expect(find.textContaining('：39.5g · 100%（估算）'), findsOneWidget);
+    final expanded = find.textContaining('添加糖（各来源合计）▾');
+    expect(expanded, findsOneWidget);
+    await tester.tap(expanded);
+    await tester.pump();
+    expect(find.textContaining('食物贡献（各来源合计'), findsNothing);
   });
 }

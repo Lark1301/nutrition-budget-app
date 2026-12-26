@@ -269,8 +269,8 @@ class _WeekDeltaChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final up = delta > 0;
-    // Up/down keeps its own semantics now that the macro colours are
-    // salmon/pink (audit item 4): energy green up, alarm red down.
+    // Up/down keeps its own semantics, apart from macro colours:
+    // energy green up, alarm red down.
     final color = up
         ? nutrientIdentityColor('energy', palette.brightness)
         : (palette.brightness == Brightness.dark
@@ -325,12 +325,12 @@ class _EnergyCompositionCard extends StatelessWidget {
     required this.palette,
   });
 
-  // Macro colours come from MacroColors, the single definition
-  // shared with the palette and the nutrient panel (audit item 4):
-  // protein salmon, carbs pale yellow, fat pale pink. Alcohol is
-  // not a macro and keeps its local lavender pair.
-  static const _alcoholLight = Color(0xFF9A8AC8);
-  static const _alcoholDark = Color(0xFFC4B8E8);
+  // Macro + alcohol colours come from MacroColors, the single
+  // definition (five-colour set, GY 2026-12-26 21:52): protein
+  // #1F8FCE, carbs #AA6B14, fat #F24157, alcohol #A648F1, same
+  // hex light/dark. Adjacent stack segments are separated by a
+  // 2px background gap (below) and the legend above carries the
+  // text labels, so neighbours never rely on colour alone.
 
   @override
   Widget build(BuildContext context) {
@@ -352,7 +352,7 @@ class _EnergyCompositionCard extends StatelessWidget {
       (s.fatLabel, MacroColors.fat(brightness), (c) => conv(c.fatKcal)),
       (
         s.alcoholLabel,
-        isDark ? _alcoholDark : _alcoholLight,
+        MacroColors.alcohol(brightness),
         (c) => conv(c.alcoholKcal),
       ),
     ];
@@ -520,13 +520,30 @@ class _EnergyCompositionCard extends StatelessWidget {
                             }
                             var from = 0.0;
                             final stack = <BarChartRodStackItem>[];
-                            for (final (_, color, valueOf) in segments) {
-                              final v = valueOf(c);
-                              if (v <= 0) continue;
+                            final present = [
+                              for (final (_, color, valueOf) in segments)
+                                if (valueOf(c) > 0) (color, valueOf(c)),
+                            ];
+                            // 2px gap between adjacent segments
+                            // (GY 2026-12-26 five-colour set): the
+                            // chart is 160dp tall with a 22dp title
+                            // strip, so 2px of plot height is
+                            // maxY * 2 / 138 in data units. Each
+                            // segment but the top one stops that
+                            // much short, leaving the card
+                            // background showing through; segment
+                            // order and totals are unchanged.
+                            final gapUnits = maxY * 2 / 138;
+                            for (var si = 0; si < present.length; si++) {
+                              final (color, v) = present[si];
+                              final isTop = si == present.length - 1;
+                              final shrink = isTop
+                                  ? 0.0
+                                  : (gapUnits < v / 2 ? gapUnits : v / 2);
                               stack.add(
                                 BarChartRodStackItem(
                                   from,
-                                  from + v,
+                                  from + v - shrink,
                                   null,
                                   gradient: _glassGradient(color),
                                 ),
@@ -585,8 +602,8 @@ class _WaterTrendCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    // Water identity blue; palette.protein is salmon since the
-    // macro unification (audit item 4) and must not colour water.
+    // Water identity blue; palette.protein is the macro blue
+    // (five-colour set) and must not colour water.
     final color = nutrientIdentityColor('water', palette.brightness);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);

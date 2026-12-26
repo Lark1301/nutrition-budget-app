@@ -21,6 +21,8 @@ import 'package:opennutritracker/features/diary/presentation/widgets/diary_table
 import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/day_info_widget.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/drag_drop_signal.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/day_swipe_logic.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/insights/insights_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -78,6 +80,15 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
   /// not run away.
   Timer? _edgeScrollTimer;
   double _dragPointerY = 0;
+
+  /// Day-flip swipe tracking (BUILD 20261226-11): accumulated
+  /// displacement of the current horizontal drag plus the pointer
+  /// ids that went down on an entry row, so a drag starting on an
+  /// entry never flips the day (see day_swipe_logic.dart).
+  double _swipeDx = 0;
+  double _swipeDy = 0;
+  int? _swipePointer;
+  final Set<int> _entryPointerIds = {};
 
   @override
   void initState() {
@@ -223,7 +234,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
   }
 
   /// Trash drop: delete at once (no confirmation), then offer undo
-  /// for a full 6 seconds. Undo re-logs the same food, amount, unit,
+  /// for 5 seconds. Undo re-logs the same food, amount, unit,
   /// meal and original timestamp; the diary's time order sorts by
   /// that timestamp, so the restored entry reappears at its original
   /// place in the meal instead of unseen at the list end (the fresh
@@ -233,7 +244,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       _deleteIntakeWithUndo(intake, _selectedDate);
 
   /// Unified undo for every delete path (trash drop, three-dot menu):
-  /// same 6s SnackBar, restore original meal/timestamp.
+  /// same 5s SnackBar (undo_snackbar.dart), restore original meal/timestamp.
   Future<void> _deleteIntakeWithUndo(IntakeEntity intake, DateTime day) async {
     await _calendarDayBloc.deleteIntakeItem(context, intake, day);
     _diaryBloc.add(const LoadDiaryYearEvent());
@@ -241,54 +252,38 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     _diaryBloc.updateHomePage();
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    // Replace whatever is showing so this undo is the one on screen
-    // now, not queued behind an earlier notice until it expires.
-    messenger.hideCurrentSnackBar();
     var undoStarted = false;
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 6),
-        // Float clear of the centre-docked FAB and bottom bar: the
-        // default position slides under the FAB on narrow web
-        // viewports, covering the action the user must tap.
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-        content: Text('已删除 ${intake.meal.name ?? '条目'}'),
-        action: SnackBarAction(
-          label: '撤销',
-          onPressed: () async {
-            // One restore per delete: a double-tap (or an automated
-            // retry click) before the bar dismisses must not re-log
-            // the entry twice and double-count it in the meal header.
-            if (undoStarted) return;
-            undoStarted = true;
-            await _mealDetailBloc.addIntake(
-              context,
-              intake.unit,
-              intake.amount.toString(),
-              intake.type,
-              intake.meal,
-              intake.dateTime,
-            );
-            _diaryBloc.add(const LoadDiaryYearEvent());
-            // Reload the day the entry was deleted from, captured
-            // above — not whatever day is selected by tap time.
-            _calendarDayBloc.add(LoadCalendarDayEvent(day));
-            _diaryBloc.updateHomePage();
-            // Visible confirmation that the restore landed; without
-            // it a restored entry outside the current scroll position
-            // reads as "undo did nothing".
-            messenger.showSnackBar(
-              SnackBar(
-                duration: const Duration(seconds: 2),
-                behavior: SnackBarBehavior.floating,
-                margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                content: Text('已恢复 ${intake.meal.name ?? '条目'}'),
-              ),
-            );
-          },
-        ),
-      ),
+    // Shared 5s floating bar clear of the bottom bar/FAB
+    // (undo_snackbar.dart); replaces whatever is showing.
+    showUndoSnackBar(
+      messenger,
+      message: '已删除 ${intake.meal.name ?? '条目'}',
+      onUndo: () async {
+        // One restore per delete: a double-tap (or an automated
+        // retry click) before the bar dismisses must not re-log
+        // the entry twice and double-count it in the meal header.
+        if (undoStarted) return;
+        undoStarted = true;
+        await _mealDetailBloc.addIntake(
+          context,
+          intake.unit,
+          intake.amount.toString(),
+          intake.type,
+          intake.meal,
+          intake.dateTime,
+        );
+        _diaryBloc.add(const LoadDiaryYearEvent());
+        // Reload the day the entry was deleted from, captured
+        // above — not whatever day is selected by tap time.
+        _calendarDayBloc.add(LoadCalendarDayEvent(day));
+        _diaryBloc.updateHomePage();
+        // Visible confirmation that the restore landed; without
+        // it a restored entry outside the current scroll position
+        // reads as "undo did nothing".
+        messenger.showSnackBar(
+          buildRestoredSnackBar('已恢复 ${intake.meal.name ?? '条目'}'),
+        );
+      },
     );
   }
 
@@ -342,6 +337,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     return Stack(
       children: [
         Listener(
+          onPointerDown: (event) => _swipePointer = event.pointer,
           onPointerMove: _onDragPointerMove,
           onPointerUp: (_) => _stopEdgeScroll(),
           onPointerCancel: (_) => _stopEdgeScroll(),
@@ -349,114 +345,132 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
             controller: _scrollController,
             padding: const EdgeInsets.only(bottom: Dimens.spacing16),
             children: [
-        DiaryTableCalendar(
-          trackedDaysMap: trackedDaysMap,
-          daysWithEntries: daysWithEntries,
-          onDateSelected: _onDateSelected,
-          calendarDurationDays: _calendarDurationDays,
-          currentDate: _currentDate,
-          selectedDate: _selectedDate,
-          focusedDate: _focusedDate,
-        ),
-        if (!DateUtils.isSameDay(_selectedDate, _currentDate))
-          Align(
-            alignment: Alignment.centerRight,
-            child: Padding(
-              padding: const EdgeInsets.only(right: Dimens.spacing8),
-              child: IconButton(
-                icon: const Icon(Icons.today_rounded),
-                onPressed: () => _onDateSelected(_currentDate, trackedDaysMap),
+              DiaryTableCalendar(
+                trackedDaysMap: trackedDaysMap,
+                daysWithEntries: daysWithEntries,
+                onDateSelected: _onDateSelected,
+                calendarDurationDays: _calendarDurationDays,
+                currentDate: _currentDate,
+                selectedDate: _selectedDate,
+                focusedDate: _focusedDate,
               ),
-            ),
-          ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Padding(
-            padding: const EdgeInsets.only(right: Dimens.spacing8),
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.insights_rounded, size: 18),
-              label: const Text('常用 · 趋势 · 导出'),
-              onPressed: () => Navigator.of(
-                context,
-              ).push(MaterialPageRoute(builder: (_) => const InsightsScreen())),
-            ),
-          ),
-        ),
-        const SizedBox(height: Dimens.spacing8),
-        // Swipe horizontally on the day's detail to step a day back / forward.
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragEnd: (d) => _onDaySwipe(d, trackedDaysMap),
-          child: BlocBuilder<CalendarDayBloc, CalendarDayState>(
-            bloc: _calendarDayBloc,
-            builder: (context, state) {
-              if (state is CalendarDayInitial) {
-                _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
-              } else if (state is CalendarDayLoading) {
-                return _getLoadingContent();
-              } else if (state is CalendarDayLoaded) {
-                final allIntakes = [
-                  ...state.breakfastIntakeList,
-                  ...state.lunchIntakeList,
-                  ...state.dinnerIntakeList,
-                  ...state.snackIntakeList,
-                  ...state.supplementIntakeList,
-                ];
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (allIntakes.isNotEmpty)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Padding(
-                          padding: const EdgeInsets.only(
-                            right: Dimens.spacing8,
-                          ),
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.share_rounded, size: 18),
-                            label: const Text('分享全天'),
-                            onPressed: () =>
-                                _shareWholeDay(context, allIntakes),
-                          ),
-                        ),
-                      ),
-                    DayInfoWidget(
-                      trackedDayEntity: state.trackedDayEntity,
-                      selectedDay: _selectedDate,
-                      currentDay: _currentDate,
-                      userActivities: state.userActivityList,
-                      breakfastIntake: state.breakfastIntakeList,
-                      lunchIntake: state.lunchIntakeList,
-                      dinnerIntake: state.dinnerIntakeList,
-                      snackIntake: state.snackIntakeList,
-                      supplementIntake: state.supplementIntakeList,
-                      onDeleteIntake: _onDeleteIntakeItem,
-                      onDeleteActivity: _onDeleteActivityItem,
-                      onCopyIntake: _onCopyIntakeItem,
-                      onCopyActivity: _onCopyActivityItem,
-                      onEditIntake: _onEditIntakeItem,
-                      onEditActivity: _onEditActivityItem,
-                      onIntakeDragChanged: _onIntakeDragChanged,
-                      usesImperialUnits: usesImperialUnits,
-                      showMealMacros: showMealMacros,
-                      showActivityTracking: showActivityTracking,
-                      breakfastKcalTarget: state.breakfastKcalTarget,
-                      lunchKcalTarget: state.lunchKcalTarget,
-                      dinnerKcalTarget: state.dinnerKcalTarget,
-                      snackKcalTarget: state.snackKcalTarget,
-                      breakfastSharePct: state.breakfastSharePct,
-                      lunchSharePct: state.lunchSharePct,
-                      dinnerSharePct: state.dinnerSharePct,
-                      snackSharePct: state.snackSharePct,
-                      diarySortPreferences: state.diarySortPreferences,
+              if (!DateUtils.isSameDay(_selectedDate, _currentDate))
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: Dimens.spacing8),
+                    child: IconButton(
+                      icon: const Icon(Icons.today_rounded),
+                      onPressed: () =>
+                          _onDateSelected(_currentDate, trackedDaysMap),
                     ),
-                  ],
-                );
-              }
-              return const SizedBox();
-            },
-          ),
-        ),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: Dimens.spacing8),
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.insights_rounded, size: 18),
+                    label: const Text('常用 · 趋势 · 导出'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const InsightsScreen()),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: Dimens.spacing8),
+              // Swipe horizontally on the day's detail to step a day back / forward.
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: (d) {
+                  _swipeDx = 0;
+                  _swipeDy = 0;
+                },
+                onHorizontalDragUpdate: (d) {
+                  _swipeDx += d.delta.dx;
+                  _swipeDy += d.delta.dy;
+                },
+                onHorizontalDragEnd: (d) => _onDaySwipe(d, trackedDaysMap),
+                onHorizontalDragCancel: () {
+                  _swipeDx = 0;
+                  _swipeDy = 0;
+                },
+                child: BlocBuilder<CalendarDayBloc, CalendarDayState>(
+                  bloc: _calendarDayBloc,
+                  builder: (context, state) {
+                    if (state is CalendarDayInitial) {
+                      _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+                    } else if (state is CalendarDayLoading) {
+                      return _getLoadingContent();
+                    } else if (state is CalendarDayLoaded) {
+                      final allIntakes = [
+                        ...state.breakfastIntakeList,
+                        ...state.lunchIntakeList,
+                        ...state.dinnerIntakeList,
+                        ...state.snackIntakeList,
+                        ...state.supplementIntakeList,
+                      ];
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (allIntakes.isNotEmpty)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  right: Dimens.spacing8,
+                                ),
+                                child: OutlinedButton.icon(
+                                  icon: const Icon(
+                                    Icons.share_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('分享全天'),
+                                  onPressed: () =>
+                                      _shareWholeDay(context, allIntakes),
+                                ),
+                              ),
+                            ),
+                          DayInfoWidget(
+                            trackedDayEntity: state.trackedDayEntity,
+                            selectedDay: _selectedDate,
+                            currentDay: _currentDate,
+                            userActivities: state.userActivityList,
+                            breakfastIntake: state.breakfastIntakeList,
+                            lunchIntake: state.lunchIntakeList,
+                            dinnerIntake: state.dinnerIntakeList,
+                            snackIntake: state.snackIntakeList,
+                            supplementIntake: state.supplementIntakeList,
+                            onDeleteIntake: _onDeleteIntakeItem,
+                            onDeleteActivity: _onDeleteActivityItem,
+                            onCopyIntake: _onCopyIntakeItem,
+                            onCopyActivity: _onCopyActivityItem,
+                            onEditIntake: _onEditIntakeItem,
+                            onEditActivity: _onEditActivityItem,
+                            onIntakeDragChanged: _onIntakeDragChanged,
+                            onEntryPointerDown: (pointer) =>
+                                _entryPointerIds.add(pointer),
+                            usesImperialUnits: usesImperialUnits,
+                            showMealMacros: showMealMacros,
+                            showActivityTracking: showActivityTracking,
+                            breakfastKcalTarget: state.breakfastKcalTarget,
+                            lunchKcalTarget: state.lunchKcalTarget,
+                            dinnerKcalTarget: state.dinnerKcalTarget,
+                            snackKcalTarget: state.snackKcalTarget,
+                            breakfastSharePct: state.breakfastSharePct,
+                            lunchSharePct: state.lunchSharePct,
+                            dinnerSharePct: state.dinnerSharePct,
+                            snackSharePct: state.snackSharePct,
+                            diarySortPreferences: state.diarySortPreferences,
+                          ),
+                        ],
+                      );
+                    }
+                    return const SizedBox();
+                  },
+                ),
+              ),
             ],
           ),
         ),
@@ -543,8 +557,22 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     DragEndDetails details,
     Map<String, TrackedDayEntity> trackedDaysMap,
   ) {
-    final velocity = details.primaryVelocity ?? 0;
-    if (velocity == 0) return;
+    // Tightened (BUILD 20261226-11): displacement threshold +
+    // horizontal dominance + entry-start suppression, instead of
+    // flipping on any non-zero end velocity (day_swipe_logic.dart).
+    final startedOnEntry =
+        _swipePointer != null && _entryPointerIds.contains(_swipePointer);
+    _entryPointerIds.clear();
+    final delta = daySwipeDelta(
+      dx: _swipeDx,
+      dy: _swipeDy,
+      velocityX: details.primaryVelocity ?? 0,
+      startedOnEntry: startedOnEntry,
+      draggingIntake: _draggingIntake,
+    );
+    _swipeDx = 0;
+    _swipeDy = 0;
+    if (delta == 0) return;
     final today = DateTime(
       _currentDate.year,
       _currentDate.month,
@@ -552,7 +580,6 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     );
     // Swipe left advances a day, swipe right goes back. Clamp to the calendar's
     // range (no further back than 5 years, no further forward than today).
-    final delta = velocity < 0 ? 1 : -1;
     var next = DateUtils.addDaysToDate(_selectedDate, delta);
     final first = today.subtract(_calendarDurationDays);
     if (next.isBefore(first)) next = first;
@@ -718,6 +745,12 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(S.of(context).diaryFutureDateWarning)),
       );
+    } else {
+      // Back on today (or any non-future day): the future-date
+      // warning must not linger over the day it no longer
+      // describes (BUILD 20261226-11). This also dismisses a stale
+      // undo bar when the day changes under it.
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
     }
   }
 

@@ -1,3 +1,4 @@
+import 'package:opennutritracker/core/presentation/main_tab_request.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -611,6 +612,10 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(S.of(context).infoAddedIntakeLabel)));
+    // Land on the diary tab, where the entry now sits, even if
+    // adding started from the budget page FAB (BUILD 20261226-11;
+    // MainScreen listener half pending, see main_tab_request.dart).
+    MainTabRequest.requestDiaryTab();
     Navigator.of(
       context,
     ).popUntil(namedRouteOrFirst(NavigationOptions.mainRoute));

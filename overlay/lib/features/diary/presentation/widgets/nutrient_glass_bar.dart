@@ -194,39 +194,46 @@ class NutrientAmountLine extends StatelessWidget {
     final percentColor =
         nutrientStateNumberColor(state, theme.brightness) ??
         theme.colorScheme.onSurface;
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Wrap(
-        spacing: 8,
-        alignment: WrapAlignment.end,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(
-            amountText,
-            textAlign: TextAlign.right,
-            style: TextStyle(color: muted),
-          ),
-          if (percentValue != null)
-            Text.rich(
-              TextSpan(
-                children: [
-                  if (percentLabel != null)
-                    TextSpan(
-                      text: percentLabel,
-                      style: TextStyle(color: muted),
-                    ),
-                  TextSpan(
-                    text: percentValue,
-                    style: TextStyle(
-                      color: percentColor,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
+    // Right inset (BUILD 20261226-11, 推测 Orion's right-edge
+    // label clipping): the right-aligned amount/percent line sat
+    // flush against the card edge and could clip at large text
+    // scales; 4dp keeps it inside the card's visual padding.
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Wrap(
+          spacing: 8,
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              amountText,
               textAlign: TextAlign.right,
+              style: TextStyle(color: muted),
             ),
-        ],
+            if (percentValue != null)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    if (percentLabel != null)
+                      TextSpan(
+                        text: percentLabel,
+                        style: TextStyle(color: muted),
+                      ),
+                    TextSpan(
+                      text: percentValue,
+                      style: TextStyle(
+                        color: percentColor,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                textAlign: TextAlign.right,
+              ),
+          ],
+        ),
       ),
     );
   }

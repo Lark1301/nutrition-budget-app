@@ -15,6 +15,11 @@ class CalendarDayLoading extends CalendarDayState {
 }
 
 class CalendarDayLoaded extends CalendarDayState {
+  /// The day this state was loaded for (midnight label). Carried
+  /// explicitly (BUILD 20261226-11) so followers like the budget
+  /// page can sync to the diary's selected day even when the day
+  /// has no tracked-day row yet; null only in hand-built states.
+  final DateTime? day;
   final TrackedDayEntity? trackedDayEntity;
   final List<UserActivityEntity> userActivityList;
   final List<IntakeEntity> breakfastIntakeList;
@@ -59,6 +64,7 @@ class CalendarDayLoaded extends CalendarDayState {
     this.snackSharePct, {
     this.diarySortPreferences,
     this.supplementIntakeList = const [],
+    this.day,
   });
 
   // The intake/activity lists belong in props: without them two
@@ -69,6 +75,7 @@ class CalendarDayLoaded extends CalendarDayState {
   // store already holds the restored/moved row (2026-12-26 audit).
   @override
   List<Object?> get props => [
+    day,
     trackedDayEntity,
     userActivityList,
     breakfastIntakeList,

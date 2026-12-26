@@ -233,6 +233,10 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   // switching keeps the expanded state (same State object).
   bool _showMore = false;
   bool _weekly = false;
+  // Rows whose contribution ranking is expanded in place from the
+  // source label (GY 2026-12-26); independent of 显示更多 and of
+  // the parent/child rows.
+  final Set<String> _showContribution = {};
   Future<_PanelData>? _panelDataFuture;
   final Set<String> _showInfo = {};
 
@@ -490,7 +494,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                   Text(
                     '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计'
                     '（估算哑光斜纹段，判定只看实测）；柱色为营养素身份色，'
-                    '超标看数字颜色；点柱看食物贡献；分级判定见下方1到7级预算。',
+                    '超标看数字颜色；点行名/柱看食物贡献；分级判定见下方1到7级预算。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   // Per-row RepaintBoundary + stable key: one row's
@@ -556,22 +560,51 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
     final info = nutrientInfoFor(r.nutrientId);
     final showInfo = _showInfo.contains(r.nutrientId);
+    final showContribution = _showContribution.contains(r.nutrientId);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Name on its own line, fraction + percentage on the
-          // next, both complete (GY 2026-12-26).
-          Text(name),
-          NutrientAmountLine(
-            amountText: bound != null
-                ? '${fmt(combined)} / ${fmt(bound)}$unit'
-                : '${fmt(combined)}$unit',
-            percentValue: bound != null
-                ? '${(fraction * 100).toStringAsFixed(0)}%'
-                : null,
-            state: state,
+          // next, both complete (GY 2026-12-26). Contribution
+          // entry (GY 2026-12-26): the source label （各来源合计，
+          // this panel's scope) is the entry — name line + amount
+          // line (占比/上限 text) form one tap area, › hints it,
+          // and the same area expands/collapses the ranking in
+          // place. Amount and percent already share the combined
+          // measured+estimate total here. The bar tap keeps
+          // opening the same ranking as a sheet.
+          Semantics(
+            identifier: 'daily-row-contribution-${r.nutrientId}',
+            button: true,
+            child: InkWell(
+              onTap: () => setState(() {
+                showContribution
+                    ? _showContribution.remove(r.nutrientId)
+                    : _showContribution.add(r.nutrientId);
+              }),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(child: Text(name)),
+                      Text('（各来源合计）${showContribution ? '▾' : '›'}'),
+                    ],
+                  ),
+                  NutrientAmountLine(
+                    amountText: bound != null
+                        ? '${fmt(combined)} / ${fmt(bound)}$unit'
+                        : '${fmt(combined)}$unit',
+                    percentValue: bound != null
+                        ? '${(fraction * 100).toStringAsFixed(0)}%'
+                        : null,
+                    state: state,
+                  ),
+                ],
+              ),
+            ),
           ),
           NutrientGlassBar(
             nutrientId: r.nutrientId,
@@ -587,6 +620,13 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               windowLabel: _weekly ? '近7天' : '当日',
             ),
           ),
+          if (showContribution)
+            NutrientContributionList(
+              nutrientId: r.nutrientId,
+              scopeLabel: '各来源合计',
+              measured: computed.measuredDetailsFor(r.nutrientId),
+              estimate: est,
+            ),
           // Parent/child display hierarchy (values only, dashed
           // guide, no bars; aggregation untouched).
           ..._childRows(context, r, computed, renderedIds),

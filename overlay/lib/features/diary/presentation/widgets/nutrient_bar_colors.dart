@@ -127,22 +127,25 @@ Color? nutrientStateNumberColor(
 }
 
 /// Identity colours (light values; dark mode brightens by mixing
-/// toward white, see [nutrientIdentityColor]). Pastel label family
-/// GY picked 2026-12-26 — sodium sky blue, added sugars pale yellow,
-/// saturated fat pale pink, energy pale green, protein salmon,
-/// fibre lavender — each darkened so the fill keeps >= 3:1 against
-/// a light track (#E9EDEA reference). Remaining nutrients follow
-/// their family at low saturation.
+/// toward white, see [nutrientIdentityColor]). The five macros
+/// (protein / carbohydrates / fat / alcohol / fibre) read
+/// [MacroColors] directly — GY's five-colour set finalised
+/// 2026-12-26 21:52, one hex on light and dark, each >= 3:1
+/// against both tracks (light #E9EDEA, dark #2A3138) — so panel
+/// fills, trends stack and energy ring share one definition.
+/// The remaining nutrients keep the pastel label family GY picked
+/// 2026-12-26 — sodium sky blue, added sugars pale yellow,
+/// saturated fat pale pink, energy pale green — each darkened so
+/// the fill keeps >= 3:1 against a light track (#E9EDEA
+/// reference), and follow their family at low saturation.
 const Map<String, Color> _identityLight = {
   // The six default-visible rows.
   'sodium': Color(0xFF2F7FB8),
   'addedSugars': Color(0xFFA67C00),
   'saturatedFat': Color(0xFFB84A6E),
   'energy': Color(0xFF448A47),
-  // Macro trio + fibre: the shared MacroColors definition (audit
-  // item 4), so panel bars, palette, trends and the energy ring
-  // always agree. Saturated fat / added sugars below stay in the
-  // fat-pink / carbs-yellow families, a shade apart from the parent.
+  // Five macros: MacroColors five-colour set (GY 2026-12-26
+  // 21:52), same hex light/dark, >= 3:1 on both tracks.
   'protein': MacroColors.proteinLight,
   'fibre': MacroColors.fibreLight,
   'fat': MacroColors.fatLight,
@@ -150,7 +153,7 @@ const Map<String, Color> _identityLight = {
   'carbohydrates': MacroColors.carbsLight,
   'water': Color(0xFF357FA6),
   'cholesterol': Color(0xFF8E5570),
-  'alcohol': Color(0xFF8E4A5B),
+  'alcohol': MacroColors.alcoholLight,
   'caffeine': Color(0xFF7A5A43),
   // Fatty acids: teal-green family.
   'linoleicAcid': Color(0xFF4E8A7A),
@@ -212,19 +215,17 @@ const _identityFallback = Color(0xFF6E7F96);
 /// value toward white so it stays readable on a dark track; the
 /// hue (the identity) does not change with status or theme.
 Color nutrientIdentityColor(String nutrientId, Brightness brightness) {
-  // Macros/fibre use their explicit dark pastels from MacroColors,
-  // not the generic white-mix, so dark panel bars match the dark
-  // palette/trends/ring exactly (audit item 4).
-  if (brightness == Brightness.dark) {
-    final macro = switch (nutrientId) {
-      'protein' => MacroColors.proteinDark,
-      'carbohydrates' => MacroColors.carbsDark,
-      'fat' => MacroColors.fatDark,
-      'fibre' => MacroColors.fibreDark,
-      _ => null,
-    };
-    if (macro != null) return macro;
-  }
+  // The five macros are MacroColors on both brightnesses (one hex
+  // per nutrient, GY 2026-12-26 21:52), never the white-mix.
+  final macro = switch (nutrientId) {
+    'protein' => MacroColors.protein(brightness),
+    'carbohydrates' => MacroColors.carbs(brightness),
+    'fat' => MacroColors.fat(brightness),
+    'alcohol' => MacroColors.alcohol(brightness),
+    'fibre' => MacroColors.fibre(brightness),
+    _ => null,
+  };
+  if (macro != null) return macro;
   final base = _identityLight[nutrientId] ?? _identityFallback;
   if (brightness == Brightness.light) return base;
   return Color.lerp(base, Colors.white, 0.38)!;

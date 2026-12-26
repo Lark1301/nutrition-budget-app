@@ -223,7 +223,7 @@ class SAr extends S {
   String get appLicenseLabel => 'ترخيص GPL-3.0';
 
   @override
-  String get appTitle => 'OpenNutriTracker';
+  String get appTitle => 'NutriTier';
 
   @override
   String appVersionName(String versionNumber) {

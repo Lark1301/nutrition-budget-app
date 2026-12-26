@@ -397,7 +397,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       children: [
                         Expanded(
                           child: Text(
-                            '营养预算（1到7级）',
+                            '营养预算 · 1–7级',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.titleMedium,
@@ -465,66 +465,75 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                         Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点柱看食物贡献排行。',
+                            '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点行名（来源标注）或柱看食物贡献排行。',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
                       ],
                     ),
-                    for (final level in results)
-                      if (level.nutrients.isNotEmpty) ...[
-                        const SizedBox(height: Dimens.spacing12),
+                    for (final level in results) ...[
+                      const SizedBox(height: Dimens.spacing12),
+                      Text(
+                        '${level.definition.level}级 · ${level.definition.name}',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      // Empty level (daily 1级: pollutants are
+                      // weekly-only, GY 2026-12-26 21:40): show
+                      // the heading plus a placeholder line
+                      // pointing at the other window instead of
+                      // hiding the level, so 1-7 headings are
+                      // always complete. No values, no verdict.
+                      if (level.nutrients.isEmpty)
                         Text(
-                          '${level.definition.level}级 · ${level.definition.name}',
-                          style: Theme.of(context).textTheme.titleSmall,
+                          _weekly ? '本级按每日表累计，切到「每日」查看。' : '污染物按周表累计，切到「每周」查看。',
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
-                        for (final (rowIndex, r) in level.nutrients.indexed)
-                          // Per-row RepaintBoundary + stable key
-                          // (level+index+nutrient+scope: the same
-                          // nutrient can appear in more than one
-                          // level, and the index guarantees uniqueness
-                          // within a level).
-                          RepaintBoundary(
-                            key: ValueKey(
-                              'budget-row-${level.definition.level}-'
-                              '$rowIndex-${r.nutrientId}-${r.scope.name}',
-                            ),
-                            child: _BudgetRow(
-                              result: r,
-                              estimate:
-                                  estimatesByScope[r.scope]?[r.nutrientId],
-                              // 卡顿治理 (audit §6): measured/missing
-                              // details are lazy loaders, not build-
-                              // time scans. The old build ran both
-                              // full-intake scans for EVERY row on
-                              // EVERY rebuild, although they are only
-                              // shown after 明细说明 is expanded or the
-                              // bar is tapped. The row memoises the
-                              // loaded values under detailsKey, so a
-                              // record/window/profile change reloads
-                              // them and stale details never show.
-                              detailsKey: computeKey,
-                              measuredLoader: () =>
-                                  budgetMeasuredDetailsFromIntakes(
-                                    displayedIntakes,
-                                    r.nutrientId,
-                                    r.scope,
-                                    quickWaterMl: r.nutrientId == 'water'
-                                        ? quickWaterMl
-                                        : 0,
-                                  ),
-                              waterTotals: r.nutrientId == 'water'
-                                  ? waterTotals
-                                  : null,
-                              missingDetailsLoader: () =>
-                                  budgetMissingDetailsFromIntakes(
-                                    displayedIntakes,
-                                    r.nutrientId,
-                                    r.scope,
-                                  ),
-                            ),
+                      for (final (rowIndex, r) in level.nutrients.indexed)
+                        // Per-row RepaintBoundary + stable key
+                        // (level+index+nutrient+scope: the same
+                        // nutrient can appear in more than one
+                        // level, and the index guarantees uniqueness
+                        // within a level).
+                        RepaintBoundary(
+                          key: ValueKey(
+                            'budget-row-${level.definition.level}-'
+                            '$rowIndex-${r.nutrientId}-${r.scope.name}',
                           ),
-                      ],
+                          child: _BudgetRow(
+                            result: r,
+                            estimate: estimatesByScope[r.scope]?[r.nutrientId],
+                            // 卡顿治理 (audit §6): measured/missing
+                            // details are lazy loaders, not build-
+                            // time scans. The old build ran both
+                            // full-intake scans for EVERY row on
+                            // EVERY rebuild, although they are only
+                            // shown after 明细说明 is expanded or the
+                            // bar is tapped. The row memoises the
+                            // loaded values under detailsKey, so a
+                            // record/window/profile change reloads
+                            // them and stale details never show.
+                            detailsKey: computeKey,
+                            measuredLoader: () =>
+                                budgetMeasuredDetailsFromIntakes(
+                                  displayedIntakes,
+                                  r.nutrientId,
+                                  r.scope,
+                                  quickWaterMl: r.nutrientId == 'water'
+                                      ? quickWaterMl
+                                      : 0,
+                                ),
+                            waterTotals: r.nutrientId == 'water'
+                                ? waterTotals
+                                : null,
+                            missingDetailsLoader: () =>
+                                budgetMissingDetailsFromIntakes(
+                                  displayedIntakes,
+                                  r.nutrientId,
+                                  r.scope,
+                                ),
+                          ),
+                        ),
+                    ],
                     if (split.hasAny) ...[
                       const SizedBox(height: Dimens.spacing12),
                       Text(
@@ -642,6 +651,9 @@ class _BudgetRowState extends State<_BudgetRow> {
   bool _showMissing = false;
   bool _showInfo = false;
   bool _showDetails = false; // 计算说明默认折叠
+  // Contribution ranking expanded in place from the source label
+  // (GY 2026-12-26); independent of 明细说明/官方说明 toggles.
+  bool _showContribution = false;
 
   NutrientResult get result => widget.result;
   BudgetEstimate? get estimate => widget.estimate;
@@ -724,6 +736,18 @@ class _BudgetRowState extends State<_BudgetRow> {
         ? null
         : '${(displayFraction * 100).toStringAsFixed(0)}%';
     final budgetText = boundLabel.isEmpty ? '' : ' / $boundLabel';
+    // Amount and headline percent share one source (GY
+    // 2026-12-26 bug: 添加糖 measured 0.0g beside a combined 79%).
+    // With an estimate present the headline amount is the
+    // measured+estimate combined total the percent uses, with the
+    // measured/estimate split spelled out; judgement stays on
+    // measured (明细说明 keeps the full breakdown).
+    final estimateTotal = estimate?.total ?? 0;
+    final amountText = estimateTotal > 0
+        ? '${budgetAmountLabelForValueZh(r.nutrientId, r.total + estimateTotal)}'
+              '（实测${_fmt(r.total)}$unit+估算${_fmt(estimateTotal)}$unit）'
+              '$budgetText'
+        : '${budgetAmountLabelZh(r)}$budgetText';
     final state = nutrientAlarmState(
       r,
       combinedTotal: r.total + (estimate?.total ?? 0),
@@ -740,12 +764,37 @@ class _BudgetRowState extends State<_BudgetRow> {
           // Name on its own line, fraction + percentage on the
           // next, both complete (GY 2026-12-26: the shared row
           // ellipsised name and bound text, losing information).
-          Text('$name（${budgetScopeLabelZh(r.scope)}）'),
-          NutrientAmountLine(
-            amountText: '${budgetAmountLabelZh(r)}$budgetText',
-            percentLabel: percentLabel,
-            percentValue: percentValue,
-            state: state,
+          // Contribution entry (GY 2026-12-26): the source label
+          // itself is the entry — name line + amount line (占比/
+          // 上限 text) form one tap area, › hints it, and the same
+          // area expands/collapses the contribution ranking in
+          // place. Scope matches the label: measured/estimate
+          // details here are already scope-filtered, so a food-
+          // side row never lists supplements. The bar tap keeps
+          // opening the same ranking as a sheet.
+          Semantics(
+            identifier:
+                'budget-row-contribution-${r.nutrientId}-${r.scope.name}',
+            button: true,
+            child: InkWell(
+              onTap: () =>
+                  setState(() => _showContribution = !_showContribution),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$name（${budgetScopeLabelZh(r.scope)}）'
+                    '${_showContribution ? '▾' : '›'}',
+                  ),
+                  NutrientAmountLine(
+                    amountText: amountText,
+                    percentLabel: percentLabel,
+                    percentValue: percentValue,
+                    state: state,
+                  ),
+                ],
+              ),
+            ),
           ),
           NutrientGlassBar(
             nutrientId: r.nutrientId,
@@ -761,6 +810,14 @@ class _BudgetRowState extends State<_BudgetRow> {
               estimate: estimate,
             ),
           ),
+          if (_showContribution)
+            NutrientContributionList(
+              nutrientId: r.nutrientId,
+              scopeLabel: budgetScopeLabelZh(r.scope),
+              // Lazy, memoised per detailsKey, scope-filtered.
+              measured: _measured,
+              estimate: estimate,
+            ),
           InkWell(
             onTap: () => setState(() => _showDetails = !_showDetails),
             child: Padding(

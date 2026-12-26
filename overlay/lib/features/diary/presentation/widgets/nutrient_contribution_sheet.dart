@@ -122,3 +122,56 @@ Future<void> showNutrientContributionSheet(
     ),
   );
 }
+
+/// Inline contribution ranking shown under a nutrient row when its
+/// source label (食物端/补剂端/各来源合计） is tapped (GY
+/// 2026-12-26 contribution entry): same ranking and estimate
+/// labelling as the bottom sheet, expanded in place so the same
+/// tap area collapses it again. [scopeLabel] states the scope the
+/// rows were accumulated under; callers pass scope-filtered
+/// measured/estimate details, so a food-side row never lists
+/// supplements (and vice versa).
+class NutrientContributionList extends StatelessWidget {
+  final String nutrientId;
+  final String scopeLabel;
+  final BudgetEstimate? measured;
+  final BudgetEstimate? estimate;
+  const NutrientContributionList({
+    super.key,
+    required this.nutrientId,
+    required this.scopeLabel,
+    required this.measured,
+    required this.estimate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final unit = NutrientUnits.canonical[nutrientId] ?? '';
+    final rows = nutrientContributionRanking(measured, estimate);
+    final total = rows.fold(0.0, (sum, r) => sum + r.value);
+    String fmt(double v) =>
+        v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: muted);
+    return Padding(
+      padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('食物贡献（$scopeLabel，按贡献量排序；标「估算」不进实测判定）', style: style),
+          if (rows.isEmpty)
+            Text('暂无记录贡献此项。', style: style)
+          else
+            for (var i = 0; i < rows.length; i++)
+              Text(
+                '${i + 1}. ${rows[i].foodName} ${rows[i].amountLabel}：'
+                '${fmt(rows[i].value)}$unit'
+                '${total > 0 ? ' · ${(rows[i].value / total * 100).toStringAsFixed(0)}%' : ''}'
+                '${rows[i].estimated ? '（估算）' : ''}',
+                style: style,
+              ),
+        ],
+      ),
+    );
+  }
+}

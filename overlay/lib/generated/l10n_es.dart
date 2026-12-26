@@ -224,7 +224,7 @@ class SEs extends S {
   String get appLicenseLabel => 'Licencia GPL-3.0';
 
   @override
-  String get appTitle => 'OpenNutriTracker';
+  String get appTitle => 'NutriTier';
 
   @override
   String appVersionName(String versionNumber) {

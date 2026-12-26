@@ -224,7 +224,7 @@ class SNl extends S {
   String get appLicenseLabel => 'GPL-3.0 licentie';
 
   @override
-  String get appTitle => 'OpenNutriTracker';
+  String get appTitle => 'NutriTier';
 
   @override
   String appVersionName(String versionNumber) {

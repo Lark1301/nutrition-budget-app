@@ -224,7 +224,7 @@ class SSv extends S {
   String get appLicenseLabel => 'GPL-3.0-licens';
 
   @override
-  String get appTitle => 'OpenNutriTracker';
+  String get appTitle => 'NutriTier';
 
   @override
   String appVersionName(String versionNumber) {

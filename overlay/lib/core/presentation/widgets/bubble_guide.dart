@@ -76,11 +76,11 @@ List<BubbleGuideStep> bubbleGuideSteps() => [
     anchor: BubbleGuideAnchors.levelsNav,
     titleZh: '看预算条',
     bodyZh:
-        '点底部「七级」看 1–7 级营养预算：实测与估算分开显示，'
+        '点底部「预算」看 1–7 级营养预算：实测与估算分开显示，'
         '点任意一行可看来源和计算说明。',
     titleEn: 'Budget bars',
     bodyEn:
-        'Tap Levels in the bottom bar for the level 1–7 nutrient '
+        'Tap Budget in the bottom bar for the level 1–7 nutrient '
         'budget. Measured and estimated amounts are shown separately; '
         'tap a row for its source and calculation notes.',
   ),

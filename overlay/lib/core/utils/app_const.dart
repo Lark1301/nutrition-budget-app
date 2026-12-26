@@ -5,6 +5,12 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 class AppConst {
   static const userAgentAppName = "NutriTier";
+
+  /// Release BUILD stamp shown to users (feedback screen) so a
+  /// report names the exact web/native batch, not just the store
+  /// version. Mirror of `web/index.html` `var BUILD` and
+  /// `panelComputeBuildTag`; bump all three together per release.
+  static const buildTag = "20261226-11";
   static const platformNameAndroid = "Android";
   static const platformNameIOS = "iOS";
   static const reportErrorEmail = "zgy2544@gmail.com";

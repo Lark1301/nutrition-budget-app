@@ -1,3 +1,4 @@
+import 'package:opennutritracker/core/presentation/main_tab_request.dart';
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/presentation/widgets/empty_hint.dart';
@@ -212,10 +213,14 @@ class _AddMealScreenState extends State<AddMealScreen> {
                 // The entry block is bounded and scrolls past its ceiling: the
                 // tiles and the open describe panel are taller than what a
                 // landscape phone leaves above the keyboard, and the results
-                // below must keep a share of the screen (#165).
+                // below must keep a share of the screen (#165). While the
+                // tray holds items its share comes out of this cap, so the
+                // tray and the results both stay reachable on short
+                // screens (Orion retest 2026-12-26 item 23).
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: constraints.maxHeight * 0.5,
+                    maxHeight:
+                        constraints.maxHeight * (_logTray.isEmpty ? 0.5 : 0.35),
                   ),
                   child: SingleChildScrollView(
                     child: Column(
@@ -247,14 +252,25 @@ class _AddMealScreenState extends State<AddMealScreen> {
                                 _openBulkAdd(initialText: text),
                           ),
                         ],
-                        if (!_logTray.isEmpty) ...[
-                          const SizedBox(height: Dimens.spacing16),
-                          LogTrayList(tray: _logTray),
-                        ],
                       ],
                     ),
                   ),
                 ),
+                // The tray sits outside the capped entry scroll above:
+                // inside it, a short screen (or the open describe panel)
+                // pushed the tray header and its Clear button below that
+                // scroll's fold, where they were clipped and taps fell
+                // through to the chips underneath — the second food could
+                // not be added and Clear did not clear (Orion retest
+                // 2026-12-26 item 23). Here the header and Clear are
+                // always laid out; only the rows scroll, past a cap.
+                if (!_logTray.isEmpty) ...[
+                  const SizedBox(height: Dimens.spacing12),
+                  LogTrayList(
+                    tray: _logTray,
+                    rowsMaxHeight: constraints.maxHeight * 0.25,
+                  ),
+                ],
                 const SizedBox(height: Dimens.spacing12),
                 _buildSourceChips(context, palette),
                 const SizedBox(height: Dimens.spacing12),
@@ -1097,6 +1113,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(S.of(context).infoAddedIntakeLabel)));
+    // Land on the diary tab, where the entry now sits, even if
+    // adding started from the budget page FAB (BUILD 20261226-11;
+    // MainScreen listener half pending, see main_tab_request.dart).
+    MainTabRequest.requestDiaryTab();
     Navigator.of(
       context,
     ).popUntil(namedRouteOrFirst(NavigationOptions.mainRoute));

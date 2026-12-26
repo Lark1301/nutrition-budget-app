@@ -305,6 +305,15 @@ String _withUnit(String nutrientId, double value) => switch (nutrientId) {
 String budgetAmountLabelZh(NutrientResult r) =>
     _withUnit(r.nutrientId, r.total);
 
+/// [value] for [nutrientId] formatted exactly like
+/// [budgetAmountLabelZh] (same unit conversions), for the panel's
+/// measured+estimate combined headline: the amount shown must be
+/// the same total the headline percentage is computed from (GY
+/// 2026-12-26: 添加糖 measured 0.0 beside a combined 79% read as a
+/// bug — amount and percent now share one source).
+String budgetAmountLabelForValueZh(String nutrientId, double value) =>
+    _withUnit(nutrientId, value);
+
 /// Basis suffix for the bound label shown above each nutrient bar.
 /// GY 2026-12-26 (audit-20261226-6 §八): the TDEE-conversion wording
 /// is deleted from above the bar to de-duplicate — it stays in the
@@ -316,10 +325,8 @@ String _basisSuffix(
   BudgetBasis? basis,
   double? raw,
 ) => switch (basis) {
-  BudgetBasis.percentOfEnergy when raw != null =>
-    '（${_fmtRawNum(raw)}%能量）',
-  BudgetBasis.perMegajoule when raw != null =>
-    '（${_fmtRawNum(raw)}mg/MJ）',
+  BudgetBasis.percentOfEnergy when raw != null => '（${_fmtRawNum(raw)}%能量）',
+  BudgetBasis.perMegajoule when raw != null => '（${_fmtRawNum(raw)}mg/MJ）',
   BudgetBasis.perKgBodyWeight when raw != null =>
     '（${_fmtRawNum(raw)}${NutrientUnits.canonical[r.nutrientId] ?? ''}/kg体重）',
   _ => '',

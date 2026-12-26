@@ -1,3 +1,4 @@
+import 'package:opennutritracker/core/presentation/main_tab_request.dart';
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
@@ -208,6 +209,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       // removes every route (including this sheet's), so reading from
       // context afterwards would be looking up a deactivated widget.
       final addedMessage = S.of(context).quickAddAddedSnack(mealTypeLabel);
+    MainTabRequest.requestDiaryTab();
       Navigator.of(
         context,
         rootNavigator: true,

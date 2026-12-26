@@ -248,7 +248,7 @@ class SRu extends S {
   String get appLicenseLabel => 'Лицензия GPL-3.0';
 
   @override
-  String get appTitle => 'OpenNutriTracker';
+  String get appTitle => 'NutriTier';
 
   @override
   String appVersionName(String versionNumber) {

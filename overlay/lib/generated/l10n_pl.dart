@@ -248,7 +248,7 @@ class SPl extends S {
   String get appLicenseLabel => 'Licencja GPL-3.0';
 
   @override
-  String get appTitle => 'OpenNutriTracker';
+  String get appTitle => 'NutriTier';
 
   @override
   String appVersionName(String versionNumber) {

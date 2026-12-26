@@ -11,10 +11,13 @@ import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_
 /// are the current-portion totals, so the ring centre and legend follow
 /// quantity/unit changes live (shares themselves are portion-invariant).
 ///
-/// Colours are the shared [MacroColors] (audit item 4) and segments
-/// are glass (audit item 5): a static highlight stripe along the
-/// outer edge plus an inner shade, no BackdropFilter. The ring has
-/// no estimate segment; matte hatch remains the estimate texture in
+/// Colours are the shared [MacroColors] five-colour set (GY
+/// 2026-12-26 21:52) and segments are glass (audit item 5): a
+/// static highlight stripe along the outer edge plus an inner
+/// shade, no BackdropFilter. Adjacent segments are separated by
+/// a 2px track-colour gap and the legend carries text labels, so
+/// neighbouring hues never rely on colour alone. The ring has no
+/// estimate segment; matte hatch remains the estimate texture in
 /// the nutrient panel, so glossy here always means measured.
 class MealEnergyRing extends StatelessWidget {
   final double totalKcal;
@@ -161,10 +164,22 @@ class _RingPainter extends CustomPainter {
       ..strokeWidth = stroke
       ..color = trackColor;
     canvas.drawArc(arcRect, 0, math.pi * 2, false, track);
+    // 2px gap between adjacent segments (GY 2026-12-26
+    // five-colour set): at the centreline radius, 2px of arc is
+    // 2 / radius radians; each segment is inset by half the gap
+    // on both sides so the track colour shows through. A single
+    // segment stays a full ring. Order is unchanged.
+    final drawn = segments.where((s) => s.$2 != null && s.$2! > 0).length;
+    final centrelineRadius = (size.width - stroke) / 2;
+    final gapAngle = drawn > 1 ? 2 / centrelineRadius : 0.0;
     var start = -math.pi / 2;
     for (final s in segments) {
       if (s.$2 == null || s.$2! <= 0) continue;
-      final sweep = s.$2! * s.$3 / totalEnergy * math.pi * 2;
+      final fullSweep = s.$2! * s.$3 / totalEnergy * math.pi * 2;
+      // Never let the gap swallow a tiny segment entirely.
+      final inset = math.min(gapAngle / 2, fullSweep / 4);
+      final sweep = fullSweep - inset * 2;
+      start += inset;
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
@@ -202,7 +217,7 @@ class _RingPainter extends CustomPainter {
           ..strokeCap = StrokeCap.butt
           ..color = Colors.black.withValues(alpha: 0.10),
       );
-      start += sweep;
+      start += sweep + inset;
     }
   }
 

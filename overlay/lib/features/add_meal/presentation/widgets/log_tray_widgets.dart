@@ -12,7 +12,16 @@ import 'package:opennutritracker/generated/l10n.dart';
 class LogTrayList extends StatelessWidget {
   final LogTray tray;
 
-  const LogTrayList({super.key, required this.tray});
+  /// Cap on the rows' height; past it the rows scroll under the header.
+  /// The header — title and Clear — is never inside that scroll, so
+  /// Clear stays reachable however many items the tray holds and
+  /// however short the screen is (Orion retest 2026-12-26 item 23:
+  /// the whole list used to sit in the entry block's capped scroll,
+  /// where Clear was clipped below the fold and taps fell through).
+  /// Null lets the rows take their natural height.
+  final double? rowsMaxHeight;
+
+  const LogTrayList({super.key, required this.tray, this.rowsMaxHeight});
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +56,7 @@ class LogTrayList extends StatelessWidget {
               ),
               Semantics(
                 identifier: 'add-meal-tray-clear',
+                container: true,
                 child: TextButton(
                   onPressed: tray.clear,
                   style: TextButton.styleFrom(
@@ -60,37 +70,50 @@ class LogTrayList extends StatelessWidget {
           ),
         ),
         // A fixed set of rows, not a builder: the list is labelled as a
-        // whole, the way the result lists below it are.
-        Semantics(
-          identifier: 'add-meal-tray-list',
-          container: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < items.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(top: Dimens.spacing8),
-                  child: _LogTrayRow(
-                    item: items[i],
-                    onRemove: () => tray.removeAt(i),
-                    // Tap a tray row to change its quantity
-                    // (GY 2026-12-22 23:22).
-                    onEditQuantity: () async {
-                      final item = items[i];
-                      final chosen = await showQuantityDialog(
-                        context,
-                        meal: item.meal,
-                        initialQuantity: item.quantity ?? item.amount,
-                        initialUnit: item.displayUnit ?? item.unit,
-                      );
-                      if (chosen != null) tray.updateAt(i, chosen);
-                    },
+        // whole, the way the result lists below it are. Past
+        // [rowsMaxHeight] the rows scroll on their own; the header
+        // above never does.
+        _rows(
+          Semantics(
+            identifier: 'add-meal-tray-list',
+            container: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Dimens.spacing8),
+                    child: _LogTrayRow(
+                      item: items[i],
+                      onRemove: () => tray.removeAt(i),
+                      // Tap a tray row to change its quantity
+                      // (GY 2026-12-22 23:22).
+                      onEditQuantity: () async {
+                        final item = items[i];
+                        final chosen = await showQuantityDialog(
+                          context,
+                          meal: item.meal,
+                          initialQuantity: item.quantity ?? item.amount,
+                          initialUnit: item.displayUnit ?? item.unit,
+                        );
+                        if (chosen != null) tray.updateAt(i, chosen);
+                      },
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _rows(Widget rows) {
+    final cap = rowsMaxHeight;
+    if (cap == null) return rows;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: cap),
+      child: SingleChildScrollView(child: rows),
     );
   }
 }
@@ -167,6 +190,7 @@ class _LogTrayRow extends StatelessWidget {
             // an earlier row is removed.
             Semantics(
               identifier: 'add-meal-tray-remove',
+              container: true,
               child: IconButton(
                 onPressed: onRemove,
                 tooltip: S.of(context).logTrayRemoveLabel,
@@ -202,6 +226,7 @@ class LogTrayLogButton extends StatelessWidget {
     );
     return Semantics(
       identifier: 'add-meal-tray-log',
+      container: true,
       child: FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(

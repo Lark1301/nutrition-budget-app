@@ -13,29 +13,33 @@ import 'package:flutter/material.dart';
 /// neutral), user-overridable via the accent picker / Material You; a
 /// stored user accent is never migrated. Colour identity lives in the
 /// pastel family instead: lavender/pink containers (see [colorScheme]),
-/// the fixed macro trio ([MacroColors]: protein salmon, carbs pale
-/// yellow, fat pale pink) and the nutrient panel's identity fills.
-/// The one definition of the macro colours (audit item 4,
-/// GY 2026-12-26): protein salmon, carbs pale yellow, fat pale pink,
-/// plus fibre lavender for the energy ring. [AppPalette], the trends
-/// stacked bars and the nutrient panel's identity fills all read
-/// these constants — no surface keeps its own copy, so the same
-/// macro can never be teal in one place and salmon in another.
-///
-/// Light values are the pastel hues darkened until the fill keeps
-/// >= 3:1 against the light track (the raw pastels measure
-/// 2.1-2.8:1 and wash out as bars); the glass gradient highlight
-/// restores the pastel read. Dark values are the bright pastels
-/// themselves (>= 6.6:1 on the dark surface).
+/// the fixed macro colours ([MacroColors]) and the nutrient
+/// panel's pastel identity fills.
+/// The one definition of the macro colours: the five-colour set
+/// finalised by GY 2026-12-26 21:52 — protein #1F8FCE, carbs
+/// #AA6B14, fat #F24157, alcohol #A648F1, fibre #3F8B5A — one
+/// hex per nutrient, the SAME on light and dark. Each of the five
+/// keeps >= 3:1 against both panel tracks (light #E9EDEA, dark
+/// #2A3138; measured minimum 3.02:1), so the nutrient panel's
+/// identity fills for these five read these constants too — no
+/// surface keeps its own copy. [AppPalette] (merged page), the
+/// trends stacked bars, the meal energy ring, the macro split
+/// dialog and the panel identity fills all share this definition
+/// (see nutrient_bar_colors.dart). Adjacent segments in stacked
+/// bars / the energy ring are separated by a 2px track-colour gap
+/// plus text legend labels, so neighbouring hues never rely on
+/// colour alone.
 abstract final class MacroColors {
-  static const proteinLight = Color(0xFFC85A44); // salmon, darkened
-  static const proteinDark = Color(0xFFE8A598); // salmon pastel
-  static const carbsLight = Color(0xFFA87B1C); // pale yellow, darkened
-  static const carbsDark = Color(0xFFF2D98C); // pale yellow pastel
-  static const fatLight = Color(0xFFC26084); // pale pink, darkened
-  static const fatDark = Color(0xFFF4C6D4); // pale pink pastel
-  static const fibreLight = Color(0xFF7E6BB8); // lavender, darkened
-  static const fibreDark = Color(0xFFAFA3D3); // lavender pastel
+  static const proteinLight = Color(0xFF1F8FCE);
+  static const proteinDark = Color(0xFF1F8FCE); // same hex, dark
+  static const carbsLight = Color(0xFFAA6B14);
+  static const carbsDark = Color(0xFFAA6B14); // same hex, dark
+  static const fatLight = Color(0xFFF24157);
+  static const fatDark = Color(0xFFF24157); // same hex, dark
+  static const alcoholLight = Color(0xFFA648F1);
+  static const alcoholDark = Color(0xFFA648F1); // same hex, dark
+  static const fibreLight = Color(0xFF3F8B5A);
+  static const fibreDark = Color(0xFF3F8B5A); // same hex, dark
 
   static Color protein(Brightness b) =>
       b == Brightness.dark ? proteinDark : proteinLight;
@@ -44,6 +48,8 @@ abstract final class MacroColors {
   static Color fat(Brightness b) => b == Brightness.dark ? fatDark : fatLight;
   static Color fibre(Brightness b) =>
       b == Brightness.dark ? fibreDark : fibreLight;
+  static Color alcohol(Brightness b) =>
+      b == Brightness.dark ? alcoholDark : alcoholLight;
 }
 
 class AppPalette {

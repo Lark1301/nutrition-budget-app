@@ -1,3 +1,4 @@
+import 'package:opennutritracker/core/presentation/main_tab_request.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -1911,6 +1912,7 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(S.of(context).infoAddedIntakeLabel)));
+    MainTabRequest.requestDiaryTab();
     Navigator.of(
       context,
     ).popUntil(ModalRoute.withName(NavigationOptions.mainRoute));
