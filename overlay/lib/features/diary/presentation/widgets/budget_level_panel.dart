@@ -568,26 +568,15 @@ class _BudgetRowState extends State<_BudgetRow> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '$name（${budgetScopeLabelZh(r.scope)}）',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: Dimens.spacing8),
-              Flexible(
-                flex: 2,
-                child: NutrientAmountLine(
-                  amountText: '${budgetAmountLabelZh(r)}$budgetText',
-                  percentLabel: percentLabel,
-                  percentValue: percentValue,
-                  state: state,
-                ),
-              ),
-            ],
+          // Name on its own line, fraction + percentage on the
+          // next, both complete (GY 2026-12-26: the shared row
+          // ellipsised name and bound text, losing information).
+          Text('$name（${budgetScopeLabelZh(r.scope)}）'),
+          NutrientAmountLine(
+            amountText: '${budgetAmountLabelZh(r)}$budgetText',
+            percentLabel: percentLabel,
+            percentValue: percentValue,
+            state: state,
           ),
           NutrientGlassBar(
             nutrientId: r.nutrientId,

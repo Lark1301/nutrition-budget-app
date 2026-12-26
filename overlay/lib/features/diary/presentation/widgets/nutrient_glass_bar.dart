@@ -162,12 +162,15 @@ class _MatteHatchPainter extends CustomPainter {
   bool shouldRepaint(_MatteHatchPainter old) => old.color != color;
 }
 
-/// Amount fraction + percentage on one line, mock style (GY
-/// 2026-12-26): the fraction (e.g. `2,379 / 2,000 mg`) in muted
-/// text, the percentage bold in the state colour — the only place
-/// status colour shows. The percentage never truncates; a long
-/// fraction ellipsises instead. No per-row 含估算 label: the panel
-/// legend already explains the matte hatch means estimate.
+/// Amount fraction + percentage on their own line under the
+/// nutrient name (GY 2026-12-26): the fraction (e.g.
+/// `2,379 / 2,000 mg`) in muted text, the percentage bold in the
+/// state colour — the only place status colour shows. Nothing
+/// truncates: a long fraction wraps in full instead of
+/// ellipsising (the one-line layout hid bound text behind …).
+/// Right-aligned under the name (GY 2026-12-26).
+/// No per-row 含估算 label: the panel legend already explains
+/// the matte hatch means estimate.
 class NutrientAmountLine extends StatelessWidget {
   final String amountText;
 
@@ -191,42 +194,40 @@ class NutrientAmountLine extends StatelessWidget {
     final percentColor =
         nutrientStateNumberColor(state, theme.brightness) ??
         theme.colorScheme.onSurface;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Wrap(
+        spacing: 8,
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
             amountText,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.end,
+            textAlign: TextAlign.right,
             style: TextStyle(color: muted),
           ),
-        ),
-        if (percentValue != null) ...[
-          const SizedBox(width: 8),
-          Text.rich(
-            TextSpan(
-              children: [
-                if (percentLabel != null)
+          if (percentValue != null)
+            Text.rich(
+              TextSpan(
+                children: [
+                  if (percentLabel != null)
+                    TextSpan(
+                      text: percentLabel,
+                      style: TextStyle(color: muted),
+                    ),
                   TextSpan(
-                    text: percentLabel,
-                    style: TextStyle(color: muted),
+                    text: percentValue,
+                    style: TextStyle(
+                      color: percentColor,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                TextSpan(
-                  text: percentValue,
-                  style: TextStyle(
-                    color: percentColor,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
+                ],
+              ),
+              textAlign: TextAlign.right,
             ),
-            maxLines: 1,
-            softWrap: false,
-          ),
         ],
-      ],
+      ),
     );
   }
 }

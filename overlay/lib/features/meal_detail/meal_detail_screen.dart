@@ -25,6 +25,7 @@ import 'package:opennutritracker/features/meal_detail/presentation/widgets/daily
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_detail_bottom_sheet.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_detail_macro_nutrients.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_detail_nutriments_table.dart';
+import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_energy_ring.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_info_button.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_placeholder.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_title_expanded.dart';
@@ -456,6 +457,26 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                         prefix: ' / ',
                       ),
                     ],
+                  ),
+                  const SizedBox(height: Dimens.spacing16),
+                  MealEnergyRing(
+                    totalKcal: totalKcal,
+                    proteinG: meal.nutriments.proteins100 == null
+                        ? null
+                        : totalProtein,
+                    carbsG: meal.nutriments.carbohydrates100 == null
+                        ? null
+                        : totalCarbs,
+                    fiberG: meal.nutriments.fiber100 == null
+                        ? null
+                        : meal.nutriments.fiber100! *
+                              double.parse(totalQuantity) /
+                              100,
+                    fatG: meal.nutriments.fat100 == null ? null : totalFat,
+                    proteinLabel: S.of(context).proteinLabel,
+                    carbsLabel: S.of(context).carbsLabel,
+                    fiberLabel: S.of(context).fiberLabel,
+                    fatLabel: S.of(context).fatLabel,
                   ),
                   const SizedBox(height: Dimens.spacing16),
                   Row(

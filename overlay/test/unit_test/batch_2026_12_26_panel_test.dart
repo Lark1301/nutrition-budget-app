@@ -257,6 +257,8 @@ void main() {
         ),
       );
       await tester.pump();
+      await tester.ensureVisible(find.textContaining('显示更多'));
+      await tester.pump();
       await tester.tap(find.textContaining('显示更多'));
       await tester.pump();
       // Carbs main row is now rendered, but fibre must not repeat
@@ -488,8 +490,46 @@ void main() {
       expect(percentSpan.style!.color, NutrientStateColors.alarmLight);
       expect(percentSpan.style!.fontWeight, FontWeight.w700);
       final amountText = tester.widget<Text>(amount);
-      expect(amountText.maxLines, 1);
+      // GY 2026-12-26: nothing truncates — no line cap, no ellipsis.
+      expect(amountText.maxLines, isNull);
+      expect(amountText.overflow, isNot(TextOverflow.ellipsis));
       expect(amountText.style!.color, isNot(NutrientStateColors.alarmLight));
+      // GY 2026-12-26: fraction + percentage right-aligned.
+      expect(amountText.textAlign, TextAlign.right);
+      expect(rich.textAlign, TextAlign.right);
+      expect(
+        tester.getTopRight(percent).dx,
+        closeTo(
+          tester.view.physicalSize.width / tester.view.devicePixelRatio,
+          1,
+        ),
+      );
+    });
+
+    testWidgets('long fraction wraps in full, never ellipsises', (
+      tester,
+    ) async {
+      const longAmount = '0.0g / 参考上限 43.5g（<10%能量，按个人TDEE约1741 kcal换算，非硬上限）';
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: NutrientAmountLine(
+                amountText: longAmount,
+                percentLabel: '占参考上限',
+                percentValue: '15%',
+                state: NutrientAlarmState.ok,
+              ),
+            ),
+          ),
+        ),
+      );
+      final amount = tester.widget<Text>(find.text(longAmount));
+      expect(amount.maxLines, isNull);
+      expect(amount.overflow, isNot(TextOverflow.ellipsis));
+      expect(find.textContaining('15%'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('glass bar frame stays neutral (no state border/tick)', (

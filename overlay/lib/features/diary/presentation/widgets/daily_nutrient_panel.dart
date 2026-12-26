@@ -537,25 +537,17 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
-              const SizedBox(width: Dimens.spacing8),
-              Flexible(
-                flex: 2,
-                child: NutrientAmountLine(
-                  amountText: bound != null
-                      ? '${fmt(combined)} / ${fmt(bound)}$unit'
-                      : '${fmt(combined)}$unit',
-                  percentValue: bound != null
-                      ? '${(fraction * 100).toStringAsFixed(0)}%'
-                      : null,
-                  state: state,
-                ),
-              ),
-            ],
+          // Name on its own line, fraction + percentage on the
+          // next, both complete (GY 2026-12-26).
+          Text(name),
+          NutrientAmountLine(
+            amountText: bound != null
+                ? '${fmt(combined)} / ${fmt(bound)}$unit'
+                : '${fmt(combined)}$unit',
+            percentValue: bound != null
+                ? '${(fraction * 100).toStringAsFixed(0)}%'
+                : null,
+            state: state,
           ),
           NutrientGlassBar(
             nutrientId: r.nutrientId,
