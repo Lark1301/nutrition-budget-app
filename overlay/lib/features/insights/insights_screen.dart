@@ -7,7 +7,6 @@ import 'package:opennutritracker/core/data/dbo/intake_dbo.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
-import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
@@ -22,7 +21,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Native health sync already exists upstream (settings); on web
 /// it is unavailable and manual weight/activity entry is the path.
 class InsightsScreen extends StatefulWidget {
-  const InsightsScreen({super.key});
+  /// Land directly on the combo-meals section (add-meal screen's
+  /// 常吃组合 entry, GY 2026-12-25) instead of the top of the page.
+  final bool scrollToCombos;
+  const InsightsScreen({super.key, this.scrollToCombos = false});
   @override
   State<InsightsScreen> createState() => _InsightsScreenState();
 }
@@ -33,6 +35,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
   String _trendNutrient = 'energy';
   int _trendDays = 7;
   List<Map<String, dynamic>> _combos = [];
+  final _comboSectionKey = GlobalKey();
+  bool _scrolledToCombos = false;
 
   static const _comboKey = 'combo_meals_v1';
 
@@ -54,6 +58,15 @@ class _InsightsScreenState extends State<InsightsScreen> {
           : (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
       _loading = false;
     });
+    if (widget.scrollToCombos && !_scrolledToCombos) {
+      _scrolledToCombos = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _comboSectionKey.currentContext;
+        if (target != null) {
+          Scrollable.ensureVisible(target, alignment: 0.05);
+        }
+      });
+    }
   }
 
   Future<void> _saveCombos() async {
@@ -296,6 +309,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   ),
                 const Divider(),
                 Row(
+                  key: _comboSectionKey,
                   children: [
                     Expanded(
                       child: Text(
@@ -385,19 +399,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     ],
                   ),
                 ),
-                Builder(
-                  builder: (context) {
-                    final recorded = trend.whereType<double>().toList();
-                    final avg = recorded.isEmpty
-                        ? null
-                        : recorded.reduce((a, b) => a + b) / recorded.length;
-                    return Text(
-                      '最近$_trendDays天 ${budgetNutrientNamesZh[_trendNutrient]}（实测，估算不混入；空柱=无记录）：'
-                      '${trend.map((v) => v == null ? '—' : v.toStringAsFixed(0)).join(' / ')}'
-                      '\n日均 ${avg == null ? '—' : avg.toStringAsFixed(0)}'
-                      '（按有记录的 ${recorded.length} 天平均，空日不计入）',
-                    );
-                  },
+                Text(
+                  '最近$_trendDays天 ${budgetNutrientNamesZh[_trendNutrient]}（实测，估算不混入；空柱=无记录）：'
+                  '${trend.map((v) => v == null ? '—' : v.toStringAsFixed(0)).join(' / ')}',
                 ),
                 const Divider(),
                 Text('导出与纠错', style: Theme.of(context).textTheme.titleMedium),
@@ -417,12 +421,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       child: const Text('食物库纠错'),
                     ),
                     OutlinedButton(
-                      onPressed: () {
-                        // Replay the bubble guide on the main screen
-                        // (merged with the old light onboarding).
-                        Navigator.of(context).popUntil((r) => r.isFirst);
-                        BubbleGuideReplay.request();
-                      },
+                      onPressed: () => showLightOnboarding(context),
                       child: const Text('新手引导'),
                     ),
                   ],
@@ -449,4 +448,41 @@ class _InsightsScreenState extends State<InsightsScreen> {
             ),
     );
   }
+}
+
+/// Light onboarding: first meal in under 3 minutes, skippable,
+/// never blocks existing users or data.
+Future<void> showLightOnboarding(BuildContext context) async {
+  await showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('3 分钟记完第一餐'),
+      content: const SingleChildScrollView(
+        child: Text(
+          '1. 点底部「+」选餐次（早/午/晚/加餐/补剂）。\n'
+          '2. 搜食物名（中/西/英都可以），或扫条码，或粘贴标签照片识别的文本。\n'
+          '3. 填量：有秤填克数，没秤用份量参考（一拳米饭≈200g），估算会自动标记。\n'
+          '4. 保存后在日记页看 1–7 级预算面板：实测和估算分开显示，点行可看来源。\n'
+          '5. 明天吃一样：日记页每餐下「复制昨日此餐」，或在「常用」里一键再记。',
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('跳过')),
+        FilledButton(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('开始记录'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Show onboarding once for a brand-new user (no intakes yet).
+Future<void> maybeShowLightOnboarding(BuildContext context) async {
+  final prefs = await SharedPreferences.getInstance();
+  if (prefs.getBool('light_onboarding_seen') ?? false) return;
+  final dbos = await locator<IntakeRepository>().getAllIntakesDBO();
+  await prefs.setBool('light_onboarding_seen', true);
+  if (dbos.isNotEmpty || !context.mounted) return;
+  await showLightOnboarding(context);
 }

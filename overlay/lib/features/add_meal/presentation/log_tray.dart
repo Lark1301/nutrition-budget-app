@@ -6,7 +6,6 @@ import 'package:opennutritracker/features/add_meal/util/portion_label.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/util/meal_quantity_converter.dart';
-import 'package:opennutritracker/features/insights/borrowed_logic.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 /// One food waiting on the add-food screen's "To log" list.
@@ -196,14 +195,6 @@ List<String> quantityUnitOptions(MealEntity meal) {
     ]);
   } else if (meal.isSolid) {
     units.add(UnitDropdownItem.g.toString());
-    // GY 2026-12-26: gram-based liquids (local-library milk/juice/oil)
-    // also offer ml/l here, matching the meal-detail dropdown.
-    if (isLiquidFoodName(meal.name, meal.brands)) {
-      units.addAll([
-        UnitDropdownItem.ml.toString(),
-        UnitDropdownItem.l.toString(),
-      ]);
-    }
   } else {
     units.add(UnitDropdownItem.gml.toString());
   }
@@ -218,15 +209,7 @@ LogTrayItem makeLogTrayItem(
   double quantity,
   String unit,
 ) => LogTrayItem(
-  // Volume on a gram-based liquid converts at density ~1: estimate,
-  // marked whole-entry like the meal-detail sheet (GY 2026-12-26).
-  meal:
-      !meal.isLiquid &&
-          isLiquidFoodName(meal.name, meal.brands) &&
-          (unit == UnitDropdownItem.ml.toString() ||
-              unit == UnitDropdownItem.l.toString())
-      ? mealWithAllNutrientsEstimated(meal)
-      : meal,
+  meal: meal,
   unit: storedBaseUnit(unit),
   amount: convertQuantityToBaseUnit(quantity, unit, meal),
   amountLabel: logTrayAmountLabel(context, quantity, unit, meal),

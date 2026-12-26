@@ -120,6 +120,7 @@ Future<void> _bootstrapApp() async {
   // GY 2026-12-24: Tip Jar removed (purely free positioning) — no
   // IAP entry and no store queries at startup.
   try {
+
     // Drop cached remote-search results that haven't been touched in 90
     // days. Done once per app start; no need to schedule a recurring task.
     unawaited(
@@ -396,8 +397,8 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
         // The friendly-flat canvas, surfaces and macro colours are fixed; only
-        // the single accent role follows the user. Material You (when enabled)
-        // or a picked accent drives that one role, otherwise the default slate.
+        // the single vivid accent follows the user. Material You (when enabled)
+        // or a picked accent drives that one role, otherwise the brand green.
         AppPalette light = AppPalette.light;
         AppPalette dark = AppPalette.dark;
         if (useMaterialYou && lightDynamic != null && darkDynamic != null) {

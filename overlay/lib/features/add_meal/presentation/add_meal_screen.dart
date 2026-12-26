@@ -33,6 +33,9 @@ import 'package:opennutritracker/features/add_meal/presentation/widgets/quantity
 import 'package:opennutritracker/features/add_meal/presentation/bloc/products_bloc.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/meal_relevance_ranker.dart';
+import 'package:opennutritracker/features/add_meal/util/supplement_search_filter.dart';
+import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/edit_meal_screen.dart';
@@ -40,6 +43,7 @@ import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart'
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/util/hydrate_off_meal.dart';
+import 'package:opennutritracker/features/insights/insights_screen.dart';
 import 'package:opennutritracker/features/scanner/scanner_screen.dart';
 import 'package:opennutritracker/features/scanner/util/barcode_check_digit.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -92,6 +96,20 @@ class _AddMealScreenState extends State<AddMealScreen> {
   // behavior for someone who never touched the chips).
   bool _stickOnRecent = false;
 
+  /// Supplement page scope (GY 2026-12-25): only supplements surface.
+  bool get _isSupplementPage => _mealType == AddMealType.supplementType;
+
+  /// Keys of meals previously logged as supplements (recent/favourites
+  /// filter). Loaded once; absent in tests without the use case.
+  Set<String> _supplementHistoryKeys = const {};
+
+  List<MealEntity> _scopeResults(List<MealEntity> meals) => _isSupplementPage
+      ? filterSupplementResults(
+          meals,
+          supplementHistoryKeys: _supplementHistoryKeys,
+        )
+      : meals;
+
   @override
   void initState() {
     _productsBloc = locator<ProductsBloc>();
@@ -121,7 +139,25 @@ class _AddMealScreenState extends State<AddMealScreen> {
         ModalRoute.of(context)?.settings.arguments as AddMealScreenArguments;
     _mealType = args.mealType;
     _day = args.day;
+    if (_isSupplementPage) _loadSupplementHistory();
     super.didChangeDependencies();
+  }
+
+  Future<void> _loadSupplementHistory() async {
+    if (!locator.isRegistered<GetIntakeUsecase>()) return;
+    try {
+      final intakes = await locator<GetIntakeUsecase>().getRecentIntake();
+      if (!mounted) return;
+      setState(() {
+        _supplementHistoryKeys = {
+          for (final intake in intakes)
+            if (intake.type == IntakeTypeEntity.supplement)
+              supplementMealKey(intake.meal),
+        };
+      });
+    } catch (e) {
+      _log.warning('Supplement history load failed', e);
+    }
   }
 
   @override
@@ -237,6 +273,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
                           onDescribePressed: () =>
                               setState(() => _describeOpen = !_describeOpen),
                           onPasteLabelPressed: _openPasteLabel,
+                          onManualBarcodePressed: _onManualBarcodePressed,
+                          onCombosPressed: _openCombos,
                           describeOpen: _describeOpen,
                           showAi: !_aiHidden,
                         ),
@@ -553,7 +591,9 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       // never wait on a remote source (feedback 29):
                       // a slow/failed external source must not hide
                       // them behind the spinner.
-                      final library = searchLocalFoodLibrary(query);
+                      final library = _isSupplementPage
+                          ? const <MealEntity>[]
+                          : searchLocalFoodLibrary(query);
                       if (library.isEmpty &&
                           (_productsPending(ps, query) ||
                               _foodPending(fs, query))) {
@@ -585,9 +625,11 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       // ranked last (feedback 30).
                       // The user's own foods first (most complete on
                       // top), then library, then remote (GY 2026-12-22).
-                      final merged = ownMealsFirst(
-                        candidates: mergeAndRankMeals(products, foods, query),
-                        library: library,
+                      final merged = _scopeResults(
+                        ownMealsFirst(
+                          candidates: mergeAndRankMeals(products, foods, query),
+                          library: library,
+                        ),
                       );
                       final imperial = ps is ProductsLoadedState
                           ? ps.usesImperialUnits
@@ -631,6 +673,27 @@ class _AddMealScreenState extends State<AddMealScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 PartialResultsNotice(onRetry: retryFailed),
+                                NoResultsWidget(
+                                  onScanBarcode: _onBarcodeIconPressed,
+                                  onCreateCustomFood: () =>
+                                      _onCustomAddButtonPressed(imperial),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        if (_isSupplementPage) {
+                          return SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const EmptyHint(
+                                  icon: Icons.medication_outlined,
+                                  title: '补剂页只显示补剂',
+                                  subtitle:
+                                      '没找到匹配的补剂。食物请到早餐/午餐/晚餐/零食页搜索；'
+                                      '也可以扫条码或自建补剂条目。',
+                                ),
                                 NoResultsWidget(
                                   onScanBarcode: _onBarcodeIconPressed,
                                   onCreateCustomFood: () =>
@@ -689,7 +752,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
                 } else if (state is ProductsLoadingState) {
                   return _pendingSpinner;
                 } else if (state is ProductsLoadedState) {
-                  if (state.products.isEmpty) {
+                  final scopedProducts = _scopeResults(state.products);
+                  if (scopedProducts.isEmpty) {
                     return Flexible(
                       child: _productsPending(state, query)
                           ? _pendingSpinner
@@ -708,14 +772,14 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       container: true,
                       child: ListView.builder(
                         itemCount:
-                            state.products.length +
+                            scopedProducts.length +
                             (state.remoteSourceEmpty ? 1 : 0),
                         itemBuilder: (context, index) {
-                          if (index == state.products.length) {
+                          if (index == scopedProducts.length) {
                             return const NoResultsWidget();
                           }
                           return _mealCard(
-                            state.products[index],
+                            scopedProducts[index],
                             state.usesImperialUnits,
                           );
                         },
@@ -747,10 +811,11 @@ class _AddMealScreenState extends State<AddMealScreen> {
                 } else if (state is FoodLoadingState) {
                   return _pendingSpinner;
                 } else if (state is FoodLoadedState) {
-                  final library = searchLocalFoodLibrary(query);
-                  final results = ownMealsFirst(
-                    candidates: state.food,
-                    library: library,
+                  final library = _isSupplementPage
+                      ? const <MealEntity>[]
+                      : searchLocalFoodLibrary(query);
+                  final results = _scopeResults(
+                    ownMealsFirst(candidates: state.food, library: library),
                   );
                   if (results.isEmpty) {
                     return Flexible(
@@ -789,8 +854,11 @@ class _AddMealScreenState extends State<AddMealScreen> {
                   );
                 } else if (state is FoodFailedState) {
                   // External failure never hides local library
-                  // results (feedback 29).
-                  final library = searchLocalFoodLibrary(query);
+                  // results (feedback 29). Supplement page: library
+                  // is all foods, so it never shows there.
+                  final library = _isSupplementPage
+                      ? const <MealEntity>[]
+                      : searchLocalFoodLibrary(query);
                   if (library.isNotEmpty) {
                     return Flexible(
                       child: ListView.builder(
@@ -825,15 +893,16 @@ class _AddMealScreenState extends State<AddMealScreen> {
                 child: CircularProgressIndicator(),
               );
             } else if (state is RecentMealLoadedState) {
-              if (state.recentMeals.isNotEmpty) {
+              final scopedRecent = _scopeResults(state.recentMeals);
+              if (scopedRecent.isNotEmpty) {
                 return Semantics(
                   identifier: 'add-meal-recent-list',
                   container: true,
                   child: ListView.builder(
-                    itemCount: state.recentMeals.length,
+                    itemCount: scopedRecent.length,
                     itemBuilder: (context, index) {
                       return _mealCard(
-                        state.recentMeals[index],
+                        scopedRecent[index],
                         state.usesImperialUnits,
                       );
                     },
@@ -886,14 +955,15 @@ class _AddMealScreenState extends State<AddMealScreen> {
             child: CircularProgressIndicator(),
           );
         } else if (state is FavouriteMealLoadedState) {
-          if (state.favourites.isNotEmpty) {
+          final scopedFavourites = _scopeResults(state.favourites);
+          if (scopedFavourites.isNotEmpty) {
             return Semantics(
               identifier: 'add-meal-favourites-list',
               container: true,
               child: ListView.builder(
-                itemCount: state.favourites.length,
+                itemCount: scopedFavourites.length,
                 itemBuilder: (context, index) =>
-                    _mealCard(state.favourites[index], state.usesImperialUnits),
+                    _mealCard(scopedFavourites[index], state.usesImperialUnits),
               ),
             );
           }
@@ -931,6 +1001,39 @@ class _AddMealScreenState extends State<AddMealScreen> {
         _day,
         _mealType.getIntakeType(),
         logTray: _logTray,
+      ),
+    );
+  }
+
+  /// Manual barcode entry without opening the camera first
+  /// (GY 2026-12-25). Reuses the scanner's dialog + validation, then
+  /// routes through the scanner with the code as initialBarcode, so
+  /// the lookup, failure branch, day, intake type (supplement page
+  /// lands in the supplement meal) and log tray all behave exactly
+  /// as a scan. Search ordering is untouched.
+  Future<void> _onManualBarcodePressed() async {
+    final code = await showManualBarcodeEntryDialog(context);
+    if (!mounted || code == null) return;
+    Navigator.of(context).pushNamed(
+      NavigationOptions.scannerRoute,
+      arguments: ScannerScreenArguments(
+        _day,
+        _mealType.getIntakeType(),
+        initialBarcode: code,
+        logTray: _logTray,
+      ),
+    );
+  }
+
+  /// Saved combo meals live on the insights screen; land directly
+  /// on its combo section (GY 2026-12-25). Storage/backup/dedup of
+  /// combos are batch 4 — this is entry only. Note a combo logs
+  /// into today at its stored meal types (existing behaviour),
+  /// regardless of the day/meal this screen was opened for.
+  void _openCombos() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const InsightsScreen(scrollToCombos: true),
       ),
     );
   }

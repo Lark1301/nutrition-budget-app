@@ -68,8 +68,9 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     _calendarDayBloc = locator<CalendarDayBloc>();
     _mealDetailBloc = locator<MealDetailBloc>();
     _activityDetailBloc = locator<ActivityDetailBloc>();
-    // First-run guidance is the bubble guide in MainScreen (merged
-    // with the old light onboarding — never two first-run popups).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeShowLightOnboarding(context);
+    });
     if (_diaryBloc.state is DiaryLoadedState) _loadedToday = _currentDate;
     super.initState();
   }
@@ -202,32 +203,32 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                         ),
                       ),
                     DayInfoWidget(
-                      trackedDayEntity: state.trackedDayEntity,
-                      selectedDay: _selectedDate,
-                      currentDay: _currentDate,
-                      userActivities: state.userActivityList,
-                      breakfastIntake: state.breakfastIntakeList,
-                      lunchIntake: state.lunchIntakeList,
-                      dinnerIntake: state.dinnerIntakeList,
-                      snackIntake: state.snackIntakeList,
-                      supplementIntake: state.supplementIntakeList,
-                      onDeleteIntake: _onDeleteIntakeItem,
-                      onDeleteActivity: _onDeleteActivityItem,
-                      onCopyIntake: _onCopyIntakeItem,
-                      onCopyActivity: _onCopyActivityItem,
-                      onEditIntake: _onEditIntakeItem,
-                      onEditActivity: _onEditActivityItem,
-                      usesImperialUnits: usesImperialUnits,
-                      showMealMacros: showMealMacros,
-                      showActivityTracking: showActivityTracking,
-                      breakfastKcalTarget: state.breakfastKcalTarget,
-                      lunchKcalTarget: state.lunchKcalTarget,
-                      dinnerKcalTarget: state.dinnerKcalTarget,
-                      snackKcalTarget: state.snackKcalTarget,
-                      breakfastSharePct: state.breakfastSharePct,
-                      lunchSharePct: state.lunchSharePct,
-                      dinnerSharePct: state.dinnerSharePct,
-                      snackSharePct: state.snackSharePct,
+                  trackedDayEntity: state.trackedDayEntity,
+                  selectedDay: _selectedDate,
+                  currentDay: _currentDate,
+                  userActivities: state.userActivityList,
+                  breakfastIntake: state.breakfastIntakeList,
+                  lunchIntake: state.lunchIntakeList,
+                  dinnerIntake: state.dinnerIntakeList,
+                  snackIntake: state.snackIntakeList,
+                  supplementIntake: state.supplementIntakeList,
+                  onDeleteIntake: _onDeleteIntakeItem,
+                  onDeleteActivity: _onDeleteActivityItem,
+                  onCopyIntake: _onCopyIntakeItem,
+                  onCopyActivity: _onCopyActivityItem,
+                  onEditIntake: _onEditIntakeItem,
+                  onEditActivity: _onEditActivityItem,
+                  usesImperialUnits: usesImperialUnits,
+                  showMealMacros: showMealMacros,
+                  showActivityTracking: showActivityTracking,
+                  breakfastKcalTarget: state.breakfastKcalTarget,
+                  lunchKcalTarget: state.lunchKcalTarget,
+                  dinnerKcalTarget: state.dinnerKcalTarget,
+                  snackKcalTarget: state.snackKcalTarget,
+                  breakfastSharePct: state.breakfastSharePct,
+                  lunchSharePct: state.lunchSharePct,
+                  dinnerSharePct: state.dinnerSharePct,
+                  snackSharePct: state.snackSharePct,
                       diarySortPreferences: state.diarySortPreferences,
                     ),
                   ],

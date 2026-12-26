@@ -67,18 +67,7 @@ void main() {
   group('missing only when truly uncovered', () {
     test('estimate-covered record is not missing', () {
       final intakes = [
-        _intake(
-          '冷冻蓝莓（250g装）',
-          const MealNutrimentsEntity(
-            energyKcal100: null,
-            carbohydrates100: null,
-            fat100: null,
-            proteins100: null,
-            sugars100: null,
-            saturatedFat100: null,
-            fiber100: null,
-          ),
-        ),
+        _intake('冷冻蓝莓（250g装）', const MealNutrimentsEntity(energyKcal100: null, carbohydrates100: null, fat100: null, proteins100: null, sugars100: null, saturatedFat100: null, fiber100: null)),
       ];
       expect(
         budgetMissingDetailsFromIntakes(
@@ -90,20 +79,7 @@ void main() {
       );
     });
     test('unmatched record is listed by name', () {
-      final intakes = [
-        _intake(
-          '神秘食物xyz',
-          const MealNutrimentsEntity(
-            energyKcal100: null,
-            carbohydrates100: null,
-            fat100: null,
-            proteins100: null,
-            sugars100: null,
-            saturatedFat100: null,
-            fiber100: null,
-          ),
-        ),
-      ];
+      final intakes = [_intake('神秘食物xyz', const MealNutrimentsEntity(energyKcal100: null, carbohydrates100: null, fat100: null, proteins100: null, sugars100: null, saturatedFat100: null, fiber100: null))];
       final missing = budgetMissingDetailsFromIntakes(
         intakes,
         'vitaminB1',
@@ -113,20 +89,7 @@ void main() {
       expect(missing.first, contains('神秘食物xyz'));
     });
     test('never-estimated nutrient stays missing', () {
-      final intakes = [
-        _intake(
-          '菠菜',
-          const MealNutrimentsEntity(
-            energyKcal100: null,
-            carbohydrates100: null,
-            fat100: null,
-            proteins100: null,
-            sugars100: null,
-            saturatedFat100: null,
-            fiber100: null,
-          ),
-        ),
-      ];
+      final intakes = [_intake('菠菜', const MealNutrimentsEntity(energyKcal100: null, carbohydrates100: null, fat100: null, proteins100: null, sugars100: null, saturatedFat100: null, fiber100: null))];
       expect(
         budgetMissingDetailsFromIntakes(
           intakes,
@@ -138,80 +101,36 @@ void main() {
     });
   });
 
-  group('identity colour + state enum (GY 2026-12-26 scheme A)', () {
-    test('lower-target progress carries no number signal', () {
-      expect(nutrientAlarmState(_result(total: 250)), NutrientAlarmState.ok);
-      expect(nutrientAlarmState(_result(total: 700)), NutrientAlarmState.ok);
-      expect(nutrientAlarmState(_result(total: 1000)), NutrientAlarmState.ok);
-      // Fill is the fixed identity colour regardless of progress.
+  group('one colour one meaning', () {
+    test('lower bands grey-blue / teal / green', () {
+      expect(nutrientBarColor(_result(total: 250)), NutrientBarColors.farFromTarget);
+      expect(nutrientBarColor(_result(total: 700)), NutrientBarColors.nearTarget);
+      expect(nutrientBarColor(_result(total: 1000)), NutrientBarColors.reached);
+    });
+    test('alcohol any amount red, none green', () {
       expect(
-        nutrientIdentityColor('calcium', Brightness.light),
-        isNot(nutrientIdentityColor('sodium', Brightness.light)),
+        nutrientBarColor(_result(id: 'alcohol', total: 10, lower: null, kind: UpperLimitKind.lowerIsBetter, status: BudgetStatus.lowerIsBetter)),
+        NutrientBarColors.alarm,
+      );
+      expect(
+        nutrientBarColor(_result(id: 'alcohol', total: 0, lower: null, kind: UpperLimitKind.lowerIsBetter, status: BudgetStatus.lowerIsBetter)),
+        NutrientBarColors.reached,
       );
     });
-    test('alcohol any measured amount alarms, none is ok', () {
+    test('protein soft cap deep orange, official over red', () {
       expect(
-        nutrientAlarmState(
-          _result(
-            id: 'alcohol',
-            total: 10,
-            lower: null,
-            kind: UpperLimitKind.lowerIsBetter,
-            status: BudgetStatus.lowerIsBetter,
-          ),
-        ),
-        NutrientAlarmState.alarm,
+        nutrientBarColor(_result(id: 'protein', total: 200, upper: 116, upperStrength: BudgetStrength.softLimit, status: BudgetStatus.over)),
+        NutrientBarColors.softCap,
       );
       expect(
-        nutrientAlarmState(
-          _result(
-            id: 'alcohol',
-            total: 0,
-            lower: null,
-            kind: UpperLimitKind.lowerIsBetter,
-            status: BudgetStatus.lowerIsBetter,
-          ),
-        ),
-        NutrientAlarmState.ok,
+        nutrientBarColor(_result(total: 3000, upper: 2500, upperStrength: BudgetStrength.official, status: BudgetStatus.over)),
+        NutrientBarColors.alarm,
       );
     });
-    test('protein soft cap vs official over', () {
+    test('no-upper-limit safe green', () {
       expect(
-        nutrientAlarmState(
-          _result(
-            id: 'protein',
-            total: 200,
-            upper: 116,
-            upperStrength: BudgetStrength.softLimit,
-            status: BudgetStatus.over,
-          ),
-        ),
-        NutrientAlarmState.softCap,
-      );
-      expect(
-        nutrientAlarmState(
-          _result(
-            total: 3000,
-            upper: 2500,
-            upperStrength: BudgetStrength.official,
-            status: BudgetStatus.over,
-          ),
-        ),
-        NutrientAlarmState.alarm,
-      );
-    });
-    test('no-upper-limit safe never alarms', () {
-      expect(
-        nutrientAlarmState(
-          _result(
-            id: 'vitaminB1',
-            total: 5,
-            lower: null,
-            kind: UpperLimitKind.noUpperLimitSafe,
-            status: BudgetStatus.noUpperLimitSafe,
-          ),
-        ),
-        NutrientAlarmState.ok,
+        nutrientBarColor(_result(id: 'vitaminB1', total: 5, lower: null, kind: UpperLimitKind.noUpperLimitSafe, status: BudgetStatus.noUpperLimitSafe)),
+        NutrientBarColors.reached,
       );
     });
   });

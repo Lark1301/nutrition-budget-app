@@ -2,10 +2,11 @@
 // unit-tested directly. The presentation layer decides what's "on track"
 // (it needs theme colours) and hands the resulting date set in here.
 
-/// Current and longest run of on-track days within [windowStart]..[today]
-/// (both date-only, inclusive). A day not present in [onTrackDays] — whether
-/// off-track or simply untracked — breaks the run. [current] counts the run
-/// ending at [today]; if today isn't on track it's 0.
+/// Current and longest run of recorded days within [windowStart]..[today]
+/// (both date-only, inclusive; GY 2026-12-25: consecutive *recorded* days,
+/// not on-track days). [current] counts the run ending today, or ending
+/// yesterday when today has no record yet — an unlogged today neither
+/// resets the streak to 0 nor inflates it. A missing yesterday breaks it.
 ({int current, int longest}) streakStats(
   Set<DateTime> onTrackDays,
   DateTime windowStart,
@@ -31,7 +32,8 @@
   }
 
   var current = 0;
-  for (var i = 0; i <= total; i++) {
+  final startOffset = onTrackDays.contains(today) ? 0 : 1;
+  for (var i = startOffset; i <= total; i++) {
     final day = DateTime(today.year, today.month, today.day - i);
     if (onTrackDays.contains(day)) {
       current++;
@@ -86,24 +88,4 @@
   }
 
   return (ratePerWeek: ratePerWeek, weeksToTarget: weeksToTarget);
-}
-
-/// Daily average over recorded days only (GY 2026-12-26 report
-/// filter): empty days (no record in the window) are excluded from
-/// both numerator and denominator, and the denominator is returned
-/// so the UI can state it. Streak logic is untouched.
-({double average, int denominator}) recordedDailyAverage(
-  Iterable<({double value, bool recorded})> days,
-) {
-  var sum = 0.0;
-  var denominator = 0;
-  for (final d in days) {
-    if (!d.recorded) continue;
-    sum += d.value;
-    denominator++;
-  }
-  return (
-    average: denominator == 0 ? 0 : sum / denominator,
-    denominator: denominator,
-  );
 }

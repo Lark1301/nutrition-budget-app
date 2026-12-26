@@ -335,22 +335,25 @@ class MealItemCard extends StatelessWidget {
     if (isRecipe) {
       // A recipe is the user's own entry too: show 我的 beside the
       // recipe chip so the badge matches its deletability (§9).
-      return Wrap(
-        spacing: Dimens.spacing8,
-        runSpacing: Dimens.spacing4,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      return Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _labelChip(
-            context,
-            '我的',
-            background: accent,
-            foreground: Theme.of(context).colorScheme.onPrimary,
+          Flexible(
+            child: _labelChip(
+              context,
+              '我的',
+              background: accent,
+              foreground: Theme.of(context).colorScheme.onPrimary,
+            ),
           ),
-          _labelChip(
-            context,
-            S.of(context).additionalInfoLabelRecipe,
-            background: accent.withValues(alpha: 0.16),
-            foreground: accent,
+          const SizedBox(width: Dimens.spacing8),
+          Flexible(
+            child: _labelChip(
+              context,
+              S.of(context).additionalInfoLabelRecipe,
+              background: accent.withValues(alpha: 0.16),
+              foreground: accent,
+            ),
           ),
         ],
       );
@@ -404,23 +407,21 @@ class MealItemCard extends StatelessWidget {
                 : palette.textMuted,
           );
     final parts = <Widget>[
-      if (originBadge != null) originBadge,
-      if (emptyWarning != null) emptyWarning,
-      if (chip != null) chip,
-      if (quantity != null) quantity,
+      if (originBadge != null) Flexible(child: originBadge),
+      if (emptyWarning != null) Flexible(child: emptyWarning),
+      if (chip != null) Flexible(child: chip),
+      if (quantity != null) Flexible(child: quantity),
     ];
     if (parts.isEmpty) return const SizedBox();
     if (parts.length == 1) return parts.single;
-    // Wrap, not equal-share Flexible in a Row: with the quantity part
-    // present each chip was squeezed to a third of the column, below
-    // its text width, and the ellipsis rendered nothing — empty
-    // capsules on supplement cards (GY 2026-12-26 build16). Chips keep
-    // intrinsic width and wrap to a second line instead.
-    return Wrap(
-      spacing: Dimens.spacing8,
-      runSpacing: Dimens.spacing4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: parts,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < parts.length; i++) ...[
+          if (i > 0) const SizedBox(width: Dimens.spacing8),
+          parts[i],
+        ],
+      ],
     );
   }
 
@@ -442,14 +443,6 @@ class MealItemCard extends StatelessWidget {
     required Color background,
     required Color foreground,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final palette = isDark ? AppPalette.dark : AppPalette.light;
-    // Translucent tints sit on the card surface; judge contrast against
-    // the blended colour the text actually rests on, and swap in a
-    // readable foreground when the pairing misses WCAG AA.
-    final effectiveBackground = background.a < 1
-        ? Color.alphaBlend(background, palette.surface)
-        : background;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: Dimens.spacing8,
@@ -464,7 +457,7 @@ class MealItemCard extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: AppPalette.readableForeground(foreground, effectiveBackground),
+          color: foreground,
           fontWeight: FontWeight.w700,
         ),
       ),
