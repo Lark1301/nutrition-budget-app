@@ -1,0 +1,44 @@
+name: overlay-sync-temp
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and full-sync overlay (134 files)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg
+          unzip -q overlay17fix.zip -d /tmp/pkg
+          rm -rf /tmp/pkg/__MACOSX
+          find /tmp/pkg -name .DS_Store -delete
+          echo "== zip contents =="
+          find /tmp/pkg -type f | sort
+          if [ -d /tmp/pkg/overlay ]; then
+            SRC=/tmp/pkg/overlay
+          else
+            FOUND=$(find /tmp/pkg -maxdepth 3 -type d -name overlay | head -n 1)
+            if [ -n "$FOUND" ]; then SRC="$FOUND"; else SRC=/tmp/pkg; fi
+          fi
+          COUNT=$(find "$SRC" -type f | wc -l | tr -d ' ')
+          echo "SRC=$SRC COUNT=$COUNT"
+          if [ "$COUNT" != "134" ]; then echo "Expected 134 files, got $COUNT"; exit 1; fi
+          echo "== marker grep in package =="
+          grep -RInE "20261226-3" "$SRC" | head -n 50 || true
+          grep -RInE "1\.0\.8|versionCode[^0-9]*9|CFBundleVersion" "$SRC" | head -n 80 || true
+          mkdir -p overlay
+          rsync -a --delete "$SRC"/ overlay/
+          rm -f overlay17fix.zip .github/workflows/overlay-sync.yml
+          echo "== synced count =="
+          find overlay -type f | wc -l
+          find overlay -type f | grep -E "meal_item_card|app_palette|trends|budget_level" | sort || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A overlay overlay17fix.zip .github/workflows/overlay-sync.yml
+          git status --short
+          git diff --cached --stat
+          git commit -m "overlay: full sync 134 files BUILD 20261226-3 iOS build18 Android 1.0.8 vc9"
+          git push
