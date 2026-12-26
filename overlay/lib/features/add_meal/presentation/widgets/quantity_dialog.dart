@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
+import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 
 /// Quantity window shown when tapping + on a search result, and when
 /// tapping a tray row to change its amount (GY 2026-12-22 23:22:
@@ -63,18 +66,31 @@ class _QuantityDialogState extends State<_QuantityDialog> {
     super.dispose();
   }
 
-  String _summaryLine(double amountBase) {
-    final n = widget.meal.nutriments;
-    String v(double? per100, String unit, {int digits = 1}) => per100 == null
-        ? '—'
-        : '${(amountBase * per100 / 100).toStringAsFixed(digits)}$unit';
-    return '蛋白 ${v(n.proteins100, 'g')} · 碳水 ${v(n.carbohydrates100, 'g')}'
-        ' · 脂肪 ${v(n.fat100, 'g')} · 纤维 ${v(n.fiber100, 'g')}'
-        ' · 钠 ${v(n.sodium100, 'mg', digits: 0)}';
-  }
-
   double? get _quantity =>
       double.tryParse(_controller.text.trim().replaceAll(',', '.'));
+
+  /// Switching unit converts the number (audit item five): 200 g ->
+  /// 7.05 oz, 250 ml -> 0.25 l, through canonical grams. Volume <->
+  /// mass rests on density ~1; the preview amount label says so.
+  void _onUnitChanged(String unit) {
+    if (unit == _unit) return;
+    final current = _quantity;
+    final converted = current == null
+        ? null
+        : convertQuantityBetweenUnits(
+            current,
+            _unit,
+            unit,
+            servingGrams: widget.meal.scalableServingQuantity,
+            pieceGrams: eggPieceGrams,
+          );
+    setState(() {
+      if (converted != null) {
+        _controller.text = formatQuantityForUnit(converted, unit);
+      }
+      _unit = unit;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -114,19 +130,23 @@ class _QuantityDialogState extends State<_QuantityDialog> {
                 ),
               ),
               const SizedBox(width: 12),
-              DropdownButton<String>(
-                key: const Key('quantity-unit'),
-                value: _unit,
-                items: [
-                  for (final unit in _units)
-                    DropdownMenuItem(
-                      value: unit,
-                      child: Text(logTrayUnitLabel(context, unit, widget.meal)),
-                    ),
-                ],
-                onChanged: (unit) {
-                  if (unit != null) setState(() => _unit = unit);
-                },
+              // Unit wheel with a light tick per detent (GY 2026-12-26),
+              // replacing the dropdown; visible units stay tappable.
+              // Selector UI only — the chosen unit is reported exactly
+              // as the dropdown reported it, no conversion here.
+              SizedBox(
+                width: 128,
+                child: WheelOptionSelector<String>(
+                  key: const Key('quantity-unit'),
+                  semanticIdentifier: 'quantity-unit-wheel',
+                  options: _units,
+                  labels: [
+                    for (final unit in _units)
+                      logTrayUnitLabel(context, unit, widget.meal),
+                  ],
+                  selected: _unit,
+                  onChanged: _onUnitChanged,
+                ),
               ),
             ],
           ),
@@ -135,14 +155,6 @@ class _QuantityDialogState extends State<_QuantityDialog> {
             Text(
               '${preview.amountLabel} · '
               '${logTrayKcalLabel(context, preview.kcal)}',
-            ),
-            const SizedBox(height: 4),
-            // Nutrition summary follows the amount live (batch 1:
-            // the dialog used to show kcal only). Missing values
-            // read as —, never 0.
-            Text(
-              _summaryLine(preview.amount),
-              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ],

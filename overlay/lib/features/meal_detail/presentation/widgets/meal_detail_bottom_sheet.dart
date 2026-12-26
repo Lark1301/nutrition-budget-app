@@ -5,6 +5,8 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
+import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
+import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/serving_label_localizer.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
@@ -140,6 +142,49 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     );
   }
 
+  /// Switching unit converts the number (audit item five) through
+  /// canonical grams: 200 g -> 7.05 oz, 250 ml -> 0.25 l.
+  /// Volume <-> mass is density ~1, labelled estimate below the
+  /// field. Unscalable units keep the typed number.
+  void _onUnitChanged(String value) {
+    if (value == widget.selectedUnit) return;
+    final current = double.tryParse(
+      widget.quantityTextController.text.trim().replaceAll(',', '.'),
+    );
+    double? servingGramsFor(String unit) {
+      if (isPortionUnit(unit) && widget.product.portions.isNotEmpty) {
+        final index = effectivePortionIndex(unit);
+        if (index < widget.product.portions.length) {
+          return widget.product.portions[index].gramWeight;
+        }
+      }
+      return widget.product.scalableServingQuantity;
+    }
+
+    final converted = current == null
+        ? null
+        : convertQuantityBetweenUnits(
+            current,
+            widget.selectedUnit,
+            value,
+            servingGrams:
+                servingGramsFor(widget.selectedUnit) ??
+                servingGramsFor(value),
+            pieceGrams: eggPieceGrams,
+          );
+    final text = converted == null
+        ? widget.quantityTextController.text
+        : formatQuantityForUnit(converted, value);
+    if (text != widget.quantityTextController.text) {
+      // Detach like the quick-serving chips: the write would echo
+      // the new number back with the OLD unit first.
+      widget.quantityTextController.removeListener(_onQuantityChanged);
+      widget.quantityTextController.text = text;
+      widget.quantityTextController.addListener(_onQuantityChanged);
+    }
+    widget.onQuantityOrUnitChanged(text, value);
+  }
+
   void _onQuickServingSelected(QuickServingOption option) {
     final quantityText = _formatQuantity(option.quantity);
     // Detach the change listener before the programmatic write, otherwise
@@ -177,6 +222,7 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       final quickOptions = productMissingRequiredInfo
           ? const <QuickServingOption>[]
           : quickServingOptionsFor(widget.product, S.of(context).gramUnit);
+      final unitOptions = _unitOptions(context);
       return Container(
         decoration: BoxDecoration(
           border: Border(
@@ -221,68 +267,26 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                           ),
                         ),
                         const SizedBox(width: 16.0),
+                        // Unit wheel with a light tick per detent
+                        // (GY 2026-12-26), replacing the dropdown;
+                        // visible units stay tappable. Selector UI
+                        // only: the choice is reported through the
+                        // existing onQuantityOrUnitChanged exactly as
+                        // the dropdown reported it — quantity
+                        // conversion stays with that callback's owner.
                         Expanded(
-                          child: DropdownButtonFormField(
-                            isExpanded: true,
-                            itemHeight: null,
-                            // A dense field keeps the chosen serving to one
-                            // line, cutting off its weight at a large font.
-                            // The 4 pt padding keeps it as tall as the
-                            // quantity field at the default size.
-                            isDense: false,
-                            initialValue: widget.selectedUnit,
-                            key: ValueKey(widget.selectedUnit),
-                            decoration: InputDecoration(
-                              border: const OutlineInputBorder(
-                                borderRadius: Dimens.borderRadiusM,
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 4,
-                              ),
-                              labelText: S.of(context).unitLabel,
-                            ),
-                            items: <DropdownMenuItem<String>>[
-                              // #629: a serving the app cannot scale
-                              // is a no-op dressed as a unit.
-                              if (isWholeEggFoodName(widget.product.name) &&
-                                  widget.product.servingQuantity != 1)
-                                DropdownMenuItem(
-                                  value: UnitDropdownItem.piece.toString(),
-                                  child: const Text(
-                                    '颗（1颗≈50g）',
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
-                                  ),
-                                )
-                              else if (widget.product.scalableServingQuantity !=
-                                  null)
-                                _getServingDropdownItem(context),
-                              if (widget.product.isSolid ||
-                                  !widget.product.isLiquid &&
-                                      !widget.product.isSolid)
-                                ..._getSolidUnitDropdownItems(context),
-                              // GY 2026-12-26: local-library liquids
-                              // (milk/juice/oil) carry mealUnit 'g', so
-                              // name-matched liquids also offer ml/l.
-                              // Stored base stays grams; ml converts
-                              // at density ~1, labelled estimate below.
-                              if (widget.product.isLiquid ||
-                                  !widget.product.isLiquid &&
-                                      !widget.product.isSolid ||
-                                  isLiquidFoodName(
-                                    widget.product.name,
-                                    widget.product.brands,
-                                  ))
-                                ..._getLiquidUnitDropdownItems(context),
-                              ..._getOtherDropdownItems(context),
+                          flex: 2,
+                          child: WheelOptionSelector<String>(
+                            key: const Key('meal-detail-unit'),
+                            semanticIdentifier: 'meal-detail-unit-wheel',
+                            options: [
+                              for (final option in unitOptions) option.$1,
                             ],
-                            onChanged: (value) {
-                              widget.onQuantityOrUnitChanged(
-                                widget.quantityTextController.text,
-                                value,
-                              );
-                            },
+                            labels: [
+                              for (final option in unitOptions) option.$2,
+                            ],
+                            selected: widget.selectedUnit,
+                            onChanged: _onUnitChanged,
                           ),
                         ),
                       ],
@@ -672,7 +676,35 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     );
   }
 
-  DropdownMenuItem<String> _getServingDropdownItem(BuildContext context) {
+  /// (value, label) pairs for the unit wheel, in the same order and
+  /// with the same conditions the old dropdown used.
+  List<(String, String)> _unitOptions(BuildContext context) {
+    return [
+      // #629: a serving the app cannot scale is a no-op dressed as a unit.
+      if (isWholeEggFoodName(widget.product.name) &&
+          widget.product.servingQuantity != 1)
+        (UnitDropdownItem.piece.toString(), '颗（1颗≈50g）')
+      else if (widget.product.scalableServingQuantity != null)
+        (UnitDropdownItem.serving.toString(), _servingUnitLabel(context)),
+      if (widget.product.isSolid ||
+          !widget.product.isLiquid && !widget.product.isSolid)
+        ..._solidUnitOptions(context),
+      // GY 2026-12-26: local-library liquids (milk/juice/oil) carry
+      // mealUnit 'g', so name-matched liquids also offer ml/l. Stored
+      // base stays grams; ml converts at density ~1, labelled estimate
+      // above.
+      if (widget.product.isLiquid ||
+          !widget.product.isLiquid && !widget.product.isSolid ||
+          isLiquidFoodName(widget.product.name, widget.product.brands))
+        ..._liquidUnitOptions(context),
+      (
+        UnitDropdownItem.gml.toString(),
+        '${S.of(context).notAvailableLabel} (${S.of(context).gramMilliliterUnit})',
+      ),
+    ];
+  }
+
+  String _servingUnitLabel(BuildContext context) {
     // Custom meals are seeded from MealEntity.empty(), which carries an empty
     // servingSize string rather than null. An empty (or whitespace-only)
     // description should fall through to the constructed label so the option
@@ -703,91 +735,27 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     final servingText = widget.usesImperialUnits
         ? imperialServingLabel(S.of(context), servingLabel)
         : servingLabel;
-    return DropdownMenuItem(
-      value: UnitDropdownItem.serving.toString(),
-      // The serving's weight ends the text; at a large font it wraps
-      // rather than being cut off.
-      child: Text(servingText, overflow: TextOverflow.ellipsis, maxLines: 3),
-    );
+    return servingText;
   }
 
-  List<DropdownMenuItem<String>> _getSolidUnitDropdownItems(
-    BuildContext context,
-  ) {
+  List<(String, String)> _solidUnitOptions(BuildContext context) {
     return [
-      DropdownMenuItem(
-        value: UnitDropdownItem.g.toString(),
-        child: Text(
-          S.of(context).gramUnit,
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-        ),
-      ),
-      DropdownMenuItem(
-        value: UnitDropdownItem.oz.toString(),
-        child: Text(
-          S.of(context).ozUnit,
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-        ),
-      ),
+      (UnitDropdownItem.g.toString(), S.of(context).gramUnit),
+      (UnitDropdownItem.oz.toString(), S.of(context).ozUnit),
     ];
   }
 
-  List<DropdownMenuItem<String>> _getLiquidUnitDropdownItems(
-    BuildContext context,
-  ) {
+  List<(String, String)> _liquidUnitOptions(BuildContext context) {
     // Liquids can be weighed or measured: g, ml and L are separate
     // options (1 L = 1000 ml at density ~1), never a combined ml/L.
     // g only for a known liquid — an unknown food already gets g
-    // from the solid list and a duplicate value breaks the dropdown.
+    // from the solid list and a duplicate value breaks the selector.
     return [
       if (widget.product.isLiquid && !widget.product.isSolid)
-        DropdownMenuItem(
-          value: UnitDropdownItem.g.toString(),
-          child: Text(
-            S.of(context).gramUnit,
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-          ),
-        ),
-      DropdownMenuItem(
-        value: UnitDropdownItem.ml.toString(),
-        child: Text(
-          S.of(context).milliliterUnit,
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-        ),
-      ),
-      DropdownMenuItem(
-        value: UnitDropdownItem.l.toString(),
-        child: Text(
-          S.of(context).literUnit,
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-        ),
-      ),
-      DropdownMenuItem(
-        value: UnitDropdownItem.flOz.toString(),
-        child: Text(
-          S.of(context).flOzUnit,
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-        ),
-      ),
-    ];
-  }
-
-  List<DropdownMenuItem<String>> _getOtherDropdownItems(BuildContext context) {
-    return [
-      DropdownMenuItem(
-        value: UnitDropdownItem.gml.toString(),
-        child: Text(
-          "${S.of(context).notAvailableLabel} (${S.of(context).gramMilliliterUnit})",
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-        ),
-      ),
+        (UnitDropdownItem.g.toString(), S.of(context).gramUnit),
+      (UnitDropdownItem.ml.toString(), S.of(context).milliliterUnit),
+      (UnitDropdownItem.l.toString(), S.of(context).literUnit),
+      (UnitDropdownItem.flOz.toString(), S.of(context).flOzUnit),
     ];
   }
 }

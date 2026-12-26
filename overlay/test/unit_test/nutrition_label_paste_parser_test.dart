@@ -5,6 +5,7 @@ import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_pa
 void main() {
   supplementAndRestaurantTests();
   batch3Tests();
+  aiPortionEstimateTests();
   group('parseNutritionLabelPaste JSON', () {
     test('AI JSON with per100 nesting and code fence', () {
       final parsed = parseNutritionLabelPaste('''
@@ -47,7 +48,7 @@ void main() {
     });
   });
 
-  group('parseNutritionLabelPaste OCR text', () {
+  group('parseNutritionLabelPaste plain label text', () {
     test('Spanish EU label, per 100 ml, decimal commas', () {
       final parsed = parseNutritionLabelPaste('''
 Información nutricional
@@ -110,7 +111,7 @@ Sal 0,13 g
       expect(parsed.salt100, 0.5);
     });
 
-    test('iOS Shortcut OCR mineral water, mg/L, scrambled lines', () {
+    test('plain-text mineral water, mg/L, scrambled lines', () {
       // Real sample pasted by the user 2026-12-20: leader dots,
       // bullets, decimal commas, calcium value on the line before
       // its name, truncated "(mg/" header.
@@ -209,7 +210,7 @@ Sodio (Na)... …10.07
 
 void supplementAndRestaurantTests() {
   group('supplement label tolerant parsing', () {
-    test('Italian D3+K2 garbled OCR, per-tablet dose', () {
+    test('Italian D3+K2 garbled plain text, per-tablet dose', () {
       final parsed = parseNutritionLabelPaste('''
 Integratore alimentare
 Dose giornaliera: 1 Compressa
@@ -308,6 +309,12 @@ Vitamina D2 (ergocalciferol) 25 µg
       );
       expect(parsed.estimated, isTrue);
       expect(parsed.servingGrams, 300);
+      // Reference range = sum of item ranges; breakdown lines feed
+      // the portion confirmation dialog (no auto-fill).
+      expect(parsed.servingRangeLow, 260);
+      expect(parsed.servingRangeHigh, 340);
+      expect(parsed.portionItemLines, hasLength(2));
+      expect(parsed.portionItemLines.first, contains('米饭'));
       expect(parsed.energyKcal100, closeTo(140, 0.01));
       expect(parsed.proteins100, closeTo(6, 0.01));
     });
@@ -315,7 +322,7 @@ Vitamina D2 (ergocalciferol) 25 µg
 }
 
 void batch3Tests() {
-  group('parent/sub-row OCR shuffle (carbs vs sugars)', () {
+  group('parent/sub-row column shuffle (carbs vs sugars)', () {
     test('sample: sub-row label line, loose value belongs to carbs', () {
       final parsed = parseNutritionLabelPaste('''
 Valores medios por 100 g
@@ -449,6 +456,74 @@ Grasas 0 g
         '{"perDose":true,"per100":{"carbohydrates":150}}',
       );
       expect(dose.warnings.join(), isNot(contains('合理性拦截')));
+    });
+  });
+}
+
+void aiPortionEstimateTests() {
+  group('AI portion estimate (label step 2 / restaurant same method)', () {
+    test('prompt asks photo + single value + range, no auto-fill', () {
+      final prompt = portionEstimateAiPrompt('Gemini', foodName: '沙丁鱼');
+      expect(prompt, contains('食物照片'));
+      expect(prompt, contains('沙丁鱼'));
+      expect(prompt, contains('portionGrams'));
+      expect(prompt, contains('portionRangeGrams'));
+      expect(prompt, contains('弹窗确认实际份量'));
+      expect(prompt, contains('不会自动填入'));
+    });
+
+    test('JSON single value + range parses, plausible', () {
+      final estimate = parseAiPortionEstimate(
+        '{"estimated":true,"portionGrams":250,'
+        '"portionRangeGrams":[200,300],"unit":"g"}',
+      );
+      expect(estimate.grams, 250);
+      expect(estimate.rangeLow, 200);
+      expect(estimate.rangeHigh, 300);
+      expect(estimate.unit, 'g');
+      expect(estimate.inPlausibleRange, isTrue);
+    });
+
+    test('restaurant items-only JSON sums grams, range and lines', () {
+      final estimate = parseAiPortionEstimate(
+        '{"estimated":true,"items":['
+        '{"name":"米饭","grams":200,"gramsRange":[180,220]},'
+        '{"name":"鸡蛋","grams":100,"gramsRange":[80,120]}]}',
+      );
+      expect(estimate.grams, 300);
+      expect(estimate.rangeLow, 260);
+      expect(estimate.rangeHigh, 340);
+      expect(estimate.itemLines, hasLength(2));
+    });
+
+    test('implausible values parse but get no one-tap agree', () {
+      for (final grams in [0, 0.5, 3001, 5000]) {
+        final estimate = parseAiPortionEstimate(
+          '{"portionGrams":$grams,"unit":"g"}',
+        );
+        expect(estimate.hasValue, isTrue, reason: '$grams');
+        expect(estimate.inPlausibleRange, isFalse, reason: '$grams');
+      }
+      for (final grams in [1, 3000]) {
+        final estimate = parseAiPortionEstimate(
+          '{"portionGrams":$grams,"unit":"g"}',
+        );
+        expect(estimate.inPlausibleRange, isTrue, reason: '$grams');
+      }
+    });
+
+    test('bare text fallback: single and range', () {
+      expect(parseAiPortionEstimate('约250g').grams, 250);
+      final range = parseAiPortionEstimate('大概 200–300g');
+      expect(range.grams, 250);
+      expect(range.rangeLow, 200);
+      expect(range.rangeHigh, 300);
+    });
+
+    test('non-JSON / empty paste yields no value, never throws', () {
+      expect(parseAiPortionEstimate('').hasValue, isFalse);
+      expect(parseAiPortionEstimate('看不清').hasValue, isFalse);
+      expect(parseAiPortionEstimate('{"foo":1}').hasValue, isFalse);
     });
   });
 }

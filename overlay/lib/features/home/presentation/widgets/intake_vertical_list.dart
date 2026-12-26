@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/presentation/widgets/copy_to_profile_sheet
 import 'package:opennutritracker/core/presentation/widgets/delete_all_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/intake_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/placeholder_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
 import 'package:opennutritracker/core/presentation/widgets/share_qr_dialog.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -25,6 +26,7 @@ import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.da
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_sort_type.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/drag_drop_signal.dart';
 import 'package:opennutritracker/features/home/domain/entity/shared_meal_payload.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/screens/import_meal_scanner_screen.dart';
@@ -107,6 +109,34 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
   late MealDetailBloc _mealDetailBloc;
   late HomeBloc _homeBloc;
 
+  /// Whole-section drop zone (header + entries + add row; the
+  /// copy-yesterday row lives outside this widget and is never a
+  /// target). Crossing the signal line ~1/3 down the section ticks
+  /// once and highlights the section — the highlight is the signal
+  /// on web, where vibration is unavailable (GY 2026-12-26).
+  final _dropSignal = DropLineSignal();
+  final _sectionKey = GlobalKey();
+
+  void _onDragMove(DragTargetDetails<IntakeEntity> details) {
+    final box =
+        _sectionKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || box.size.height <= 0) return;
+    final local = box.globalToLocal(details.offset);
+    if (_dropSignal.update(local.dy / box.size.height)) {
+      ThrottledHaptics.tryFire();
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _resetDropSignal() {
+    if (!_dropSignal.signaled) {
+      _dropSignal.reset();
+      return;
+    }
+    _dropSignal.reset();
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     _mealDetailBloc = locator<MealDetailBloc>();
@@ -175,8 +205,36 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     final accent = Theme.of(context).colorScheme.primary;
     final textTheme = Theme.of(context).textTheme;
-    return Column(
-      children: [
+    return DragTarget<IntakeEntity>(
+      onMove: _onDragMove,
+      onLeave: (_) => _resetDropSignal(),
+      onAcceptWithDetails: (details) {
+        _resetDropSignal();
+        // Dropped back on its own meal: no move, no duplicate, the
+        // entry simply stays where it was (no in-meal reordering).
+        if (details.data.type == widget.addMealType.getIntakeType()) {
+          return;
+        }
+        _onItemDropped(details.data);
+      },
+      builder: (context, candidateData, rejectedData) {
+        final signaled = _dropSignal.signaled;
+        return AnimatedContainer(
+          key: _sectionKey,
+          duration: const Duration(milliseconds: 120),
+          margin: const EdgeInsets.symmetric(horizontal: Dimens.spacing8),
+          decoration: BoxDecoration(
+            color: signaled
+                ? accent.withValues(alpha: 0.06)
+                : Colors.transparent,
+            border: Border.all(
+              color: signaled ? accent : Colors.transparent,
+              width: 2,
+            ),
+            borderRadius: Dimens.borderRadiusM,
+          ),
+          child: Column(
+            children: [
         Container(
           padding: const EdgeInsets.fromLTRB(
             Dimens.spacing16,
@@ -350,18 +408,14 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
             ],
           ),
         ),
-        DragTarget<IntakeEntity>(
-          onAcceptWithDetails: (intake) {
-            _onItemDropped(intake.data);
-          },
-          builder: (context, candidateData, rejectedData) {
-            return Column(
-              children: [
-                for (final intakeEntity in widget.intakeList)
+              for (final intakeEntity in widget.intakeList)
                   LongPressDraggable<IntakeEntity>(
                     key: ValueKey(intakeEntity.id),
                     data: intakeEntity,
-                    onDragStarted: () => widget.onItemDragCallback?.call(true),
+                    onDragStarted: () {
+                      ThrottledHaptics.tryFire();
+                      widget.onItemDragCallback?.call(true);
+                    },
                     onDragEnd: (_) => widget.onItemDragCallback?.call(false),
                     feedback: Material(
                       color: Colors.transparent,
@@ -436,18 +490,17 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                       sortType: widget.sortType,
                     ),
                   ),
-                PlaceholderCard(
-                  day: widget.day,
-                  onTap: () => _onPlaceholderCardTapped(context),
-                  firstListElement: true,
-                  semanticIdentifier: 'add-meal-placeholder',
-                  label: S.of(context).addToSectionLabel(widget.title),
-                ),
-              ],
-            );
-          },
-        ),
-      ],
+              PlaceholderCard(
+                day: widget.day,
+                onTap: () => _onPlaceholderCardTapped(context),
+                firstListElement: true,
+                semanticIdentifier: 'add-meal-placeholder',
+                label: S.of(context).addToSectionLabel(widget.title),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 

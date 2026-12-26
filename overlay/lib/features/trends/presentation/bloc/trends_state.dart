@@ -49,18 +49,18 @@ class TrendsLoaded extends TrendsState {
 
   @override
   List<Object?> get props => [
-    rangeDays,
-    windowDays,
-    days,
-    priorWeek,
-    weight,
-    bodyWeightUnit,
-    targetWeightKg,
-    waterByDay,
-    waterGoalMl,
-    usesImperialFoodUnits,
-    energyCompositionByDay,
-  ];
+        rangeDays,
+        windowDays,
+        days,
+        priorWeek,
+        weight,
+        bodyWeightUnit,
+        targetWeightKg,
+        waterByDay,
+        waterGoalMl,
+        usesImperialFoodUnits,
+        energyCompositionByDay,
+      ];
 }
 
 class TrendsFailed extends TrendsState {

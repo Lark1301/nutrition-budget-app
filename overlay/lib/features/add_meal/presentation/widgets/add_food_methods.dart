@@ -17,7 +17,7 @@ class AddFoodMethodTiles extends StatelessWidget {
   final VoidCallback onSnapMealPressed;
   final VoidCallback onDescribePressed;
 
-  /// Paste a nutrition label (Shortcut OCR text or AI JSON). Rendered
+  /// Paste a nutrition label (AI JSON from a label photo). Rendered
   /// as a full-width button under the tiles when provided.
   final VoidCallback? onPasteLabelPressed;
 
@@ -49,8 +49,8 @@ class AddFoodMethodTiles extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Free paste channel first: on-device Shortcut OCR or an AI
-        // app's JSON, no API key and no cost. The key-based photo /
+        // Free paste channel first: JSON from the user's own AI app,
+        // no API key and no cost. The key-based photo /
         // describe tiles below are the optional enhancement.
         if (onPasteLabelPressed != null) ...[
           Semantics(
@@ -58,7 +58,7 @@ class AddFoodMethodTiles extends StatelessWidget {
             child: FilledButton.icon(
               onPressed: onPasteLabelPressed,
               icon: const Icon(Icons.content_paste_rounded),
-              label: const Text('免费粘贴解析（标签 OCR / AI JSON / 餐厅估算）'),
+              label: const Text('免费粘贴解析（AI 标签 / 估分量 / 餐厅估算）'),
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: Dimens.spacing12),
               ),

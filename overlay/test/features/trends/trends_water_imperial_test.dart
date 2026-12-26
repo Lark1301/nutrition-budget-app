@@ -97,18 +97,19 @@ Future<void> _pump(WidgetTester tester, {required bool imperial}) async {
   await tester.pump();
 }
 
-/// The water card's chart is the only one with today's water as its last
-/// spot.
-LineChart _waterChart(WidgetTester tester, double todayY) => tester
-    .widgetList<LineChart>(find.byType(LineChart))
+/// The water card's chart is the only bar chart with today's water as
+/// its last bar (GY 2026-12-26 batch A: bars, no line charts).
+BarChart _waterChart(WidgetTester tester, double todayY) => tester
+    .widgetList<BarChart>(find.byType(BarChart))
     .firstWhere(
-      (c) => (c.data.lineBarsData.first.spots.last.y - todayY).abs() < 0.001,
+      (c) =>
+          (c.data.barGroups.last.barRods.single.toY - todayY).abs() < 0.001,
     );
 
 void main() {
   tearDown(() async => locator.reset());
 
-  testWidgets('imperial: header, points and goal line are in fl oz', (
+  testWidgets('imperial: header, bars and goal line are in fl oz', (
     tester,
   ) async {
     await _pump(tester, imperial: true);
@@ -123,7 +124,7 @@ void main() {
     );
   });
 
-  testWidgets('metric: header, points and goal line stay in ml', (
+  testWidgets('metric: header, bars and goal line stay in ml', (
     tester,
   ) async {
     await _pump(tester, imperial: false);

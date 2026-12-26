@@ -4,8 +4,9 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 
 /// Parsing of a pasted nutrition label: either the JSON an external AI
-/// returned for a label photo, or plain OCR text (e.g. from an iOS
-/// Shortcut running on-device text extraction). Everything is normalised
+/// returned for a label photo, or plain label text pasted as-is
+/// (tolerated as a fallback when the AI reply is not clean JSON).
+/// Everything is normalised
 /// to per-100 g / per-100 ml, which is what [MealNutrimentsEntity] stores.
 ///
 /// The parser is deliberately tolerant: code fences around JSON, nested
@@ -57,7 +58,243 @@ String restaurantMealAiPrompt(String provider) =>
     '"per100":{"energyKcal":每100g能量,"fat":脂肪g,"carbohydrates":碳水g,"protein":蛋白质g,"fiber":纤维g,"salt":盐g}}],'
     '"per100":{"energyKcal":整盘每100g能量,"fat":脂肪g,"saturatedFat":饱和脂肪g,"carbohydrates":碳水g,'
     '"sugars":糖g,"fiber":纤维g,"protein":蛋白质g,"salt":盐g,"sodiumMg":钠mg}}。'
-    '看不清的字段填 null，不要编造精确值；我会在录入前亲自确认实际份量（吃了多少克）再入账。';
+    '看不清的字段填 null，不要编造精确值；我会在录入前弹窗确认实际份量（吃了多少克）再入账，估算份量不会自动填入。';
+
+/// Portion-estimate prompt (step 2 of the label flow, same method as
+/// the restaurant plate): the user sends a food photo plus this prompt
+/// to an AI they chose, copies the JSON back, and the app parses it
+/// into an [AiPortionEstimate]. The estimate is only ever shown in a
+/// confirmation dialog — never auto-filled into the portion field.
+String portionEstimateAiPrompt(
+  String provider, {
+  String? foodName,
+  String unit = 'g',
+}) =>
+    '请看我接下来发的这张食物照片'
+    '${foodName == null || foodName.trim().isEmpty ? '' : '（食物是「${foodName.trim()}」）'}'
+    '，以筷子/手/餐盘直径/包装大小等参照物，估算我实际要吃的这一份份量。'
+    '这是估算，不要装作精确。只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块，字段固定为：'
+    '{"estimated":true,"portionGrams":单值估计,"portionRangeGrams":[下限,上限],"unit":"$unit"}。'
+    'portionGrams 只写数字（单位 $unit，不要带单位文字）；看不清就把区间放宽，不要编造精确值。'
+    '我会在录入前弹窗确认实际份量再入账，估算不会自动填入。';
+
+/// An AI portion estimate parsed from a pasted reply: one suggested
+/// value plus an optional reference range and, for a whole plate, the
+/// per-item breakdown lines. It carries no authority by itself — the
+/// UI shows it in a dialog and only a user-confirmed (or hand-typed)
+/// value ever reaches the portion field, where it counts as the
+/// user's own reported amount.
+class AiPortionEstimate {
+  /// Suggested single value in g (or ml for liquids), null when the
+  /// paste carried no usable number.
+  final double? grams;
+  final double? rangeLow;
+  final double? rangeHigh;
+
+  /// 'g' or 'ml' when the reply said which, else null.
+  final String? unit;
+
+  /// Whole-plate breakdown lines ("米饭 约200g（180–220g）"), empty
+  /// for a single-food estimate.
+  final List<String> itemLines;
+
+  const AiPortionEstimate({
+    this.grams,
+    this.rangeLow,
+    this.rangeHigh,
+    this.unit,
+    this.itemLines = const [],
+  });
+
+  bool get hasValue => grams != null;
+
+  /// One-tap "agree and fill" is only offered inside this range;
+  /// outside it the dialog asks for a hand-typed value instead.
+  bool get inPlausibleRange =>
+      grams != null && grams! >= 1 && grams! <= 3000;
+}
+
+/// Parse a pasted portion-estimate reply. Accepts the JSON shape from
+/// [portionEstimateAiPrompt], the restaurant shape (servingGrams /
+/// items with grams + gramsRange), and a bare "约250g" / "200–300g"
+/// text fallback. Never throws.
+AiPortionEstimate parseAiPortionEstimate(String input) {
+  final trimmed = input.trim();
+  if (trimmed.isEmpty) return const AiPortionEstimate();
+  final flat = _tryExtractJson(trimmed);
+  if (flat == null) {
+    final range = RegExp(
+      r'(\d+(?:[.,]\d+)?)\s*[-–~～]\s*(\d+(?:[.,]\d+)?)\s*(g|ml|克|毫升)',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (range != null) {
+      final low = _toDouble(range.group(1));
+      final high = _toDouble(range.group(2));
+      return AiPortionEstimate(
+        grams: (low != null && high != null) ? (low + high) / 2 : null,
+        rangeLow: low,
+        rangeHigh: high,
+        unit: _portionUnit(range.group(3)),
+      );
+    }
+    final single = RegExp(
+      r'(\d+(?:[.,]\d+)?)\s*(g|ml|克|毫升)',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (single != null) {
+      return AiPortionEstimate(
+        grams: _toDouble(single.group(1)),
+        unit: _portionUnit(single.group(2)),
+      );
+    }
+    return const AiPortionEstimate();
+  }
+  double? grams;
+  for (final key in const [
+    'portionGrams',
+    'servingGrams',
+    'totalGrams',
+    'grams',
+    'portion',
+    'amountGrams',
+    '份量克重',
+    '估算克重',
+    '克重',
+    '份量',
+  ]) {
+    grams = _toDouble(flat[_normKey(key)]);
+    if (grams != null) break;
+  }
+  var (rangeLow, rangeHigh) = _portionRangeFromFlat(flat);
+  final itemLines = _portionItemLines(flat);
+  if (grams == null && itemLines.isNotEmpty) {
+    // Items-only reply: the plate total is the sum of the items, and
+    // the reference range is the sum of the item ranges.
+    var total = 0.0;
+    var low = 0.0;
+    var high = 0.0;
+    var sawRange = false;
+    for (final item in _portionItems(flat)) {
+      final itemGrams = _toDouble(item['grams']);
+      if (itemGrams == null || itemGrams <= 0) continue;
+      total += itemGrams;
+      final (itemLow, itemHigh) = _portionRangeValue(item['gramsRange']);
+      if (itemLow != null && itemHigh != null) {
+        sawRange = true;
+        low += itemLow;
+        high += itemHigh;
+      } else {
+        low += itemGrams;
+        high += itemGrams;
+      }
+    }
+    if (total > 0) {
+      grams = total;
+      if (sawRange && rangeLow == null) {
+        rangeLow = low;
+        rangeHigh = high;
+      }
+    }
+  }
+  final unitRaw = flat[_normKey('unit')]?.toString();
+  return AiPortionEstimate(
+    grams: grams,
+    rangeLow: rangeLow,
+    rangeHigh: rangeHigh,
+    unit: _portionUnit(unitRaw),
+    itemLines: itemLines,
+  );
+}
+
+String? _portionUnit(String? raw) {
+  final unit = raw?.trim().toLowerCase();
+  if (unit == null || unit.isEmpty) return null;
+  if (unit == 'ml' || unit == 'l' || unit == '毫升') return 'ml';
+  if (unit == 'g' || unit == '克') return 'g';
+  return null;
+}
+
+/// [low, high] from a range value: a two-element list or a
+/// "200-300" string; (null, null) when absent or unusable.
+(double?, double?) _portionRangeValue(Object? raw) {
+  double? low;
+  double? high;
+  if (raw is List && raw.length >= 2) {
+    low = _toDouble(raw[0]);
+    high = _toDouble(raw[1]);
+  } else if (raw is String) {
+    final match = RegExp(
+      r'(\d+(?:[.,]\d+)?)\s*[-–~～]\s*(\d+(?:[.,]\d+)?)',
+    ).firstMatch(raw);
+    if (match != null) {
+      low = _toDouble(match.group(1));
+      high = _toDouble(match.group(2));
+    }
+  }
+  if (low == null || high == null || low <= 0 || high < low) {
+    return (null, null);
+  }
+  return (low, high);
+}
+
+(double?, double?) _portionRangeFromFlat(Map<String, Object?> flat) {
+  for (final key in const [
+    'portionRangeGrams',
+    'gramsRange',
+    'rangeGrams',
+    'portionRange',
+    'range',
+    '区间',
+  ]) {
+    final (low, high) = _portionRangeValue(flat[_normKey(key)]);
+    if (low != null) return (low, high);
+  }
+  // Items-only plate: reference range is the sum of the item ranges
+  // (items without a range contribute their single value to both).
+  var low = 0.0;
+  var high = 0.0;
+  var sawRange = false;
+  for (final item in _portionItems(flat)) {
+    final grams = _toDouble(item['grams']);
+    if (grams == null || grams <= 0) continue;
+    final (itemLow, itemHigh) = _portionRangeValue(item['gramsRange']);
+    if (itemLow != null && itemHigh != null) {
+      sawRange = true;
+      low += itemLow;
+      high += itemHigh;
+    } else {
+      low += grams;
+      high += grams;
+    }
+  }
+  return sawRange ? (low, high) : (null, null);
+}
+
+List<Map> _portionItems(Map<String, Object?> flat) {
+  final raw = flat[_normKey('items')];
+  if (raw is! List) return const [];
+  return raw.whereType<Map>().toList();
+}
+
+/// Display lines for a whole-plate item breakdown, shared by the
+/// portion dialog in both the label step-2 and restaurant flows.
+List<String> _portionItemLines(Map<String, Object?> flat) {
+  final lines = <String>[];
+  for (final item in _portionItems(flat)) {
+    final grams = _toDouble(item['grams']);
+    if (grams == null || grams <= 0) continue;
+    final name = item['name']?.toString().trim();
+    final (low, high) = _portionRangeValue(item['gramsRange']);
+    final rangeText = (low != null && high != null)
+        ? '（${low.toStringAsFixed(0)}–${high.toStringAsFixed(0)}g）'
+        : '';
+    lines.add(
+      '${name == null || name.isEmpty ? '食材' : name} '
+      '约${grams.toStringAsFixed(0)}g$rangeText',
+    );
+  }
+  return lines;
+}
 
 /// True for plain water products (Agua Auchan, mineral water, 矿泉水…),
 /// whose macros are genuinely 0 even when the database record omits them.
@@ -134,8 +371,17 @@ class ParsedNutritionLabel {
   /// counted as measured.
   final Set<String> estimatedNutrientIds;
 
-  /// Estimated total grams of the serving/plate, when known.
+  /// Estimated total grams of the serving/plate, when known. This is
+  /// an AI estimate only: the UI must show it in the confirmation
+  /// dialog and never auto-fill the portion field from it.
   final double? servingGrams;
+
+  /// Reference range for [servingGrams], when the reply gave one.
+  final double? servingRangeLow;
+  final double? servingRangeHigh;
+
+  /// Whole-plate item breakdown lines for the confirmation dialog.
+  final List<String> portionItemLines;
 
   /// Human-readable notes (scaling applied, fields not found…).
   final List<String> warnings;
@@ -174,6 +420,9 @@ class ParsedNutritionLabel {
     this.estimated = false,
     this.estimatedNutrientIds = const {},
     this.servingGrams,
+    this.servingRangeLow,
+    this.servingRangeHigh,
+    this.portionItemLines = const [],
     this.warnings = const [],
   });
 
@@ -571,11 +820,20 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     estimatedNutrientIds: estimatedAll && declaredEstimated.isEmpty
         ? _allPresentNutrientIds(flat, extra)
         : declaredEstimated,
-    servingGrams: num(['servingGrams', 'totalGrams', 'grams', '整盘克重']),
+    servingGrams: num([
+      'portionGrams',
+      'servingGrams',
+      'totalGrams',
+      'grams',
+      '整盘克重',
+    ]),
+    servingRangeLow: _portionRangeFromFlat(flat).$1,
+    servingRangeHigh: _portionRangeFromFlat(flat).$2,
+    portionItemLines: _portionItemLines(flat),
     warnings: [
       if (_truthy(flat[_normKey('perDose')])) '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
       if (_truthy(flat[_normKey('estimated')]))
-        '餐厅模式估算：全部数值为估算，请确认实际份量（克重）后再保存',
+        '餐厅模式估算：全部营养数值为估算；份量经弹窗确认或手动填入后再保存',
       ..._plausibilityWarnings({
         'carbohydrates': carbohydrates,
         'sugars': sugars,
@@ -593,7 +851,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
 }
 
 /// Gram-valued macros (plus alcohol) that can never exceed 100 g in
-/// 100 g/ml of food. A value above that is an OCR/AI misread (the
+/// 100 g/ml of food. A value above that is a misread (the
 /// classic sample read 906 g); flag it loudly so the confirmation
 /// screen blocks saving until the user checks the label. Per-dose
 /// (per-tablet) values are exempt: their basis is not per-100.
@@ -973,7 +1231,7 @@ const _textLabels = <String, List<String>>{
 /// budget nutrientId -> aliases (Chinese / English / Spanish /
 /// Italian). Longest/most specific forms first; the scan matches whole
 /// aliases and pairs each with its nearest number+unit, so a value on
-/// the line before or after its name (OCR column shuffle) still lands
+/// the line before or after its name (column shuffle in pasted text) still lands
 /// on the right nutrient. This is one generic mechanism, not a patch
 /// per label.
 const _supplementAliases = <String, List<String>>{
@@ -1164,7 +1422,7 @@ class _NumberToken {
 /// Pair nutrient aliases with their nearest number in [lower] (already
 /// lower-cased paste text). Returns nutrientId -> canonical-unit value.
 ///
-/// Rules that keep OCR shuffles honest:
+/// Rules that keep column shuffles honest:
 ///  * a number with an explicit unit (µg/mcg/mg/g/IU/UI) beats a bare
 ///    number, and a µg value beats the parenthetical IU restatement;
 ///  * percentages (NRV %) are never taken as amounts;
@@ -1291,14 +1549,14 @@ Map<String, double> _scanSupplementNutrients(String lower) {
       var score = distance.toDouble();
       // A value before the alias across a list separator belongs to
       // the previous item in a dense comma list; across a line break
-      // it is the OCR column shuffle and stays claimable.
+      // it is the column shuffle and stays claimable.
       if (token.end <= alias.$1 &&
           RegExp(r'[,，;；、]').hasMatch(text.substring(token.end, alias.$1))) {
         score += 20;
       }
       if (token.unit == null) score += 40;
       if (token.unit == 'iu' || token.unit == 'ui') score += 6;
-      // A value on a neighbouring line is the classic OCR shuffle;
+      // A value on a neighbouring line is the classic column shuffle;
       // allow it, but prefer same-line pairings.
       final between = text.substring(
         alias.$2 <= token.start ? alias.$2 : token.end,
@@ -1481,7 +1739,7 @@ ParsedNutritionLabel _parseText(String input) {
   // 371/88; conversion is a display/storage concern when only one
   // unit was given (see [ParsedNutritionLabel.energyKcal100]).
 
-  // OCR of mineral-water labels is messy: leader dots, bullets and
+  // Pasted mineral-water labels are messy: leader dots, bullets and
   // ellipses between name and value ("Magnesio (Mg) • …17,7",
   // "Cloruros (Cl) . .29,2"), and the value sometimes lands alone on
   // the line before or after its name ("68.1\nCalcio (Ca).").
@@ -1500,7 +1758,7 @@ ParsedNutritionLabel _parseText(String input) {
   }
 
   // Parent/sub-row structure of EU labels: sugars is a sub-row of
-  // carbohydrates, saturated/trans fat of fat. OCR column shuffles
+  // carbohydrates, saturated/trans fat of fat. Column shuffles
   // can drop the parent value onto the line after the sub-row label
   // ("Hidratos de carbono / de los cuales azúcares / 3.0g" — the 3.0
   // is the carbohydrates, not the sugars). Generic rule, no
@@ -1576,7 +1834,7 @@ ParsedNutritionLabel _parseText(String input) {
         _convertUnit(value.$1, value.$2, nutrientId);
     for (final label in _textLabels[key]!) {
       // Number (or "trazas") right after the label, allowing :, =, <, ~,
-      // leader dots/bullets, "de los cuales" remnants and OCR spacing.
+      // leader dots/bullets, "de los cuales" remnants and loose spacing.
       // The lookahead stops plain "grasas" from stealing the
       // saturated-fat value, and "sal" from matching inside other words.
       // Separators only between label and number, so a missing value
@@ -1682,7 +1940,7 @@ ParsedNutritionLabel _parseText(String input) {
   };
 
   // Supplement scan: multilingual names paired with their nearest
-  // number+unit (handles µg/mcg/IU/UI and OCR line shuffles). Split
+  // number+unit (handles µg/mcg/IU/UI and line shuffles). Split
   // forms (K1/K2, D2/D3) and nutrients without a dedicated field ride
   // extraNutrients100; generic D/C fill their dedicated fields.
   final scanned = _scanSupplementNutrients(lower);
@@ -1750,7 +2008,7 @@ ParsedNutritionLabel _parseText(String input) {
     }
   }
 
-  // Mineral-water composition is per litre (mg/L, sometimes OCR'd as
+  // Mineral-water composition is per litre (mg/L, sometimes pasted as
   // a truncated "(mg/"); storage is per 100 ml, so divide by 10.
   final perLitre = RegExp(
     r'mg\s*/\s*l\b|mg\s*/\s*\)|composici[oó]n qu[ií]mica|por litro|每升',

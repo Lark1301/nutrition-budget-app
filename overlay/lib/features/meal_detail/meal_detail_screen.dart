@@ -195,7 +195,10 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
           _initialUnit = isEggPiece
               ? UnitDropdownItem.piece.toString()
               : UnitDropdownItem.serving.toString();
-        } else if (meal.isLiquid) {
+        } else if (meal.isLiquid ||
+            isLiquidFoodName(meal.name, meal.brands)) {
+          // Gram-based liquids default to ml (audit item six), the
+          // same unit home/diary/contribution show for the record.
           _initialUnit = _usesImperialUnits
               ? UnitDropdownItem.flOz.toString()
               : UnitDropdownItem.ml.toString();

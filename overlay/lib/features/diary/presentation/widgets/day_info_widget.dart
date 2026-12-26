@@ -7,7 +7,6 @@ import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/activity_vertial_list.dart';
 import 'package:opennutritracker/core/presentation/widgets/copy_or_delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/macro_nutriments_widget.dart';
-import 'package:opennutritracker/core/presentation/widgets/copy_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/empty_hint.dart';
 import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
@@ -17,6 +16,7 @@ import 'package:opennutritracker/core/utils/custom_icons.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/budget_level_panel.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/daily_nutrient_panel.dart';
@@ -93,6 +93,12 @@ class DayInfoWidget extends StatefulWidget {
     bool usesImperialUnits,
   )?
   onEditIntake;
+
+  /// Long-press drag state of a food entry (GY 2026-12-26): long press
+  /// no longer opens a delete dialog in the diary — it starts a drag
+  /// to another meal or to the bottom trash bar, which the diary page
+  /// shows while this reports true.
+  final ValueChanged<bool>? onIntakeDragChanged;
   final Function(BuildContext context, UserActivityEntity activity)?
   onEditActivity;
 
@@ -117,6 +123,7 @@ class DayInfoWidget extends StatefulWidget {
     required this.onCopyActivity,
     this.onEditIntake,
     this.onEditActivity,
+    this.onIntakeDragChanged,
     this.breakfastKcalTarget = 0,
     this.lunchKcalTarget = 0,
     this.dinnerKcalTarget = 0,
@@ -343,7 +350,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.breakfastIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
-                  onItemLongPressedCallback: onIntakeItemLongPressed,
+                  onItemDragCallback: widget.onIntakeDragChanged,
                   onItemTappedCallback: widget.onEditIntake,
                   onCopyIntakeCallback: _showsCurrentDay
                       ? null
@@ -373,7 +380,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.lunchIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
-                  onItemLongPressedCallback: onIntakeItemLongPressed,
+                  onItemDragCallback: widget.onIntakeDragChanged,
                   onItemTappedCallback: widget.onEditIntake,
                   usesImperialUnits: widget.usesImperialUnits,
                   showMealMacros: widget.showMealMacros,
@@ -403,7 +410,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.dinnerIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
-                  onItemLongPressedCallback: onIntakeItemLongPressed,
+                  onItemDragCallback: widget.onIntakeDragChanged,
                   onItemTappedCallback: widget.onEditIntake,
                   onCopyIntakeCallback: _showsCurrentDay
                       ? null
@@ -432,7 +439,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.snackIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
-                  onItemLongPressedCallback: onIntakeItemLongPressed,
+                  onItemDragCallback: widget.onIntakeDragChanged,
                   onItemTappedCallback: widget.onEditIntake,
                   usesImperialUnits: widget.usesImperialUnits,
                   showMealMacros: widget.showMealMacros,
@@ -458,7 +465,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   widget.supplementIntake,
                 ),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
-                onItemLongPressedCallback: onIntakeItemLongPressed,
+                onItemDragCallback: widget.onIntakeDragChanged,
                 onItemTappedCallback: widget.onEditIntake,
                 usesImperialUnits: widget.usesImperialUnits,
                 showMealMacros: widget.showMealMacros,
@@ -631,14 +638,19 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 itemCount: yesterday.length,
                 itemBuilder: (context, index) {
                   final item = yesterday[index];
-                  final unit = item.unit.split('#').first;
                   return CheckboxListTile(
                     value: checked[index],
                     onChanged: (v) =>
                         setDialogState(() => checked[index] = v ?? false),
                     title: Text(item.meal.name ?? '（未命名食物）'),
                     subtitle: Text(
-                      '${item.amount == item.amount.roundToDouble() ? item.amount.toStringAsFixed(0) : item.amount}$unit',
+                      intakeAmountLabel(
+                        amount: item.amount,
+                        storedUnit: item.unit,
+                        mealUnit: item.meal.mealUnit,
+                        name: item.meal.name,
+                        brands: item.meal.brands,
+                      ),
                     ),
                   );
                 },
@@ -736,71 +748,6 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
       }
     } finally {
       if (mounted) setState(() => _copyingYesterday = false);
-    }
-  }
-
-  void showCopyOrDeleteIntakeDialog(
-    BuildContext context,
-    IntakeEntity intakeEntity,
-    DateTime day,
-  ) async {
-    final copyOrDelete = await showDialog<bool>(
-      context: context,
-      builder: (context) => const CopyOrDeleteDialog(),
-    );
-    if (context.mounted) {
-      if (copyOrDelete != null && !copyOrDelete) {
-        showDeleteIntakeDialog(context, intakeEntity, day);
-      } else if (copyOrDelete != null && copyOrDelete) {
-        showCopyDialog(context, intakeEntity);
-      }
-    }
-  }
-
-  void showCopyDialog(BuildContext context, IntakeEntity intakeEntity) async {
-    final defaultMealType = switch (intakeEntity.type) {
-      IntakeTypeEntity.breakfast => AddMealType.breakfastType,
-      IntakeTypeEntity.lunch => AddMealType.lunchType,
-      IntakeTypeEntity.dinner => AddMealType.dinnerType,
-      IntakeTypeEntity.snack => AddMealType.snackType,
-      IntakeTypeEntity.supplement => AddMealType.supplementType,
-    };
-
-    final copyDialog = CopyDialog(initialValue: defaultMealType);
-    final selectedMealType = await showDialog<AddMealType>(
-      context: context,
-      builder: (context) => copyDialog,
-    );
-    if (selectedMealType != null) {
-      widget.onCopyIntake(intakeEntity, null, selectedMealType);
-    }
-  }
-
-  void showDeleteIntakeDialog(
-    BuildContext context,
-    IntakeEntity intakeEntity,
-    DateTime day,
-  ) async {
-    final shouldDeleteIntake = await showDialog<bool>(
-      context: context,
-      builder: (context) => const DeleteDialog(),
-    );
-    // DeleteDialog: confirm pops true, cancel pops null (verified
-    // upstream); == true so a future false-on-cancel cannot delete.
-    if (shouldDeleteIntake == true) {
-      widget.onDeleteIntake(intakeEntity, day);
-    }
-  }
-
-  void onIntakeItemLongPressed(
-    BuildContext context,
-    IntakeEntity intakeEntity,
-  ) async {
-    final day = widget.selectedDay;
-    if (DateUtils.isSameDay(day, widget.currentDay)) {
-      showDeleteIntakeDialog(context, intakeEntity, day);
-    } else {
-      showCopyOrDeleteIntakeDialog(context, intakeEntity, day);
     }
   }
 

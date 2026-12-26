@@ -1061,7 +1061,7 @@ class _AiAssistDialogState extends State<AiAssistDialog> {
                           alignment: Alignment.centerLeft,
                           child: Text(
                             '先说清：不填也能用。添加页第一个按钮「免费粘贴解析」'
-                            '用快捷指令本机 OCR 或免费 AI 的 JSON，不花钱、不用密钥。'
+                            '照片+提示词发给你自选的免费 AI，复制 JSON 回来粘贴解析，不花钱、不用密钥。'
                             '这里的接口是可选增强，调用费用由你自己的账户承担。\n\n'
                             '第1步 选服务商：在下方选你已有账户的一家。\n'
                             '第2步 去拿密钥（在浏览器里打开对应控制台，登录后找 API Keys）：\n'

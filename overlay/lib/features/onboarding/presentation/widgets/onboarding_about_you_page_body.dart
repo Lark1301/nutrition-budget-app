@@ -55,9 +55,7 @@ class _OnboardingAboutYouPageBodyState
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_selectedDate != null && _dateInput.text.isEmpty) {
-      _dateInput.text = MaterialLocalizations.of(
-        context,
-      ).formatCompactDate(_selectedDate!);
+      _dateInput.text = _birthdayFieldText(_selectedDate!);
     }
   }
 
@@ -277,13 +275,23 @@ class _OnboardingAboutYouPageBodyState
       ),
     );
     if (pickedDate == null || !mounted) return;
-    final localizations = MaterialLocalizations.of(context);
-    final formattedDate = localizations.formatCompactDate(pickedDate);
     setState(() {
       _selectedDate = pickedDate;
-      _dateInput.text = formattedDate;
+      _dateInput.text = _birthdayFieldText(pickedDate);
       checkCorrectInput();
     });
+  }
+
+  /// Date + age in the field itself, matching the wheel dialog's
+  /// summary, so the chosen year can be sanity-checked at a glance.
+  /// Display only; the stored value stays the picked [DateTime].
+  String _birthdayFieldText(DateTime birthday) {
+    final date = MaterialLocalizations.of(
+      context,
+    ).formatCompactDate(birthday);
+    final age = ageOn(birthday);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    return isZh ? '$date · $age岁' : '$date · Age $age';
   }
 
   void checkCorrectInput() {

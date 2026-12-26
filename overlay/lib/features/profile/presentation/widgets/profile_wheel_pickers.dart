@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
 import 'package:opennutritracker/core/utils/bounds/validator.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -31,6 +34,15 @@ class _ValueWheelState extends State<ValueWheel> {
   late final FixedExtentScrollController _controller;
   late int _selected;
 
+  /// Centre-band flash on each detent: the visual signal where
+  /// vibration is unavailable (web / iOS Safari).
+  bool _flash = false;
+  Timer? _flashTimer;
+
+  /// Programmatic jumps (unit toggle, month-length change) must not
+  /// tick or re-report a value the caller already holds.
+  bool _suppressJumpEmit = false;
+
   int get _clampedInitial =>
       widget.initialIndex.clamp(0, widget.labels.length - 1);
 
@@ -50,18 +62,41 @@ class _ValueWheelState extends State<ValueWheel> {
     if (oldWidget.labels.length != widget.labels.length ||
         oldWidget.initialIndex != widget.initialIndex) {
       _selected = _clampedInitial;
+      _suppressJumpEmit = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _controller.hasClients) {
           _controller.jumpToItem(_selected);
         }
+        _suppressJumpEmit = false;
       });
     }
   }
 
   @override
   void dispose() {
+    _flashTimer?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onSelectedItemChanged(int index) {
+    if (_suppressJumpEmit) {
+      _selected = index;
+      return;
+    }
+    if (index == _selected) return;
+    setState(() {
+      _selected = index;
+      _flash = true;
+    });
+    _flashTimer?.cancel();
+    _flashTimer = Timer(const Duration(milliseconds: 140), () {
+      if (mounted) setState(() => _flash = false);
+    });
+    // One light tick per detent crossed, throttled (combination-lock
+    // feel, GY 2026-12-26); web gets the band flash instead.
+    ThrottledHaptics.tryFire();
+    widget.onChanged(index);
   }
 
   @override
@@ -74,13 +109,15 @@ class _ValueWheelState extends State<ValueWheel> {
       child: Stack(
         children: [
           Center(
-            child: Container(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
               height: 44,
               decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: 0.10),
+                color: scheme.primary.withValues(alpha: _flash ? 0.22 : 0.10),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: scheme.primary.withValues(alpha: 0.35),
+                  color: scheme.primary.withValues(alpha: _flash ? 0.8 : 0.35),
+                  width: _flash ? 1.6 : 1,
                 ),
               ),
             ),
@@ -90,24 +127,34 @@ class _ValueWheelState extends State<ValueWheel> {
             itemExtent: 44,
             physics: const FixedExtentScrollPhysics(),
             diameterRatio: 1.6,
-            onSelectedItemChanged: (index) {
-              setState(() => _selected = index);
-              widget.onChanged(index);
-            },
+            onSelectedItemChanged: _onSelectedItemChanged,
             childDelegate: ListWheelChildBuilderDelegate(
               childCount: widget.labels.length,
-              builder: (context, index) => Center(
-                child: Text(
-                  widget.labels[index],
-                  maxLines: 1,
-                  style: index == _selected
-                      ? text.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        )
-                      : text.titleMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+              // Visible items stay tappable, not scroll-only.
+              builder: (context, index) => GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (index != _selected) {
+                    _controller.animateToItem(
+                      index,
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                    );
+                  }
+                },
+                child: Center(
+                  child: Text(
+                    widget.labels[index],
+                    maxLines: 1,
+                    style: index == _selected
+                        ? text.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface,
+                          )
+                        : text.titleMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -126,6 +173,18 @@ int daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
 DateTime birthdayFromWheels(int year, int month, int day, {DateTime? now}) {
   final safeDay = day.clamp(1, daysInMonth(year, month));
   return ValueValidator.clampBirthday(DateTime(year, month, safeDay), now: now);
+}
+
+/// Whole years old on [now] (default today) for someone born on
+/// [birthday]; the birthday itself already counts.
+int ageOn(DateTime birthday, {DateTime? now}) {
+  final today = now ?? DateTime.now();
+  var age = today.year - birthday.year;
+  final birthdayThisYear = DateTime(today.year, birthday.month, birthday.day);
+  if (DateTime(today.year, today.month, today.day).isBefore(birthdayThisYear)) {
+    age--;
+  }
+  return age < 0 ? 0 : age;
 }
 
 /// Birthday picker with year / month / day wheels. Pops the picked
@@ -165,46 +224,67 @@ class _BirthdayWheelDialogState extends State<BirthdayWheelDialog> {
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final years = [for (var y = _firstYear; y <= _lastYear; y++) y];
     final dayCount = daysInMonth(_year, _month);
+    final picked = birthdayFromWheels(_year, _month, _day);
+    final age = ageOn(picked);
     return AlertDialog(
       title: Text(isZh ? '选择生日' : 'Select birthday'),
-      content: Row(
+      content: Column(
         mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Semantics(
-            identifier: 'birthday-wheel-year',
-            child: ValueWheel(
-              width: 92,
-              labels: [for (final y in years) '$y'],
-              initialIndex: _year - _firstYear,
-              onChanged: (i) => setState(() {
-                _year = years[i];
-                _day = _day.clamp(1, daysInMonth(_year, _month));
-              }),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+            Semantics(
+              identifier: 'birthday-wheel-year',
+              child: ValueWheel(
+                width: 92,
+                labels: [for (final y in years) '$y'],
+                initialIndex: _year - _firstYear,
+                onChanged: (i) => setState(() {
+                  _year = years[i];
+                  _day = _day.clamp(1, daysInMonth(_year, _month));
+                }),
+              ),
             ),
-          ),
-          Semantics(
-            identifier: 'birthday-wheel-month',
-            child: ValueWheel(
-              width: 72,
-              labels: [for (var m = 1; m <= 12; m++) isZh ? '$m月' : '$m'],
-              initialIndex: _month - 1,
-              onChanged: (i) => setState(() {
-                _month = i + 1;
-                _day = _day.clamp(1, daysInMonth(_year, _month));
-              }),
+            Semantics(
+              identifier: 'birthday-wheel-month',
+              child: ValueWheel(
+                width: 72,
+                labels: [for (var m = 1; m <= 12; m++) isZh ? '$m月' : '$m'],
+                initialIndex: _month - 1,
+                onChanged: (i) => setState(() {
+                  _month = i + 1;
+                  _day = _day.clamp(1, daysInMonth(_year, _month));
+                }),
+              ),
             ),
+            Semantics(
+              identifier: 'birthday-wheel-day',
+              child: ValueWheel(
+                // Keyed by month length so a 31 -> 28 day switch rebuilds
+                // the wheel instead of leaving the selection past the end.
+                key: ValueKey('birthday-days-$dayCount'),
+                width: 72,
+                labels: [for (var d = 1; d <= dayCount; d++) isZh ? '$d日' : '$d'],
+                initialIndex: _day - 1,
+                onChanged: (i) => setState(() => _day = i + 1),
+              ),
+            ),
+            ],
           ),
+          const SizedBox(height: 8),
+          // Full date + age, so a wheel overshoot on the year is
+          // visible before confirming (age feeds the budget tables).
           Semantics(
-            identifier: 'birthday-wheel-day',
-            child: ValueWheel(
-              // Keyed by month length so a 31 -> 28 day switch rebuilds
-              // the wheel instead of leaving the selection past the end.
-              key: ValueKey('birthday-days-$dayCount'),
-              width: 72,
-              labels: [for (var d = 1; d <= dayCount; d++) isZh ? '$d日' : '$d'],
-              initialIndex: _day - 1,
-              onChanged: (i) => setState(() => _day = i + 1),
+            identifier: 'birthday-wheel-summary',
+            child: Text(
+              isZh
+                  ? '${picked.year}年${picked.month}月${picked.day}日 · $age岁'
+                  : '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')} · Age $age',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

@@ -28,9 +28,12 @@ import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 ///    known nutrients prefilled, missing macros editable, 0 allowed,
 ///    plain water defaults to 0). Saving stores a custom version under
 ///    the same barcode, so the next scan of that barcode uses it.
-///  * [initialMeal] null — paste OCR text (iOS Shortcut, on-device) or
-///    the JSON an external AI returned for a label photo, parse it into
-///    the same editable form, confirm, save as a custom food.
+///  * [initialMeal] null — paste the JSON an external AI returned for
+///    a label photo (step 1), parse it into the same editable form,
+///    optionally estimate the portion the same way (step 2, photo +
+///    prompt to the user's own AI, JSON back, confirmation dialog —
+///    never auto-filled), confirm, save as a custom food. Restaurant
+///    whole-plate mode uses the same photo + prompt + paste channel.
 ///
 /// With [fillOnly] the screen pops the built [MealEntity] instead of
 /// saving, so the edit-meal form can fill its fields from a paste.
@@ -65,6 +68,15 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   final _kcalController = TextEditingController();
   final _kjController = TextEditingController();
 
+  /// This serving's portion (g/ml), typed by hand or filled only
+  /// after the user agrees in the AI-estimate dialog. Empty means no
+  /// portion was confirmed; nothing is ever auto-filled here.
+  final _portionController = TextEditingController();
+  final _portionFocusNode = FocusNode();
+
+  /// Paste box for the step-2 portion-estimate JSON.
+  final _portionPasteController = TextEditingController();
+
   /// Per-100 nutrient fields other than energy: the full grouped
   /// catalog (macro / mineral / vitamin / other, K1/K2 and D2/D3
   /// separate), keyed by budget nutrientId.
@@ -82,9 +94,23 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   bool _perDose = false;
   String? _doseLabel;
 
-  /// Restaurant-mode estimate + estimated plate grams to confirm.
+  /// Restaurant-mode estimate: nutrient values are estimates. The
+  /// AI's plate/portion grams are kept only as a dialog reference
+  /// ([_aiPortionEstimate]) until the user confirms a portion.
   bool _estimated = false;
-  double? _servingGrams;
+  AiPortionEstimate? _aiPortionEstimate;
+
+  /// Where the portion value came from: 'aiConfirmed' (AI estimate
+  /// the user agreed to fill in) or 'manual' (hand-typed, including
+  /// editing an agreed value afterwards). Either way the portion is
+  /// the user's own reported amount and counts as measured; the
+  /// marker is kept for provenance (shown expandable in the form and
+  /// stored in the serving-size label), never as an estimate mark.
+  String? _portionSource;
+
+  /// True while the agree button writes the portion field, so the
+  /// manual-edit listener does not reclassify it as hand-typed.
+  bool _fillingPortionFromAi = false;
 
   /// Paste mode: nutrition label vs restaurant whole-plate estimate.
   bool _restaurantMode = false;
@@ -99,6 +125,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   /// merged paste-and-parse button can tell a fresh clipboard from
   /// text the user edited in the box by hand.
   String? _lastClipboardText;
+
+  /// Same, for the step-2 portion paste box.
+  String? _lastPortionClipboardText;
 
   /// Red plausibility errors (macro/alcohol > 100 g per 100 g/ml);
   /// saving is blocked while any exist.
@@ -146,6 +175,15 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         _unit = 'ml';
       }
     }
+    _portionController.addListener(() {
+      if (_fillingPortionFromAi || !mounted) return;
+      final source = _portionController.text.trim().isEmpty
+          ? null
+          : 'manual';
+      if (source != _portionSource) {
+        setState(() => _portionSource = source);
+      }
+    });
     _kcalController.addListener(() => _syncEnergy(fromKcal: true));
     _kjController.addListener(() => _syncEnergy(fromKcal: false));
     for (final id in _gramMacroFieldLabels.keys) {
@@ -188,6 +226,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     _barcodeController.dispose();
     _kcalController.dispose();
     _kjController.dispose();
+    _portionController.dispose();
+    _portionFocusNode.dispose();
+    _portionPasteController.dispose();
     disposeNutrientControllers(_fields);
     super.dispose();
   }
@@ -266,7 +307,18 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         _doseLabel ??= '每片';
       }
       _estimated = parsed.estimated;
-      _servingGrams = parsed.servingGrams;
+      // The AI's portion/plate grams are a reference for the
+      // confirmation dialog only — never written into the portion
+      // field here.
+      _aiPortionEstimate = parsed.servingGrams == null
+          ? null
+          : AiPortionEstimate(
+              grams: parsed.servingGrams,
+              rangeLow: parsed.servingRangeLow,
+              rangeHigh: parsed.servingRangeHigh,
+              unit: parsed.unit,
+              itemLines: parsed.portionItemLines,
+            );
       if (parsed.name != null && parsed.name!.isNotEmpty) {
         _nameController.text = parsed.name!;
       }
@@ -309,6 +361,107 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         ),
       ),
     );
+    final estimate = _aiPortionEstimate;
+    if (estimate != null && estimate.hasValue && !_perDose) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _confirmAiPortionEstimate(estimate);
+      });
+    }
+  }
+
+  /// Show the AI portion estimate in its confirmation dialog. Only
+  /// an explicit agree fills the portion field (marked
+  /// 'aiConfirmed'); choosing manual entry just focuses the field.
+  /// Either way the portion then counts as the user's own reported
+  /// amount (measured), not as an estimate.
+  Future<void> _confirmAiPortionEstimate(AiPortionEstimate estimate) async {
+    final agreed = await showAiPortionEstimateDialog(
+      context,
+      estimate,
+      unit: estimate.unit ?? _unit,
+    );
+    if (!mounted) return;
+    if (agreed != null) {
+      _fillingPortionFromAi = true;
+      _portionController.text = _trimNumber(agreed);
+      _fillingPortionFromAi = false;
+      setState(() {
+        _aiPortionEstimate = estimate;
+        _portionSource = 'aiConfirmed';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '已填入份量 ${_trimNumber(agreed)}${estimate.unit ?? _unit}'
+            '（AI 估算、你已确认，按自报份量处理，可再手动改）',
+          ),
+        ),
+      );
+    } else {
+      _portionFocusNode.requestFocus();
+    }
+  }
+
+  /// Step 2 (label flow): copy the portion-estimate prompt for the
+  /// selected AI; the user sends a food photo with it.
+  Future<void> _copyPortionPrompt() async {
+    await Clipboard.setData(
+      ClipboardData(
+        text: portionEstimateAiPrompt(
+          _provider,
+          foodName: _nameController.text,
+          unit: _unit,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '估分量提示词已复制。去 $_provider 粘贴并上传食物照片'
+          '（带筷子/手等参照物），复制返回的 JSON，回到本页点「粘贴解析估分量」',
+        ),
+      ),
+    );
+  }
+
+  /// Step 2 paste: clipboard JSON (or the step-2 box text) is parsed
+  /// into an estimate and shown in the confirmation dialog; the
+  /// portion field itself is not touched until the user agrees.
+  Future<void> _pasteAndParsePortion() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final clipboardText = data?.text ?? '';
+    if (!mounted) return;
+    final boxText = _portionPasteController.text;
+    final boxEditedByHand =
+        boxText.trim().isNotEmpty && boxText != _lastPortionClipboardText;
+    final String text;
+    if (clipboardText.trim().isNotEmpty && !boxEditedByHand) {
+      _lastPortionClipboardText = clipboardText;
+      text = clipboardText;
+    } else {
+      text = boxText;
+    }
+    if (text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('剪贴板和估分量框都是空的：先复制 AI 返回的 JSON，或在估分量框里粘贴'),
+        ),
+      );
+      return;
+    }
+    _portionPasteController.text = text;
+    final estimate = parseAiPortionEstimate(text);
+    if (!estimate.hasValue) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('没有解析到估算份量，请确认粘贴的是 AI 返回的 JSON，或手动填写份量'),
+        ),
+      );
+      return;
+    }
+    setState(() => _aiPortionEstimate = estimate);
+    await _confirmAiPortionEstimate(estimate);
   }
 
   /// Gram-valued fields that can never exceed 100 g per 100 g/ml.
@@ -367,7 +520,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       _applyParsed(parseNutritionLabelPaste(boxText));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('剪贴板和输入框都是空的：先复制 OCR 文本/JSON，或在上方框里粘贴')),
+        const SnackBar(content: Text('剪贴板和输入框都是空的：先复制 AI 返回的 JSON，或在上方框里粘贴')),
       );
     }
   }
@@ -431,6 +584,19 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       values.updateAll((_, v) => v == null ? null : v * 100);
     }
     final name = _nameController.text.trim();
+    // Portion: only what the user typed or agreed to fill in. An
+    // unconfirmed AI estimate never reaches the meal, and a
+    // confirmed/typed portion is the user's own reported amount —
+    // it carries no estimate mark (nutrient estimate marks are
+    // untouched). Provenance rides in the serving-size label.
+    final portion = _perDose ? null : _number(_portionController);
+    final portionLabel = portion == null
+        ? null
+        : (_portionSource == 'aiConfirmed'
+              ? '份量${_trimNumber(portion)}$_unit（AI估算·用户确认）'
+              : (_estimated
+                    ? '整盘${_trimNumber(portion)}$_unit（用户确认份量）'
+                    : null));
     return MealEntity(
       code: code,
       name: _estimated && !name.contains('估算') ? '【估算】$name' : name,
@@ -442,17 +608,13 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       url: initial?.url,
       mealQuantity: _perDose
           ? '1'
-          : (_servingGrams?.toString() ?? initial?.mealQuantity),
+          : (portion == null
+                ? initial?.mealQuantity
+                : _trimNumber(portion)),
       mealUnit: _unit,
-      servingQuantity: _perDose
-          ? 1
-          : (_servingGrams ?? initial?.servingQuantity),
+      servingQuantity: _perDose ? 1 : (portion ?? initial?.servingQuantity),
       servingUnit: _unit,
-      servingSize: _perDose
-          ? '1片'
-          : (_estimated && _servingGrams != null
-                ? '整盘约${_servingGrams!.toStringAsFixed(0)}g（估算）'
-                : initial?.servingSize),
+      servingSize: _perDose ? '1片' : (portionLabel ?? initial?.servingSize),
       nutriments: nutrimentsFromNutrientValues(values, base: base),
       source: MealSourceEntity.custom,
       localImagePath: initial?.localImagePath,
@@ -584,6 +746,40 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             keyboardType: TextInputType.number,
             identifier: 'paste-label-barcode',
           ),
+          if (!_perDose) ...[
+            const SizedBox(height: Dimens.spacing12),
+            Semantics(
+              identifier: 'paste-label-portion',
+              child: TextField(
+                controller: _portionController,
+                focusNode: _portionFocusNode,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: '本次份量（$_unit，可空；手动填或经第二步弹窗同意填入）',
+                  helperText: 'AI 估算不会自动填入；你填入/同意的份量按自报份量（实测）处理',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ),
+            if (_portionSource != null)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('份量来源'),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _portionSource == 'aiConfirmed'
+                          ? '份量经 AI 估算、由你确认填入；按自报份量（实测）参与判定，'
+                                '不进估算合计。来源标记保留在此与份量标签中，可展开核对。'
+                          : '份量由你手动填写（自报，实测），不进估算合计。',
+                    ),
+                  ),
+                ],
+              ),
+          ],
           const SizedBox(height: Dimens.spacing12),
           Semantics(
             identifier: 'paste-label-unit',
@@ -651,9 +847,10 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(Dimens.spacing12),
                 child: Text(
-                  '餐厅模式估算：全部数值为估算'
-                  '${_servingGrams == null ? '' : '，整盘约 ${_servingGrams!.toStringAsFixed(0)}g'}。'
-                  '请确认实际份量（吃了多少克）后再保存入账，名称已标【估算】。',
+                  '餐厅模式估算：全部营养数值为估算'
+                  '${_aiPortionEstimate?.grams == null ? '' : '，AI 估整盘约 ${_aiPortionEstimate!.grams!.toStringAsFixed(0)}g（未自动填入份量）'}。'
+                  '请经弹窗同意或手动填入实际份量（吃了多少克）后再保存入账，名称已标【估算】；'
+                  '你确认的份量按自报份量处理，营养数值仍为估算。',
                 ),
               ),
             ),
@@ -743,41 +940,28 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         const SizedBox(height: Dimens.spacing12),
         if (!_restaurantMode) ...[
           Text(
-            '方式一（AI 读标签，推荐）：\n'
+            '第一步（AI 读标签）：\n'
             '1. 在下方选一个 AI，点「复制给 $_provider 的提示词」；\n'
             '2. 打开该 AI，粘贴提示词并上传营养标签照片；\n'
             '3. 复制它返回的 JSON；\n'
-            '4. 回到本页点「粘贴并解析」，核对下方表单后保存。\n'
-            '本 app 内不上传照片、不调用 AI；照片只发给你自己选的 AI'
-            '（方式一），或只在本机识别（方式二）。',
-          ),
-          const SizedBox(height: Dimens.spacing8),
-          const Text(
-            '方式二（免费、本机 OCR；快捷指令仅用于标签 OCR，餐厅模式不用）：\n'
-            'iOS 快捷指令（一次性建好）：\n'
-            '1. 打开「快捷指令」App → 右上角「+」新建；\n'
-            '2. 添加动作「拍照」（或「选择照片」）；\n'
-            '3. 添加动作「从图像中提取文本」；\n'
-            '4. 添加动作「拷贝到剪贴板」，保存并命名（如「营养标签OCR」）；\n'
-            '5. 运行时对准营养成分表拍照，文字在本机识别并复制；\n'
-            '6. 回到本页点下方「粘贴并解析」。\n'
-            '安卓（Google Lens / 相册识别）：\n'
-            '1. 打开 Google Lens（或在相册打开标签照片 →「Lens / 识别文字」）；\n'
-            '2. 对准/选中营养成分表区域，点「文字」；\n'
-            '3. 全选识别出的文字 →「复制」；\n'
-            '4. 回到本页点下方「粘贴并解析」。',
+            '4. 回到本页点「粘贴并解析」，核对下方表单。\n'
+            '第二步（AI 估分量，可选）：标签只给每 100$_unit 的营养表，'
+            '吃了多少用同样方法估——在本页下方第二步卡复制估分量提示词，'
+            '发食物照片给同一个 AI，复制 JSON 回来粘贴解析，'
+            '弹窗明示估算值后由你手动填或同意填入份量（不自动填）。\n'
+            '本 app 内不上传照片、不调用 AI；照片只发给你自己选的 AI。',
           ),
         ] else ...[
           Text(
-            '餐厅模式（整盘估算）步骤：\n'
+            '餐厅模式（整盘估算）步骤，与标签流程同一方法：'
+            '照片+提示词发给你自选的 AI，复制 JSON 回来粘贴解析。\n'
             '1. 拍照：整盘入镜，带参照物（筷子/手/餐盘直径），尽量俯拍；\n'
             '2. 在下方选一个 AI，点「复制餐厅模式提示词给 $_provider」；\n'
             '3. 打开该 AI，上传整盘照片并粘贴提示词，发送；\n'
             '4. 复制 AI 返回的 JSON；\n'
-            '5. 回到本页点「粘贴并解析」，数值填入下方表单；\n'
-            '6. 确认份量：核对整盘克重和你实际吃的克数，改好后再保存入账'
-            '（全部数值为估算）。\n'
-            '注意：快捷指令仅用于标签 OCR，餐厅模式不用快捷指令；'
+            '5. 回到本页点「粘贴并解析」，营养数值填入下方表单（全部为估算）；\n'
+            '6. 份量不自动填：弹窗明示 AI 估的整盘克重与各食材克重，'
+            '由你手动填或点同意填入实际吃的克数，确认后再保存入账。\n'
             '本 app 内不上传照片，照片只发给你自己选的 AI。',
           ),
         ],
@@ -817,9 +1001,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             maxLines: 8,
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
-              hintText: _restaurantMode
-                  ? 'AI 返回的 JSON 会从剪贴板自动粘贴到这里，也可手动粘贴'
-                  : 'OCR 文本 / AI 返回的 JSON 会从剪贴板自动粘贴到这里，也可手动粘贴',
+              hintText: 'AI 返回的 JSON 会从剪贴板自动粘贴到这里，也可手动粘贴',
             ),
           ),
         ),
@@ -842,6 +1024,64 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               warning,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
+        ],
+        if (!_restaurantMode && !_perDose) ...[
+          const SizedBox(height: Dimens.spacing16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(Dimens.spacing12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '第二步：AI 估分量（可选）',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: Dimens.spacing8),
+                  Text(
+                    '1. 点下方按钮复制估分量提示词；'
+                    '2. 去 $_provider 粘贴并上传食物照片（带筷子/手等参照物）；'
+                    '3. 复制返回的 JSON，回到本页点「粘贴解析估分量」。'
+                    '弹窗会明示此为 AI 估算，不会自动填入份量——'
+                    '你可以手动填，或点同意填入；填入后按自报份量（实测）处理。',
+                  ),
+                  const SizedBox(height: Dimens.spacing12),
+                  Semantics(
+                    identifier: 'paste-label-copy-portion-prompt',
+                    child: OutlinedButton.icon(
+                      onPressed: _copyPortionPrompt,
+                      icon: const Icon(Icons.copy_rounded),
+                      label: Text('复制估分量提示词给 $_provider'),
+                    ),
+                  ),
+                  const SizedBox(height: Dimens.spacing12),
+                  Semantics(
+                    identifier: 'paste-label-portion-paste-input',
+                    child: TextField(
+                      controller: _portionPasteController,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        hintText: 'AI 返回的估分量 JSON 粘贴到这里，也可直接点下方按钮读剪贴板',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: Dimens.spacing12),
+                  Semantics(
+                    identifier: 'paste-label-parse-portion',
+                    child: FilledButton.icon(
+                      onPressed: _pasteAndParsePortion,
+                      icon: const Icon(Icons.scale_rounded),
+                      label: const Text('粘贴解析估分量（弹窗确认后才填入）'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -878,4 +1118,88 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       identifier: identifier,
     );
   }
+}
+
+/// Confirmation dialog for an AI portion estimate (label step 2 and
+/// restaurant whole-plate share this). The estimate is stated plainly
+/// as an AI estimate and is NOT auto-filled: the user either types
+/// the portion by hand or taps the agree button, which names the
+/// exact value being filled in. A confirmed/typed portion then
+/// counts as the user's own reported amount (measured), while the
+/// estimate itself never enters any total. Values outside
+/// 1–3000 g/ml get no agree button — manual entry only.
+///
+/// Returns the agreed grams, or null for manual entry / dismissal.
+Future<double?> showAiPortionEstimateDialog(
+  BuildContext context,
+  AiPortionEstimate estimate, {
+  String unit = 'g',
+}) {
+  final grams = estimate.grams;
+  final shownUnit = estimate.unit ?? unit;
+  String fmt(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(1);
+  return showDialog<double>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('AI 估算份量'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (grams != null)
+            Text(
+              '约 ${fmt(grams)}$shownUnit',
+              style: Theme.of(dialogContext).textTheme.headlineMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+          if (estimate.rangeLow != null && estimate.rangeHigh != null)
+            Text(
+              '参考区间 ${fmt(estimate.rangeLow!)}–'
+              '${fmt(estimate.rangeHigh!)}$shownUnit',
+            ),
+          if (estimate.itemLines.isNotEmpty) ...[
+            const SizedBox(height: Dimens.spacing8),
+            for (final line in estimate.itemLines) Text(line),
+          ],
+          const SizedBox(height: Dimens.spacing8),
+          const Text(
+            '此为 AI 估算，可能不准。估算值尚未填入份量：'
+            '你可以手动填写实际份量，或同意把上面的估算值填入。'
+            '手动填入或同意填入后，都按你自报的份量（实测）处理，'
+            '不进估算合计；填入后仍可再手动改。',
+          ),
+          if (grams != null && !estimate.inPlausibleRange) ...[
+            const SizedBox(height: Dimens.spacing8),
+            Text(
+              '⚠ 估算值 ${fmt(grams)}$shownUnit 超出合理范围'
+              '（1–3000$shownUnit），不提供一键填入，请手动填写实际份量。',
+              style: TextStyle(
+                color: Theme.of(dialogContext).colorScheme.error,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        Semantics(
+          identifier: 'ai-portion-manual',
+          child: OutlinedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('手动填写'),
+          ),
+        ),
+        if (grams != null && estimate.inPlausibleRange)
+          Semantics(
+            identifier: 'ai-portion-agree',
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(grams),
+              child: Text('同意填入 ${fmt(grams)}$shownUnit'),
+            ),
+          ),
+      ],
+    ),
+  );
 }

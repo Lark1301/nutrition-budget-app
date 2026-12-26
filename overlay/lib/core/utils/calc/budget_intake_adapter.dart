@@ -3,6 +3,7 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/food_library.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 
 /// Adapter from OpenNutriTracker's [IntakeEntity] to the budget
 /// engine's [IntakeRecord] (1-to-7 level nutrition budget, GY's
@@ -489,8 +490,15 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
     if (value == null || !value.isFinite) continue;
     final n = i.meal.nutriments;
     final amountUnit = i.unit.split('#').first.trim();
-    final amountLabel =
-        '${i.amount == i.amount.roundToDouble() ? i.amount.toStringAsFixed(0) : i.amount}$amountUnit';
+    // Same liquid rule as home/diary rows (audit item six): milk
+    // reads ml here and there, gram-based with the estimate label.
+    final amountLabel = intakeAmountLabel(
+      amount: i.amount,
+      storedUnit: i.unit,
+      mealUnit: i.meal.mealUnit,
+      name: i.meal.name,
+      brands: i.meal.brands,
+    );
     final String basis;
     if (nutrientId == 'water') {
       final ml = liquidMlOfIntake(i) ?? 0;
@@ -728,14 +736,18 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
   }) {
     totals[id] = (totals[id] ?? 0) + v;
     counts[id] = (counts[id] ?? 0) + 1;
-    final unit = intake.unit.split('#').first.trim();
     (details[id] ??= []).add(
       BudgetEstimateDetail(
         foodName: (intake.meal.name ?? '').trim().isEmpty
             ? '（未命名食物）'
             : intake.meal.name!.trim(),
-        amountLabel:
-            '${intake.amount == intake.amount.roundToDouble() ? intake.amount.toStringAsFixed(0) : intake.amount}$unit',
+        amountLabel: intakeAmountLabel(
+          amount: intake.amount,
+          storedUnit: intake.unit,
+          mealUnit: intake.meal.mealUnit,
+          name: intake.meal.name,
+          brands: intake.meal.brands,
+        ),
         sourceLabel: sourceLabel,
         basisLabel: basisLabel,
         value: v,

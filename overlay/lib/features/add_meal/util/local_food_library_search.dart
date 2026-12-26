@@ -290,6 +290,70 @@ bool isLiquidFoodName(String? name, [String? brands]) {
   return markers.any(n.contains);
 }
 
+/// How a logged amount of a liquid food reads everywhere (GY
+/// 2026-12-26 batch A, audit item six): home row, diary, contribution
+/// table and the single-food page all take the unit from here, so one
+/// milk record never reads 250 g in one place and 250 ml in another.
+/// [densityEstimated] is true for gram-based liquids (local-library
+/// milk/juice/oil): the stored grams are shown as ml at density ~1
+/// and carry the estimate label. A record already liquid by unit is
+/// exact ml, no label. Null for solids — exclusions inside
+/// [isLiquidFoodName] (cheese/milk powder/yogurt...) stay grams.
+typedef LiquidAmountDisplay = ({String unit, bool densityEstimated});
+
+LiquidAmountDisplay? liquidAmountDisplay({
+  String? storedUnit,
+  String? mealUnit,
+  String? name,
+  String? brands,
+}) {
+  const liquidUnits = {'ml', 'l', 'dl', 'cl', 'fl oz', 'fl.oz'};
+  final stored = storedUnit?.split('#').first.trim().toLowerCase();
+  final meal = mealUnit?.trim().toLowerCase();
+  if (liquidUnits.contains(stored) || liquidUnits.contains(meal)) {
+    return (unit: 'ml', densityEstimated: false);
+  }
+  if (isLiquidFoodName(name, brands)) {
+    return (unit: 'ml', densityEstimated: true);
+  }
+  return null;
+}
+
+/// "250ml（估算）" / "250ml" / "200g" for a stored intake amount,
+/// the one label the diary copy list and the contribution table use.
+String intakeAmountLabel({
+  required double amount,
+  required String storedUnit,
+  String? mealUnit,
+  String? name,
+  String? brands,
+}) {
+  final liquid = liquidAmountDisplay(
+    storedUnit: storedUnit,
+    mealUnit: mealUnit,
+    name: name,
+    brands: brands,
+  );
+  final stored = storedUnit.split('#').first.trim().toLowerCase();
+  // A raw litre/fl-oz stored unit still carries its own number;
+  // gram-based liquids already store the canonical gram amount,
+  // which is the ml figure at density ~1.
+  final value = switch (stored) {
+    'l' => amount * 1000,
+    'dl' => amount * 100,
+    'cl' => amount * 10,
+    'fl oz' || 'fl.oz' => amount * 29.5735,
+    _ => amount,
+  };
+  final unit = liquid?.unit ?? storedUnit.split('#').first;
+  final number = value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : (value * 10).roundToDouble() / 10 == value
+      ? value.toStringAsFixed(1)
+      : value.toStringAsFixed(0);
+  return '$number$unit${liquid?.densityEstimated == true ? '（估算）' : ''}';
+}
+
 const double eggPieceGrams = 50;
 
 /// Library entry as a loggable meal. All values declared estimates.

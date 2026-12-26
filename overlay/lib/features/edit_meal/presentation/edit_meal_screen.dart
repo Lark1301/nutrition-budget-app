@@ -707,7 +707,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           child: OutlinedButton.icon(
             onPressed: _openPasteLabel,
             icon: const Icon(Icons.content_paste_rounded),
-            label: const Text('拍照粘贴营养标签解析（快捷指令 OCR / AI JSON）'),
+            label: const Text('拍照粘贴营养标签解析（AI JSON / 估分量）'),
           ),
         ),
         const SizedBox(height: 8),
@@ -1276,7 +1276,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
     }
   }
 
-  /// Paste a nutrition label (Shortcut OCR text or AI JSON), parse it,
+  /// Paste a nutrition label (AI JSON from a label photo), parse it,
   /// and fill this form from the confirmed values.
   Future<void> _openPasteLabel() async {
     final filled = await Navigator.of(context).push<MealEntity>(

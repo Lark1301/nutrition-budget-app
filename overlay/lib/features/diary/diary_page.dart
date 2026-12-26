@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
@@ -16,7 +18,9 @@ import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.da
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_table_calendar.dart';
+import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/day_info_widget.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/drag_drop_signal.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/insights/insights_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -61,6 +65,20 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
   // day view along with it.
   DateTime? _loadedToday;
 
+  /// Long-press drag (GY 2026-12-26): while a food entry is being
+  /// dragged the bottom trash bar shows; dropping there deletes with
+  /// no second confirmation, backed by an undo SnackBar.
+  final _scrollController = ScrollController();
+  bool _draggingIntake = false;
+  final _trashSignal = DropLineSignal();
+  final _trashKey = GlobalKey();
+
+  /// Edge auto-scroll while dragging, throttled to one step per tick
+  /// so the list (and the drop-line signals under the finger) does
+  /// not run away.
+  Timer? _edgeScrollTimer;
+  double _dragPointerY = 0;
+
   @override
   void initState() {
     WidgetsBinding.instance.addObserver(this);
@@ -76,8 +94,170 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _edgeScrollTimer?.cancel();
+    _scrollController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onIntakeDragChanged(bool dragging) {
+    if (!mounted) return;
+    setState(() => _draggingIntake = dragging);
+    if (!dragging) {
+      _stopEdgeScroll();
+      _trashSignal.reset();
+    }
+  }
+
+  void _onDragPointerMove(PointerMoveEvent event) {
+    if (!_draggingIntake) return;
+    _dragPointerY = event.position.dy;
+    final height = MediaQuery.of(context).size.height;
+    // Bottom zone is the strip above the trash bar; inside the trash
+    // itself the list must hold still so the drop can land.
+    final nearEdge =
+        _dragPointerY < 96 ||
+        (_dragPointerY > height - 168 && _dragPointerY < height - 96);
+    if (!nearEdge) {
+      _stopEdgeScroll();
+      return;
+    }
+    _edgeScrollTimer ??= Timer.periodic(
+      const Duration(milliseconds: 50),
+      (_) => _edgeScrollStep(),
+    );
+  }
+
+  void _edgeScrollStep() {
+    if (!_draggingIntake || !_scrollController.hasClients) {
+      _stopEdgeScroll();
+      return;
+    }
+    final height = MediaQuery.of(context).size.height;
+    // Bottom edge zone sits above the trash bar, so aiming for the
+    // trash itself does not keep scrolling the list away.
+    final direction = _dragPointerY < 96
+        ? -1
+        : (_dragPointerY > height - 168 && _dragPointerY < height - 96)
+        ? 1
+        : 0;
+    if (direction == 0) {
+      _stopEdgeScroll();
+      return;
+    }
+    final position = _scrollController.position;
+    final next = (position.pixels + direction * 14).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (next != position.pixels) _scrollController.jumpTo(next);
+  }
+
+  void _stopEdgeScroll() {
+    _edgeScrollTimer?.cancel();
+    _edgeScrollTimer = null;
+  }
+
+  /// Bottom trash bar: red, centred trash icon. Same signal line as
+  /// the meal sections (~1/3 down): crossing it ticks once and
+  /// deepens the red / enlarges the icon (the web signal); releasing
+  /// inside deletes, releasing outside drops nothing.
+  Widget _buildTrashBar(BuildContext context) {
+    return Semantics(
+      identifier: 'diary-trash-drop',
+      container: true,
+      child: DragTarget<IntakeEntity>(
+        onMove: (details) {
+          final box =
+              _trashKey.currentContext?.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize || box.size.height <= 0) return;
+          final local = box.globalToLocal(details.offset);
+          if (_trashSignal.update(local.dy / box.size.height)) {
+            ThrottledHaptics.tryFire();
+            if (mounted) setState(() {});
+          }
+        },
+        onLeave: (_) {
+          if (_trashSignal.signaled && mounted) {
+            _trashSignal.reset();
+            setState(() {});
+          } else {
+            _trashSignal.reset();
+          }
+        },
+        onAcceptWithDetails: (details) {
+          _trashSignal.reset();
+          _onTrashDeleteIntake(details.data);
+        },
+        builder: (context, candidateData, rejectedData) {
+          final signaled = _trashSignal.signaled;
+          return AnimatedContainer(
+            key: _trashKey,
+            duration: const Duration(milliseconds: 120),
+            height: 72,
+            decoration: BoxDecoration(
+              color: signaled
+                  ? const Color(0xFFB71C1C)
+                  : const Color(0xFFC62828),
+              borderRadius: Dimens.borderRadiusL,
+              border: Border.all(
+                color: signaled ? Colors.white : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: Center(
+              child: AnimatedScale(
+                scale: signaled ? 1.3 : 1,
+                duration: const Duration(milliseconds: 120),
+                child: const Icon(
+                  Icons.delete_rounded,
+                  size: 32,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Trash drop: delete at once (no confirmation), then offer undo
+  /// for a full 6 seconds. Undo re-logs the same food, amount, unit,
+  /// meal and original timestamp, restoring its place in the meal
+  /// under time order as closely as the store allows (a fresh row id;
+  /// insertion order puts it after entries logged later that meal).
+  Future<void> _onTrashDeleteIntake(IntakeEntity intake) async {
+    final day = _selectedDate;
+    await _calendarDayBloc.deleteIntakeItem(context, intake, day);
+    _diaryBloc.add(const LoadDiaryYearEvent());
+    _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+    _diaryBloc.updateHomePage();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 6),
+        content: Text('已删除 ${intake.meal.name ?? '条目'}'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () async {
+            await _mealDetailBloc.addIntake(
+              context,
+              intake.unit,
+              intake.amount.toString(),
+              intake.type,
+              intake.meal,
+              intake.dateTime,
+            );
+            _diaryBloc.add(const LoadDiaryYearEvent());
+            _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+            _diaryBloc.updateHomePage();
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -127,9 +307,16 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     bool showActivityTracking,
     Set<String> daysWithEntries,
   ) {
-    return ListView(
-      padding: const EdgeInsets.only(bottom: Dimens.spacing16),
+    return Stack(
       children: [
+        Listener(
+          onPointerMove: _onDragPointerMove,
+          onPointerUp: (_) => _stopEdgeScroll(),
+          onPointerCancel: (_) => _stopEdgeScroll(),
+          child: ListView(
+            controller: _scrollController,
+            padding: const EdgeInsets.only(bottom: Dimens.spacing16),
+            children: [
         DiaryTableCalendar(
           trackedDaysMap: trackedDaysMap,
           daysWithEntries: daysWithEntries,
@@ -217,6 +404,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                       onCopyActivity: _onCopyActivityItem,
                       onEditIntake: _onEditIntakeItem,
                       onEditActivity: _onEditActivityItem,
+                      onIntakeDragChanged: _onIntakeDragChanged,
                       usesImperialUnits: usesImperialUnits,
                       showMealMacros: showMealMacros,
                       showActivityTracking: showActivityTracking,
@@ -236,7 +424,16 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
               return const SizedBox();
             },
           ),
+            ],
+          ),
         ),
+        if (_draggingIntake)
+          Positioned(
+            left: Dimens.spacing16,
+            right: Dimens.spacing16,
+            bottom: Dimens.spacing12,
+            child: _buildTrashBar(context),
+          ),
       ],
     );
   }

@@ -167,7 +167,11 @@ LogTrayItem? defaultLogTrayItem(
   if (meal.scalableServingQuantity != null && !defaultToRawFoodUnits) {
     return (1, UnitDropdownItem.serving.toString());
   }
-  final unit = meal.isLiquid
+  // Gram-based liquids (local-library milk) default to ml too, the
+  // same display rule as home/diary (audit item six).
+  final liquidByName =
+      !meal.isLiquid && isLiquidFoodName(meal.name, meal.brands);
+  final unit = meal.isLiquid || liquidByName
       ? (usesImperialUnits
             ? UnitDropdownItem.flOz.toString()
             : UnitDropdownItem.ml.toString())
@@ -195,14 +199,17 @@ List<String> quantityUnitOptions(MealEntity meal) {
       UnitDropdownItem.l.toString(),
     ]);
   } else if (meal.isSolid) {
-    units.add(UnitDropdownItem.g.toString());
     // GY 2026-12-26: gram-based liquids (local-library milk/juice/oil)
-    // also offer ml/l here, matching the meal-detail dropdown.
+    // offer ml first, matching the meal-detail dropdown and the
+    // ml display rule; grams stay available.
     if (isLiquidFoodName(meal.name, meal.brands)) {
       units.addAll([
         UnitDropdownItem.ml.toString(),
         UnitDropdownItem.l.toString(),
+        UnitDropdownItem.g.toString(),
       ]);
+    } else {
+      units.add(UnitDropdownItem.g.toString());
     }
   } else {
     units.add(UnitDropdownItem.gml.toString());
@@ -240,7 +247,18 @@ String logTrayAmountLabel(
   double quantity,
   String unit,
   MealEntity meal,
-) => '${_formatQuantity(quantity)} ${logTrayUnitLabel(context, unit, meal)}';
+) {
+  // Volume wording on a gram-based liquid rests on density ~1.
+  final estimate =
+      !meal.isLiquid &&
+      isLiquidFoodName(meal.name, meal.brands) &&
+      const {'ml', 'l', 'fl oz', 'fl.oz'}.contains(
+        unit.split('#').first.trim().toLowerCase(),
+      );
+  return '${_formatQuantity(quantity)} '
+      '${logTrayUnitLabel(context, unit, meal)}'
+      '${estimate ? '（估算）' : ''}';
+}
 
 /// The word for [unit] on [meal]: a fixed unit, or the food's own name for
 /// its portion when that name is in the reader's language (#966).

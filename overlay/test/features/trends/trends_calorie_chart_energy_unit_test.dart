@@ -54,6 +54,10 @@ class _SeededTrendsBloc extends TrendsBloc {
 }
 
 const _trackedKcal = 1039.0;
+// Composition segments summing to _trackedKcal.
+const _proteinKcal = 400.0;
+const _carbsKcal = 400.0;
+const _fatKcal = 239.0;
 const _goalKcal = 2000.0;
 
 TrendsLoaded _loadedToday() {
@@ -74,10 +78,18 @@ TrendsLoaded _loadedToday() {
     targetWeightKg: null,
     waterByDay: const {},
     waterGoalMl: 0,
+    energyCompositionByDay: {
+      DateTime(now.year, now.month, now.day): (
+        proteinKcal: _proteinKcal,
+        carbsKcal: _carbsKcal,
+        fatKcal: _fatKcal,
+        alcoholKcal: 0.0,
+      ),
+    },
   );
 }
 
-Future<LineChart> _pumpCaloriesChart(
+Future<BarChart> _pumpCaloriesChart(
   WidgetTester tester, {
   required bool usesKilojoules,
 }) async {
@@ -97,16 +109,9 @@ Future<LineChart> _pumpCaloriesChart(
     ),
   );
   await tester.pump();
-  // The calorie card is the first line chart on the page.
-  return tester.widgetList<LineChart>(find.byType(LineChart)).first;
-}
-
-String _tooltipFor(LineChart chart, FlSpot spot) {
-  final bar = chart.data.lineBarsData.first;
-  final items = chart.data.lineTouchData.touchTooltipData.getTooltipItems([
-    LineBarSpot(bar, 0, spot),
-  ]);
-  return items.single!.text;
+  // GY 2026-12-26: the calories card is the stacked-bar chart; no
+  // line chart remains on the trends page above it.
+  return tester.widgetList<BarChart>(find.byType(BarChart)).first;
 }
 
 void main() {
@@ -116,28 +121,27 @@ void main() {
 
   tearDown(() async => locator.reset());
 
-  testWidgets('kJ: today\'s point, tooltip and goal line are in kJ', (
-    tester,
-  ) async {
+  testWidgets('kJ: stacked bar total and goal line are in kJ', (tester) async {
     final chart = await _pumpCaloriesChart(tester, usesKilojoules: true);
-    final today = chart.data.lineBarsData.first.spots.last;
+    final today = chart.data.barGroups.last.barRods.single;
 
-    expect(today.y, closeTo(UnitCalc.kcalToKj(_trackedKcal), 0.001));
-    expect(_tooltipFor(chart, today), '4347');
+    expect(today.toY, closeTo(UnitCalc.kcalToKj(_trackedKcal), 0.001));
+    expect(today.rodStackItems.length, 3);
     expect(
       chart.data.extraLinesData.horizontalLines.single.y,
       closeTo(UnitCalc.kcalToKj(_goalKcal), 0.001),
     );
+    // Days with no record are gaps (zero-height), never a zero point.
+    expect(chart.data.barGroups.first.barRods.single.toY, 0);
   });
 
-  testWidgets('kcal: today\'s point, tooltip and goal line stay in kcal', (
+  testWidgets('kcal: stacked bar total and goal line stay in kcal', (
     tester,
   ) async {
     final chart = await _pumpCaloriesChart(tester, usesKilojoules: false);
-    final today = chart.data.lineBarsData.first.spots.last;
+    final today = chart.data.barGroups.last.barRods.single;
 
-    expect(today.y, _trackedKcal);
-    expect(_tooltipFor(chart, today), '1039');
+    expect(today.toY, _trackedKcal);
     expect(chart.data.extraLinesData.horizontalLines.single.y, _goalKcal);
   });
 }

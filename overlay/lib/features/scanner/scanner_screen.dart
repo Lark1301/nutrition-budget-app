@@ -361,7 +361,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                         ),
                       ),
                       icon: const Icon(Icons.content_paste_rounded),
-                      label: const Text('拍照粘贴营养标签（OCR / AI）'),
+                      label: const Text('拍照粘贴营养标签（AI JSON）'),
                       onPressed: _openPasteLabel,
                     ),
                   ),
