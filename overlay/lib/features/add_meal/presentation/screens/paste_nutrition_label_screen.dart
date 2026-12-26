@@ -121,14 +121,6 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   /// supplement-entry default must not override that choice on paste.
   bool _basisTouchedByUser = false;
 
-  /// Last clipboard text this screen pasted into the box, so the
-  /// merged paste-and-parse button can tell a fresh clipboard from
-  /// text the user edited in the box by hand.
-  String? _lastClipboardText;
-
-  /// Same, for the step-2 portion paste box.
-  String? _lastPortionClipboardText;
-
   /// Red plausibility errors (macro/alcohol > 100 g per 100 g/ml);
   /// saving is blocked while any exist.
   List<String> _plausibilityErrors = const [];
@@ -425,32 +417,44 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     );
   }
 
-  /// Step 2 paste: clipboard JSON (or the step-2 box text) is parsed
-  /// into an estimate and shown in the confirmation dialog; the
-  /// portion field itself is not touched until the user agrees.
+  /// Clipboard read with a hard timeout: on web the clipboard
+  /// permission can hang forever (Orion cloud-browser recheck,
+  /// BUILD 20261226-8), which must never block parsing text the
+  /// user already put in the box.
+  Future<String> _readClipboardText() async {
+    try {
+      final data = await Clipboard.getData(
+        Clipboard.kTextPlain,
+      ).timeout(const Duration(seconds: 2));
+      return data?.text ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Step 2 paste: box text first — if the step-2 box already has
+  /// text it is parsed as-is and the clipboard is not read at all.
+  /// Only an empty box falls back to the clipboard (2 s timeout).
+  /// The estimate is shown in the confirmation dialog; the portion
+  /// field itself is not touched until the user agrees.
   Future<void> _pasteAndParsePortion() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final clipboardText = data?.text ?? '';
-    if (!mounted) return;
     final boxText = _portionPasteController.text;
-    final boxEditedByHand =
-        boxText.trim().isNotEmpty && boxText != _lastPortionClipboardText;
     final String text;
-    if (clipboardText.trim().isNotEmpty && !boxEditedByHand) {
-      _lastPortionClipboardText = clipboardText;
-      text = clipboardText;
-    } else {
+    if (boxText.trim().isNotEmpty) {
       text = boxText;
+    } else {
+      text = await _readClipboardText();
+      if (!mounted) return;
+      if (text.trim().isNotEmpty) _portionPasteController.text = text;
     }
     if (text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('剪贴板和估分量框都是空的：先复制 AI 返回的 JSON，或在估分量框里粘贴'),
+          content: Text('估分量框和剪贴板都是空的：先把 AI 返回的 JSON 粘进估分量框，或复制后再点'),
         ),
       );
       return;
     }
-    _portionPasteController.text = text;
     final estimate = parseAiPortionEstimate(text);
     if (!estimate.hasValue) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -500,27 +504,24 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     return errors;
   }
 
-  /// The single paste-and-parse action: clipboard content is pasted
-  /// and parsed automatically; with an empty clipboard the text
-  /// already in the box is parsed. Text the user edited in the box
-  /// by hand (differs from what this screen last pasted) is parsed
-  /// as-is instead of being overwritten by a stale clipboard.
+  /// The single paste-and-parse action: box text first — text
+  /// already in the box is parsed as-is and the clipboard is not
+  /// read at all. Only an empty box falls back to the clipboard
+  /// (2 s timeout, see [_readClipboardText]).
   Future<void> _pasteAndParse() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final clipboardText = data?.text ?? '';
-    if (!mounted) return;
     final boxText = _pasteController.text;
-    final boxEditedByHand =
-        boxText.trim().isNotEmpty && boxText != _lastClipboardText;
-    if (clipboardText.trim().isNotEmpty && !boxEditedByHand) {
-      _lastClipboardText = clipboardText;
+    if (boxText.trim().isNotEmpty) {
+      _applyParsed(parseNutritionLabelPaste(boxText));
+      return;
+    }
+    final clipboardText = await _readClipboardText();
+    if (!mounted) return;
+    if (clipboardText.trim().isNotEmpty) {
       _pasteController.text = clipboardText;
       _applyParsed(parseNutritionLabelPaste(clipboardText));
-    } else if (boxText.trim().isNotEmpty) {
-      _applyParsed(parseNutritionLabelPaste(boxText));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('剪贴板和输入框都是空的：先复制 AI 返回的 JSON，或在上方框里粘贴')),
+        const SnackBar(content: Text('输入框和剪贴板都是空的：先把 AI 返回的 JSON 粘进上方框，或复制后再点')),
       );
     }
   }
@@ -1001,7 +1002,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             maxLines: 8,
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
-              hintText: 'AI 返回的 JSON 会从剪贴板自动粘贴到这里，也可手动粘贴',
+              hintText: '把 AI 返回的 JSON 粘贴到这里；框空时点下方按钮读剪贴板',
             ),
           ),
         ),
@@ -1014,7 +1015,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               padding: const EdgeInsets.symmetric(vertical: Dimens.spacing16),
             ),
             icon: const Icon(Icons.content_paste_rounded),
-            label: const Text('粘贴并解析（有剪贴板内容自动粘贴，否则解析框内文本）'),
+            label: const Text('粘贴并解析（优先解析框内文本，框空才读剪贴板）'),
           ),
         ),
         if (_parsed && _warnings.isNotEmpty) ...[
@@ -1065,7 +1066,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
                       maxLines: 4,
                       decoration: const InputDecoration(
                         border: OutlineInputBorder(),
-                        hintText: 'AI 返回的估分量 JSON 粘贴到这里，也可直接点下方按钮读剪贴板',
+                        hintText: '把 AI 返回的估分量 JSON 粘贴到这里；框空时点下方按钮读剪贴板',
                       ),
                     ),
                   ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,9 +44,9 @@ void main() {
       ),
       restaurantJson,
     );
-    await tester.ensureVisible(find.textContaining('粘贴并解析（有剪贴板'));
+    await tester.ensureVisible(find.textContaining('粘贴并解析（优先解析框内'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('粘贴并解析（有剪贴板'));
+    await tester.tap(find.textContaining('粘贴并解析（优先解析框内'));
     await tester.pumpAndSettle();
   }
 
@@ -141,5 +143,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(completed, isTrue);
     expect(result, isNull);
+  });
+
+  testWidgets('box text parses even when clipboard read hangs '
+      '(box-first, clipboard not read)', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      // Never completes: simulates web clipboard permission hang.
+      (call) => Completer<Object?>().future,
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: PasteNutritionLabelScreen()),
+    );
+    await tester.pump();
+    await pasteAndParse(tester);
+    expect(find.text('AI 估算份量'), findsOneWidget);
+    expect(find.text('同意填入 300g'), findsOneWidget);
   });
 }
