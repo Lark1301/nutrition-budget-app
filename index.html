@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="营养预算：按 1-7 级方法累加营养摄入的公益记录工具">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="营养预算">
+  <link rel="apple-touch-icon" href="icons/Icon-512.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <title>营养预算</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    #loading{font-family:-apple-system,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#333;padding:24px;box-sizing:border-box;text-align:center}
+    #ring-wrap{position:relative;width:140px;height:140px}
+    #ring{transform:rotate(-90deg)}
+    #ring-bg{fill:none;stroke:#e0e0e0;stroke-width:10}
+    #ring-fg{fill:none;stroke:#1573e0;stroke-width:10;stroke-linecap:round;stroke-dasharray:326.7;stroke-dashoffset:326.7;transition:stroke-dashoffset .3s}
+    #pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:600;color:#1573e0}
+    #stage{font-size:16px}
+    #stay{font-size:14px;color:#b26a00;background:#fff4e0;border-radius:8px;padding:10px 14px;max-width:320px}
+    #wx{display:none;font-size:15px;line-height:1.6;color:#7a1f1f;background:#fdecec;border:1px solid #f3b8b8;border-radius:10px;padding:12px 14px;max-width:340px}
+    #wx button{margin-top:8px;font-size:15px;padding:8px 16px;border:0;border-radius:8px;background:#1573e0;color:#fff}
+    #diag{display:none;font-size:13px;line-height:1.6;color:#7a1f1f;background:#fdecec;border:1px solid #f3b8b8;border-radius:10px;padding:12px 14px;max-width:340px;word-break:break-all}
+    #diag button{margin-top:8px;font-size:15px;padding:8px 16px;border:0;border-radius:8px;background:#1573e0;color:#fff}
+    #ver{font-size:12px;color:#999}
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div id="ring-wrap">
+      <svg id="ring" width="140" height="140" viewBox="0 0 140 140">
+        <circle id="ring-bg" cx="70" cy="70" r="52"></circle>
+        <circle id="ring-fg" cx="70" cy="70" r="52"></circle>
+      </svg>
+      <div id="pct">0%</div>
+    </div>
+    <div id="stage">营养预算加载中…</div>
+    <div id="stay">请停留在本页面等待加载完成，切到后台或锁屏会暂停下载。</div>
+    <div id="diag"></div>
+    <div id="ver"></div>
+    <div id="wx">检测到在微信内打开：微信浏览器常无法完成加载（一直转圈）。<br>请点右上角「···」→「在 Safari 中打开」；或复制链接到 Safari 粘贴打开。<br><button id="wx-copy" type="button">复制链接</button></div>
+  </div>
+  <script>
+    (function () {
+      var CIRC = 326.7;
+      var pctEl = document.getElementById('pct');
+      var fgEl = document.getElementById('ring-fg');
+      var stageEl = document.getElementById('stage');
+      var started = false;
+      // 每次发版改这个版本号：bootstrap 带版本参数绕过 HTTP/SW 旧缓存，
+      // 页面底部显示版本，GY 截图即可确认拿到的是哪一版。
+      var BUILD = '20261226-2';
+      var tPage = Date.now();
+      window.__nbStage = 'index';
+      document.getElementById('ver').textContent = '版本 ' + BUILD;
+      function elapsed() { return Math.round((Date.now() - tPage) / 1000); }
+      function showDiag(msg) {
+        var d = document.getElementById('diag');
+        d.style.display = 'block';
+        d.innerHTML = '';
+        var t = document.createElement('div');
+        t.textContent = msg + '（阶段 ' + window.__nbStage + '，已等 ' + elapsed() + ' 秒，版本 ' + BUILD + '）请截图发给 Muse。';
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = '清理程序缓存并重试（不动记录数据）';
+        b.addEventListener('click', function () { purgeAndReload(true); });
+        d.appendChild(t); d.appendChild(b);
+      }
+      // 只清 Service Worker 与 Cache Storage（程序文件缓存），
+      // 绝不碰 IndexedDB/localStorage，记录数据不受影响。
+      function purgeAndReload(force) {
+        stageEl.textContent = '正在清理旧程序缓存后刷新…';
+        var jobs = [];
+        if ('serviceWorker' in navigator) {
+          jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+            return Promise.all(rs.map(function (r) { return r.unregister(); }));
+          }).catch(function () {}));
+        }
+        if (window.caches) {
+          jobs.push(caches.keys().then(function (ks) {
+            return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+          }).catch(function () {}));
+        }
+        Promise.all(jobs).then(function () {
+          var u = new URL(location.href);
+          u.searchParams.set('nbv', BUILD + '-' + Date.now());
+          location.replace(u.toString());
+        });
+      }
+      window.__nbPurge = purgeAndReload;
+      window.__nbDiag = showDiag;
+      var inWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
+      // Safari/WebKit（GY 实测 Safari 转圈、Chrome 正常）：fetch 流式
+      // 预取在 WebKit 上会挂起不结束，120 秒竞速超时前一直转圈。
+      // WebKit 一律跳过预取直接启动；微信同理。
+      var isWebKit = /AppleWebKit/i.test(navigator.userAgent || '') &&
+        !/Chrome|Chromium|Edg\//i.test(navigator.userAgent || '');
+      if (inWeChat) {
+        document.getElementById('wx').style.display = 'block';
+        document.getElementById('wx-copy').addEventListener('click', function () {
+          var url = location.href;
+          function done() { document.getElementById('wx-copy').textContent = '已复制，去 Safari 粘贴打开'; }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(done, function () { window.prompt('长按复制链接', url); });
+          } else { window.prompt('长按复制链接', url); }
+        });
+      }
+
+      function setProgress(frac, text) {
+        var p = Math.max(0, Math.min(100, Math.round(frac * 100)));
+        pctEl.textContent = p + '%';
+        fgEl.style.strokeDashoffset = String(CIRC * (1 - p / 100));
+        if (text) stageEl.textContent = text;
+      }
+      function mb(n) { return (n / 1048576).toFixed(1); }
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden && !document.querySelector('flutter-view')) {
+          stageEl.textContent = '已切到后台，下载暂停中。回到本页面将继续。';
+        }
+      });
+      window.addEventListener('error', function (e) {
+        if (!document.querySelector('flutter-view')) {
+          showDiag('加载出错：' + (e.message || e.type));
+        }
+      });
+      // CanvasKit wasm 编译/引擎初始化失败是 promise 拒绝，旧版只听
+      // window error，于是 Safari 上静默无限转圈、无任何错误信息。
+      window.addEventListener('unhandledrejection', function (e) {
+        if (!document.querySelector('flutter-view')) {
+          var r = e.reason;
+          showDiag('初始化失败：' + ((r && (r.message || r)) || '未知错误'));
+        }
+      });
+
+      function startApp() {
+        if (started) return;
+        started = true;
+        setProgress(1, '正在初始化引擎…');
+        window.__nbStage = 'bootstrap';
+        var s = document.createElement('script');
+        s.src = 'flutter_bootstrap.js?nbv=' + BUILD;
+        s.onerror = function () { showDiag('引擎脚本下载失败，请检查网络。'); };
+        s.async = true;
+        document.body.appendChild(s);
+        var t0 = Date.now();
+        var timer = setInterval(function () {
+          if (document.querySelector('flutter-view')) {
+            clearInterval(timer);
+            var el = document.getElementById('loading');
+            if (el) el.remove();
+          } else if (Date.now() - t0 > (inWeChat ? 25000 : 30000)) {
+            clearInterval(timer);
+            if (inWeChat) {
+              showDiag('微信内初始化超时。请点右上角「···」用 Safari 打开。');
+              return;
+            }
+            // 30 秒还没出画面：多半是旧 SW 混版缓存（新旧 main.dart.js /
+            // canvaskit 拼在一起）。自动清一次程序缓存带版本参数刷新；
+            // 已清过仍不行就把诊断亮出来，不再无限转圈。
+            if (!sessionStorage.getItem('nb-purged-' + BUILD)) {
+              sessionStorage.setItem('nb-purged-' + BUILD, '1');
+              purgeAndReload(false);
+              return;
+            }
+            showDiag('初始化超时仍未启动。');
+          } else if (!document.querySelector('flutter-view')) {
+            stageEl.textContent = '正在初始化引擎…（' + elapsed() + ' 秒）';
+          }
+        }, 300);
+      }
+
+      // 真实下载进度：预取两个大文件并按已收字节计量（解压后大小），
+      // 之后 Flutter 从 HTTP 缓存加载。canvaskit 已改为本地同源（flutter_bootstrap.js 配置）；预取失败不阻塞启动。
+      var assets = [
+        { url: 'main.dart.js', expected: 9165210, got: 0 },
+        { url: 'canvaskit/canvaskit.wasm', expected: 7229467, got: 0 }
+      ];
+      var totalExpected = assets.reduce(function (a, x) { return a + x.expected; }, 0);
+      function report() {
+        var got = assets.reduce(function (a, x) { return a + x.got; }, 0);
+        var total = Math.max(totalExpected, got);
+        setProgress(Math.min(0.99, got / total),
+          '正在下载程序文件 ' + mb(got) + ' / ' + mb(total) + ' MB');
+      }
+      function fetchAsset(asset) {
+        return fetch(asset.url).then(function (resp) {
+          if (!resp.ok || !resp.body) throw new Error(asset.url + ' ' + resp.status);
+          var reader = resp.body.getReader();
+          function pump() {
+            return reader.read().then(function (r) {
+              if (r.done) return;
+              asset.got += r.value.length;
+              report();
+              return pump();
+            });
+          }
+          return pump();
+        }).catch(function () { asset.got = asset.expected; report(); });
+      }
+      report();
+      // 新版 Flutter 的 SW 是自注销桩，正常不应有 controller。若仍被旧
+      // SW 控制，说明它在喂混版缓存：先注销+清缓存+带版本参数刷新一次，
+      // 再启动，避免引擎拿到新旧拼接的文件后静默挂起。
+      var swControlled = 'serviceWorker' in navigator &&
+        !!navigator.serviceWorker.controller;
+      if (swControlled && !sessionStorage.getItem('nb-purged-' + BUILD)) {
+        sessionStorage.setItem('nb-purged-' + BUILD, '1');
+        purgeAndReload(false);
+      } else if (inWeChat || isWebKit || !window.ReadableStream || !window.fetch) {
+        // 微信 WebView 的 fetch 流式读取常挂起不返回（主页一直转圈的
+        // 主因）；跳过预取进度，直接启动，超时后上面的提示兜底。
+        startApp();
+      } else {
+        var timeout = new Promise(function (res) { setTimeout(res, 30000); });
+        Promise.race([Promise.all(assets.map(fetchAsset)), timeout]).then(startApp, startApp);
+      }
+    })();
+  </script>
+</body>
+</html>
