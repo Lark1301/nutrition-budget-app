@@ -72,6 +72,13 @@ class IntakeVerticalList extends StatefulWidget {
   /// When null, the sort menu is hidden.
   final ValueChanged<DiarySortType>? onSortTypeChanged;
 
+  /// Tracked-day row a cross-meal drag out of this section debits.
+  /// The Diary passes its selected day (which may be a past day);
+  /// Home omits it, meaning the logical today. Without this a past-day
+  /// drag credited the past day on re-log but debited today on
+  /// delete, double-counting the entry in tracked totals.
+  final DateTime? trackedDayLabel;
+
   const IntakeVerticalList({
     super.key,
     required this.day,
@@ -90,6 +97,7 @@ class IntakeVerticalList extends StatefulWidget {
     this.mealKcalTarget,
     this.sortType,
     this.onSortTypeChanged,
+    this.trackedDayLabel,
   });
 
   /// Whether a meal section is rendered on Home and in the Diary. A 0 % share
@@ -144,29 +152,43 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     super.initState();
   }
 
+  /// The one list both the header totals and the rendered cards read.
+  /// Deduped by id: a duplicated row (same id stored twice, e.g. an
+  /// old doubled import) would otherwise count twice in the header
+  /// while its duplicate ValueKey breaks the card column — header
+  /// and visible entries must never disagree (2026-12-26 audit:
+  /// dinner header 1643 vs entries ~1344).
+  List<IntakeEntity> get _visibleIntakes {
+    final seen = <String>{};
+    return [
+      for (final intake in widget.intakeList)
+        if (seen.add(intake.id)) intake,
+    ];
+  }
+
   double get totalKcal {
-    return widget.intakeList.fold(
+    return _visibleIntakes.fold(
       0,
       (previousValue, element) => previousValue + element.totalKcal,
     );
   }
 
   double get totalCarbsGram {
-    return widget.intakeList.fold(
+    return _visibleIntakes.fold(
       0,
       (previousValue, element) => previousValue + element.totalCarbsGram,
     );
   }
 
   double get totalFatsGram {
-    return widget.intakeList.fold(
+    return _visibleIntakes.fold(
       0,
       (previousValue, element) => previousValue + element.totalFatsGram,
     );
   }
 
   double get totalProteinsGram {
-    return widget.intakeList.fold(
+    return _visibleIntakes.fold(
       0,
       (previousValue, element) => previousValue + element.totalProteinsGram,
     );
@@ -181,7 +203,15 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
   bool get _shouldShowHeaderSummary => totalKcal > 0 || _hasMealKcalTarget;
 
   String _buildHeaderSummary(BuildContext context) {
-    final consumed = EnergyDisplay.formatValue(context, totalKcal);
+    // Sum of the rounded card values, so the header figure is exactly
+    // what the visible entries add up to on screen.
+    final consumed = _visibleIntakes
+        .fold(
+          0,
+          (sum, i) =>
+              sum + EnergyDisplay.displayValue(context, i.totalKcal),
+        )
+        .toString();
     final kcalLine = _hasMealKcalTarget
         ? S
               .of(context)
@@ -189,7 +219,10 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                 consumed,
                 EnergyDisplay.formatValue(context, widget.mealKcalTarget!),
               )
-        : EnergyDisplay.formatWithUnit(context, totalKcal);
+        : EnergyDisplay.formatSumWithUnit(
+            context,
+            _visibleIntakes.map((i) => i.totalKcal),
+          );
     if (widget.showMealMacros && totalKcal > 0) {
       return '$kcalLine\n'
           '${totalCarbsGram.toInt()} ${S.of(context).carbsLabelShort}  '
@@ -296,7 +329,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                         // The section as it was when the menu was used: the
                         // Diary can move on to another day while a dialog is
                         // open (#1360), rebuilding this list for that day.
-                        final intakes = widget.intakeList;
+                        final intakes = _visibleIntakes;
                         final onDeleteIntake = widget.onDeleteIntakeCallback;
                         final trackedDay = widget.trackedDayEntity;
                         switch (selection) {
@@ -386,7 +419,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                             value: VerticalListPopupMenuSelections.onDelete,
                             child: Text(S.of(context).deleteAllLabel),
                           ),
-                        if (widget.intakeList.isNotEmpty)
+                        if (_visibleIntakes.isNotEmpty)
                           PopupMenuItem<VerticalListPopupMenuSelections>(
                             value: VerticalListPopupMenuSelections.onShare,
                             child: Text(S.of(context).shareMealLabel),
@@ -408,7 +441,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
             ],
           ),
         ),
-              for (final intakeEntity in widget.intakeList)
+              for (final intakeEntity in _visibleIntakes)
                   LongPressDraggable<IntakeEntity>(
                     key: ValueKey(intakeEntity.id),
                     data: intakeEntity,
@@ -631,23 +664,40 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     );
   }
 
+  /// Ids with a cross-meal move in flight, shared across sections
+  /// (source and target are different widget states). A move is
+  /// add-then-delete: a second drop of the same entry while the
+  /// first is still writing (slow web store, impatient re-drag)
+  /// would add a second copy while its delete finds the original
+  /// already gone — a duplicate entry counted twice in the meal
+  /// header (2026-12-26 audit). One move per entry at a time.
+  static final Set<String> _movingIntakeIds = {};
+
   Future<void> _onItemDropped(IntakeEntity entity) async {
-    // One move under one tracked-day lock (#1317): taken apart, a profile
-    // switch queued during the add could run before the delete, which
-    // would then debit the incoming profile and leave the outgoing one
-    // with the entry in both meals. The refreshes below wait for both,
-    // so Home does not reload with the entry in both meals either.
-    await withTrackedDayLockOnProfile(() async {
-      await _mealDetailBloc.addIntake(
-        context,
-        entity.unit,
-        entity.amount.toString(),
-        widget.addMealType.getIntakeType(),
-        entity.meal,
-        entity.dateTime,
-      );
-      await _homeBloc.deleteIntakeItem(entity);
-    });
+    if (!_movingIntakeIds.add(entity.id)) return;
+    try {
+      // One move under one tracked-day lock (#1317): taken apart, a profile
+      // switch queued during the add could run before the delete, which
+      // would then debit the incoming profile and leave the outgoing one
+      // with the entry in both meals. The refreshes below wait for both,
+      // so Home does not reload with the entry in both meals either.
+      await withTrackedDayLockOnProfile(() async {
+        await _mealDetailBloc.addIntake(
+          context,
+          entity.unit,
+          entity.amount.toString(),
+          widget.addMealType.getIntakeType(),
+          entity.meal,
+          entity.dateTime,
+        );
+        await _homeBloc.deleteIntakeItem(
+          entity,
+          dayLabel: widget.trackedDayLabel,
+        );
+      });
+    } finally {
+      _movingIntakeIds.remove(entity.id);
+    }
 
     // Refresh Home Page
     locator<HomeBloc>().add(const LoadItemsEvent());

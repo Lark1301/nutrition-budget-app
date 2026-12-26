@@ -107,7 +107,17 @@ void main() {
     expect(find.text('营养预算（1到7级）'), findsOneWidget);
     // Empty day still shows full-day bounds (saturated ~22g).
     expect(find.textContaining('参考上限 22.2g'), findsOneWidget);
-    expect(find.textContaining('按全天参考2000 kcal换算'), findsWidgets);
+    // GY 2026-12-26 (audit-20261226-6 §八): TDEE-conversion wording
+    // deleted above the bars (collapsed 明细说明/计算说明 not shown).
+    expect(find.textContaining('kcal换算'), findsNothing);
+    expect(find.textContaining('TDEE'), findsNothing);
+    // 明细说明/计算说明保留: expanding 计算说明 still shows the
+    // full conversion basis, fallback labelled as fallback.
+    await tester.ensureVisible(find.text('计算说明'));
+    await tester.tap(find.text('计算说明'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('按全天参考2000 kcal换算'), findsOneWidget);
+    expect(find.textContaining('回退值，非个人目标'), findsOneWidget);
   });
 
   testWidgets('milk+water: drinking volume vs total water distinguished', (

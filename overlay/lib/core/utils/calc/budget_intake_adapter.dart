@@ -305,31 +305,31 @@ String _withUnit(String nutrientId, double value) => switch (nutrientId) {
 String budgetAmountLabelZh(NutrientResult r) =>
     _withUnit(r.nutrientId, r.total);
 
-/// Which full-day energy a percent/per-MJ bound was converted
-/// with, worded honestly: personal TDEE when the profile yielded
-/// one, else the 2000 kcal fallback labelled as a fallback.
-String _referenceEnergyPhraseZh(NutrientResult r) => r.referenceEnergyIsPersonal
-    ? '按个人TDEE约${_fmtRawNum(r.referenceEnergyKcal.roundToDouble())} kcal换算'
-    : '按全天参考${_fmtRawNum(BudgetEngine.referenceDailyEnergyKcal)} kcal换算'
-          '（资料缺失回退）';
-
+/// Basis suffix for the bound label shown above each nutrient bar.
+/// GY 2026-12-26 (audit-20261226-6 §八): the TDEE-conversion wording
+/// is deleted from above the bar to de-duplicate — it stays in the
+/// row's 明细说明 note (budget_engine notes, e.g. 按个人TDEE换算，
+/// 资料缺失回退2000 kcal) and in the panel's folded 计算说明
+/// ([personalEnergyBasisLabelZh]), so no basis information is lost.
 String _basisSuffix(
   NutrientResult r,
   BudgetBasis? basis,
   double? raw,
 ) => switch (basis) {
   BudgetBasis.percentOfEnergy when raw != null =>
-    '（${_fmtRawNum(raw)}%能量，${_referenceEnergyPhraseZh(r)}）',
+    '（${_fmtRawNum(raw)}%能量）',
   BudgetBasis.perMegajoule when raw != null =>
-    '（${_fmtRawNum(raw)}mg/MJ，${_referenceEnergyPhraseZh(r)}）',
+    '（${_fmtRawNum(raw)}mg/MJ）',
   BudgetBasis.perKgBodyWeight when raw != null =>
     '（${_fmtRawNum(raw)}${NutrientUnits.canonical[r.nutrientId] ?? ''}/kg体重）',
   _ => '',
 };
 
-/// Bound label, e.g. total fat `区间 44.4g–77.8g（20–35%能量，…）`,
-/// saturated fat `参考上限 22.2g（<10%能量，…，非硬上限）`,
+/// Bound label, e.g. total fat `区间 44.4g–77.8g（20–35%能量）`,
+/// saturated fat `参考上限 22.2g（<10%能量，非硬上限）`,
 /// sodium `上限 2000mg（≈盐5.0g）`. Empty when no numeric bound.
+/// No TDEE-conversion wording here (above the bar); see
+/// [_basisSuffix] for where that explanation is kept.
 String budgetBoundLabelZh(NutrientResult r) {
   final lower = r.lowerBudget;
   final upper = r.upperBudget;
@@ -340,8 +340,7 @@ String budgetBoundLabelZh(NutrientResult r) {
         r.lowerRawAmount != null &&
         r.upperRawAmount != null) {
       return '区间 $range（${_fmtRawNum(r.lowerRawAmount!)}–'
-          '${_fmtRawNum(r.upperRawAmount!)}%能量，'
-          '${_referenceEnergyPhraseZh(r)}）';
+          '${_fmtRawNum(r.upperRawAmount!)}%能量）';
     }
     return r.upperStrength == BudgetStrength.reference
         ? '参考区间 $range（非硬上限）'
@@ -355,7 +354,7 @@ String budgetBoundLabelZh(NutrientResult r) {
       BudgetStrength.safeLevel => '安全水平 $amount$suffix（非硬上限）',
       BudgetStrength.reference =>
         '参考上限 $amount'
-            '${r.upperBasis == BudgetBasis.percentOfEnergy && r.upperRawAmount != null ? '（<${_fmtRawNum(r.upperRawAmount!)}%能量，${_referenceEnergyPhraseZh(r)}，非硬上限）' : '$suffix（非硬上限）'}',
+            '${r.upperBasis == BudgetBasis.percentOfEnergy && r.upperRawAmount != null ? '（<${_fmtRawNum(r.upperRawAmount!)}%能量，非硬上限）' : '$suffix（非硬上限）'}',
       BudgetStrength.softLimit => '软上限 $amount$suffix（非EFSA硬上限）',
       null => '上限 $amount$suffix',
     };

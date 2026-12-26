@@ -161,7 +161,11 @@ void main() {
       expect(fat.lowerBudget, closeTo(2398.125 * 0.20 / 9, 0.1));
       expect(fat.upperBudget, closeTo(2398.125 * 0.35 / 9, 0.1));
       expect(budgetBoundLabelZh(fat), contains('20–35%能量'));
-      expect(budgetBoundLabelZh(fat), contains('按个人TDEE约2398 kcal换算'));
+      // GY 2026-12-26 (audit-20261226-6 §八): no TDEE-conversion
+      // wording above the bar; it stays in the 明细说明 note.
+      expect(budgetBoundLabelZh(fat), isNot(contains('TDEE')));
+      expect(budgetBoundLabelZh(fat), isNot(contains('换算')));
+      expect(fat.note, contains('按个人TDEE换算'));
       // Saturated fat <10% reference: 26.6g, still not a hard cap.
       final saturated = nutrient(day, 'saturatedFat');
       expect(saturated.upperBudget, closeTo(2398.125 * 0.10 / 9, 0.1));
@@ -209,7 +213,7 @@ void main() {
       );
     });
 
-    test('no profile: 2000 kcal fallback, labelled as fallback', () {
+    test('no profile: 2000 kcal fallback, labelled in detail note', () {
       final day = BudgetEngine.evaluateDay(
         defaultDailyLevelDefinitions,
         const [],
@@ -219,8 +223,12 @@ void main() {
       final saturated = nutrient(day, 'saturatedFat');
       expect(saturated.upperBudget, closeTo(22.2, 0.1));
       expect(saturated.referenceEnergyIsPersonal, isFalse);
-      expect(budgetBoundLabelZh(saturated), contains('按全天参考2000 kcal换算'));
-      expect(budgetBoundLabelZh(saturated), contains('资料缺失回退'));
+      // Above-bar label carries no conversion/fallback wording
+      // (GY 2026-12-26); the 明细说明 note keeps it verbatim.
+      expect(budgetBoundLabelZh(saturated), isNot(contains('换算')));
+      expect(budgetBoundLabelZh(saturated), isNot(contains('回退')));
+      expect(saturated.note, contains('按个人TDEE换算'));
+      expect(saturated.note, contains('资料缺失回退2000 kcal'));
       // Adult male without personal TDEE: definitions unchanged.
       expect(
         identical(

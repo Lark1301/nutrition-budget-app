@@ -410,10 +410,22 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     }
   }
 
-  Future<void> deleteIntakeItem(IntakeEntity intakeEntity) async {
+  /// [dayLabel] is the tracked-day row to debit when the entry is not
+  /// on the logical today — a cross-meal drag in the Diary on a past
+  /// day re-logs into that day (credit there) and must debit that
+  /// same day, not today, or the past day keeps the moved entry in
+  /// its tracked total while today is debited for food it never held
+  /// (2026-12-26 audit, dinner total double-count). Home deletes
+  /// omit it and debit the logical today as before.
+  Future<void> deleteIntakeItem(
+    IntakeEntity intakeEntity, {
+    DateTime? dayLabel,
+  }) async {
     // Held across the day, the entry and its row (#1317).
     final dateTime = await withTrackedDayLockOnProfile(() async {
-      final dateTime = await _currentLogicalDay();
+      final dateTime = dayLabel == null
+          ? await _currentLogicalDay()
+          : DateTime(dayLabel.year, dayLabel.month, dayLabel.day);
       await _deleteIntakeUsecase.deleteIntake(intakeEntity);
       await _addTrackedDayUseCase.removeDayCaloriesTracked(
         dateTime,

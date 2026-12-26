@@ -184,7 +184,11 @@ LogTrayItem? defaultLogTrayItem(
 }
 
 /// Units the quantity window offers for [meal]: 颗 for whole eggs,
-/// serving where scalable, then the base g/ml (l for liquids).
+/// serving where scalable, then the base units — g/oz for solids
+/// (audit 2026-12-26 §1: oats offered g alone, so the wheel had
+/// nothing to switch to and its blank slots read as an empty unit),
+/// ml/l for liquids. Never empty, blank, or duplicated: the wheel
+/// renders exactly this list.
 List<String> quantityUnitOptions(MealEntity meal) {
   final units = <String>[];
   if (isWholeEggFoodName(meal.name)) {
@@ -207,14 +211,31 @@ List<String> quantityUnitOptions(MealEntity meal) {
         UnitDropdownItem.ml.toString(),
         UnitDropdownItem.l.toString(),
         UnitDropdownItem.g.toString(),
+        UnitDropdownItem.oz.toString(),
       ]);
     } else {
-      units.add(UnitDropdownItem.g.toString());
+      units.addAll([
+        UnitDropdownItem.g.toString(),
+        UnitDropdownItem.oz.toString(),
+      ]);
     }
   } else {
-    units.add(UnitDropdownItem.gml.toString());
+    // Unknown base (g/ml record): keep g/ml first so the default
+    // selection is unchanged, but never leave the wheel a single
+    // item with blank slots either side.
+    units.addAll([
+      UnitDropdownItem.gml.toString(),
+      UnitDropdownItem.g.toString(),
+      UnitDropdownItem.oz.toString(),
+      UnitDropdownItem.ml.toString(),
+      UnitDropdownItem.l.toString(),
+    ]);
   }
-  return units;
+  final seen = <String>{};
+  return [
+    for (final unit in units)
+      if (unit.trim().isNotEmpty && seen.add(unit)) unit,
+  ];
 }
 
 /// A tray item for [quantity] of [meal] in [unit] as chosen in the

@@ -351,6 +351,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
+                  trackedDayLabel: widget.selectedDay,
                   onItemTappedCallback: widget.onEditIntake,
                   onCopyIntakeCallback: _showsCurrentDay
                       ? null
@@ -381,6 +382,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
+                  trackedDayLabel: widget.selectedDay,
                   onItemTappedCallback: widget.onEditIntake,
                   usesImperialUnits: widget.usesImperialUnits,
                   showMealMacros: widget.showMealMacros,
@@ -411,6 +413,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
+                  trackedDayLabel: widget.selectedDay,
                   onItemTappedCallback: widget.onEditIntake,
                   onCopyIntakeCallback: _showsCurrentDay
                       ? null
@@ -440,6 +443,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
+                  trackedDayLabel: widget.selectedDay,
                   onItemTappedCallback: widget.onEditIntake,
                   usesImperialUnits: widget.usesImperialUnits,
                   showMealMacros: widget.showMealMacros,
@@ -466,6 +470,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 ),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                 onItemDragCallback: widget.onIntakeDragChanged,
+                trackedDayLabel: widget.selectedDay,
                 onItemTappedCallback: widget.onEditIntake,
                 usesImperialUnits: widget.usesImperialUnits,
                 showMealMacros: widget.showMealMacros,

@@ -224,25 +224,40 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
 
   /// Trash drop: delete at once (no confirmation), then offer undo
   /// for a full 6 seconds. Undo re-logs the same food, amount, unit,
-  /// meal and original timestamp, restoring its place in the meal
-  /// under time order as closely as the store allows (a fresh row id;
-  /// insertion order puts it after entries logged later that meal).
+  /// meal and original timestamp; the diary's time order sorts by
+  /// that timestamp, so the restored entry reappears at its original
+  /// place in the meal instead of unseen at the list end (the fresh
+  /// row's insertion position — 2026-12-26 audit: undo judged failed
+  /// while the dinner header already counted the restored entry).
   Future<void> _onTrashDeleteIntake(IntakeEntity intake) async {
     final day = _selectedDate;
     await _calendarDayBloc.deleteIntakeItem(context, intake, day);
     _diaryBloc.add(const LoadDiaryYearEvent());
-    _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+    _calendarDayBloc.add(LoadCalendarDayEvent(day));
     _diaryBloc.updateHomePage();
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    // Replace whatever is showing so this undo is the one on screen
+    // now, not queued behind an earlier notice until it expires.
     messenger.hideCurrentSnackBar();
+    var undoStarted = false;
     messenger.showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 6),
+        // Float clear of the centre-docked FAB and bottom bar: the
+        // default position slides under the FAB on narrow web
+        // viewports, covering the action the user must tap.
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
         content: Text('已删除 ${intake.meal.name ?? '条目'}'),
         action: SnackBarAction(
           label: '撤销',
           onPressed: () async {
+            // One restore per delete: a double-tap (or an automated
+            // retry click) before the bar dismisses must not re-log
+            // the entry twice and double-count it in the meal header.
+            if (undoStarted) return;
+            undoStarted = true;
             await _mealDetailBloc.addIntake(
               context,
               intake.unit,
@@ -252,8 +267,21 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
               intake.dateTime,
             );
             _diaryBloc.add(const LoadDiaryYearEvent());
-            _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+            // Reload the day the entry was deleted from, captured
+            // above — not whatever day is selected by tap time.
+            _calendarDayBloc.add(LoadCalendarDayEvent(day));
             _diaryBloc.updateHomePage();
+            // Visible confirmation that the restore landed; without
+            // it a restored entry outside the current scroll position
+            // reads as "undo did nothing".
+            messenger.showSnackBar(
+              SnackBar(
+                duration: const Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                content: Text('已恢复 ${intake.meal.name ?? '条目'}'),
+              ),
+            );
           },
         ),
       ),

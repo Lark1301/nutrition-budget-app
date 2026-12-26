@@ -85,8 +85,25 @@ class _WheelOptionSelectorState<T> extends State<WheelOptionSelector<T>> {
   /// itself does not tick or re-report the option the parent just set.
   bool _suppressJumpEmit = false;
 
+  /// Options paired with their labels, blank labels and duplicate
+  /// options dropped (audit 2026-12-26 §1: the wheel must never
+  /// scroll onto an empty unit). A label list shorter than the
+  /// options truncates rather than throwing in the builder.
+  List<(T, String)> get _entries {
+    final seen = <T>{};
+    final count = widget.options.length < widget.labels.length
+        ? widget.options.length
+        : widget.labels.length;
+    return [
+      for (var i = 0; i < count; i++)
+        if (widget.labels[i].trim().isNotEmpty &&
+            seen.add(widget.options[i]))
+          (widget.options[i], widget.labels[i]),
+    ];
+  }
+
   int get _externalIndex {
-    final index = widget.options.indexOf(widget.selected);
+    final index = _entries.indexWhere((e) => e.$1 == widget.selected);
     return index < 0 ? 0 : index;
   }
 
@@ -136,7 +153,9 @@ class _WheelOptionSelectorState<T> extends State<WheelOptionSelector<T>> {
     });
     ThrottledHaptics.tryFire();
     _lastEmittedIndex = index;
-    widget.onChanged(widget.options[index]);
+    final entries = _entries;
+    if (index < 0 || index >= entries.length) return;
+    widget.onChanged(entries[index].$1);
   }
 
   void _tapItem(int index) {
@@ -150,7 +169,12 @@ class _WheelOptionSelectorState<T> extends State<WheelOptionSelector<T>> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.options.isEmpty) return const SizedBox.shrink();
+    final entries = _entries;
+    if (entries.isEmpty) return const SizedBox.shrink();
+    // Single surviving option: nothing to scroll to, so lock the
+    // wheel and drop the arrows instead of letting it roll onto
+    // the blank slots either side (audit 2026-12-26 §1).
+    final single = entries.length < 2;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final wheel = SizedBox(
@@ -174,11 +198,13 @@ class _WheelOptionSelectorState<T> extends State<WheelOptionSelector<T>> {
           ListWheelScrollView.useDelegate(
             controller: _controller,
             itemExtent: widget.itemExtent,
-            physics: const FixedExtentScrollPhysics(),
+            physics: single
+                ? const NeverScrollableScrollPhysics()
+                : const FixedExtentScrollPhysics(),
             diameterRatio: 1.6,
             onSelectedItemChanged: _onSelectedItemChanged,
             childDelegate: ListWheelChildBuilderDelegate(
-              childCount: widget.options.length,
+              childCount: entries.length,
               builder: (context, index) => GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _tapItem(index),
@@ -186,7 +212,7 @@ class _WheelOptionSelectorState<T> extends State<WheelOptionSelector<T>> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     child: Text(
-                      widget.labels[index],
+                      entries[index].$2,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
@@ -204,22 +230,24 @@ class _WheelOptionSelectorState<T> extends State<WheelOptionSelector<T>> {
               ),
             ),
           ),
-          const Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Icon(Icons.keyboard_arrow_up_rounded, size: 16),
+          if (!single) ...[
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Icon(Icons.keyboard_arrow_up_rounded, size: 16),
+              ),
             ),
-          ),
-          const Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Icon(Icons.keyboard_arrow_down_rounded, size: 16),
+            const Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Icon(Icons.keyboard_arrow_down_rounded, size: 16),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

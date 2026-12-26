@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
-import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
+import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -8,9 +8,14 @@ import 'package:opennutritracker/generated/l10n.dart';
 /// Edit-quantity dialog. Whole chicken eggs show pieces here too
 /// (GY 2026-12-22: 添加页按颗、编辑弹窗也要显示颗), labelled
 /// 颗（50g）; pieces are an independent entry, stored amount stays
-/// grams (1 piece = 50 g). Other eggs (goose/duck/quail) and all
-/// other foods stay weight/volume based, with g/ml/l selectable
-/// where the stored unit allows exact conversion.
+/// grams (1 piece = 50 g). Liquids take the same display rule as
+/// home/diary/contribution (audit 2026-12-26 §3): a gram-based
+/// liquid (local-library milk) edits in ml at density ~1 with the
+/// estimate label, never grams alone; solid exclusions (cheese/
+/// milk powder/yogurt) stay g/oz. Solids offer g and oz (§1/§2:
+/// switching converts the number, 200 g <-> 7.05 oz, canonical
+/// grams stored). Conversion goes through quantity_unit_converter,
+/// the one table the quantity window and meal-detail sheet share.
 class EditDialog extends StatefulWidget {
   final IntakeEntity intakeEntity;
   final bool usesImperialUnits;
@@ -34,35 +39,60 @@ class _EditDialogState extends State<EditDialog> {
       (widget.intakeEntity.unit == 'g' ||
           widget.intakeEntity.meal.mealUnit == 'g');
 
+  /// The one liquid display rule (home/diary/contribution/detail):
+  /// non-null for true liquids and gram-based liquid names alike.
+  LiquidAmountDisplay? get _liquid => _isEgg
+      ? null
+      : liquidAmountDisplay(
+          storedUnit: widget.intakeEntity.unit,
+          mealUnit: widget.intakeEntity.meal.mealUnit,
+          name: widget.intakeEntity.meal.name,
+          brands: widget.intakeEntity.meal.brands,
+        );
+
   List<String> get _units {
-    if (_isEgg) return const ['颗（50g）', 'g'];
+    if (_isEgg) return const ['颗（50g）', 'g', 'oz'];
+    if (_liquid != null) return const ['ml', 'l', 'fl.oz', 'g', 'oz'];
     final u = widget.intakeEntity.meal.mealUnit ?? widget.intakeEntity.unit;
-    if (u == 'ml') return const ['ml', 'l'];
-    if (u == 'g') return const ['g'];
+    if (u == 'g' || u == 'oz') return const ['g', 'oz'];
     return [u];
   }
 
-  double _displayAmount(double stored, String unit) => switch (unit) {
-    '颗（50g）' => stored / eggPieceGrams,
-    'l' => stored / 1000,
-    'g' when widget.usesImperialUnits && !_isEgg => UnitCalc.gToOz(stored),
-    'ml' when widget.usesImperialUnits => UnitCalc.mlToFlOz(stored),
-    _ => stored,
-  };
+  /// Unit the dialog opens on: the surface default (ml for liquids,
+  /// 颗 for eggs), imperial-preferred where the user chose it.
+  String get _initialUnit {
+    if (_isEgg) return '颗（50g）';
+    if (_liquid != null) return widget.usesImperialUnits ? 'fl.oz' : 'ml';
+    final units = _units;
+    if (widget.usesImperialUnits && units.contains('oz')) return 'oz';
+    return units.first;
+  }
 
-  double _storedAmount(double entered, String unit) => switch (unit) {
-    '颗（50g）' => entered * eggPieceGrams,
-    'l' => entered * 1000,
-    'g' when widget.usesImperialUnits && !_isEgg => UnitCalc.ozToG(entered),
-    'ml' when widget.usesImperialUnits => UnitCalc.flOzToMl(entered),
-    _ => entered,
-  };
+  String _converterUnit(String unit) => unit == '颗（50g）' ? 'piece' : unit;
 
-  String _unitLabel(String unit) => switch (unit) {
-    'g' when widget.usesImperialUnits && !_isEgg => 'oz',
-    'ml' when widget.usesImperialUnits => 'fl.oz',
-    _ => unit,
-  };
+  double _displayAmount(double stored, String unit) =>
+      canonicalGramsToQuantity(
+        stored,
+        _converterUnit(unit),
+        pieceGrams: eggPieceGrams,
+      ) ??
+      stored;
+
+  double _storedAmount(double entered, String unit) =>
+      quantityToCanonicalGrams(
+        entered,
+        _converterUnit(unit),
+        pieceGrams: eggPieceGrams,
+      ) ??
+      entered;
+
+  String _unitLabel(String unit) {
+    // Volume on a gram-based liquid rests on density ~1.
+    final estimate =
+        _liquid?.densityEstimated == true &&
+        const {'ml', 'l', 'fl.oz'}.contains(unit);
+    return estimate ? '$unit（估算）' : unit;
+  }
 
   String _summaryLine() {
     final entered = double.tryParse(
@@ -85,12 +115,12 @@ class _EditDialogState extends State<EditDialog> {
   @override
   void initState() {
     super.initState();
-    _unit = _units.first;
+    _unit = _initialUnit;
     amountEditingController = TextEditingController(
-      text: _displayAmount(
-        widget.intakeEntity.amount,
-        _unit,
-      ).toStringAsFixed(2),
+      text: formatQuantityForUnit(
+        _displayAmount(widget.intakeEntity.amount, _unit),
+        _converterUnit(_unit),
+      ),
     );
   }
 
@@ -127,10 +157,16 @@ class _EditDialogState extends State<EditDialog> {
                         );
                         setState(() {
                           if (current != null) {
-                            amountEditingController.text = _displayAmount(
-                              _storedAmount(current, _unit),
-                              u,
-                            ).toStringAsFixed(2);
+                            // Convert the number, not just the label:
+                            // 200 g -> 7.05 oz -> 200 g.
+                            amountEditingController.text =
+                                formatQuantityForUnit(
+                                  _displayAmount(
+                                    _storedAmount(current, _unit),
+                                    u,
+                                  ),
+                                  _converterUnit(u),
+                                );
                           }
                           _unit = u;
                         });

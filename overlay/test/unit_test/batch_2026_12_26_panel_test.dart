@@ -509,7 +509,9 @@ void main() {
     testWidgets('long fraction wraps in full, never ellipsises', (
       tester,
     ) async {
-      const longAmount = '0.0g / 参考上限 43.5g（<10%能量，按个人TDEE约1741 kcal换算，非硬上限）';
+      // Synthetic long fraction (wrap behaviour only; the real
+      // above-bar label no longer carries TDEE wording, GY 2026-12-26).
+      const longAmount = '0.0g / 参考上限 43.5g（<10%能量，非硬上限），到线即止不用凑足';
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(

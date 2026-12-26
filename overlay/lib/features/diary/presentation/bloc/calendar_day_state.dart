@@ -61,9 +61,21 @@ class CalendarDayLoaded extends CalendarDayState {
     this.supplementIntakeList = const [],
   });
 
+  // The intake/activity lists belong in props: without them two
+  // Loaded states that differ only in their entries compare equal,
+  // and a fresh load racing a stale one (trash delete/undo, cross-meal
+  // drag each queue several reloads) can be deduped away by the bloc,
+  // leaving the Diary showing the pre-undo/pre-move entries while the
+  // store already holds the restored/moved row (2026-12-26 audit).
   @override
   List<Object?> get props => [
     trackedDayEntity,
+    userActivityList,
+    breakfastIntakeList,
+    lunchIntakeList,
+    dinnerIntakeList,
+    snackIntakeList,
+    supplementIntakeList,
     breakfastKcalTarget,
     lunchKcalTarget,
     dinnerKcalTarget,
