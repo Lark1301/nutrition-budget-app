@@ -1,0 +1,31 @@
+name: overlay-restore-temp
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore files deleted by text-only sync
+        run: |
+          set -euo pipefail
+          SYNC=$(git log --grep="overlay: full sync 134 files" -1 --format=%H)
+          echo "SYNC=$SYNC"
+          git diff --diff-filter=D --name-only "$SYNC^" "$SYNC" -- overlay > /tmp/deleted.txt
+          wc -l /tmp/deleted.txt && cat /tmp/deleted.txt
+          while IFS= read -r f; do
+            if [ ! -e "$f" ]; then git checkout "$SYNC^" -- "$f"; fi
+          done < /tmp/deleted.txt
+          rm -f .github/workflows/overlay-restore.yml
+          echo "overlay file count now:" && find overlay -type f | wc -l
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A overlay .github/workflows/overlay-restore.yml
+          git status --short
+          git diff --cached --stat
+          git commit -m "overlay: restore files not in 134-text package"
+          git push
