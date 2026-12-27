@@ -1,0 +1,209 @@
+import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
+import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/generated/l10n.dart';
+
+/// Edit-quantity dialog. Whole chicken eggs show pieces here too
+/// (GY 2026-12-22: 添加页按颗、编辑弹窗也要显示颗), labelled
+/// 颗（50g）; pieces are an independent entry, stored amount stays
+/// grams (1 piece = 50 g). Liquids take the same display rule as
+/// home/diary/contribution (audit 2026-12-26 §3): a gram-based
+/// liquid (local-library milk) edits in ml at density ~1 with the
+/// estimate label, never grams alone; solid exclusions (cheese/
+/// milk powder/yogurt) stay g/oz. Solids offer g and oz (§1/§2:
+/// switching converts the number, 200 g <-> 7.05 oz, canonical
+/// grams stored). Conversion goes through quantity_unit_converter,
+/// the one table the quantity window and meal-detail sheet share.
+class EditDialog extends StatefulWidget {
+  final IntakeEntity intakeEntity;
+  final bool usesImperialUnits;
+
+  const EditDialog({
+    super.key,
+    required this.intakeEntity,
+    required this.usesImperialUnits,
+  });
+
+  @override
+  State<StatefulWidget> createState() => _EditDialogState();
+}
+
+class _EditDialogState extends State<EditDialog> {
+  late TextEditingController amountEditingController;
+  late String _unit;
+
+  bool get _isEgg =>
+      isWholeEggFoodName(widget.intakeEntity.meal.name) &&
+      (widget.intakeEntity.unit == 'g' ||
+          widget.intakeEntity.meal.mealUnit == 'g');
+
+  /// The one liquid display rule (home/diary/contribution/detail):
+  /// non-null for true liquids and gram-based liquid names alike.
+  LiquidAmountDisplay? get _liquid => _isEgg
+      ? null
+      : liquidAmountDisplay(
+          storedUnit: widget.intakeEntity.unit,
+          mealUnit: widget.intakeEntity.meal.mealUnit,
+          name: widget.intakeEntity.meal.name,
+          brands: widget.intakeEntity.meal.brands,
+        );
+
+  List<String> get _units {
+    if (_isEgg) return const ['颗（50g）', 'g', 'oz'];
+    if (_liquid != null) return const ['ml', 'l', 'fl.oz', 'g', 'oz'];
+    final u = widget.intakeEntity.meal.mealUnit ?? widget.intakeEntity.unit;
+    if (u == 'g' || u == 'oz') return const ['g', 'oz'];
+    return [u];
+  }
+
+  /// Unit the dialog opens on: the surface default (ml for liquids,
+  /// 颗 for eggs), imperial-preferred where the user chose it.
+  String get _initialUnit {
+    if (_isEgg) return '颗（50g）';
+    if (_liquid != null) return widget.usesImperialUnits ? 'fl.oz' : 'ml';
+    final units = _units;
+    if (widget.usesImperialUnits && units.contains('oz')) return 'oz';
+    return units.first;
+  }
+
+  String _converterUnit(String unit) => unit == '颗（50g）' ? 'piece' : unit;
+
+  double _displayAmount(double stored, String unit) =>
+      canonicalGramsToQuantity(
+        stored,
+        _converterUnit(unit),
+        pieceGrams: eggPieceGrams,
+      ) ??
+      stored;
+
+  double _storedAmount(double entered, String unit) =>
+      quantityToCanonicalGrams(
+        entered,
+        _converterUnit(unit),
+        pieceGrams: eggPieceGrams,
+      ) ??
+      entered;
+
+  String _unitLabel(String unit) {
+    // Volume on a gram-based liquid rests on density ~1.
+    final estimate =
+        _liquid?.densityEstimated == true &&
+        const {'ml', 'l', 'fl.oz'}.contains(unit);
+    return estimate ? '$unit（估算）' : unit;
+  }
+
+  String _summaryLine() {
+    final entered = double.tryParse(
+      amountEditingController.text.replaceAll(',', '.'),
+    );
+    if (entered == null || entered <= 0) return '—';
+    final amountBase = _storedAmount(entered, _unit);
+    final n = widget.intakeEntity.meal.nutriments;
+    String v(double? per100, String unit, {int digits = 1}) => per100 == null
+        ? '—'
+        : '${(amountBase * per100 / 100).toStringAsFixed(digits)}$unit';
+    final kcal = n.energyKcal100 == null
+        ? '—'
+        : '${(amountBase * n.energyKcal100! / 100).round()} kcal';
+    return '$kcal · 蛋白 ${v(n.proteins100, 'g')}'
+        ' · 碳水 ${v(n.carbohydrates100, 'g')} · 脂肪 ${v(n.fat100, 'g')}'
+        ' · 纤维 ${v(n.fiber100, 'g')} · 钠 ${v(n.sodium100, 'mg', digits: 0)}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _unit = _initialUnit;
+    amountEditingController = TextEditingController(
+      text: formatQuantityForUnit(
+        _displayAmount(widget.intakeEntity.amount, _unit),
+        _converterUnit(_unit),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(S.of(context).editItemDialogTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            controller: amountEditingController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: CustomTextInputFormatter.doubleOnly(),
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: S.of(context).quantityLabel,
+              suffixIcon: _units.length < 2
+                  ? null
+                  : DropdownButton<String>(
+                      value: _unit,
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        for (final u in _units)
+                          DropdownMenuItem(
+                            value: u,
+                            child: Text(_unitLabel(u)),
+                          ),
+                      ],
+                      onChanged: (u) {
+                        if (u == null || u == _unit) return;
+                        final current = double.tryParse(
+                          amountEditingController.text.replaceAll(',', '.'),
+                        );
+                        setState(() {
+                          if (current != null) {
+                            // Convert the number, not just the label:
+                            // 200 g -> 7.05 oz -> 200 g.
+                            amountEditingController.text =
+                                formatQuantityForUnit(
+                                  _displayAmount(
+                                    _storedAmount(current, _unit),
+                                    u,
+                                  ),
+                                  _converterUnit(u),
+                                );
+                          }
+                          _unit = u;
+                        });
+                      },
+                    ),
+              suffixText: _units.length < 2 ? _unitLabel(_unit) : null,
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Nutrition summary follows the amount live (batch 1).
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _summaryLine(),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            final entered = double.tryParse(
+              amountEditingController.text.replaceAll(',', '.'),
+            );
+            if (entered == null) return;
+            Navigator.of(context).pop(_storedAmount(entered, _unit));
+          },
+          child: Text(S.of(context).dialogOKLabel),
+        ),
+        TextButton(
+          onPressed: () {
+            Navigator.of(context).pop();
+          },
+          child: Text(S.of(context).dialogCancelLabel),
+        ),
+      ],
+    );
+  }
+}
