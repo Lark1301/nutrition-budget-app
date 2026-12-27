@@ -345,7 +345,13 @@ String intakeAmountLabel({
     'fl oz' || 'fl.oz' => amount * 29.5735,
     _ => amount,
   };
-  final unit = liquid?.unit ?? storedUnit.split('#').first;
+  // Stored amount is canonical grams (ml for liquids): a stored
+  // unit of oz/kg/mg/serving must not be pasted onto the gram
+  // number (100g read as "100oz", BUILD-13). Show grams.
+  final rawUnit = storedUnit.split('#').first.trim().toLowerCase();
+  final unit =
+      liquid?.unit ??
+      (const {'g', 'ml'}.contains(rawUnit) ? rawUnit : 'g');
   final number = value == value.roundToDouble()
       ? value.toStringAsFixed(0)
       : (value * 10).roundToDouble() / 10 == value

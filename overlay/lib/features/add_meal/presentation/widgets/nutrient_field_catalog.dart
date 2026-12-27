@@ -90,6 +90,7 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('iodine', '碘', 'µg', NutrientFieldGroup.mineral),
   NutrientFieldDef('selenium', '硒', 'µg', NutrientFieldGroup.mineral),
   NutrientFieldDef('fluoride', '氟', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('chromium', '铬', 'µg', NutrientFieldGroup.mineral),
   NutrientFieldDef('chloride', '氯化物', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('dryResidue', '干残渣', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('bicarbonate', '碳酸氢盐', 'mg', NutrientFieldGroup.mineral),
@@ -139,7 +140,7 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('biotin', '生物素（维生素B7）', 'µg', NutrientFieldGroup.vitamin),
   NutrientFieldDef(
     'folateDFE',
-    '叶酸 (DFE)',
+    '食物叶酸 (DFE，合成另填自动×1.7)',
     'µg DFE',
     NutrientFieldGroup.vitamin,
   ),

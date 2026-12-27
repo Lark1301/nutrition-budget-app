@@ -11,6 +11,28 @@ import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_ba
 /// this widget takes no state at all, so the frame cannot change
 /// colour. No seven-level ticks here; the graded scale lives in
 /// the 1-7 level panel.
+/// Display scale for no-bound rows (BUILD-13): alcohol has no
+/// safe amount and cholesterol no EFSA cap, so a full-width bar
+/// for any nonzero amount read as "at the limit". The bar now
+/// scales against a labelled REFERENCE amount (alcohol 20g,
+/// cholesterol 300mg — display references only, never limits;
+/// the row text says so), clamped at full width.
+double noBoundReferenceFraction(String nutrientId, double total) {
+  final reference = switch (nutrientId) {
+    'alcohol' => 20.0,
+    'cholesterol' => 300.0,
+    _ => null,
+  };
+  if (reference == null) return total > 0 ? 1.0 : 0.0;
+  return (total / reference).clamp(0.0, 1.0);
+}
+
+String? noBoundReferenceLabelZh(String nutrientId) => switch (nutrientId) {
+  'alcohol' => '无安全量，条长参照20g（非上限）',
+  'cholesterol' => '无官方上限，条长参照300mg（非上限）',
+  _ => null,
+};
+
 class NutrientGlassBar extends StatelessWidget {
   /// Measured fraction of the bound (may exceed 1; clamped).
   final double measuredFraction;

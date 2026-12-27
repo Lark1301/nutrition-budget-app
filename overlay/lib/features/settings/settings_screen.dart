@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:opennutritracker/core/l10n/app_locales.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -218,7 +219,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         } else if (state is SettingsLoadedState) {
           final isDark = Theme.of(context).brightness == Brightness.dark;
           final palette = isDark ? AppPalette.dark : AppPalette.light;
-          final isZh = Localizations.localeOf(context).languageCode == 'zh';
+          final localeCode = Localizations.localeOf(context).languageCode;
+          final isZh = localeCode == 'zh';
+          final isEs = localeCode == 'es';
+          String tr(String zh, String es, String en) =>
+              isZh ? zh : (isEs ? es : en);
           final error = Theme.of(context).colorScheme.error;
           // Built once, then wrapped in one of two shapes — because the
           // embedded form is not a scrollable and should not pretend to be.
@@ -389,10 +394,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.directions_run_rounded,
                   title: S.of(context).settingsShowActivityTracking,
-                  subtitle: isZh
-                      ? '关闭后：主页与日记不再显示活动区，「+」里也没有活动入口；已记活动不删。'
-                      : 'Off: activity sections and the + activity entry are '
-                            'hidden; logged activities are kept.',
+                  subtitle: tr(
+                    '关闭后：主页与日记不再显示活动区，「+」里也没有活动入口；已记活动不删。',
+                    'Desactivado: se ocultan las secciones de actividad y la entrada +; lo registrado se conserva.',
+                    'Off: activity sections and the + activity entry are hidden; logged activities are kept.',
+                  ),
                   value: state.showActivityTracking,
                   onChanged: (bool value) {
                     _settingsBloc.setShowActivityTracking(value);
@@ -409,10 +415,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.bar_chart_rounded,
                   title: S.of(context).settingsShowMealMacros,
-                  subtitle: isZh
-                      ? '关闭后：日记每餐标题下不再显示碳水/蛋白/脂肪小计，总量与守线不变。'
-                      : 'Off: per-meal carb/protein/fat subtotals are hidden '
-                            'in Diary; totals and budgets are unchanged.',
+                  subtitle: tr(
+                    '关闭后：日记每餐标题下不再显示碳水/蛋白/脂肪小计，总量与守线不变。',
+                    'Desactivado: se ocultan los subtotales por comida en el diario; totales y límites no cambian.',
+                    'Off: per-meal carb/protein/fat subtotals are hidden in Diary; totals and limits are unchanged.',
+                  ),
                   value: state.showMealMacros,
                   onChanged: (bool value) async {
                     // Every reload below reads the flag back, so it must
@@ -429,10 +436,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.science_rounded,
                   title: S.of(context).settingsShowMicronutrientsLabel,
-                  subtitle: isZh
-                      ? '关闭后：食物详情不再展开微量营养素表；守线面板的判定照常计算。'
-                      : 'Off: the micronutrient table is hidden on food pages; '
-                            'budget verdicts are still calculated.',
+                  subtitle: tr(
+                    '关闭后：食物详情不再展开微量营养素表；守线面板的判定照常计算。',
+                    'Desactivado: se oculta la tabla de micronutrientes; los límites se siguen calculando.',
+                    'Off: the micronutrient table is hidden on food pages; limit checks are still calculated.',
+                  ),
                   value: state.showMicronutrients,
                   onChanged: (bool value) {
                     _settingsBloc.setShowMicronutrients(value);
@@ -681,11 +689,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-feedback',
                   palette: palette,
                   icon: Icons.feedback_rounded,
-                  title: isZh ? '反馈与帮助（常见问题）' : 'Feedback & help (FAQ)',
-                  subtitle: isZh
-                      ? '分类反馈、自动带版本，一键发邮件；附五问解答'
-                      : 'Categorised feedback by email, version attached; '
-                            'five FAQs included',
+                  title: tr(
+                    '反馈与帮助（常见问题）',
+                    'Comentarios y ayuda (FAQ)',
+                    'Feedback & help (FAQ)',
+                  ),
+                  subtitle: tr(
+                    '分类反馈、自动带版本，一键发邮件；附五问解答',
+                    'Comentarios por correo con versión adjunta; cinco preguntas frecuentes',
+                    'Categorised feedback by email, version attached; five FAQs included',
+                  ),
                   showChevron: true,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -698,10 +711,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-replay-guide',
                   palette: palette,
                   icon: Icons.tips_and_updates_rounded,
-                  title: isZh ? '重播新手引导' : 'Replay starter guide',
-                  subtitle: isZh
-                      ? '三步浮泡：加食物 / 守线条 / 补剂，可跳过'
-                      : 'Three bubbles: add food / budget bars / supplements',
+                  title: tr(
+                    '重播新手引导',
+                    'Repetir la guía inicial',
+                    'Replay starter guide',
+                  ),
+                  subtitle: tr(
+                    '三步浮泡：加食物 / 守线条 / 补剂，可跳过',
+                    'Tres burbujas: añadir comida / barras de límites / suplementos',
+                    'Three bubbles: add food / limit bars / supplements',
+                  ),
                   onTap: () {
                     Navigator.of(context).popUntil((r) => r.isFirst);
                     BubbleGuideReplay.request();
@@ -1416,7 +1435,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     applyToApp: () {
                       _settingsBloc.add(LoadSettingsEvent());
                       localeProvider.updateLocale(
-                        locale != null ? Locale(locale) : null,
+                        locale != null ? parseLocaleCode(locale) : null,
                       );
                     },
                     pushToSystem: AppLocaleService.setApplicationLocale,

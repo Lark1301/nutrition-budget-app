@@ -96,6 +96,20 @@ class MealDetailNutrimentsTable extends StatelessWidget {
               _formatValue(n.sugars100, 'g'),
               textStyleNormal,
             ),
+            // Added sugars (BUILD-13): extra slot, shown as its own
+            // row under total sugars; absent stays — (never total
+            // sugars dressed as added).
+            _getNutrimentsTableRow(
+              '      ${_addedSugarsLabel(context)}',
+              _formatValue(n.extraNutrients100?['addedSugars'], 'g'),
+              textStyleNormal,
+            ),
+            if (n.extraNutrients100?['alcohol'] != null)
+              _getNutrimentsTableRow(
+                _alcoholLabel(context),
+                _formatValue(n.extraNutrients100!['alcohol'], 'g'),
+                textStyleNormal,
+              ),
             _getNutrimentsTableRow(
               S.of(context).fiberLabel,
               _formatValue(n.fiber100, 'g'),
@@ -305,3 +319,18 @@ class MealDetailNutrimentsTable extends StatelessWidget {
     );
   }
 }
+
+
+String _addedSugarsLabel(BuildContext context) =>
+    switch (Localizations.localeOf(context).languageCode) {
+      'zh' => '添加糖',
+      'es' => 'Azúcares añadidos',
+      _ => 'Added sugars',
+    };
+
+String _alcoholLabel(BuildContext context) =>
+    switch (Localizations.localeOf(context).languageCode) {
+      'zh' => '酒精',
+      'es' => 'Alcohol',
+      _ => 'Alcohol',
+    };

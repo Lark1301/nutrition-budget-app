@@ -124,6 +124,21 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   if (dSplit > 0) {
     amounts['vitaminD'] = (amounts['vitaminD'] ?? 0) + dSplit;
   }
+  // Folate DFE synthesis (GY core text, BUILD-13):
+  // DFE = food folate + 1.7 x synthetic folic acid. The stored
+  // folateDFE field is the FOOD folate part (catalog label
+  // 食物叶酸（DFE）); synthetic folic acid is stored separately
+  // and capped separately (daily level 5), but it must also
+  // count toward the DFE floor — before, a 400µg folic-acid
+  // tablet contributed nothing to the 330µg DFE target.
+  // Measured only here: an estimated synthetic value feeds the
+  // estimate total instead (budgetEstimatesFromIntakes), never
+  // measured judgement.
+  final syntheticFolate = amounts['folicAcidSynthetic'];
+  if (syntheticFolate != null && syntheticFolate.isFinite) {
+    amounts['folateDFE'] =
+        (amounts['folateDFE'] ?? 0) + 1.7 * syntheticFolate;
+  }
   // Water (feedback 8 + 17): a liquid logged in ml/L counts toward
   // TOTAL water by its water-content ratio, not by volume: pure
   // water 100%, milk 87% (500 ml milk = 435 ml water; + 350 ml
@@ -229,6 +244,7 @@ const Map<String, String> budgetNutrientNamesZh = {
   'iodine': '碘',
   'selenium': '硒',
   'fluoride': '氟',
+  'chromium': '铬',
   'methylmercury': '甲基汞',
   'cadmium': '镉',
   'inorganicArsenic': '无机砷',
@@ -832,6 +848,24 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
         sourceLabel: '用户/AI标注估算',
         basisLabel: '每100g D2+D3 ${fmtN(markedD)}µg × ${fmtN(i.amount)}g',
       );
+    }
+    // Marked-estimate synthetic folate also feeds the DFE estimate
+    // at 1.7x (DFE = food folate + 1.7 x synthetic, BUILD-13),
+    // mirroring the measured synthesis. A measured synthetic value
+    // already entered measured DFE, so only the marked case adds
+    // here; a marked food-folate value entered via markedIds above.
+    if (n.isEstimated('folicAcidSynthetic')) {
+      final syntheticPer100 = n.extraNutrients100?['folicAcidSynthetic'];
+      if (syntheticPer100 != null && syntheticPer100.isFinite) {
+        add(
+          'folateDFE',
+          1.7 * syntheticPer100 * factor,
+          intake: i,
+          sourceLabel: '用户/AI标注估算',
+          basisLabel:
+              '合成叶酸每100g ${fmtN(syntheticPer100)}µg × 1.7 × ${fmtN(i.amount)}g',
+        );
+      }
     }
     // Added sugars from total sugars (no source distinguishes them).
     // Every ratio/category estimate below first checks _reported:

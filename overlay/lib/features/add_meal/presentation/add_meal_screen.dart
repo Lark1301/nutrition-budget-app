@@ -15,6 +15,7 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dar
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/add_meal_bloc.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/bulk_add_screen.dart';
+import 'package:opennutritracker/features/add_meal/presentation/screens/nutrient_search_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/favourite_meal_bloc.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/food_bloc.dart';
@@ -174,6 +175,34 @@ class _AddMealScreenState extends State<AddMealScreen> {
             child: TextButton(
               onPressed: _onQuickAddPressed,
               child: Text(S.of(context).quickAddCardLabel),
+            ),
+          ),
+          // Independent search-by-nutrient entry (BUILD-13): never
+          // mixed into the food-name search below.
+          Semantics(
+            identifier: 'add-meal-nutrient-search',
+            child: IconButton(
+              tooltip: switch (Localizations.localeOf(context).languageCode) {
+                'zh' => '按营养素找食物',
+                'es' => 'Buscar por nutriente',
+                _ => 'Find by nutrient',
+              },
+              icon: const Icon(Icons.science_outlined),
+              onPressed: () {
+                final state = _addMealBloc.state;
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => NutrientSearchScreen(
+                      day: _day,
+                      intakeType: _mealType.getIntakeType(),
+                      usesImperialUnits:
+                          state is AddMealLoadedState &&
+                          state.usesImperialUnits,
+                      logTray: _logTray,
+                    ),
+                  ),
+                );
+              },
             ),
           ),
           BlocBuilder<AddMealBloc, AddMealState>(

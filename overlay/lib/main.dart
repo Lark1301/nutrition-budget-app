@@ -157,7 +157,7 @@ Future<void> _bootstrapApp() async {
       markLocaleSyncSeeded: configRepo.setLocaleSyncSeeded,
       clearLocaleSyncSeeded: configRepo.clearLocaleSyncSeeded,
     );
-    final savedLocale = localeCode != null ? Locale(localeCode) : null;
+    final savedLocale = localeCode != null ? parseLocaleCode(localeCode) : null;
 
     // #312: Restore scheduled notifications after app start / device reboot,
     // in the user's language. Android re-applies the channel name/description
@@ -377,7 +377,7 @@ class _NutriTierAppState extends State<NutriTierApp>
       return;
     }
 
-    localeProvider.updateLocale(localeCode != null ? Locale(localeCode) : null);
+    localeProvider.updateLocale(localeCode != null ? parseLocaleCode(localeCode) : null);
     // The config was rewritten above, and the singleton SettingsBloc only
     // reloads on LoadSettingsEvent: without this the Language tile and the
     // picker's preselection keep the pre-reconcile value, and confirming the
