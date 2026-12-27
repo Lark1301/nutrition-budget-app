@@ -2856,11 +2856,11 @@ class SHu extends S {
   String get settingsShowMicronutrientsLabel => 'Mikrotápanyagok megjelenítése';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'AI-funkciók megjelenítése';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Ételfotó és AI-segítség. Kikapcsolva semmi nem kerül AI-modellhez.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2957,7 +2957,7 @@ class SHu extends S {
   String get shareCodeLabel => 'Kód megosztása';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Élelmiszer megosztása';
 
   @override
   String get shareMealLabel => 'Étel megosztása';

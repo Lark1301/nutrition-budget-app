@@ -2842,11 +2842,11 @@ class SSv extends S {
   String get settingsShowMicronutrientsLabel => 'Visa mikronäringsämnen';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Visa AI-funktioner';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Måltidsfoto och AI-hjälp. Avstängt skickas ingenting till en AI-modell.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2944,7 +2944,7 @@ class SSv extends S {
   String get shareCodeLabel => 'Dela kod';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Dela livsmedel';
 
   @override
   String get shareMealLabel => 'Dela måltid';

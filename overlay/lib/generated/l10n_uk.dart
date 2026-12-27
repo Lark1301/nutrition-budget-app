@@ -2864,11 +2864,11 @@ class SUk extends S {
   String get settingsShowMicronutrientsLabel => 'Показувати мікроелементи';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Показувати функції ШІ';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Фото їжі та допомога ШІ. Коли вимкнено, нічого не надсилається моделі ШІ.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2966,7 +2966,7 @@ class SUk extends S {
   String get shareCodeLabel => 'Поділитися кодом';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Поділитися продуктом';
 
   @override
   String get shareMealLabel => 'Share meal';

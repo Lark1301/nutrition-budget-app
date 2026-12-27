@@ -1,0 +1,207 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
+import 'package:opennutritracker/core/styles/app_palette.dart';
+import 'package:opennutritracker/core/styles/dimens.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart'
+    show isTraditionalChinese;
+import 'package:opennutritracker/generated/l10n.dart';
+
+/// Day-total line for the meal-detail / add preview header
+/// (BUILD-15): the target date and meal are always explicit, so a
+/// backfilled entry never reads as "today". Today shows its date
+/// too — 今日（12月27日）·早餐总计 — a past target day is marked
+/// 补记12月25日·晚餐总计, a future day just carries its date.
+/// [isToday] is the logical-day verdict (day-start offset aware,
+/// resolved by the screen); [dayTotalLabel] is the existing
+/// localised "Day total: c / g" string, kept as the tail for
+/// locales without a dedicated template here.
+String mealDetailDayTotalText({
+  required Locale locale,
+  required DateTime targetDay,
+  required String mealLabel,
+  required bool isToday,
+  required DateTime now,
+  required String consumed,
+  required String goal,
+  required String dayTotalLabel,
+}) {
+  final isPast =
+      !isToday &&
+      DateTime(
+        targetDay.year,
+        targetDay.month,
+        targetDay.day,
+      ).isBefore(DateTime(now.year, now.month, now.day));
+  switch (locale.languageCode) {
+    case 'zh':
+      final hant = isTraditionalChinese(locale);
+      final date = '${targetDay.month}月${targetDay.day}日';
+      final total = hant ? '總計' : '总计';
+      final head = isToday
+          ? '${hant ? '今日' : '今日'}（$date）·$mealLabel$total'
+          : isPast
+          ? '${hant ? '補記' : '补记'}$date·$mealLabel$total'
+          : '$date·$mealLabel$total';
+      return '$head：$consumed / $goal';
+    case 'es':
+      final date = '${targetDay.day}/${targetDay.month}';
+      final head = isToday
+          ? 'Hoy ($date) · $mealLabel total'
+          : isPast
+          ? 'Registro atrasado $date · $mealLabel total'
+          : '$date · $mealLabel total';
+      return '$head: $consumed / $goal';
+    case 'en':
+      final date = DateFormat.MMMd('en').format(targetDay);
+      final head = isToday
+          ? 'Today ($date) · $mealLabel total'
+          : isPast
+          ? 'Backfill $date · $mealLabel total'
+          : '$date · $mealLabel total';
+      return '$head: $consumed / $goal';
+    default:
+      final date = DateFormat.MMMd(locale.toLanguageTag()).format(targetDay);
+      return '$date · $mealLabel — $dayTotalLabel';
+  }
+}
+
+class DailyKcalOverview extends StatelessWidget {
+  final double dayKcalConsumed;
+  final double dayKcalGoal;
+  final double currentSelectionKcal;
+
+  /// The day this add/detail targets (BUILD-15). Null keeps the
+  /// pre-existing plain day-total label.
+  final DateTime? targetDay;
+  final IntakeTypeEntity? intakeType;
+
+  /// Logical-today verdict for [targetDay] (day-start offset
+  /// aware). Null falls back to a plain calendar comparison.
+  final bool? targetIsToday;
+
+  const DailyKcalOverview({
+    super.key,
+    required this.dayKcalConsumed,
+    required this.dayKcalGoal,
+    required this.currentSelectionKcal,
+    this.targetDay,
+    this.intakeType,
+    this.targetIsToday,
+  });
+
+  String _mealLabel(BuildContext context) => switch (intakeType) {
+    IntakeTypeEntity.breakfast => S.of(context).breakfastLabel,
+    IntakeTypeEntity.lunch => S.of(context).lunchLabel,
+    IntakeTypeEntity.dinner => S.of(context).dinnerLabel,
+    IntakeTypeEntity.snack => S.of(context).snackLabel,
+    IntakeTypeEntity.supplement => S.of(context).supplementLabel,
+    null => '',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    if (dayKcalGoal <= 0) {
+      return const SizedBox.shrink();
+    }
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = isDark ? AppPalette.dark : AppPalette.light;
+    final accent = Theme.of(context).colorScheme.primary;
+    final textTheme = Theme.of(context).textTheme;
+
+    final projected = dayKcalConsumed + currentSelectionKcal;
+
+    final consumedFactor = (dayKcalConsumed / dayKcalGoal).clamp(0.0, 1.0);
+    final projectedFactor = (projected / dayKcalGoal).clamp(0.0, 1.0);
+
+    final hasLiveSelection = currentSelectionKcal > 0;
+
+    final consumedText = projected.toStringAsFixed(0);
+    final goalText = dayKcalGoal.toStringAsFixed(0);
+    final dayTotalLabel = S
+        .of(context)
+        .mealDetailDayTotalLabel(consumedText, goalText);
+    final now = DateTime.now();
+    final dayTotalText = targetDay == null
+        ? dayTotalLabel
+        : mealDetailDayTotalText(
+            locale: Localizations.localeOf(context),
+            targetDay: targetDay!,
+            mealLabel: _mealLabel(context),
+            isToday:
+                targetIsToday ??
+                (targetDay!.year == now.year &&
+                    targetDay!.month == now.month &&
+                    targetDay!.day == now.day),
+            now: now,
+            consumed: consumedText,
+            goal: goalText,
+            dayTotalLabel: dayTotalLabel,
+          );
+
+    return Container(
+      color: palette.surface,
+      padding: const EdgeInsets.fromLTRB(
+        Dimens.spacing16,
+        Dimens.spacing8,
+        Dimens.spacing16,
+        Dimens.spacing8,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(Dimens.radiusS),
+            child: SizedBox(
+              height: 8,
+              child: Stack(
+                children: [
+                  Container(color: palette.surfaceMuted),
+                  FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: projectedFactor,
+                    child: Container(color: accent.withValues(alpha: 0.45)),
+                  ),
+                  FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: consumedFactor,
+                    child: Container(color: accent),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: Dimens.spacing8),
+          // The explicit date·meal head must never ellipsise away
+          // inside the fixed-height bottom bar: scale down instead.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              dayTotalText,
+              maxLines: 1,
+              style: textTheme.labelLarge?.copyWith(
+                color: accent,
+                fontWeight: FontWeight.w700,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          if (hasLiveSelection) ...[
+            const SizedBox(height: Dimens.spacing4),
+            Text(
+              S
+                  .of(context)
+                  .mealDetailCurrentSelectionLabel(
+                    currentSelectionKcal.toStringAsFixed(0),
+                  ),
+              style: textTheme.labelSmall?.copyWith(color: palette.textMuted),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -143,7 +143,7 @@ Future<void> _bootstrapApp() async {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SelectableText('应用启动失败，请截图发给 Muse：\n\n$error'),
+                  SelectableText('应用启动失败，请截图发给 Luces：\n\n$error'),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _bootstrapApp,
@@ -252,7 +252,7 @@ Future<void> _bootstrapApp() async {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SelectableText('应用启动失败，请截图发给 Muse：\n\n$error'),
+                  SelectableText('应用启动失败，请截图发给 Luces：\n\n$error'),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _bootstrapApp,

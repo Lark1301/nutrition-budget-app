@@ -2855,11 +2855,11 @@ class SDe extends S {
   String get settingsShowMicronutrientsLabel => 'Mikronährstoffe anzeigen';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'KI-Funktionen anzeigen';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Essensfoto und KI-Unterstützung. Ausgeschaltet wird nichts an ein KI-Modell gesendet.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2956,7 +2956,7 @@ class SDe extends S {
   String get shareCodeLabel => 'Code teilen';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Lebensmittel teilen';
 
   @override
   String get shareMealLabel => 'Mahlzeit teilen';

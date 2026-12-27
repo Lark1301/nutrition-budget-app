@@ -158,7 +158,7 @@ void main() {
       expect(r.amounts['vitaminD3'], 30);
     });
 
-    test('potency estimate discounts D2 only, K2 separate', () {
+    test('BUILD-15: no 0.55-weighted total, K2 separate', () {
       final split = vitaminSplitTotals([
         intake(
           '补剂',
@@ -169,7 +169,8 @@ void main() {
         ),
       ]);
       expect(split.dTotalEfsaUg, 50);
-      expect(split.potencyEstimateUg, closeTo(41, 1e-9)); // 20*.55+30
+      // ignore: deprecated_member_use_from_same_package
+      expect(split.potencyEstimateUg, 50); // alias = EFSA-equal, not 41
       expect(split.k2Ug, 100);
     });
 

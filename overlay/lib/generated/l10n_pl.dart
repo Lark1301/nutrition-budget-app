@@ -2867,11 +2867,11 @@ class SPl extends S {
   String get settingsShowMicronutrientsLabel => 'Pokaż mikroskładniki';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Pokaż funkcje AI';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Zdjęcie posiłku i pomoc AI. Po wyłączeniu nic nie jest wysyłane do modelu AI.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2968,7 +2968,7 @@ class SPl extends S {
   String get shareCodeLabel => 'Udostępnij kod';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Udostępnij produkt';
 
   @override
   String get shareMealLabel => 'Udostępnij posiłek';

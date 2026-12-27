@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 /// Shown in place of a nutrient value the food doesn't carry, so a missing
@@ -18,6 +20,14 @@ class MealDetailNutrimentsTable extends StatelessWidget {
   final String? servingUnit;
   final bool showMicronutrients;
 
+  /// Supplement detail (BUILD-15): the micronutrient section is
+  /// always present and expanded, listing every catalog mineral /
+  /// vitamin row — filled values shown, unknown left blank (—),
+  /// never zero — plus any other filled `extraNutrients100` entry
+  /// so nothing the user filled in is hidden. The Settings
+  /// micronutrient switch does not gate a supplement's own label.
+  final bool isSupplement;
+
   const MealDetailNutrimentsTable({
     super.key,
     required this.product,
@@ -25,6 +35,7 @@ class MealDetailNutrimentsTable extends StatelessWidget {
     this.servingQuantity,
     this.servingUnit,
     this.showMicronutrients = false,
+    this.isSupplement = false,
   });
 
   @override
@@ -157,7 +168,8 @@ class MealDetailNutrimentsTable extends StatelessWidget {
         ),
         // The Settings switch decides whether the section exists at all
         // (#1361); the data only decides whether it opens expanded.
-        if (showMicronutrients) ...[
+        // A supplement always shows it, expanded (BUILD-15).
+        if (showMicronutrients || isSupplement) ...[
           const SizedBox(height: Dimens.spacing8),
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -169,7 +181,7 @@ class MealDetailNutrimentsTable extends StatelessWidget {
                   context,
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
-              initiallyExpanded: hasMicroData,
+              initiallyExpanded: isSupplement || hasMicroData,
               children: [
                 AppCard(
                   color: palette.surfaceMuted,
@@ -185,147 +197,149 @@ class MealDetailNutrimentsTable extends StatelessWidget {
                         width: Dimens.hairline,
                       ),
                     ),
-                    children: [
-                      // Extended lipid profile
-                      _microRow(
-                        context,
-                        'monounsaturatedFat',
-                        '   ${S.of(context).monounsaturatedFatLabel}',
-                        n.monounsaturatedFat100,
-                        'g',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'polyunsaturatedFat',
-                        '   ${S.of(context).polyunsaturatedFatLabel}',
-                        n.polyunsaturatedFat100,
-                        'g',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'transFat',
-                        '   ${S.of(context).transFatLabel}',
-                        n.transFat100,
-                        'g',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'cholesterol',
-                        S.of(context).cholesterolLabel,
-                        n.cholesterol100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      // Minerals
-                      _microRow(
-                        context,
-                        'sodium',
-                        S.of(context).sodiumLabel,
-                        n.sodium100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'potassium',
-                        S.of(context).potassiumLabel,
-                        n.potassium100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'magnesium',
-                        S.of(context).magnesiumLabel,
-                        n.magnesium100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'calcium',
-                        S.of(context).calciumLabel,
-                        n.calcium100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'iron',
-                        S.of(context).ironLabel,
-                        n.iron100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'zinc',
-                        S.of(context).zincLabel,
-                        n.zinc100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'phosphorus',
-                        S.of(context).phosphorusLabel,
-                        n.phosphorus100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      // Vitamins
-                      _microRow(
-                        context,
-                        'vitaminAPreformed',
-                        S.of(context).vitaminALabel,
-                        n.vitaminA100,
-                        'µg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'vitaminC',
-                        S.of(context).vitaminCLabel,
-                        n.vitaminC100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'vitaminD',
-                        S.of(context).vitaminDLabel,
-                        n.vitaminD100,
-                        'µg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'vitaminB6',
-                        S.of(context).vitaminB6Label,
-                        n.vitaminB6100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'vitaminB12',
-                        S.of(context).vitaminB12Label,
-                        n.vitaminB12100,
-                        'µg',
-                        textStyleNormal,
-                      ),
-                      _microRow(
-                        context,
-                        'niacinNE',
-                        S.of(context).niacinLabel,
-                        n.niacin100,
-                        'mg',
-                        textStyleNormal,
-                      ),
-                    ],
+                    children: isSupplement
+                        ? _supplementMicroRows(context, textStyleNormal)
+                        : [
+                            // Extended lipid profile
+                            _microRow(
+                              context,
+                              'monounsaturatedFat',
+                              '   ${S.of(context).monounsaturatedFatLabel}',
+                              n.monounsaturatedFat100,
+                              'g',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'polyunsaturatedFat',
+                              '   ${S.of(context).polyunsaturatedFatLabel}',
+                              n.polyunsaturatedFat100,
+                              'g',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'transFat',
+                              '   ${S.of(context).transFatLabel}',
+                              n.transFat100,
+                              'g',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'cholesterol',
+                              S.of(context).cholesterolLabel,
+                              n.cholesterol100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            // Minerals
+                            _microRow(
+                              context,
+                              'sodium',
+                              S.of(context).sodiumLabel,
+                              n.sodium100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'potassium',
+                              S.of(context).potassiumLabel,
+                              n.potassium100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'magnesium',
+                              S.of(context).magnesiumLabel,
+                              n.magnesium100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'calcium',
+                              S.of(context).calciumLabel,
+                              n.calcium100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'iron',
+                              S.of(context).ironLabel,
+                              n.iron100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'zinc',
+                              S.of(context).zincLabel,
+                              n.zinc100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'phosphorus',
+                              S.of(context).phosphorusLabel,
+                              n.phosphorus100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            // Vitamins
+                            _microRow(
+                              context,
+                              'vitaminAPreformed',
+                              S.of(context).vitaminALabel,
+                              n.vitaminA100,
+                              'µg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'vitaminC',
+                              S.of(context).vitaminCLabel,
+                              n.vitaminC100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'vitaminD',
+                              S.of(context).vitaminDLabel,
+                              n.vitaminD100,
+                              'µg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'vitaminB6',
+                              S.of(context).vitaminB6Label,
+                              n.vitaminB6100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'vitaminB12',
+                              S.of(context).vitaminB12Label,
+                              n.vitaminB12100,
+                              'µg',
+                              textStyleNormal,
+                            ),
+                            _microRow(
+                              context,
+                              'niacinNE',
+                              S.of(context).niacinLabel,
+                              n.niacin100,
+                              'mg',
+                              textStyleNormal,
+                            ),
+                          ],
                   ),
                 ),
               ],
@@ -370,6 +384,75 @@ class MealDetailNutrimentsTable extends StatelessWidget {
       return base;
     }
     return '$base (${_estimateLabel(context)})';
+  }
+
+  /// Every micronutrient row for a supplement (BUILD-15): all
+  /// catalog minerals and vitamins (plus the lipid-profile rows
+  /// the food table already lists), filled or blank (—), then any
+  /// remaining filled extra entry not already covered above or in
+  /// the main table, so a filled value is never hidden.
+  List<TableRow> _supplementMicroRows(
+    BuildContext context,
+    TextStyle textStyle,
+  ) {
+    final locale = Localizations.localeOf(context);
+    final values = nutrientValuesFromEntity(product.nutriments);
+    const lipidIds = {
+      'monounsaturatedFat',
+      'polyunsaturatedFat',
+      'transFat',
+      'cholesterol',
+    };
+    final defs = [
+      for (final def in nutrientFieldCatalog)
+        if (def.group == NutrientFieldGroup.mineral ||
+            def.group == NutrientFieldGroup.vitamin ||
+            lipidIds.contains(def.id))
+          def,
+    ];
+    final covered = {
+      for (final def in defs) def.id,
+      // Already rows in the main table above.
+      'energy',
+      'protein',
+      'fat',
+      'saturatedFat',
+      'carbohydrates',
+      'sugars',
+      'addedSugars',
+      'alcohol',
+      'fibre',
+    };
+    final catalogById = {for (final def in nutrientFieldCatalog) def.id: def};
+    final extraFilled = [
+      for (final entry
+          in (product.nutriments.extraNutrients100 ?? const <String, double>{})
+              .entries)
+        if (!covered.contains(entry.key)) entry,
+    ]..sort((a, b) => a.key.compareTo(b.key));
+    return [
+      for (final def in defs)
+        _microRow(
+          context,
+          def.id,
+          budgetNutrientName(locale, def.id),
+          // Preformed vitamin A may live only in the extra slot
+          // while the legacy slot is null (same split the UL
+          // warning handles); a filled extra value must show.
+          values[def.id] ?? product.nutriments.extraNutrients100?[def.id],
+          def.unit,
+          textStyle,
+        ),
+      for (final entry in extraFilled)
+        _microRow(
+          context,
+          entry.key,
+          budgetNutrientName(locale, entry.key),
+          entry.value,
+          catalogById[entry.key]?.unit ?? '',
+          textStyle,
+        ),
+    ];
   }
 
   TableRow _microRow(

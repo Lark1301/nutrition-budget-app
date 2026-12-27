@@ -24,7 +24,7 @@ const nutritionLabelAiProviders = <String>[
   'DeepSeek',
   '豆包',
   'ChatGPT',
-  'Muse',
+  'Luces',
 ];
 
 /// Fixed prompt copied for the chosen AI. Asks for JSON only, per-100
