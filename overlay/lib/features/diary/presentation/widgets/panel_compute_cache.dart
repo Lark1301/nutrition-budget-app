@@ -40,7 +40,7 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 /// tables): the tag is part of every cache key, so old-basis
 /// results can never be served under a new basis. A unit test
 /// asserts this stays in sync with `web/index.html`.
-const String panelComputeBuildTag = '20261227-15';
+const String panelComputeBuildTag = '20261227-16';
 
 /// Two-lane content fingerprint. Two independent hash lanes make
 /// an accidental collision (which would serve stale numbers)
