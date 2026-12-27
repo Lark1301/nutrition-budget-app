@@ -17,6 +17,7 @@ import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nu
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
@@ -169,8 +170,7 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
             widget.selectedUnit,
             value,
             servingGrams:
-                servingGramsFor(widget.selectedUnit) ??
-                servingGramsFor(value),
+                servingGramsFor(widget.selectedUnit) ?? servingGramsFor(value),
             pieceGrams: eggPieceGrams,
           );
     final text = converted == null
@@ -559,26 +559,27 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       // Onto the list, with exactly what `addIntake` below would have been
       // given; the add-food screen writes it when the list is logged.
       final state = widget.mealDetailBloc.state;
-      logTray.add(
-        LogTrayItem(
-          meal: _portionEstimated || _volumeDensityEstimated
-              ? mealWithAllNutrientsEstimated(widget.product)
-              : widget.product,
-          unit: storedBaseUnit(state.selectedUnit),
-          amount: double.parse(
-            state.totalQuantityConverted.replaceAll(',', '.'),
-          ),
-          amountLabel: logTrayAmountLabel(
-            context,
-            quantity,
-            state.selectedUnit,
-            widget.product,
-          ),
+      final trayItem = LogTrayItem(
+        meal: _portionEstimated || _volumeDensityEstimated
+            ? mealWithAllNutrientsEstimated(widget.product)
+            : widget.product,
+        unit: storedBaseUnit(state.selectedUnit),
+        amount: double.parse(state.totalQuantityConverted.replaceAll(',', '.')),
+        amountLabel: logTrayAmountLabel(
+          context,
+          quantity,
+          state.selectedUnit,
+          widget.product,
         ),
       );
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(S.of(context).logTrayAddedLabel)));
+      logTray.add(trayItem);
+      // BUILD-17 P1: tray adds get the same 5s undo bar.
+      showUndoableSnackBar(
+        ScaffoldMessenger.of(context),
+        message: S.of(context).logTrayAddedLabel,
+        undoneMessage: '已撤销加入待记',
+        onUndo: () async => logTray.removeAll([trayItem]),
+      );
       // Back to the list, past the scanner too when that is how the user
       // came: it replaced itself with this screen.
       Navigator.of(
@@ -589,7 +590,7 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
 
     // The refreshes below only see the intake once it is stored, which
     // can wait for the tracked-day lock (#1317).
-    await widget.mealDetailBloc.addIntake(
+    final created = await widget.mealDetailBloc.addIntake(
       context,
       widget.mealDetailBloc.state.selectedUnit,
       widget.mealDetailBloc.state.totalQuantityConverted,
@@ -608,10 +609,24 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
 
     if (!context.mounted) return;
-    // Show snackbar and return to dashboard
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(S.of(context).infoAddedIntakeLabel)));
+    // BUILD-17 P1: adding gets the same 5s undo bar as deleting.
+    final messenger = ScaffoldMessenger.of(context);
+    final undoContext = context;
+    showUndoableSnackBar(
+      messenger,
+      message: S.of(context).infoAddedIntakeLabel,
+      undoneMessage: '已撤销添加 ${created.meal.name ?? '条目'}',
+      onUndo: () async {
+        await locator<CalendarDayBloc>().deleteIntakeItem(
+          undoContext,
+          created,
+          created.dateTime,
+        );
+        locator<HomeBloc>().add(const LoadItemsEvent());
+        locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+        locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
+      },
+    );
     // Land on the diary tab, where the entry now sits, even if
     // adding started from the budget page FAB (BUILD 20261226-11;
     // MainScreen listener half pending, see main_tab_request.dart).

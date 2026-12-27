@@ -165,7 +165,7 @@ void main() {
       // wording above the bar; it stays in the 明细说明 note.
       expect(budgetBoundLabelZh(fat), isNot(contains('TDEE')));
       expect(budgetBoundLabelZh(fat), isNot(contains('换算')));
-      expect(fat.note, contains('按个人TDEE换算'));
+      expect(fat.note, contains('按所选日计划换算'));
       // Saturated fat <10% reference: 26.6g, still not a hard cap.
       final saturated = nutrient(day, 'saturatedFat');
       expect(saturated.upperBudget, closeTo(2398.125 * 0.10 / 9, 0.1));
@@ -227,8 +227,8 @@ void main() {
       // (GY 2026-12-26); the 明细说明 note keeps it verbatim.
       expect(budgetBoundLabelZh(saturated), isNot(contains('换算')));
       expect(budgetBoundLabelZh(saturated), isNot(contains('回退')));
-      expect(saturated.note, contains('按个人TDEE换算'));
-      expect(saturated.note, contains('资料缺失回退2000 kcal'));
+      expect(saturated.note, contains('按所选日计划换算'));
+      expect(saturated.note, contains('回退维持消耗'));
       // Adult male without personal TDEE: definitions unchanged.
       expect(
         identical(

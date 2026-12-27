@@ -3,6 +3,7 @@ import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/badged_title.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
+import 'package:opennutritracker/features/profile/profile_colors.dart';
 
 // The building blocks of a Settings-style screen: muted category headers
 // over cards of rows. Shared by the Settings screen and the Support page so
@@ -77,6 +78,10 @@ class SettingsTile extends StatelessWidget {
   /// Chip background paired with [iconColor] (BUILD-16 row tints).
   /// Null keeps the soft alpha wash of the icon colour.
   final Color? iconBackgroundColor;
+
+  /// BUILD-17 full-page row tint pair; wins over
+  /// [iconColor]/[iconBackgroundColor] when set.
+  final ProfileRowTint? tint;
   final Color? titleColor;
   final String title;
   final String? subtitle;
@@ -103,6 +108,7 @@ class SettingsTile extends StatelessWidget {
     this.identifier,
     this.iconColor,
     this.iconBackgroundColor,
+    this.tint,
     this.titleColor,
     this.subtitle,
     this.badge,
@@ -144,14 +150,14 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     final text = Theme.of(context).textTheme;
-    final tint = iconColor ?? accent;
+    final tintColor = tint?.icon ?? iconColor ?? accent;
     final tile = ListTile(
       enabled: enabled,
       leading: SettingsIconChip(
         palette: palette,
         icon: icon,
-        color: tint,
-        backgroundColor: iconBackgroundColor,
+        color: tintColor,
+        backgroundColor: tint?.background ?? iconBackgroundColor,
       ),
       title: _title(text),
       subtitle: subtitle != null

@@ -38,6 +38,37 @@ String? noBoundReferenceLabelZh(String nutrientId) => switch (nutrientId) {
   _ => null,
 };
 
+/// Segment widths for [NutrientGlassBar] (BUILD-17 P1,
+/// audit-20261227-16 item 12): the matte estimate hatch NEVER fills
+/// the track. An estimate/unknown row whose estimate reaches or
+/// passes the bound used to hatch edge-to-edge and read as "at the
+/// limit"; now the hatch end stops short of the 100% tick, leaving
+/// track visible, so full-width always means measured. The hatch
+/// still shows the estimate proportion below that cap; the exact
+/// estimate amount and missing-item count stay in the row text
+/// (panel side). A measured segment may fill the track — that is a
+/// real measured total at/over the bound.
+({double measured, double estimate}) glassBarSegmentWidths({
+  required double measuredFraction,
+  required double estimateFraction,
+  required double width,
+}) {
+  final measured = measuredFraction.clamp(0.0, 1.0) * width;
+  if (estimateFraction <= 0 || measured >= width) {
+    return (measured: measured, estimate: 0);
+  }
+  // Reserve the last stretch of track (at least the tick zone) so
+  // hatch can never touch the end: 8% of the track, min 10dp,
+  // but never more than half of a very narrow bar.
+  final reserve = (width * 0.08).clamp(10.0, width / 2);
+  final hatchEndCap = width - reserve;
+  final combined =
+      (measuredFraction + estimateFraction).clamp(0.0, 1.0) * width;
+  final hatchEnd = combined < hatchEndCap ? combined : hatchEndCap;
+  final estimate = (hatchEnd - measured).clamp(0.0, width);
+  return (measured: measured, estimate: estimate);
+}
+
 class NutrientGlassBar extends StatelessWidget {
   /// Measured fraction of the bound (may exceed 1; clamped).
   final double measuredFraction;
@@ -75,10 +106,13 @@ class NutrientGlassBar extends StatelessWidget {
         // border is always the neutral outline, whatever the state.
         const borderWidth = 0.5;
         final width = constraints.maxWidth - borderWidth * 2;
-        final measuredW = measuredFraction.clamp(0.0, 1.0) * width;
-        final combinedW =
-            (measuredFraction + estimateFraction).clamp(0.0, 1.0) * width;
-        final estimateW = (combinedW - measuredW).clamp(0.0, width);
+        final segments = glassBarSegmentWidths(
+          measuredFraction: measuredFraction,
+          estimateFraction: estimateFraction,
+          width: width,
+        );
+        final measuredW = segments.measured;
+        final estimateW = segments.estimate;
         return Container(
           height: height,
           decoration: BoxDecoration(

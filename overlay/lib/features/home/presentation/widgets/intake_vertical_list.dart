@@ -24,6 +24,7 @@ import 'package:opennutritracker/core/utils/vertical_list_popup_menu_selections.
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
 import 'package:opennutritracker/features/budget_levels/budget_day_sync.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_sort_type.dart';
@@ -730,6 +731,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
 
   Future<void> _onItemDropped(IntakeEntity entity) async {
     if (!_movingIntakeIds.add(entity.id)) return;
+    IntakeEntity? moved;
     try {
       // One move under one tracked-day lock (#1317): taken apart, a profile
       // switch queued during the add could run before the delete, which
@@ -737,7 +739,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
       // with the entry in both meals. The refreshes below wait for both,
       // so Home does not reload with the entry in both meals either.
       await withTrackedDayLockOnProfile(() async {
-        await _mealDetailBloc.addIntake(
+        moved = await _mealDetailBloc.addIntake(
           context,
           entity.unit,
           entity.amount.toString(),
@@ -760,5 +762,37 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     // Refresh Diary Page
     locator<DiaryBloc>().add(const LoadDiaryYearEvent());
     locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+
+    // BUILD-17 P1: a cross-meal move previously had no bar at all;
+    // it now gets the same 5s undo as add/delete/copy. Undo deletes
+    // the moved copy and re-logs the entry in its original meal at
+    // its original timestamp.
+    final movedIntake = moved;
+    if (!mounted || movedIntake == null) return;
+    final undoContext = context;
+    showUndoableSnackBar(
+      ScaffoldMessenger.of(context),
+      message: '已移动 ${entity.meal.name ?? '条目'}',
+      undoneMessage: '已撤销移动',
+      onUndo: () async {
+        await locator<CalendarDayBloc>().deleteIntakeItem(
+          undoContext,
+          movedIntake,
+          movedIntake.dateTime,
+        );
+        await _mealDetailBloc.addIntake(
+          undoContext,
+          entity.unit,
+          entity.amount.toString(),
+          entity.type,
+          entity.meal,
+          entity.dateTime,
+          countsAsRealRecord: false,
+        );
+        locator<HomeBloc>().add(const LoadItemsEvent());
+        locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+        locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+      },
+    );
   }
 }

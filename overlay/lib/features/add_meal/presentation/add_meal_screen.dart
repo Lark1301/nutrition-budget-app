@@ -37,6 +37,8 @@ import 'package:opennutritracker/features/budget_levels/budget_day_sync.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/products_bloc.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/meal_relevance_ranker.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/edit_meal_screen.dart';
@@ -1142,17 +1144,20 @@ class _AddMealScreenState extends State<AddMealScreen> {
     final mealDetailBloc = locator<MealDetailBloc>();
     final type = _mealType.getIntakeType();
     final written = <LogTrayItem>[];
+    final created = <IntakeEntity>[];
     try {
       // Sequential, not concurrent: the tracked-day totals are a
       // read-modify-write, and overlapping writes would lose updates.
       for (final item in _logTray.items) {
-        await mealDetailBloc.addIntake(
-          context,
-          item.unit,
-          item.amount.toString(),
-          type,
-          item.meal,
-          _day,
+        created.add(
+          await mealDetailBloc.addIntake(
+            context,
+            item.unit,
+            item.amount.toString(),
+            type,
+            item.meal,
+            _day,
+          ),
         );
         written.add(item);
       }
@@ -1172,9 +1177,26 @@ class _AddMealScreenState extends State<AddMealScreen> {
     }
     if (!mounted) return;
     _logTray.clear();
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(S.of(context).infoAddedIntakeLabel)));
+    // BUILD-17 P1: adding gets the same 5s undo bar as deleting.
+    final messenger = ScaffoldMessenger.of(context);
+    final undoContext = context;
+    showUndoableSnackBar(
+      messenger,
+      message: S.of(context).infoAddedIntakeLabel,
+      undoneMessage: '已撤销添加 ${created.length} 条',
+      onUndo: () async {
+        for (final intake in created) {
+          await locator<CalendarDayBloc>().deleteIntakeItem(
+            undoContext,
+            intake,
+            intake.dateTime,
+          );
+        }
+        locator<HomeBloc>().add(const LoadItemsEvent());
+        locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+        locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
+      },
+    );
     // Land on the diary tab, where the entry now sits, even if
     // adding started from the budget page FAB (BUILD 20261226-11;
     // MainScreen listener half pending, see main_tab_request.dart).

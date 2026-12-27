@@ -60,3 +60,35 @@ void showUndoSnackBar(
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(buildUndoSnackBar(message: message, onUndo: onUndo));
 }
+
+/// BUILD-17 P1 (audit-20261227-16 item 9): ONE undo path for add /
+/// delete / move / copy. Every such action shows this bar: same 5s
+/// [undoSnackBarDuration], same floating placement, replaces
+/// whatever is showing, one undo execution per bar (double-tap
+/// guard), then a short confirmation bar so an undo whose effect
+/// is off-screen does not read as "nothing happened". Dismissal on
+/// bottom-tab switch is MainScreen's hideCurrentSnackBar (see
+/// above), shared by all of them.
+///
+/// [onUndo] performs the reversal (delete the added/copied entries,
+/// restore the deleted/moved one) and refreshes; [undoneMessage]
+/// is the confirmation text, e.g. 已撤销添加.
+void showUndoableSnackBar(
+  ScaffoldMessengerState messenger, {
+  required String message,
+  required Future<void> Function() onUndo,
+  required String undoneMessage,
+}) {
+  var undoStarted = false;
+  showUndoSnackBar(
+    messenger,
+    message: message,
+    onUndo: () async {
+      if (undoStarted) return;
+      undoStarted = true;
+      await onUndo();
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(buildRestoredSnackBar(undoneMessage));
+    },
+  );
+}

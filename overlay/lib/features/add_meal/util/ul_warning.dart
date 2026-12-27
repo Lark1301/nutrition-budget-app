@@ -35,6 +35,14 @@ import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient
 /// (upper / 7) against the target day's total, so
 /// selenium/iodine/vitamin A spikes warn on the day they happen.
 ///
+/// BUILD-17 (salmon false alarm): percent-of-energy caps resolve
+/// against the SELECTED DAY's plan ([planKcal], the diary header
+/// calorieGoal), falling back to maintenance TDEE, then the
+/// labelled 2000 kcal reference — never silently 2000 when a plan
+/// exists. Before, the default 2000 kcal denominator capped
+/// saturated fat at 22.2g, so a 25.3g day warned "already over"
+/// for a 1g salmon portion although the plan cap was 36.7g.
+///
 /// Niacin: a supplement/fortified entry that only fills
 /// `niacinNE` with no nicotinamide/nicotinic-acid split is
 /// counted, in this warning layer only, as nicotinic acid
@@ -211,7 +219,8 @@ double declaredEstimateAmount(IntakeEntity intake, String nutrientId) {
 /// warning layer: supplement/fortified source, `niacinNE` filled
 /// (measured or declared estimate), and no nicotinamide /
 /// nicotinic-acid split filled. Returns (amount, estimated).
-(double, bool) _assumedNicotinicAcid(IntakeEntity intake) => (0, false); // BUILD-15: NE untyped = 待核, never conservative
+(double, bool) _assumedNicotinicAcid(IntakeEntity intake) =>
+    (0, false); // BUILD-15: NE untyped = 待核, never conservative
 
 /// Warnings for adding [candidates] on top of [todayIntakes]
 /// (the target day's logged entries) plus [queuedIntakes]
@@ -222,6 +231,16 @@ List<UlWarning> ulWarningsForCandidates({
   List<IntakeEntity> queuedIntakes = const [],
   DateTime? day,
   bool? targetIsToday,
+
+  /// Selected day's plan kcal (TrackedDay.calorieGoal, same source
+  /// as the diary header). Percent-of-energy denominators.
+  double? planKcal,
+
+  /// Maintenance TDEE estimate, fallback denominator only.
+  double? personalTdeeKcal,
+  BudgetSex sex = BudgetSex.male,
+  int? ageYears,
+  double? bodyWeightKg,
 }) {
   final usable = [
     for (final c in candidates)
@@ -320,12 +339,22 @@ List<UlWarning> ulWarningsForCandidates({
     return (measured + estimate, measured, estimate, niacin);
   }
 
+  final referenceEnergyKcal =
+      (planKcal != null && planKcal.isFinite && planKcal > 0)
+      ? planKcal
+      : (personalTdeeKcal != null &&
+            personalTdeeKcal.isFinite &&
+            personalTdeeKcal > 0)
+      ? personalTdeeKcal
+      : BudgetEngine.referenceDailyEnergyKcal;
+
   final warnings = <String, UlWarning>{};
   void consider({
     required String nutrientId,
     required SourceScope scope,
     required double measuredDayTotal,
     required double upperDaily,
+    BudgetComparator comparator = BudgetComparator.lte,
   }) {
     if (_excludedIds.contains(nutrientId)) return;
     if (upperDaily <= 0 || !upperDaily.isFinite) return;
@@ -336,11 +365,15 @@ List<UlWarning> ulWarningsForCandidates({
     if (amount <= 0) return;
     final (extra, dayEstimate, dayNiacin) = extraDayTotal(nutrientId, scope);
     final dayTotal = measuredDayTotal + extra;
-    final state = dayTotal >= upperDaily
+    // Strict bounds (sodium / free sugars <): reaching the line
+    // is already over; <= bounds (saturated fat) cross only past it.
+    final strict = comparator == BudgetComparator.lt;
+    bool overLine(double v) => strict ? v >= upperDaily : v > upperDaily;
+    final state = overLine(dayTotal)
         ? UlWarningState.over
         : dayTotal >= 0.9 * upperDaily
         ? UlWarningState.near
-        : dayTotal + amount > upperDaily
+        : overLine(dayTotal + amount)
         ? UlWarningState.crosses
         : null;
     if (state == null) return;
@@ -368,32 +401,64 @@ List<UlWarning> ulWarningsForCandidates({
   // Daily table: engine resolves bounds (percent-of-energy etc.)
   // and measured scope totals; estimates/queued/niacin add on.
   final daily = BudgetEngine.evaluateDay(
-    defaultDailyLevelDefinitions,
+    budgetDefinitionsFor(
+      weekly: false,
+      sex: sex,
+      ageYears: ageYears,
+      personalTdeeKcal: personalTdeeKcal,
+      planKcal: planKcal,
+    ),
     records,
     targetDay,
+    bodyWeightKg: bodyWeightKg,
+    referenceEnergyKcal: referenceEnergyKcal,
+    referenceEnergyIsPersonal:
+        referenceEnergyKcal != BudgetEngine.referenceDailyEnergyKcal,
   );
   for (final level in daily) {
     for (final r in level.nutrients) {
-      if (r.upperBudget == null) continue;
+      if (r.upperBudget == null || r.deferred) continue;
       if (r.upperStrength == BudgetStrength.softLimit) continue;
       consider(
         nutrientId: r.nutrientId,
         scope: r.scope,
         measuredDayTotal: r.total,
         upperDaily: r.upperBudget!,
+        comparator: r.upperComparator,
       );
     }
   }
 
   // Weekly table: daily-average cap vs the target day's total.
-  final weekly = BudgetEngine.evaluateWeek(
-    defaultWeeklyLevelDefinitions,
+  // Nutrients already checked on the daily table (sodium, free
+  // sugars, saturated fat, nitrite, ...) are not re-warned from
+  // the weekly row; weekly-only caps (vitamin D/A, selenium, ...)
+  // and weekly-cumulative contaminants use upper / 7 as the
+  // daily-average line for the target day.
+  final dailyChecked = <String>{
+    for (final level in daily)
+      for (final r in level.nutrients)
+        if (r.upperBudget != null && !r.deferred) r.nutrientId,
+  };
+  final weekly = BudgetEngine.evaluateRolling7Days(
+    budgetDefinitionsFor(
+      weekly: true,
+      sex: sex,
+      ageYears: ageYears,
+      personalTdeeKcal: personalTdeeKcal,
+      planKcal: planKcal,
+    ),
     records,
     targetDay,
+    bodyWeightKg: bodyWeightKg,
+    referenceEnergyKcal: referenceEnergyKcal,
+    referenceEnergyIsPersonal:
+        referenceEnergyKcal != BudgetEngine.referenceDailyEnergyKcal,
   );
   for (final level in weekly) {
     for (final r in level.nutrients) {
-      if (r.upperBudget == null) continue;
+      if (r.upperBudget == null || r.deferred) continue;
+      if (dailyChecked.contains(r.nutrientId)) continue;
       if (r.upperStrength == BudgetStrength.softLimit) continue;
       var measuredTotal = 0.0;
       for (final record in records) {
@@ -408,6 +473,7 @@ List<UlWarning> ulWarningsForCandidates({
         scope: r.scope,
         measuredDayTotal: measuredTotal,
         upperDaily: r.upperBudget! / 7,
+        comparator: r.upperComparator,
       );
     }
   }
@@ -431,6 +497,11 @@ List<UlWarning> ulWarningsForCandidate({
   List<IntakeEntity> queuedIntakes = const [],
   DateTime? day,
   bool? targetIsToday,
+  double? planKcal,
+  double? personalTdeeKcal,
+  BudgetSex sex = BudgetSex.male,
+  int? ageYears,
+  double? bodyWeightKg,
 }) => ulWarningsForCandidates(
   todayIntakes: todayIntakes,
   candidates: [
@@ -443,4 +514,9 @@ List<UlWarning> ulWarningsForCandidate({
   queuedIntakes: queuedIntakes,
   day: day,
   targetIsToday: targetIsToday,
+  planKcal: planKcal,
+  personalTdeeKcal: personalTdeeKcal,
+  sex: sex,
+  ageYears: ageYears,
+  bodyWeightKg: bodyWeightKg,
 );

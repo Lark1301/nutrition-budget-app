@@ -21,6 +21,7 @@ import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient
 import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
 import 'package:opennutritracker/features/add_meal/util/ul_warning.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
@@ -223,7 +224,23 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
         context,
         rootNavigator: true,
       ).pushNamedAndRemoveUntil(NavigationOptions.mainRoute, (route) => false);
-      scaffoldMessenger.showSnackBar(SnackBar(content: Text(addedMessage)));
+      // BUILD-17 P1: adding gets the same 5s undo bar as deleting.
+      final undoContext = context;
+      showUndoableSnackBar(
+        scaffoldMessenger,
+        message: addedMessage,
+        undoneMessage: '已撤销添加 ${intake.meal.name ?? '条目'}',
+        onUndo: () async {
+          await locator<CalendarDayBloc>().deleteIntakeItem(
+            undoContext,
+            intake,
+            intake.dateTime,
+          );
+          locator<HomeBloc>().add(const LoadItemsEvent());
+          locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+          locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
+        },
+      );
     } catch (e, st) {
       _log.severe('Quick Add save failed', e, st);
       Sentry.captureException(e, stackTrace: st);

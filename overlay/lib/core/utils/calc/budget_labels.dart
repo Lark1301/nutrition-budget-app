@@ -30,7 +30,8 @@ const Map<String, String> budgetNutrientNamesEn = {
   'transFat': 'Trans fat',
   'carbohydrates': 'Carbohydrates',
   'sugars': 'Total sugars',
-  'addedSugars': 'Added sugars',
+  'addedSugars': 'Free sugars (known lower bound)',
+  'supplementalDha': 'Supplemental DHA (not yet evaluated)',
   'fibre': 'Dietary fibre',
   'linoleicAcid': 'Linoleic acid',
   'alphaLinolenicAcid': 'α-Linolenic acid',
@@ -98,7 +99,8 @@ const Map<String, String> budgetNutrientNamesEs = {
   'transFat': 'Grasas trans',
   'carbohydrates': 'Carbohidratos',
   'sugars': 'Azúcares totales',
-  'addedSugars': 'Azúcares añadidos',
+  'addedSugars': 'Azúcares libres (mínimo conocido)',
+  'supplementalDha': 'DHA suplementario (sin evaluar)',
   'fibre': 'Fibra alimentaria',
   'linoleicAcid': 'Ácido linoleico',
   'alphaLinolenicAcid': 'Ácido α-linolénico',
@@ -168,7 +170,8 @@ const Map<String, String> budgetNutrientNamesHant = {
   'transFat': '反式脂肪',
   'carbohydrates': '碳水',
   'sugars': '總糖',
-  'addedSugars': '添加糖',
+  'addedSugars': '遊離糖（已知下界）',
+  'supplementalDha': '補充DHA（尚未評估）',
   'fibre': '膳食纖維',
   'linoleicAcid': '亞油酸',
   'alphaLinolenicAcid': 'α-亞麻酸',
@@ -331,6 +334,13 @@ String budgetPanelText(
 /// (lower-is-better is never "safe", a reference cap is never
 /// a hard limit).
 String budgetStatusLabel(Locale locale, NutrientResult r) {
+  if (r.deferred) {
+    return switch (locale.languageCode) {
+      'zh' => isTraditionalChinese(locale) ? '尚未評估' : '尚未评估',
+      'es' => 'Sin evaluar todavía',
+      _ => 'Not yet evaluated',
+    };
+  }
   if (locale.languageCode == 'zh' && !isTraditionalChinese(locale)) {
     return budgetStatusLabelZh(r);
   }

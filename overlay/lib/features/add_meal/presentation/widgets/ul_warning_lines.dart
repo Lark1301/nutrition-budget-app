@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
+import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_pal_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
@@ -126,6 +133,15 @@ class _UlWarningLinesState extends State<UlWarningLines> {
   bool? _targetIsToday;
   DateTime? _loadedDay;
 
+  /// BUILD-17 A04: warning denominators follow the selected day's
+  /// plan (TrackedDay.calorieGoal, diary-header source), then the
+  /// recomputed goal, with maintenance TDEE as labelled fallback.
+  double? _planKcal;
+  double? _tdeeKcal;
+  BudgetSex _sex = BudgetSex.male;
+  int? _ageYears;
+  double? _weightKg;
+
   @override
   void initState() {
     super.initState();
@@ -143,10 +159,53 @@ class _UlWarningLinesState extends State<UlWarningLines> {
     _loadedDay = day;
     final intakes = await loadUlDayIntakes(day);
     final isToday = await ulTargetIsToday(day);
+    double? plan;
+    try {
+      final tracked = await locator<GetTrackedDayUsecase>().getTrackedDay(day);
+      final goal = tracked?.calorieGoal;
+      if (goal != null && goal.isFinite && goal > 0) plan = goal;
+    } catch (_) {}
+    if (plan == null) {
+      try {
+        final goal = await locator<GetKcalGoalUsecase>().getKcalGoal();
+        if (goal.isFinite && goal > 0) plan = goal;
+      } catch (_) {}
+    }
+    double? tdee;
+    var sex = BudgetSex.male;
+    int? age;
+    double? weight;
+    try {
+      final user = await locator<GetUserUsecase>().getUserData();
+      sex =
+          user.gender == UserGenderEntity.female ||
+              user.caloriesProfile == CaloriesProfileEntity.estrogenTypical
+          ? BudgetSex.female
+          : BudgetSex.male;
+      age = user.age;
+      weight = user.weightKG;
+      tdee = estimatePersonalEnergy(
+        sex: sex,
+        ageYears: user.age,
+        weightKg: user.weightKG,
+        heightCm: user.heightCM,
+        activity: switch (user.pal) {
+          UserPALEntity.sedentary => BudgetActivityLevel.sedentary,
+          UserPALEntity.lowActive => BudgetActivityLevel.lowActive,
+          UserPALEntity.active => BudgetActivityLevel.active,
+          UserPALEntity.veryActive => BudgetActivityLevel.veryActive,
+        },
+      )?.tdeeKcal;
+    } catch (_) {}
     if (!mounted || _loadedDay != day) return;
     setState(() {
       _dayIntakes = intakes;
       _targetIsToday = isToday;
+      _planKcal = plan;
+      _tdeeKcal = tdee;
+      _sex = sex;
+      _ageYears = age;
+      _weightKg = weight;
     });
   }
 
@@ -162,6 +221,11 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       queuedIntakes: widget.queuedIntakes,
       day: widget.day,
       targetIsToday: _targetIsToday,
+      planKcal: _planKcal,
+      personalTdeeKcal: _tdeeKcal,
+      sex: _sex,
+      ageYears: _ageYears,
+      bodyWeightKg: _weightKg,
     );
     if (warnings.isEmpty) return const SizedBox.shrink();
     return Padding(

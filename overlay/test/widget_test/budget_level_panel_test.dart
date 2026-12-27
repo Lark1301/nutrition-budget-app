@@ -99,7 +99,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('滚动7天累计'), findsOneWidget);
+    expect(find.textContaining('滚动7天：日界限项按有效日均'), findsOneWidget);
   });
 
   testWidgets('budget panel renders on an empty day', (tester) async {
@@ -438,14 +438,14 @@ void main() {
       ),
     );
     await tester.pump();
-    // Combined 39.5g of the 50.0g reference cap = 79%, and the
-    // amount line shows that same 39.5g, never a bare 0.0g.
-    expect(find.textContaining('39.5g（实测0.0g+估算39.5g）'), findsOneWidget);
-    expect(find.textContaining('79%'), findsWidgets);
-    expect(find.textContaining('0.0g / 参考上限 50.0g'), findsNothing);
+    // BUILD-17 single caliber: headline is the known free-sugar
+    // floor (0g known, 1 unknown), estimate listed separately in
+    // details/contribution — never summed into the headline.
+    expect(find.textContaining('未知（另有1项缺数据）'), findsWidgets);
+    expect(find.textContaining('39.5g（实测0.0g+估算39.5g）'), findsNothing);
     // Contribution entry: source label + ›, tap area is the name
     // and amount lines; same area collapses again.
-    final entry = find.textContaining('添加糖（各来源合计）');
+    final entry = find.textContaining('游离糖（已知下界）（各来源合计）');
     expect(entry, findsOneWidget);
     await tester.ensureVisible(entry);
     await tester.tap(entry);
@@ -453,7 +453,7 @@ void main() {
     expect(find.textContaining('食物贡献（各来源合计'), findsOneWidget);
     expect(find.textContaining('可乐'), findsWidgets);
     expect(find.textContaining('：39.5g · 100%（估算）'), findsOneWidget);
-    final expanded = find.textContaining('添加糖（各来源合计）');
+    final expanded = find.textContaining('游离糖（已知下界）（各来源合计）');
     expect(expanded, findsOneWidget);
     await tester.tap(expanded);
     await tester.pump();

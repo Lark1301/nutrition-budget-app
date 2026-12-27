@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/domain/entity/user_pal_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_water_intake_usecase.dart';
@@ -84,7 +85,17 @@ class BudgetLevelPanel extends StatefulWidget {
   final List<IntakeEntity> intakes;
   final DateTime? selectedDay;
 
-  const BudgetLevelPanel({super.key, required this.intakes, this.selectedDay});
+  /// Selected day's plan kcal override (TrackedDay.calorieGoal).
+  /// Null = load it for [selectedDay] (diary-header source), then
+  /// fall back to the recomputed goal (BUILD-17 A04).
+  final double? planKcal;
+
+  const BudgetLevelPanel({
+    super.key,
+    required this.intakes,
+    this.selectedDay,
+    this.planKcal,
+  });
 
   @override
   State<BudgetLevelPanel> createState() => _BudgetLevelPanelState();
@@ -142,7 +153,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   void didUpdateWidget(covariant BudgetLevelPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.intakes != widget.intakes ||
-        oldWidget.selectedDay != widget.selectedDay) {
+        oldWidget.selectedDay != widget.selectedDay ||
+        oldWidget.planKcal != widget.planKcal) {
       _future = _load();
     }
   }
@@ -251,12 +263,28 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       }
     }
 
-    Future<double?> loadPlan() async {
+    // A04 same source: the SELECTED day's stored plan
+    // (TrackedDay.calorieGoal, what the diary header shows) wins;
+    // only a day with no stored plan falls back to today's
+    // recomputed goal, labelled as not-from-selected-day.
+    Future<(double?, bool)> loadPlan() async {
+      final override = widget.planKcal;
+      if (override != null && override.isFinite && override > 0) {
+        return (override, true);
+      }
+      final anchor = widget.selectedDay ?? DateTime.now();
+      try {
+        final tracked = await locator<GetTrackedDayUsecase>().getTrackedDay(
+          anchor,
+        );
+        final goal = tracked?.calorieGoal;
+        if (goal != null && goal.isFinite && goal > 0) return (goal, true);
+      } catch (_) {}
       try {
         final v = await locator<GetKcalGoalUsecase>().getKcalGoal();
-        return (v.isFinite && v > 0) ? v : null;
+        return ((v.isFinite && v > 0) ? v : null, false);
       } catch (_) {
-        return null;
+        return (null, false);
       }
     }
 
@@ -283,7 +311,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       sex: profile.sex,
       ageYears: profile.ageYears,
       quickWaterRecords: loaded[2] as List<IntakeRecord>,
-      planKcal: loaded[3] as double?,
+      planKcal: (loaded[3] as (double?, bool)).$1,
+      planFromSelectedDay: (loaded[3] as (double?, bool)).$2,
     );
   }
 
@@ -318,6 +347,12 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
             'heightCm': data?.heightCm,
             'activity': data?.activity?.name,
             'quickWater': '${quickWaterFp.$1}.${quickWaterFp.$2}',
+            // A04: plan MUST be in the key — without it the
+            // data==null first frame memoised TDEE denominators
+            // and the loaded plan never took effect (BUILD-16).
+            'planKcal': data?.planKcal ?? widget.planKcal,
+            'planFromSelectedDay': data?.planFromSelectedDay,
+            'dataLoaded': data != null,
           },
         );
         final computed = _computeMemo.get(computeKey, () {
@@ -356,7 +391,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                   anchor,
                   bodyWeightKg: data?.weightKg,
                   referenceEnergyKcal: referenceEnergyKcal,
-                  referenceEnergyIsPersonal: data?.planKcal != null || personalEnergy != null,
+                  referenceEnergyIsPersonal:
+                      data?.planKcal != null || personalEnergy != null,
                 )
               : BudgetEngine.evaluateDay(
                   definitions,
@@ -364,7 +400,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                   anchor,
                   bodyWeightKg: data?.weightKg,
                   referenceEnergyKcal: referenceEnergyKcal,
-                  referenceEnergyIsPersonal: data?.planKcal != null || personalEnergy != null,
+                  referenceEnergyIsPersonal:
+                      data?.planKcal != null || personalEnergy != null,
                 );
           // Estimates are computed per row scope (feedback 34):
           // the supplement-side estimate excludes food, the
@@ -419,8 +456,12 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
         // BUILD-16: merge same-tier sections (T2/T6 were duplicated),
         // canonical T1-T7 headings only, all seven always present.
         const tierNames = {
-          1: 'T1 污染物与暴露', 2: 'T2 营养素上限', 3: 'T3 日常控制',
-          4: 'T4 营养充足', 5: 'T5 膳食结构', 6: 'T6 补充剂复核',
+          1: 'T1 污染物与暴露',
+          2: 'T2 营养素上限',
+          3: 'T3 日常控制',
+          4: 'T4 营养充足',
+          5: 'T5 膳食结构',
+          6: 'T6 补充剂复核',
           7: 'T7 能量平衡',
         };
         final byTier = <int, List<NutrientResult>>{};
@@ -578,11 +619,11 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                             _weekly
                                 ? _panelText(
                                     locale,
-                                    '滚动7天累计，按周上限核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。',
-                                    'Acumulado de 7 días móviles, comparado con el presupuesto semanal; los valores semanales son totales de 7 días (media diaria × 7); alimentos y suplementos se acumulan por separado.',
-                                    'Rolling 7-day totals against the weekly budget; weekly values are 7-day totals (daily average × 7); food and supplements accumulate separately.',
+                                    '滚动7天：日界限项按有效日均显示并列最高日与覆盖（未记录日不拉低均值，未知不显示0%）；甲基汞/镉按周累计核对；覆盖不足7/7时完整周判定待定。食物端与补剂端分开累计。',
+                                    '7 días móviles: los límites diarios se muestran como media de días válidos con día máximo y cobertura (los días sin registro no bajan la media; lo desconocido no es 0%); metilmercurio/cadmio se acumulan por semana; con cobertura menor de 7/7 el juicio semanal queda pendiente.',
+                                    'Rolling 7 days: daily-bound rows show the valid-day average with highest day and coverage (unrecorded days never dilute the average; unknown is never 0%); methylmercury/cadmium accumulate weekly; below 7/7 coverage the full-week verdict is pending.',
                                     hant:
-                                        '滾動7天累計，按週上限核對；週表數值均為7天總量（日均×7）；食物端與補劑端分開累計。',
+                                        '滾動7天：日界限項按有效日均顯示並列最高日與覆蓋（未記錄日不拉低均值，未知不顯示0%）；甲基汞/鎘按週累計核對；覆蓋不足7/7時完整週判定待定。食物端與補劑端分開累計。',
                                   )
                                 : _panelText(
                                     locale,
@@ -597,7 +638,12 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                         Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            personalEnergyBasisLabelZh(personalEnergy),
+                            personalEnergyBasisLabelZh(
+                              personalEnergy,
+                              planKcal: data?.planKcal ?? widget.planKcal,
+                              planFromSelectedDay:
+                                  data?.planFromSelectedDay ?? false,
+                            ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
@@ -623,8 +669,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                           level.definition.name,
                           budgetLevelName(locale, level.definition.name),
                           budgetLevelName(locale, level.definition.name),
-                          hant:
-                              budgetLevelName(locale, level.definition.name),
+                          hant: budgetLevelName(locale, level.definition.name),
                         ),
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
@@ -636,21 +681,13 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       // always complete. No values, no verdict.
                       if (level.nutrients.isEmpty)
                         Text(
-                          _weekly
-                              ? _panelText(
-                                  locale,
-                                  '本级按每日表累计，切到「每日」查看。',
-                                  'Este nivel se acumula por días; cambia a «Diario» para verlo.',
-                                  'This tier accumulates daily; switch to Daily to see it.',
-                                  hant: '本級按每日表累計，切到「每日」查看。',
-                                )
-                              : _panelText(
-                                  locale,
-                                  '污染物按周表累计，切到「每周」查看。',
-                                  'Los contaminantes se acumulan por semanas; cambia a «Semanal» para verlos.',
-                                  'Contaminants accumulate weekly; switch to Weekly to see them.',
-                                  hant: '污染物按週表累計，切到「每週」查看。',
-                                ),
+                          _panelText(
+                            locale,
+                            '本级在${_weekly ? '每周' : '每日'}表暂无项目（见另一窗口）。',
+                            'Este nivel no tiene filas en la vista ${_weekly ? 'semanal' : 'diaria'} (ver la otra ventana).',
+                            'No rows in this tier in the ${_weekly ? 'weekly' : 'daily'} view (see the other window).',
+                            hant: '本級在${_weekly ? '每週' : '每日'}表暫無項目（見另一窗口）。',
+                          ),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       for (final (rowIndex, r) in level.nutrients.indexed)
@@ -666,6 +703,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                           ),
                           child: _BudgetRow(
                             result: r,
+                            weekly: _weekly,
                             estimate: estimatesByScope[r.scope]?[r.nutrientId],
                             // 卡顿治理 (audit §6): measured/missing
                             // details are lazy loaders, not build-
@@ -757,6 +795,7 @@ class _BudgetComputed {
 }
 
 class _BudgetData {
+  final bool planFromSelectedDay;
   final double? weightKg;
   final double? heightCm;
   final BudgetActivityLevel? activity;
@@ -774,11 +813,13 @@ class _BudgetData {
     this.ageYears,
     this.quickWaterRecords = const [],
     this.planKcal,
+    this.planFromSelectedDay = false,
   });
 }
 
 class _BudgetRow extends StatefulWidget {
   final NutrientResult result;
+  final bool weekly;
   final BudgetEstimate? estimate;
 
   /// Identity of the panel computation these details belong to
@@ -801,6 +842,7 @@ class _BudgetRow extends StatefulWidget {
   final List<String> Function() missingDetailsLoader;
   const _BudgetRow({
     required this.result,
+    this.weekly = false,
     this.estimate,
     required this.detailsKey,
     required this.measuredLoader,
@@ -884,7 +926,15 @@ class _BudgetRowState extends State<_BudgetRow> {
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final locale = Localizations.localeOf(context);
     final name = budgetNutrientName(locale, r.nutrientId);
-    final rawFraction = r.fractionOfUpperLimit ?? r.fractionOfLowerTarget;
+    final rawFraction = r.isUnknown
+        ? 0.0
+        : (widget.weekly && !r.weeklyCumulative && r.validDays > 0)
+        ? ((r.fractionOfUpperLimit ?? r.fractionOfLowerTarget) == null
+              ? null
+              : (r.fractionOfUpperLimit ?? r.fractionOfLowerTarget)! *
+                    7 /
+                    r.validDays)
+        : (r.fractionOfUpperLimit ?? r.fractionOfLowerTarget);
     // No-bound items (alcohol/cholesterol) scale against a
     // labelled display reference, not full width (BUILD-13).
     final fraction =
@@ -893,14 +943,28 @@ class _BudgetRowState extends State<_BudgetRow> {
           r.nutrientId,
           r.total + (estimate?.total ?? 0),
         );
-    final boundLabel = budgetBoundLabelZh(r);
+    final weeklyDaily = widget.weekly && !r.weeklyCumulative;
+    final boundLabel = widget.weekly
+        ? budgetWeeklyBoundLabelZh(r)
+        : budgetBoundLabelZh(r);
     // Headline percentage counts measured + estimate when an estimate
     // exists; no per-row estimate label (the legend explains the
     // matte hatch), and status judgement stays on measured.
+    // BUILD-17 exceptions: free sugars headline is the known floor
+    // only (estimate listed separately, single caliber), and an
+    // unknown total never shows 0%.
     final bound = r.upperBudget ?? r.lowerBudget;
-    final displayFraction = (estimate != null && bound != null && bound > 0)
-        ? (r.total + estimate!.total) / bound
-        : rawFraction;
+    final estimateTotalForHeadline = r.nutrientId == 'addedSugars'
+        ? 0.0
+        : (estimate?.total ?? 0);
+    final displayFraction = r.isUnknown || bound == null || bound <= 0
+        ? null
+        : weeklyDaily
+        ? (r.validDays == 0
+              ? null
+              : ((r.total + estimateTotalForHeadline) / r.validDays) /
+                    (bound / 7))
+        : (r.total + estimateTotalForHeadline) / bound;
     final percentLabel = displayFraction == null
         ? null
         : budgetPercentLabel(locale, r);
@@ -918,11 +982,27 @@ class _BudgetRowState extends State<_BudgetRow> {
     final referenceLabel = bound == null
         ? noBoundReferenceLabelZh(r.nutrientId)
         : null;
-    final amountTextBase = estimateTotal > 0
-        ? '${budgetAmountLabelForValueZh(r.nutrientId, r.total + estimateTotal)}'
-              '（实测${_fmt(r.total)}$unit+估算${_fmt(estimateTotal)}$unit）'
-              '$budgetText'
-        : '${budgetAmountLabelZh(r)}$budgetText';
+    final String amountTextBase;
+    if (widget.weekly) {
+      amountTextBase = '${budgetWeeklyAmountLabelZh(r)}$budgetText';
+    } else if (r.nutrientId == 'energy' &&
+        r.lowerBudget != null &&
+        r.lowerBudget == r.upperBudget) {
+      // T7 plan line (Astra): 已记 / 计划 / 还差, same plan as the
+      // diary header and every percent-of-energy denominator.
+      final plan = r.lowerBudget!;
+      final diff = plan - r.total;
+      amountTextBase =
+          '已记 ${_fmt(r.total)} · 计划 ${_fmt(plan)} · '
+          '${diff >= 0 ? '还差 ${_fmt(diff)}' : '超出 ${_fmt(-diff)}'} kcal';
+    } else if (estimateTotal > 0 && r.nutrientId != 'addedSugars') {
+      amountTextBase =
+          '${budgetAmountLabelForValueZh(r.nutrientId, r.total + estimateTotal)}'
+          '（实测${_fmt(r.total)}$unit+估算${_fmt(estimateTotal)}$unit）'
+          '$budgetText';
+    } else {
+      amountTextBase = '${budgetAmountLabelZh(r)}$budgetText';
+    }
     final amountText = referenceLabel == null
         ? amountTextBase
         : '$amountTextBase（$referenceLabel）';
@@ -969,7 +1049,8 @@ class _BudgetRowState extends State<_BudgetRow> {
                       children: [
                         Flexible(
                           child: Text(
-                            '$name（${budgetScopeLabel(locale, r.scope)}）',
+                            '$name（${budgetScopeLabel(locale, r.scope)}）'
+                            '${r.deferred && !name.contains('尚未') && !name.contains('尚未評估') && !name.contains('not yet') && !name.contains('sin evaluar') ? ' · ${budgetStatusLabel(locale, r)}' : ''}',
                             softWrap: true,
                             overflow: TextOverflow.visible,
                           ),
@@ -1002,7 +1083,11 @@ class _BudgetRowState extends State<_BudgetRow> {
             estimateFraction: estimate == null
                 ? 0
                 : (r.upperBudget ?? r.lowerBudget) != null
-                ? estimate!.total / (r.upperBudget ?? r.lowerBudget!)
+                ? estimate!.total /
+                      (r.upperBudget ?? r.lowerBudget!) *
+                      ((widget.weekly && !r.weeklyCumulative && r.validDays > 0)
+                          ? 7 / r.validDays
+                          : 1)
                 : noBoundReferenceFraction(
                         r.nutrientId,
                         r.total + estimate!.total,
@@ -1167,7 +1252,11 @@ class _BudgetRowState extends State<_BudgetRow> {
                 final missing = _missingDetails;
                 // Estimate-covered records are not missing: only truly
                 // uncovered records keep the 数据不完整 label.
-                final statusText = r.nutrientId == 'biotin'
+                final statusText = r.deferred
+                    ? budgetStatusLabel(locale, r)
+                    : r.nutrientId == 'addedSugars' && r.missingRecords > 0
+                    ? '已知下界，另有${r.missingRecords}项未知（实际可能更高）；估算另列，不混入下界'
+                    : r.nutrientId == 'biotin'
                     ? _panelText(
                         locale,
                         '食物库暂无生物素估算（判定按实测，不算数据不完整）',

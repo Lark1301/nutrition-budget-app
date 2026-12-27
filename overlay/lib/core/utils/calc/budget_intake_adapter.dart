@@ -12,10 +12,13 @@ import 'package:opennutritracker/features/add_meal/util/local_food_library_searc
 /// Honesty rules, mirroring the engine's missing != zero semantics:
 ///  * A nutrient the meal does not report stays absent from
 ///    [IntakeRecord.amounts] (unknown), never 0.
-///  * `sugars100` is TOTAL sugars, not added sugars, so it is NOT
-///    mapped to the engine's `addedSugars` budget — that entry will
-///    honestly report incomplete data until a source distinguishes
-///    added sugar.
+///  * Free sugars, single caliber (BUILD-17): the engine's
+///    `addedSugars` row IS the known free-sugars lower bound —
+///    reported added sugars count in full, juice/honey/syrup total
+///    sugars count in full, both on one record take the max, and
+///    a not-fully-known record carries the floor plus an unknown
+///    mark. Ratio estimates stay in the estimate layer, labelled
+///    separately, never summed into the floor headline.
 ///  * `vitaminA100` from OFF/FDC is µg RAE (preformed + carotenoid
 ///    conversion), not preformed only, so it is NOT mapped to
 ///    `vitaminAPreformed` (whose cap counts preformed only). But the
@@ -57,6 +60,36 @@ double? _explicitPreformedPer100(IntakeEntity intake) {
     return n.vitaminA100;
   }
   return null;
+}
+
+/// Known free-sugars floor for one record: (grams, fullyKnown).
+/// Shared by the engine record and [freeSugarsLowerBoundFromIntakes]
+/// so the row, the diary and the warning can never disagree.
+(double, bool) freeSugarFloorOfIntake(IntakeEntity i) {
+  final factor = i.amount / 100.0;
+  if (!factor.isFinite || factor <= 0) return (0, true);
+  final n = i.meal.nutriments;
+  final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}';
+  final explicitCategory = _isExplicitFreeSugarCategory(name);
+  final addedPer100 = n.isEstimated('addedSugars')
+      ? null
+      : n.extraNutrients100?['addedSugars'];
+  final sugarsPer100 = n.isEstimated('sugars') ? null : n.sugars100;
+  final added = (addedPer100 != null && addedPer100.isFinite)
+      ? addedPer100 * factor
+      : null;
+  final totalSugars = (sugarsPer100 != null && sugarsPer100.isFinite)
+      ? sugarsPer100 * factor
+      : null;
+  if (explicitCategory && totalSugars != null) {
+    return (totalSugars > (added ?? 0) ? totalSugars : added!, true);
+  }
+  if (added != null && !explicitCategory) return (added, true);
+  if (totalSugars != null && totalSugars == 0 && added == null) {
+    return (0, true);
+  }
+  if (added != null) return (added, false);
+  return (0, false);
 }
 
 IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
@@ -103,7 +136,11 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
       // Salt is display-only (sodium canonical, resolved below) and
       // preformed vitamin A is resolved explicitly below so the
       // legacy RAE slot can never double it.
-      if (e.key == 'salt' || e.key == 'vitaminAPreformed') continue;
+      if (e.key == 'salt' ||
+          e.key == 'vitaminAPreformed' ||
+          e.key == 'addedSugars') {
+        continue;
+      }
       if (e.value.isFinite) amounts[e.key] = e.value * factor;
     }
   }
@@ -167,6 +204,15 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   );
   if (sodiumMg != null && sodiumMg.isFinite) amounts['sodium'] = sodiumMg;
 
+  // Free-sugars known floor (single caliber, see header): the
+  // floor accumulates as measured; a not-fully-known record also
+  // counts missing so the row reads 至少Xg，另有N项未知.
+  final (freeFloor, freeFullyKnown) = freeSugarFloorOfIntake(intake);
+  if (freeFullyKnown || freeFloor > 0) {
+    amounts['addedSugars'] = freeFloor;
+  }
+  final unknownIds = <String>{if (!freeFullyKnown) 'addedSugars'};
+
   // Source marking: single rule in [intakeSourceOf] so measured
   // records, measured/estimate details and the niacin assessment
   // can never disagree on fortified vs supplement vs food.
@@ -174,6 +220,7 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
     date: intake.dateTime,
     amounts: amounts,
     source: intakeSourceOf(intake),
+    unknownNutrientIds: unknownIds,
   );
 }
 
@@ -193,7 +240,8 @@ const Map<String, String> budgetNutrientNamesZh = {
   'transFat': '反式脂肪',
   'carbohydrates': '碳水',
   'sugars': '总糖',
-  'addedSugars': '添加糖',
+  'addedSugars': '游离糖（已知下界）',
+  'supplementalDha': '补充DHA（尚未评估）',
   'fibre': '膳食纤维',
   'linoleicAcid': '亚油酸',
   'alphaLinolenicAcid': 'α-亚麻酸',
@@ -263,28 +311,32 @@ String budgetScopeLabelZh(SourceScope scope) => switch (scope) {
 /// Status label. Wording follows GY's principle: lower-is-better is
 /// never "安全", no-upper-limit-safe is never an alarm, and a
 /// reference/soft bound is not a hard limit.
-String budgetStatusLabelZh(NutrientResult r) => switch (r.status) {
-  // A range (total fat / carbohydrate / energy) is not a cap, and a
-  // reference cap (saturated fat / added sugar) is not a hard limit:
-  // wording must keep the three apart.
-  BudgetStatus.ok =>
-    r.pureUpperLimit && r.upperStrength == BudgetStrength.reference
-        ? '未超参考上限（越低越好）'
-        : (r.lowerBudget != null && r.upperBudget != null && !r.pureUpperLimit)
-        ? '在区间内'
-        : '未超线',
-  BudgetStatus.warning =>
-    r.upperStrength == BudgetStrength.official ? '接近上限' : '接近参考上限',
-  BudgetStatus.over =>
-    r.upperStrength == BudgetStrength.official ? '超上限' : '超参考值',
-  BudgetStatus.belowTarget =>
-    (r.lowerBudget != null && r.upperBudget != null) ? '低于区间下限' : '未达推荐量',
-  BudgetStatus.notSet => '上限计入总量判定',
-  BudgetStatus.noUpperLimitSafe => '无上限（安全）',
-  BudgetStatus.lowerIsBetter =>
-    r.exposureTier == null ? '越低越好' : '越低越好 · 提示档位${r.exposureTier}/4',
-  BudgetStatus.incompleteData => '数据不完整',
-};
+String budgetStatusLabelZh(NutrientResult r) => r.deferred
+    ? '尚未评估'
+    : switch (r.status) {
+        // A range (total fat / carbohydrate / energy) is not a cap, and a
+        // reference cap (saturated fat / added sugar) is not a hard limit:
+        // wording must keep the three apart.
+        BudgetStatus.ok =>
+          r.pureUpperLimit && r.upperStrength == BudgetStrength.reference
+              ? '未超参考上限（越低越好）'
+              : (r.lowerBudget != null &&
+                    r.upperBudget != null &&
+                    !r.pureUpperLimit)
+              ? '在区间内'
+              : '未超线',
+        BudgetStatus.warning =>
+          r.upperStrength == BudgetStrength.official ? '接近上限' : '接近参考上限',
+        BudgetStatus.over =>
+          r.upperStrength == BudgetStrength.official ? '超上限' : '超参考值',
+        BudgetStatus.belowTarget =>
+          (r.lowerBudget != null && r.upperBudget != null) ? '低于区间下限' : '未达推荐量',
+        BudgetStatus.notSet => '上限计入总量判定',
+        BudgetStatus.noUpperLimitSafe => '无上限（安全）',
+        BudgetStatus.lowerIsBetter =>
+          r.exposureTier == null ? '越低越好' : '越低越好 · 提示档位${r.exposureTier}/4',
+        BudgetStatus.incompleteData => '数据不完整',
+      };
 
 /// --- Amount / bound display labels -----------------------------------
 /// Full-window basis (2026-12-20): converted bounds already use the
@@ -311,10 +363,73 @@ String _withUnit(String nutrientId, double value) => switch (nutrientId) {
 
 /// Accumulated total with unit, e.g. `800mg（≈盐2.0g）`,
 /// `400 kcal（1674 kJ）`, `20.0g`.
-String budgetAmountLabelZh(NutrientResult r) =>
-    (r.total == 0 && r.missingRecords > 0 && r.estimatedTotal == 0)
-        ? '未知（另有${r.missingRecords}项缺数据）'
-        : _withUnit(r.nutrientId, r.total);
+String budgetAmountLabelZh(NutrientResult r) => r.isUnknown
+    ? '未知（另有${r.missingRecords}项缺数据）'
+    : '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
+          '${_withUnit(r.nutrientId, r.total)}'
+          '${r.missingRecords > 0 ? '（另有${r.missingRecords}项缺数据）' : ''}';
+
+/// Weekly row amount (BUILD-17): daily-derived rows read
+/// 有效日均 X · 最高日 Y（M月D日）· 覆盖 N/7天 against the DAILY
+/// bound; weekly-cumulative rows (methylmercury/cadmium) keep the
+/// week total. Unknown (no valid day / all missing) never shows
+/// a 0 average or 0%.
+String budgetWeeklyAmountLabelZh(NutrientResult r) {
+  if (r.weeklyCumulative) {
+    return '${budgetAmountLabelZh(r)}（周累计 · 覆盖 ${r.validDays}/7 天）';
+  }
+  final avg = r.dailyAverage;
+  if (avg == null || r.isUnknown) {
+    return '未知（另有${r.missingRecords}项缺数据 · 覆盖 ${r.validDays}/7 天）';
+  }
+  final highest = r.highestDayTotal;
+  final day = r.highestDay;
+  return '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
+      '日均 ${_withUnit(r.nutrientId, avg)}'
+      '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${_withUnit(r.nutrientId, highest)}' : ''}'
+      ' · 覆盖 ${r.validDays}/7 天'
+      '${r.missingRecords > 0 ? '（另有${r.missingRecords}项缺数据）' : ''}';
+}
+
+/// Weekly bound label on the daily caliber: weekly bound / 7,
+/// comparator preserved (sodium stays strict <2000mg/天）.
+String budgetWeeklyBoundLabelZh(NutrientResult r) {
+  if (r.weeklyCumulative) return budgetBoundLabelZh(r);
+  final daily = NutrientResult(
+    nutrientId: r.nutrientId,
+    total: r.dailyAverage ?? 0,
+    lowerBudget: r.lowerBudget == null ? null : r.lowerBudget! / 7,
+    upperBudget: r.upperBudget == null ? null : r.upperBudget! / 7,
+    lowerStrength: r.lowerStrength,
+    upperStrength: r.upperStrength,
+    lowerBasis: r.lowerBasis,
+    upperBasis: r.upperBasis,
+    lowerRawAmount: r.lowerRawAmount,
+    upperRawAmount: r.upperRawAmount,
+    scope: r.scope,
+    pureUpperLimit: r.pureUpperLimit,
+    upperLimitKind: r.upperLimitKind,
+    referencePointBudget: r.referencePointBudget == null
+        ? null
+        : r.referencePointBudget! / 7,
+    status: r.status,
+    missingRecords: r.missingRecords,
+    note: r.note,
+    referenceEnergyKcal: r.referenceEnergyKcal,
+    referenceEnergyIsPersonal: r.referenceEnergyIsPersonal,
+    estimatedTotal: r.estimatedTotal / 7,
+    ruleKey: r.ruleKey,
+    deferred: r.deferred,
+    upperComparator: r.upperComparator,
+  );
+  if (daily.lowerBudget != null &&
+      daily.lowerBudget == daily.upperBudget) {
+    final kind = r.nutrientId == 'energy' ? '计划' : '界限';
+    return '$kind ${_withUnit(r.nutrientId, daily.lowerBudget!)}/天';
+  }
+  final label = budgetBoundLabelZh(daily);
+  return label.isEmpty ? '' : '$label/天';
+}
 
 /// [value] for [nutrientId] formatted exactly like
 /// [budgetAmountLabelZh] (same unit conversions), for the panel's
@@ -368,13 +483,19 @@ String budgetBoundLabelZh(NutrientResult r) {
     final amount = _withUnit(r.nutrientId, upper);
     final suffix = _basisSuffix(r, r.upperBasis, r.upperRawAmount);
     return switch (r.upperStrength) {
-      BudgetStrength.official => r.upperComparator == BudgetComparator.lt ? '上限 <$amount$suffix（严格小于）' : '上限 $amount$suffix',
+      BudgetStrength.official =>
+        r.upperComparator == BudgetComparator.lt
+            ? '上限 <$amount$suffix（严格小于）'
+            : '上限 $amount$suffix',
       BudgetStrength.safeLevel => '安全水平 $amount$suffix（非硬上限）',
       BudgetStrength.reference =>
         '参考上限 $amount'
             '${r.upperBasis == BudgetBasis.percentOfEnergy && r.upperRawAmount != null ? '（<${_fmtRawNum(r.upperRawAmount!)}%能量，非硬上限）' : '$suffix（非硬上限）'}',
       BudgetStrength.softLimit => '软上限 $amount$suffix（非EFSA硬上限）',
-      null => r.upperComparator == BudgetComparator.lt ? '上限 <$amount$suffix（严格小于）' : '上限 $amount$suffix',
+      null =>
+        r.upperComparator == BudgetComparator.lt
+            ? '上限 <$amount$suffix（严格小于）'
+            : '上限 $amount$suffix',
     };
   }
   if (lower != null) {
@@ -388,7 +509,18 @@ String budgetBoundLabelZh(NutrientResult r) {
 /// activity-factor sources stated (task requirement). Null
 /// estimate = profile incomplete: the fallback is labelled, never
 /// presented as personal.
-String personalEnergyBasisLabelZh(PersonalEnergyEstimate? e) {
+String personalEnergyBasisLabelZh(
+  PersonalEnergyEstimate? e, {
+  double? planKcal,
+  bool planFromSelectedDay = false,
+}) {
+  if (planKcal != null && planKcal.isFinite && planKcal > 0) {
+    return '分母为${planFromSelectedDay ? '所选日计划' : '计划'}'
+        '${planKcal.toStringAsFixed(0)} kcal（与日记页顶同一计划）：'
+        '总能量行、饱和脂肪/游离糖等能量百分比项都按此计划换算；'
+        '${e == null ? '维持消耗未知（资料不完整）' : '维持消耗估算约${e.tdeeKcal.toStringAsFixed(0)} kcal'}'
+        '只作参考，不作分母；参考值非硬上限。';
+  }
   if (e == null) {
     return '用户资料不完整（年龄/性别/体重/身高/活动量缺一不可），'
         '总能量与能量百分比项按全天参考2000 kcal换算（回退值，非个人目标）；'
@@ -542,6 +674,10 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
       basis =
           '每100$amountUnit 盐 ${fmtN(n.salt100!)}g × $amountLabel'
           ' ÷ 2.5 换算钠 ${fmtN(value)}mg';
+    } else if (nutrientId == 'addedSugars') {
+      basis =
+          '游离糖已知下界（已报添加糖全计，果汁/蜂蜜/糖浆全糖全计，取较大者）'
+          ' = ${fmtN(value)}g';
     } else if (nutrientId == 'vitaminD') {
       final parts = <String>[
         if (n.vitaminD100 != null && !n.isEstimated('vitaminD'))
@@ -651,7 +787,12 @@ double _addedSugarRatio(String name) {
   if (has([
     '可乐',
     '汽水',
-    '果汁','橙汁','苹果汁','葡萄汁','西柚汁','柠檬汁',
+    '果汁',
+    '橙汁',
+    '苹果汁',
+    '葡萄汁',
+    '西柚汁',
+    '柠檬汁',
     '饮料',
     '糖果',
     '巧克力',
@@ -876,6 +1017,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // a label-reported (or declared-estimate) value must never get
     // a second estimate stacked on it (audit 2026-12-22 §6).
     if (!_reported(i, 'addedSugars') &&
+        !_isExplicitFreeSugarCategory(name) &&
         n.sugars100 != null &&
         n.sugars100!.isFinite) {
       final ratio = _addedSugarRatio(name);
@@ -1159,7 +1301,8 @@ double beverageWaterRatio(String name) {
   if (has(['酸奶', 'yogurt', 'yoghurt'])) return 0.85;
   if (has(['豆浆', 'soy milk', 'soymilk'])) return 0.94;
   if (has(['椰奶', 'coconut milk', '燕麦奶', 'oat milk'])) return 0.90;
-  if (has(['果汁','橙汁','苹果汁','葡萄汁','西柚汁','柠檬汁', 'juice', 'zumo'])) return 0.88;
+  if (has(['果汁', '橙汁', '苹果汁', '葡萄汁', '西柚汁', '柠檬汁', 'juice', 'zumo']))
+    return 0.88;
   if (has(['可乐', '汽水', 'cola', 'soda', '雪碧', 'sprite'])) return 0.90;
   if (has(['运动饮料', 'sports drink'])) return 0.94;
   if (has(['啤酒', 'beer', 'cerveza'])) return 0.93;
@@ -2066,7 +2209,12 @@ class FreeSugarsLowerBound {
 bool _isExplicitFreeSugarCategory(String name) {
   final n = name.toLowerCase();
   return [
-    '果汁','橙汁','苹果汁','葡萄汁','西柚汁','柠檬汁',
+    '果汁',
+    '橙汁',
+    '苹果汁',
+    '葡萄汁',
+    '西柚汁',
+    '柠檬汁',
     'juice',
     'zumo',
     '蜂蜜',
@@ -2089,39 +2237,7 @@ FreeSugarsLowerBound freeSugarsLowerBoundFromIntakes(
   for (final i in intakes) {
     final factor = i.amount / 100.0;
     if (!factor.isFinite || factor <= 0) continue;
-    final n = i.meal.nutriments;
-    final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}';
-    final explicitCategory = _isExplicitFreeSugarCategory(name);
-    // Declared estimates are not known values: they cannot raise
-    // a hard floor (and the estimate mark is left untouched).
-    final addedPer100 = n.isEstimated('addedSugars')
-        ? null
-        : n.extraNutrients100?['addedSugars'];
-    final sugarsPer100 = n.isEstimated('sugars') ? null : n.sugars100;
-    final added = (addedPer100 != null && addedPer100.isFinite)
-        ? addedPer100 * factor
-        : null;
-    final totalSugars = (sugarsPer100 != null && sugarsPer100.isFinite)
-        ? sugarsPer100 * factor
-        : null;
-
-    var contribution = 0.0;
-    var fullyKnown = false;
-    if (explicitCategory && totalSugars != null) {
-      // All sugars in juice/honey/syrup are free; an added value
-      // on the same record is a subset, so take the max.
-      contribution = totalSugars > (added ?? 0) ? totalSugars : added!;
-      fullyKnown = true;
-    } else if (added != null && !explicitCategory) {
-      contribution = added;
-      fullyKnown = true;
-    } else if (totalSugars != null && totalSugars == 0 && added == null) {
-      fullyKnown = true;
-    } else if (added != null) {
-      // Explicit category, added reported but total sugars
-      // unknown: floor rises by the added part, rest unknown.
-      contribution = added;
-    }
+    final (contribution, fullyKnown) = freeSugarFloorOfIntake(i);
     if (contribution > 0) {
       known += contribution;
       knownRecords++;

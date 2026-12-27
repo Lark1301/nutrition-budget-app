@@ -162,7 +162,10 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
   /// read-modify-write (`TrackedDayDataSource.addDayCaloriesTracked`), so
   /// overlapping calls interleave their reads and silently lose updates —
   /// a batch logged concurrently under-counts the day.
-  Future<void> addIntake(
+  /// Returns the stored entry (BUILD-17 P1): add/copy/move undo
+  /// needs the new entry's id to delete exactly what was just
+  /// logged. Existing callers may ignore the result.
+  Future<IntakeEntity> addIntake(
     BuildContext context,
     String unit,
     String amountText,
@@ -214,6 +217,7 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
       }
     });
     unawaited(_refreshCacheForSelectedMeal(meal));
+    return intakeEntity;
   }
 
   /// Best-effort cache refresh after the user logs a meal. For OFF items

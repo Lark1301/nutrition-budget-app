@@ -8,6 +8,7 @@ import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_pal_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -260,7 +261,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   void didUpdateWidget(covariant DailyNutrientPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.intakes != widget.intakes ||
-        oldWidget.selectedDay != widget.selectedDay) {
+        oldWidget.selectedDay != widget.selectedDay ||
+        (oldWidget.trackedDay == null) != (widget.trackedDay == null)) {
       _panelDataFuture = _loadPanelData();
     }
   }
@@ -286,6 +288,20 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       }
     }
 
+    // A04: plan = selected day's TrackedDay.calorieGoal (passed
+    // in, diary-header source). Only a day with no stored plan
+    // falls back to the recomputed goal.
+    Future<double?> loadFallbackPlan() async {
+      final goal = widget.trackedDay?.calorieGoal;
+      if (goal != null && goal.isFinite && goal > 0) return null;
+      try {
+        final v = await locator<GetKcalGoalUsecase>().getKcalGoal();
+        return (v.isFinite && v > 0) ? v : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
     Future<Map<String, bool>> loadVisibility() async {
       try {
         return (await locator<GetConfigUsecase>().getConfig())
@@ -299,11 +315,13 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       loadUser(),
       loadWeek(),
       loadVisibility(),
+      loadFallbackPlan(),
     ]);
     return _PanelData(
       user: loaded[0] as UserEntity?,
       weekIntakes: loaded[1] as List<IntakeEntity>,
       visibility: loaded[2] as Map<String, bool>,
+      fallbackPlanKcal: loaded[3] as double?,
     );
   }
 
@@ -327,10 +345,14 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   /// summary), preferring entries that carry a lower bound.
   List<NutrientBudget> _summaryBudgets(List<LevelDefinition> defs) {
     final byId = <String, NutrientBudget>{};
+    int score(NutrientBudget nb) =>
+        (nb.deferred ? 0 : 4) +
+        (nb.lower != null ? 2 : 0) +
+        (nb.upper != null ? 1 : 0);
     for (final level in defs) {
       for (final nb in level.nutrients) {
         final existing = byId[nb.nutrientId];
-        if (existing == null || (existing.lower == null && nb.lower != null)) {
+        if (existing == null || score(nb) > score(existing)) {
           byId[nb.nutrientId] = NutrientBudget(
             nutrientId: nb.nutrientId,
             lower: nb.lower,
@@ -341,6 +363,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             referencePoint: nb.referencePoint,
             kcalPerGram: nb.kcalPerGram,
             note: nb.note,
+            ruleId: nb.ruleId,
+            ruleVersion: nb.ruleVersion,
+            purpose: nb.purpose,
+            deferred: nb.deferred,
+            weeklyCumulative: nb.weeklyCumulative,
           );
         }
       }
@@ -370,6 +397,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         final windowIntakes = _weekly
             ? (data?.weekIntakes ?? widget.intakes)
             : widget.intakes;
+        final trackedGoal = widget.trackedDay?.calorieGoal;
+        final planKcal =
+            (trackedGoal != null && trackedGoal.isFinite && trackedGoal > 0)
+            ? trackedGoal
+            : data?.fallbackPlanKcal;
         final computed = _computeMemo.get(
           panelComputeKey(
             panel: 'dailyNutrientPanel',
@@ -380,6 +412,12 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               'sex': sex.name,
               'ageYears': user?.age,
               'weightKg': user?.weightKG,
+              'heightCm': user?.heightCM,
+              'pal': user?.pal.name,
+              // A04: plan in the key, or the first frame's
+              // fallback denominators stick (BUILD-16 bug).
+              'planKcal': planKcal,
+              'dataLoaded': data != null,
             },
           ),
           () {
@@ -393,10 +431,27 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               'nitrite',
               'sulfite',
             };
+            final personalEnergyForDefs = user == null
+                ? null
+                : estimatePersonalEnergy(
+                    sex: sex,
+                    ageYears: user.age,
+                    weightKg: user.weightKG,
+                    heightCm: user.heightCM,
+                    activity: switch (user.pal) {
+                      UserPALEntity.sedentary => BudgetActivityLevel.sedentary,
+                      UserPALEntity.lowActive => BudgetActivityLevel.lowActive,
+                      UserPALEntity.active => BudgetActivityLevel.active,
+                      UserPALEntity.veryActive =>
+                        BudgetActivityLevel.veryActive,
+                    },
+                  );
             final defs = budgetDefinitionsFor(
               weekly: _weekly,
               sex: sex,
               ageYears: user?.age,
+              personalTdeeKcal: personalEnergyForDefs?.tdeeKcal,
+              planKcal: planKcal,
             );
             // Week view shows the full weekly summary (same six
             // defaults, weekly bounds, rolling 7 days), not only
@@ -415,27 +470,13 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               ),
             ];
             final records = budgetRecordsFromIntakes(windowIntakes);
-            // BUILD-15 same denominator: diary summary and 守线 page
-            // must use the same plan energy E (personal TDEE), never
-            // diary=2000 fallback vs 守线=TDEE (A04).
-            final personalEnergy = user == null
-                ? null
-                : estimatePersonalEnergy(
-                    sex: sex,
-                    ageYears: user.age,
-                    weightKg: user.weightKG,
-                    heightCm: user.heightCM,
-                    activity: switch (user.pal) {
-                      UserPALEntity.sedentary =>
-                        BudgetActivityLevel.sedentary,
-                      UserPALEntity.lowActive =>
-                        BudgetActivityLevel.lowActive,
-                      UserPALEntity.active => BudgetActivityLevel.active,
-                      UserPALEntity.veryActive =>
-                        BudgetActivityLevel.veryActive,
-                    },
-                  );
+            // BUILD-17 A04 same source: selected day's plan
+            // (TrackedDay.calorieGoal = diary header) is the
+            // denominator here, on the 守线 page and in warnings;
+            // maintenance TDEE is fallback/reference only.
+            final personalEnergy = personalEnergyForDefs;
             final refE =
+                planKcal ??
                 personalEnergy?.tdeeKcal ??
                 BudgetEngine.referenceDailyEnergyKcal;
             final evaluated = _weekly
@@ -445,7 +486,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     anchor,
                     bodyWeightKg: user?.weightKG,
                     referenceEnergyKcal: refE,
-                    referenceEnergyIsPersonal: personalEnergy != null,
+                    referenceEnergyIsPersonal:
+                        planKcal != null || personalEnergy != null,
                   )
                 : BudgetEngine.evaluateDay(
                     levelDefs,
@@ -453,7 +495,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     anchor,
                     bodyWeightKg: user?.weightKG,
                     referenceEnergyKcal: refE,
-                    referenceEnergyIsPersonal: personalEnergy != null,
+                    referenceEnergyIsPersonal:
+                        planKcal != null || personalEnergy != null,
                   );
             return _DailyComputed(
               results: evaluated.first.nutrients,
@@ -624,17 +667,27 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     final est = computed.estimates[r.nutrientId];
     final locale = Localizations.localeOf(context);
     final name = budgetNutrientName(locale, r.nutrientId);
-    final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
-    final combined = r.total + (est?.total ?? 0);
+    // Free sugars: headline is the known floor only; the ratio
+    // estimate is listed separately, never summed in (BUILD-17).
+    final headlineTotal = r.nutrientId == 'addedSugars'
+        ? r.total
+        : r.total + (est?.total ?? 0);
+    final combined = headlineTotal;
     final bound = r.upperBudget ?? r.lowerBudget;
+    final weeklyDaily = _weekly && !r.weeklyCumulative;
+    final scale = (weeklyDaily && r.validDays > 0) ? 7 / r.validDays : 1.0;
     // No-bound items (alcohol/cholesterol) scale against a
     // labelled display reference, not full width (BUILD-13).
-    final fraction = bound == null || bound == 0
+    final fraction = r.isUnknown
+        ? 0.0
+        : bound == null || bound == 0
         ? noBoundReferenceFraction(r.nutrientId, combined)
-        : combined / bound;
-    final measuredFraction = bound == null || bound == 0
+        : combined / bound * scale;
+    final measuredFraction = r.isUnknown
+        ? 0.0
+        : bound == null || bound == 0
         ? noBoundReferenceFraction(r.nutrientId, r.total)
-        : r.total / bound;
+        : r.total / bound * scale;
     final state = nutrientAlarmState(r, combinedTotal: combined);
     String fmt(double v) =>
         v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -682,10 +735,21 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     ],
                   ),
                   NutrientAmountLine(
-                    amountText: bound != null
-                        ? '${fmt(combined)} / ${fmt(bound)}$unit'
-                        : '${fmt(combined)}$unit',
-                    percentValue: bound != null
+                    amountText: _weekly
+                        ? '${budgetWeeklyAmountLabelZh(r)}'
+                              '${budgetWeeklyBoundLabelZh(r).isEmpty ? '' : ' / ${budgetWeeklyBoundLabelZh(r)}'}'
+                        : r.nutrientId == 'energy' &&
+                              r.lowerBudget != null &&
+                              r.lowerBudget == r.upperBudget
+                        ? '已记 ${fmt(r.total)} · 计划 ${fmt(r.lowerBudget!)} · '
+                              '${r.lowerBudget! - r.total >= 0 ? '还差 ${fmt(r.lowerBudget! - r.total)}' : '超出 ${fmt(r.total - r.lowerBudget!)}'} kcal'
+                        : '${budgetAmountLabelZh(r)}'
+                              '${budgetBoundLabelZh(r).isEmpty ? '' : ' / ${budgetBoundLabelZh(r)}'}'
+                              '${r.deferred ? ' · 尚未评估' : ''}',
+                    percentLabel: bound != null && !r.isUnknown
+                        ? budgetPercentLabel(locale, r)
+                        : null,
+                    percentValue: bound != null && !r.isUnknown
                         ? '${(fraction * 100).toStringAsFixed(0)}%'
                         : null,
                     state: state,
@@ -697,7 +761,10 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           NutrientGlassBar(
             nutrientId: r.nutrientId,
             measuredFraction: measuredFraction,
-            estimateFraction: fraction - measuredFraction,
+            estimateFraction:
+                r.nutrientId == 'addedSugars' && bound != null && bound > 0
+                ? (est?.total ?? 0) / bound * scale
+                : fraction - measuredFraction,
             onTap: () => showNutrientContributionSheet(
               context,
               nutrientId: r.nutrientId,
@@ -722,6 +789,13 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               scopeLabel: budgetScopeLabel(locale, SourceScope.allSources),
               measured: computed.measuredDetailsFor(r.nutrientId),
               estimate: est,
+            ),
+          if (r.nutrientId == 'addedSugars' && (est?.total ?? 0) > 0)
+            Text(
+              '估算另计 ${fmt(est!.total)}g（类别比例估算，非已确认游离糖，不混入下界）',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           // Parent/child display hierarchy (values only, dashed
           // guide, no bars; aggregation untouched).
@@ -1065,10 +1139,12 @@ class _PanelData {
   final UserEntity? user;
   final Map<String, bool> visibility;
   final List<IntakeEntity> weekIntakes;
+  final double? fallbackPlanKcal;
 
   _PanelData({
     required this.user,
     required this.visibility,
     required this.weekIntakes,
+    this.fallbackPlanKcal,
   });
 }

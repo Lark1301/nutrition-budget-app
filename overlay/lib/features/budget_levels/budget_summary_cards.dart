@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart'
-    show FreeSugarsLowerBound, freeSugarsLowerBoundFromIntakes;
+    show FreeSugarsLowerBound;
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart'
     show isTraditionalChinese;
 
@@ -10,16 +10,16 @@ import 'package:opennutritracker/core/utils/calc/budget_labels.dart'
 /// 守线 page. The panel itself (daily/weekly toggle, tier rows)
 /// is untouched: these cards only read the same intakes.
 ///
-/// * Free-sugars lower bound (T3): the BUILD-15 helper
-///   [freeSugarsLowerBoundFromIntakes] was computed but never
-///   shown. It is a hard floor, not an estimate: reported added
-///   sugars count in full, juice/honey/syrup total sugars count
-///   in full, and a record carrying both takes the max — so it
-///   never double-counts against the added-sugars row.
-/// * Rolling-7-day energy summary: daily average (7-day total
-///   / 7, the same basis the weekly table states), the highest
-///   day, and how many of the 7 days carry any record, so a
-///   thin week cannot read as a light week.
+/// * Free sugars live in ONE place since BUILD-17: the T3
+///   游离糖（已知下界）row itself (known floor + unknown count,
+///   estimate listed separately). The BUILD-16 duplicate lower-
+///   bound card under the panel is removed — two presentations
+///   of the same quantity read as a contradiction (24.4/71.1g
+///   beside 至少0g).
+/// * Rolling-7-day energy summary: VALID-day average (total /
+///   days with records — unrecorded days never dilute it,
+///   Astra A20), the highest day, and coverage N/7; below 7/7
+///   the full-week average is explicitly pending.
 
 String _fmtGrams(double v) {
   final rounded = (v * 10).round() / 10;
@@ -54,7 +54,8 @@ String freeSugarsLowerBoundText(Locale locale, FreeSugarsLowerBound bound) {
 class WeeklyEnergySummary {
   final double totalKcal;
 
-  /// 7-day total / 7 — the weekly table's stated basis.
+  /// Total / covered days (valid-day average). 0 only when no
+  /// day is covered; the text then says no records, never 0 avg.
   final double dailyAverageKcal;
   final DateTime? highestDay;
   final double highestDayKcal;
@@ -101,14 +102,15 @@ WeeklyEnergySummary weeklyEnergySummaryFromIntakes(
   }
   return WeeklyEnergySummary(
     totalKcal: total,
-    dailyAverageKcal: total / 7,
+    dailyAverageKcal: perDay.isEmpty ? 0 : total / perDay.length,
     highestDay: highestDay,
     highestDayKcal: highestKcal,
     coveredDays: perDay.length,
   );
 }
 
-/// "日均 X kcal · 最高日 M月D日 Y kcal · 覆盖 N/7 天".
+/// "有记录日均 X kcal · 最高日 M月D日 Y kcal · 覆盖 N/7 天
+/// （完整周均值待定）".
 String weeklyEnergySummaryText(Locale locale, WeeklyEnergySummary summary) {
   String n(double v) => v.toStringAsFixed(0);
   final avg = n(summary.dailyAverageKcal);
@@ -124,27 +126,30 @@ String weeklyEnergySummaryText(Locale locale, WeeklyEnergySummary summary) {
     };
   }
   final highest = n(summary.highestDayKcal);
+  final pending = covered < 7;
   return switch (locale.languageCode) {
     'zh' when hant =>
-      '日均 $avg kcal · 最高日 ${day.month}月${day.day}日 $highest kcal'
-          ' · 覆蓋 $covered/7 天',
+      '有記錄日均 $avg kcal · 最高日 ${day.month}月${day.day}日 $highest kcal'
+          ' · 覆蓋 $covered/7 天${pending ? '（完整週均值待定）' : ''}',
     'zh' =>
-      '日均 $avg kcal · 最高日 ${day.month}月${day.day}日 $highest kcal'
-          ' · 覆盖 $covered/7 天',
+      '有记录日均 $avg kcal · 最高日 ${day.month}月${day.day}日 $highest kcal'
+          ' · 覆盖 $covered/7 天${pending ? '（完整周均值待定）' : ''}',
     'es' =>
-      'Media diaria $avg kcal · día máximo ${day.day}/${day.month} '
-          '$highest kcal · cobertura $covered/7 días',
+      'Media de días registrados $avg kcal · día máximo '
+          '${day.day}/${day.month} $highest kcal · cobertura '
+          '$covered/7 días${pending ? ' (media semanal completa pendiente)' : ''}',
     _ =>
-      'Daily average $avg kcal · highest day ${day.month}/${day.day} '
-          '$highest kcal · coverage $covered/7 days',
+      'Recorded-day average $avg kcal · highest day '
+          '${day.month}/${day.day} $highest kcal · coverage '
+          '$covered/7 days${pending ? ' (full-week average pending)' : ''}',
   };
 }
 
-/// The two cards, stacked. [dayIntakes] feeds the free-sugars
-/// floor; [weekIntakes] (rolling 7 days ending on [anchor])
-/// feeds the weekly summary. A null [weekIntakes] (still
-/// loading / load failed) shows only the free-sugars card
-/// rather than a fabricated zero week.
+/// The weekly card. [dayIntakes] is retained for call-site
+/// compatibility (free sugars moved into the T3 row, BUILD-17);
+/// [weekIntakes] (rolling 7 days ending on [anchor]) feeds the
+/// weekly summary. A null [weekIntakes] (still loading / load
+/// failed) shows nothing rather than a fabricated zero week.
 class BudgetSummaryCards extends StatelessWidget {
   final List<IntakeEntity> dayIntakes;
   final List<IntakeEntity>? weekIntakes;
@@ -167,108 +172,52 @@ class BudgetSummaryCards extends StatelessWidget {
           'es' => es,
           _ => en,
         };
-    final bound = freeSugarsLowerBoundFromIntakes(dayIntakes);
     final week = weekIntakes;
+    if (week == null) return const SizedBox.shrink();
     final text = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          identifier: 'budget-free-sugars-lower-bound',
-          child: Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(Dimens.spacing16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr(
-                      'T3 游离糖下界',
-                      'T3 遊離糖下界',
-                      'T3 Azúcares libres (mínimo)',
-                      'T3 Free sugars (lower bound)',
-                    ),
-                    style: text.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: Dimens.spacing4),
-                  Text(freeSugarsLowerBoundText(locale, bound)),
-                  const SizedBox(height: Dimens.spacing4),
-                  Text(
-                    tr(
-                      '下界不是估算：已报添加糖全计，果汁/蜂蜜/糖浆的全糖全计，'
-                          '同一条两者都有取较大者，不与添加糖重复计。',
-                      '下界不是估算：已報添加糖全計，果汁/蜂蜜/糖漿的全糖全計，'
-                          '同一條兩者都有取較大者，不與添加糖重複計。',
-                      'Es un mínimo, no una estimación: los azúcares '
-                          'añadidos declarados cuentan enteros, igual que '
-                          'todo el azúcar de zumo/miel/jarabe; si un '
-                          'registro trae ambos se toma el mayor, sin '
-                          'contar dos veces.',
-                      'A floor, not an estimate: reported added sugars '
-                          'count in full, as do all sugars in juice / '
-                          'honey / syrup; a record with both takes the '
-                          'larger, never double-counted.',
-                    ),
-                    style: text.bodySmall?.copyWith(color: muted),
-                  ),
-                ],
+    return Semantics(
+      identifier: 'budget-weekly-energy-summary',
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(Dimens.spacing16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr(
+                  '近7天能量（滚动）',
+                  '近7天能量（滾動）',
+                  'Energía, últimos 7 días',
+                  'Energy, rolling 7 days',
+                ),
+                style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
               ),
-            ),
-          ),
-        ),
-        if (week != null) ...[
-          const SizedBox(height: Dimens.spacing8),
-          Semantics(
-            identifier: 'budget-weekly-energy-summary',
-            child: Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(Dimens.spacing16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(
-                        '近7天能量（滚动）',
-                        '近7天能量（滾動）',
-                        'Energía, últimos 7 días',
-                        'Energy, rolling 7 days',
-                      ),
-                      style: text.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: Dimens.spacing4),
-                    Text(
-                      weeklyEnergySummaryText(
-                        locale,
-                        weeklyEnergySummaryFromIntakes(week, anchor),
-                      ),
-                    ),
-                    const SizedBox(height: Dimens.spacing4),
-                    Text(
-                      tr(
-                        '日均按7天总量÷7，与周表口径一致；覆盖天数少时日均会偏低。',
-                        '日均按7天總量÷7，與週表口徑一致；覆蓋天數少時日均會偏低。',
-                        'La media es el total de 7 días ÷ 7, como en la '
-                            'tabla semanal; con pocos días cubiertos sale '
-                            'más baja.',
-                        'Daily average is the 7-day total ÷ 7, as in the '
-                            'weekly table; fewer covered days pull it down.',
-                      ),
-                      style: text.bodySmall?.copyWith(color: muted),
-                    ),
-                  ],
+              const SizedBox(height: Dimens.spacing4),
+              Text(
+                weeklyEnergySummaryText(
+                  locale,
+                  weeklyEnergySummaryFromIntakes(week, anchor),
                 ),
               ),
-            ),
+              const SizedBox(height: Dimens.spacing4),
+              Text(
+                tr(
+                  '有记录日均按有记录天数平均，未记录日不拉低均值；覆盖不足7/7时完整周均值待定。',
+                  '有記錄日均按有記錄天數平均，未記錄日不拉低均值；覆蓋不足7/7時完整週均值待定。',
+                  'La media promedia solo los días registrados; '
+                      'los días sin registro no la bajan. Con '
+                      'cobertura menor de 7/7 la media semanal completa queda pendiente.',
+                  'The average covers recorded days only; '
+                      'unrecorded days never pull it down. Below 7/7 coverage the full-week average is pending.',
+                ),
+                style: text.bodySmall?.copyWith(color: muted),
+              ),
+            ],
           ),
-        ],
-      ],
+        ),
+      ),
     );
   }
 }

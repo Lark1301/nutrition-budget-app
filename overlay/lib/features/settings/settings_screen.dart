@@ -60,6 +60,8 @@ import 'package:opennutritracker/features/settings/presentation/widgets/nutrient
 import 'package:opennutritracker/features/settings/presentation/widgets/per_meal_kcal_share_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/settings_colors.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/settings_rows.dart';
+import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
+import 'package:opennutritracker/features/profile/profile_colors.dart';
 
 /// What the settings route was opened *for*.
 ///
@@ -123,6 +125,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// open, and closing it leaves a second behind.
   bool _routeRequestHandled = false;
 
+  /// BUILD-17 P1 current-value summaries for rows whose value is not
+  /// in [SettingsLoadedState] (audit-20261227-16 item 10: every row
+  /// shows its current value, not just Appearance). Null = not read
+  /// yet; the subtitle says so instead of guessing a default.
+  double? _kcalAdjustment;
+  ({double? carbs, double? protein, double? fat})? _macroGoalPcts;
+  Map<String, int>? _mealKcalShares;
+  int? _nutrientGoalOverrides;
+  int? _hiddenNutrientCount;
+  int? _disabledFoodSourceCount;
+
   @override
   void initState() {
     _aiCredentials = locator<AiCredentialStorage>();
@@ -135,6 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _trendsBloc = locator<TrendsBloc>();
     super.initState();
     _refreshAiAssistState();
+    _refreshRowSummaries();
     // SettingsBloc is registered as a singleton so the previous
     // SettingsLoadedState survives across screen visits. The cache
     // count and on-disk size in particular are written in the
@@ -159,7 +173,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// again whenever the route stops or starts being the top one.
   void _reloadOnReturn() {
     final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
-    if (isCurrent && _wasCovered) _settingsBloc.add(LoadSettingsEvent());
+    if (isCurrent && _wasCovered) {
+      _settingsBloc.add(LoadSettingsEvent());
+      _refreshRowSummaries();
+    }
     _wasCovered = !isCurrent;
   }
 
@@ -261,10 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-food-units',
                   palette: palette,
                   icon: Icons.kitchen_rounded,
-                  iconColor: SettingsRowTints.foodUnits(isDark).icon,
-                  iconBackgroundColor: SettingsRowTints.foodUnits(
-                    isDark,
-                  ).background,
+                  tint: SettingsRowTints.foodUnits(isDark),
                   title: S.of(context).settingsFoodUnitsLabel,
                   subtitle: state.usesImperialFoodUnits
                       ? S.of(context).settingsFoodUnitsImperial
@@ -278,10 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-height-units',
                   palette: palette,
                   icon: Icons.height_rounded,
-                  iconColor: SettingsRowTints.heightUnits(isDark).icon,
-                  iconBackgroundColor: SettingsRowTints.heightUnits(
-                    isDark,
-                  ).background,
+                  tint: SettingsRowTints.heightUnits(isDark),
                   title: S.of(context).settingsHeightUnitsLabel,
                   subtitle: state.usesImperialHeightUnits
                       ? S.of(context).settingsHeightUnitsImperial
@@ -295,10 +306,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-body-weight-unit',
                   palette: palette,
                   icon: Icons.monitor_weight_rounded,
-                  iconColor: SettingsRowTints.bodyWeightUnit(isDark).icon,
-                  iconBackgroundColor: SettingsRowTints.bodyWeightUnit(
-                    isDark,
-                  ).background,
+                  tint: SettingsRowTints.bodyWeightUnit(isDark),
                   title: S.of(context).settingsBodyWeightUnitLabel,
                   subtitle: state.bodyWeightUnit.getLabel(context),
                   onTap: () =>
@@ -308,10 +316,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-energy-unit',
                   palette: palette,
                   icon: Icons.local_fire_department_rounded,
-                  iconColor: SettingsRowTints.energyUnit(isDark).icon,
-                  iconBackgroundColor: SettingsRowTints.energyUnit(
-                    isDark,
-                  ).background,
+                  tint: SettingsRowTints.energyUnit(isDark),
                   title: S.of(context).settingsEnergyUnitLabel,
                   subtitle: state.usesKilojoules
                       ? S.of(context).energyUnitKjLabel
@@ -329,10 +334,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-default-raw-food-units',
                   palette: palette,
                   icon: Icons.straighten_rounded,
-                  iconColor: SettingsRowTints.defaultRawFoodUnits(isDark).icon,
-                  iconBackgroundColor: SettingsRowTints.defaultRawFoodUnits(
-                    isDark,
-                  ).background,
+                  tint: SettingsRowTints.defaultRawFoodUnits(isDark),
                   title: S.of(context).settingsDefaultToRawFoodUnitsLabel,
                   subtitle: S.of(context).settingsDefaultToRawFoodUnitsSubtitle,
                   value: state.defaultToRawFoodUnits,
@@ -360,7 +362,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-kcal-goal-info',
                   palette: palette,
                   icon: Icons.functions_rounded,
+                  tint: SettingsRowTints.kcalGoalInfo(isDark),
                   title: S.of(context).settingsKcalGoalInfoLabel,
+                  subtitle: tr(
+                    '计划能量怎么算：维持消耗＋目标调整',
+                    'Cómo se calcula la energía planificada',
+                    'How the planned energy is calculated',
+                  ),
                   showChevron: true,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -372,30 +380,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-kcal-adjustment',
                   palette: palette,
                   icon: Icons.calculate_rounded,
+                  tint: SettingsRowTints.kcalAdjustment(isDark),
                   title: state.usesKilojoules
                       ? S.of(context).settingsKjAdjustmentLabel
                       : S.of(context).settingsKcalAdjustmentLabel,
+                  subtitle: _kcalAdjustment == null
+                      ? tr('读取中…', 'Cargando…', 'Loading…')
+                      : _kcalAdjustment == 0
+                      ? tr(
+                          '当前：未调整（±0）',
+                          'Actual: sin ajuste (±0)',
+                          'Current: no adjustment (±0)',
+                        )
+                      : tr(
+                          '当前：${_kcalAdjustment! > 0 ? '+' : ''}${state.usesKilojoules ? (_kcalAdjustment! * 4.184).round() : _kcalAdjustment!.round()} ${state.usesKilojoules ? 'kJ' : 'kcal'}',
+                          'Actual: ${_kcalAdjustment! > 0 ? '+' : ''}${state.usesKilojoules ? (_kcalAdjustment! * 4.184).round() : _kcalAdjustment!.round()} ${state.usesKilojoules ? 'kJ' : 'kcal'}',
+                          'Current: ${_kcalAdjustment! > 0 ? '+' : ''}${state.usesKilojoules ? (_kcalAdjustment! * 4.184).round() : _kcalAdjustment!.round()} ${state.usesKilojoules ? 'kJ' : 'kcal'}',
+                        ),
                   onTap: () => _showKcalAdjustmentDialog(context),
                 ),
                 SettingsTile(
                   identifier: 'settings-macro-split',
                   palette: palette,
                   icon: Icons.pie_chart_rounded,
+                  tint: SettingsRowTints.macroSplit(isDark),
                   title: S.of(context).settingsMacroSplitLabel,
+                  subtitle: _macroGoalPcts == null
+                      ? tr('读取中…', 'Cargando…', 'Loading…')
+                      : tr(
+                          '当前：碳水 ${((_macroGoalPcts!.carbs ?? 0.60) * 100).round()}% · 蛋白 ${((_macroGoalPcts!.protein ?? 0.15) * 100).round()}% · 脂肪 ${((_macroGoalPcts!.fat ?? 0.25) * 100).round()}%${_macroGoalPcts!.carbs == null && _macroGoalPcts!.protein == null && _macroGoalPcts!.fat == null ? '（默认）' : ''}',
+                          'Actual: carbos ${((_macroGoalPcts!.carbs ?? 0.60) * 100).round()}% · proteína ${((_macroGoalPcts!.protein ?? 0.15) * 100).round()}% · grasa ${((_macroGoalPcts!.fat ?? 0.25) * 100).round()}%',
+                          'Current: carbs ${((_macroGoalPcts!.carbs ?? 0.60) * 100).round()}% · protein ${((_macroGoalPcts!.protein ?? 0.15) * 100).round()}% · fat ${((_macroGoalPcts!.fat ?? 0.25) * 100).round()}%',
+                        ),
                   onTap: () => _showMacroSplitDialog(context),
                 ),
                 SettingsTile(
                   identifier: 'settings-per-meal-share',
                   palette: palette,
                   icon: Icons.restaurant_menu_rounded,
+                  tint: SettingsRowTints.perMealShare(isDark),
                   title: S.of(context).settingsPerMealKcalShareLabel,
+                  subtitle: _mealKcalShares == null
+                      ? tr('读取中…', 'Cargando…', 'Loading…')
+                      : tr(
+                          '当前：早 ${_mealKcalShares!['breakfast'] ?? 30}% · 午 ${_mealKcalShares!['lunch'] ?? 40}% · 晚 ${_mealKcalShares!['dinner'] ?? 20}% · 加餐 ${_mealKcalShares!['snack'] ?? 10}%',
+                          'Actual: desayuno ${_mealKcalShares!['breakfast'] ?? 30}% · comida ${_mealKcalShares!['lunch'] ?? 40}% · cena ${_mealKcalShares!['dinner'] ?? 20}% · snack ${_mealKcalShares!['snack'] ?? 10}%',
+                          'Current: breakfast ${_mealKcalShares!['breakfast'] ?? 30}% · lunch ${_mealKcalShares!['lunch'] ?? 40}% · dinner ${_mealKcalShares!['dinner'] ?? 20}% · snack ${_mealKcalShares!['snack'] ?? 10}%',
+                        ),
                   onTap: () => _showPerMealKcalShareDialog(context),
                 ),
                 SettingsTile(
                   identifier: 'settings-nutrient-goals',
                   palette: palette,
                   icon: Icons.spa_rounded,
+                  tint: SettingsRowTints.nutrientGoals(isDark),
                   title: S.of(context).settingsNutrientGoalsLabel,
+                  subtitle: _nutrientGoalOverrides == null
+                      ? tr('读取中…', 'Cargando…', 'Loading…')
+                      : _nutrientGoalOverrides == 0
+                      ? tr(
+                          '当前：默认参考值（今日未自定义）',
+                          'Actual: valores de referencia por defecto',
+                          'Current: default references (none customised today)',
+                        )
+                      : tr(
+                          '当前：今日已自定义 $_nutrientGoalOverrides 项',
+                          'Actual: $_nutrientGoalOverrides personalizados hoy',
+                          'Current: $_nutrientGoalOverrides customised today',
+                        ),
                   showChevron: true,
                   onTap: () => _openNutrientGoalsScreen(context),
                 ),
@@ -403,7 +455,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-day-boundary',
                   palette: palette,
                   icon: Icons.schedule_rounded,
+                  tint: SettingsRowTints.dayBoundary(isDark),
                   title: S.of(context).settingsDayStartLabel,
+                  subtitle: tr(
+                    '当前：每日 ${_formatNotificationTime(state.dayStartOffsetHours, state.dayStartOffsetMinutes)} 起算',
+                    'Actual: el día empieza a las ${_formatNotificationTime(state.dayStartOffsetHours, state.dayStartOffsetMinutes)}',
+                    'Current: day starts at ${_formatNotificationTime(state.dayStartOffsetHours, state.dayStartOffsetMinutes)}',
+                  ),
                   onTap: () => _showDayBoundaryDialog(context),
                 ),
               ],
@@ -419,6 +477,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _SettingsSwitchTile(
                   palette: palette,
                   icon: Icons.directions_run_rounded,
+                  tint: SettingsRowTints.showActivity(isDark),
                   title: S.of(context).settingsShowActivityTracking,
                   subtitle: tr(
                     '关闭后：主页与日记不再显示活动区，「+」里也没有活动入口；已记活动不删。',
@@ -440,6 +499,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _SettingsSwitchTile(
                   palette: palette,
                   icon: Icons.bar_chart_rounded,
+                  tint: SettingsRowTints.showMealMacros(isDark),
                   title: S.of(context).settingsShowMealMacros,
                   subtitle: tr(
                     '关闭后：日记每餐标题下不再显示碳水/蛋白/脂肪小计，总量与守线不变。',
@@ -461,6 +521,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _SettingsSwitchTile(
                   palette: palette,
                   icon: Icons.science_rounded,
+                  tint: SettingsRowTints.showMicronutrients(isDark),
                   title: S.of(context).settingsShowMicronutrientsLabel,
                   subtitle: tr(
                     '关闭后：食物详情不再展开微量营养素表；守线面板的判定照常计算。',
@@ -481,6 +542,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-show-ai',
                   palette: palette,
                   icon: Icons.auto_awesome_rounded,
+                  tint: SettingsRowTints.showAi(isDark),
                   title: S.of(context).settingsShowAiFeaturesLabel,
                   subtitle: S.of(context).settingsShowAiFeaturesSubtitle,
                   value: !_aiHidden,
@@ -498,8 +560,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-nutrient-visibility',
                   palette: palette,
                   icon: Icons.tune_rounded,
+                  tint: SettingsRowTints.nutrientVisibility(isDark),
                   title: S.of(context).settingsNutrientsLabel,
-                  subtitle: S.of(context).settingsNutrientsSubtitle,
+                  subtitle: _hiddenNutrientCount == null
+                      ? S.of(context).settingsNutrientsSubtitle
+                      : _hiddenNutrientCount == 0
+                      ? tr(
+                          '当前：全部显示',
+                          'Actual: se muestran todos',
+                          'Current: all shown',
+                        )
+                      : tr(
+                          '当前：已隐藏 $_hiddenNutrientCount 项',
+                          'Actual: $_hiddenNutrientCount ocultos',
+                          'Current: $_hiddenNutrientCount hidden',
+                        ),
                   onTap: () => _openNutrientVisibilityScreen(context),
                 ),
               ],
@@ -515,13 +590,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SettingsTile(
                   palette: palette,
                   icon: Icons.brightness_medium_rounded,
+                  tint: SettingsRowTints.theme(isDark),
                   title: S.of(context).settingsThemeLabel,
+                  subtitle: switch (state.appTheme) {
+                    AppThemeEntity.system =>
+                      S.of(context).settingsThemeSystemDefaultLabel,
+                    AppThemeEntity.light =>
+                      S.of(context).settingsThemeLightLabel,
+                    AppThemeEntity.dark => S.of(context).settingsThemeDarkLabel,
+                  },
                   onTap: () => _showThemeDialog(context, state.appTheme),
                 ),
                 SettingsTile(
                   identifier: 'settings-accent-colour',
                   palette: palette,
                   icon: Icons.palette_rounded,
+                  tint: SettingsRowTints.accentColour(isDark),
                   title: S.of(context).settingsAccentColourTitle,
                   subtitle: _accentSubtitle(
                     context,
@@ -539,6 +623,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SettingsTile(
                   palette: palette,
                   icon: Icons.language_rounded,
+                  tint: SettingsRowTints.language(isDark),
                   title: S.of(context).settingsLanguageLabel,
                   subtitle:
                       _localeDisplayName(state.selectedLocale) ??
@@ -559,6 +644,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _SettingsSwitchTile(
                   palette: palette,
                   icon: Icons.notifications_rounded,
+                  tint: SettingsRowTints.notifications(isDark),
                   title: S.of(context).settingsNotificationsLabel,
                   subtitle: state.notificationsEnabled
                       ? '${S.of(context).settingsNotificationsTimeLabel(_formatNotificationTime(state.notificationHour, state.notificationMinute))}'
@@ -574,6 +660,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SettingsTile(
                     palette: palette,
                     icon: Icons.access_time_rounded,
+                    tint: SettingsRowTints.notificationTime(isDark),
                     title: S
                         .of(context)
                         .settingsNotificationsTimeLabel(
@@ -582,6 +669,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             state.notificationMinute,
                           ),
                         ),
+                    subtitle: tr(
+                      '当前提醒时间，点按修改',
+                      'Hora actual del aviso; toca para cambiarla',
+                      'Current reminder time; tap to change',
+                    ),
                     onTap: () => _pickNotificationTime(
                       context,
                       TimeOfDay(
@@ -604,19 +696,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-food-sources',
                   palette: palette,
                   icon: Icons.travel_explore_rounded,
+                  tint: SettingsRowTints.foodSources(isDark),
                   title: S.of(context).settingsFoodSourcesLabel,
-                  subtitle: S.of(context).settingsFoodSourcesSubtitle,
+                  subtitle: _disabledFoodSourceCount == null
+                      ? S.of(context).settingsFoodSourcesSubtitle
+                      : _disabledFoodSourceCount == 0
+                      ? tr(
+                          '当前：全部食物库开启',
+                          'Actual: todas las bases activadas',
+                          'Current: all food databases on',
+                        )
+                      : tr(
+                          '当前：已关闭 $_disabledFoodSourceCount 个可选库',
+                          'Actual: $_disabledFoodSourceCount bases desactivadas',
+                          'Current: $_disabledFoodSourceCount databases off',
+                        ),
                   onTap: () => _openFoodSourcesScreen(context),
                 ),
                 SettingsTile(
                   identifier: 'settings-health-sync',
                   palette: palette,
                   icon: Icons.favorite_rounded,
+                  tint: SettingsRowTints.healthSync(isDark),
                   // The platform's own product name, so the row reads as
                   // the thing users already know ("Health Connect"), not
                   // as a generic feature label.
                   title: healthPlatformName,
-                  subtitle: S.of(context).settingsHealthSyncSubtitle,
+                  subtitle: state.healthImportEnabled
+                      ? tr(
+                          '当前：已开启${state.healthWorkoutKcalMultiplier == null ? '' : '（计入 ${(state.healthWorkoutKcalMultiplier! * 100).round()}%）'}',
+                          'Actual: activado${state.healthWorkoutKcalMultiplier == null ? '' : ' (${(state.healthWorkoutKcalMultiplier! * 100).round()}%)'}',
+                          'Current: on${state.healthWorkoutKcalMultiplier == null ? '' : ' (${(state.healthWorkoutKcalMultiplier! * 100).round()}% credited)'}',
+                        )
+                      : tr('当前：未开启', 'Actual: desactivado', 'Current: off'),
                   showChevron: true,
                   onTap: () => _openHealthSyncScreen(context),
                 ),
@@ -624,7 +736,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-import-custom-food',
                   palette: palette,
                   icon: Icons.restaurant_menu_rounded,
+                  tint: SettingsRowTints.importCustomFood(isDark),
                   title: S.of(context).importCustomFoodDataLabel,
+                  subtitle: tr(
+                    '从文件导入自定义食物，只存本机',
+                    'Importa alimentos personalizados desde un archivo',
+                    'Import custom foods from a file, stored on device',
+                  ),
                   onTap: () => _showImportCustomFoodDataDialog(context),
                 ),
                 // 通用导入：用户粘贴自己的食材文本/JSON，app 不内置
@@ -633,6 +751,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-import-custom-food-text',
                   palette: palette,
                   icon: Icons.kitchen_rounded,
+                  tint: SettingsRowTints.pasteImportFood(isDark),
                   title: '粘贴导入我的食材',
                   subtitle: '粘贴文本或JSON（每100g），只存本机',
                   onTap: () => _showPasteImportDialog(context),
@@ -641,6 +760,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-full-backup',
                   palette: palette,
                   icon: Icons.backup_rounded,
+                  tint: SettingsRowTints.fullBackup(isDark),
                   title: '导出 / 导入全部数据（JSON 备份）',
                   subtitle: '记录+自定义食物+设置，一个文件；可下载/分享/复制，导入前先确认',
                   showChevron: true,
@@ -650,6 +770,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-competitor-import',
                   palette: palette,
                   icon: Icons.move_to_inbox_rounded,
+                  tint: SettingsRowTints.competitorImport(isDark),
                   title: tr4(
                     '导入 Cronometer / MyFitnessPal 数据',
                     '匯入 Cronometer / MyFitnessPal 資料',
@@ -668,12 +789,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SettingsTile(
                   palette: palette,
                   icon: Icons.import_export_rounded,
+                  tint: SettingsRowTints.exportImport(isDark),
                   title: S.of(context).exportImportAppDataLabel,
+                  subtitle: tr(
+                    '导出或导入 app 数据文件',
+                    'Exporta o importa el archivo de datos',
+                    'Export or import the app data file',
+                  ),
                   onTap: () => _showExportImportDialog(context),
                 ),
                 SettingsTile(
                   palette: palette,
                   icon: Icons.cached_rounded,
+                  tint: SettingsRowTints.clearCache(isDark),
                   title: S.of(context).clearOffCacheLabel,
                   subtitle: S
                       .of(context)
@@ -688,6 +816,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-delete-all-data',
                   palette: palette,
                   icon: Icons.delete_forever_rounded,
+                  tint: SettingsRowTints.deleteAllData(isDark),
                   iconColor: error,
                   titleColor: error,
                   title: S.of(context).settingsDeleteAllDataLabel,
@@ -709,7 +838,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SettingsTile(
                   palette: palette,
                   icon: Icons.policy_rounded,
+                  tint: SettingsRowTints.privacy(isDark),
                   title: S.of(context).settingsPrivacySettings,
+                  subtitle: state.isDemoData
+                      ? tr(
+                          '当前：演示数据，崩溃报告锁定关闭',
+                          'Actual: datos de demostración, informes bloqueados',
+                          'Current: demo data, crash reports locked off',
+                        )
+                      : state.sendAnonymousData
+                      ? tr(
+                          '当前：崩溃报告开',
+                          'Actual: informes de fallos activados',
+                          'Current: crash reports on',
+                        )
+                      : tr(
+                          '当前：崩溃报告关',
+                          'Actual: informes de fallos desactivados',
+                          'Current: crash reports off',
+                        ),
                   onTap: () => _showPrivacyDialog(
                     context,
                     state.sendAnonymousData,
@@ -719,13 +866,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SettingsTile(
                   palette: palette,
                   icon: Icons.description_rounded,
+                  tint: SettingsRowTints.disclaimer(isDark),
                   title: S.of(context).settingsDisclaimerLabel,
+                  subtitle: tr(
+                    '健康免责声明全文',
+                    'Texto completo del aviso de salud',
+                    'Full health disclaimer',
+                  ),
                   onTap: () => _showDisclaimerDialog(context),
                 ),
                 SettingsTile(
                   palette: palette,
                   icon: Icons.menu_book_rounded,
+                  tint: SettingsRowTints.sources(isDark),
                   title: S.of(context).settingsSourcesLabel,
+                  subtitle: tr(
+                    '营养参考来源与出处',
+                    'Fuentes de las referencias nutricionales',
+                    'Nutrition reference sources',
+                  ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const SourcesScreen()),
                   ),
@@ -734,6 +893,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-feedback',
                   palette: palette,
                   icon: Icons.feedback_rounded,
+                  tint: SettingsRowTints.feedback(isDark),
                   title: tr(
                     '反馈与帮助（常见问题）',
                     'Comentarios y ayuda (FAQ)',
@@ -756,6 +916,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-replay-guide',
                   palette: palette,
                   icon: Icons.tips_and_updates_rounded,
+                  tint: SettingsRowTints.replayGuide(isDark),
                   title: tr(
                     '重播新手引导',
                     'Repetir la guía inicial',
@@ -774,7 +935,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SettingsTile(
                   palette: palette,
                   icon: Icons.error_outline_rounded,
+                  tint: SettingsRowTints.about(isDark),
                   title: S.of(context).settingAboutLabel,
+                  subtitle: tr(
+                    '当前版本 ${state.versionNumber}',
+                    'Versión actual ${state.versionNumber}',
+                    'Current version ${state.versionNumber}',
+                  ),
                   onTap: () => _showAboutDialog(context),
                 ),
               ],
@@ -793,6 +960,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     identifier: 'settings-ai-assist',
                     palette: palette,
                     icon: Icons.key_rounded,
+                    tint: SettingsRowTints.aiAssistKey(isDark),
                     title: '自备 API Key（可选增强）',
                     subtitle:
                         _aiAssistSubtitle(context) ??
@@ -1145,8 +1313,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  void _showKcalAdjustmentDialog(BuildContext context) {
-    showDialog(
+  Future<void> _showKcalAdjustmentDialog(BuildContext context) async {
+    await showDialog(
       context: context,
       builder: (context) => KcalAdjustmentDialog(
         settingsBloc: _settingsBloc,
@@ -1154,18 +1322,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
         homeBloc: _homeBloc,
       ),
     );
+    _refreshRowSummaries();
   }
 
-  void _showMacroSplitDialog(BuildContext context) {
-    showDialog(
+  Future<void> _showMacroSplitDialog(BuildContext context) async {
+    await showDialog(
       context: context,
       builder: (context) =>
           MacroSplitDialog(settingsBloc: _settingsBloc, homeBloc: _homeBloc),
     );
+    _refreshRowSummaries();
   }
 
-  void _showPerMealKcalShareDialog(BuildContext context) {
-    showDialog(
+  Future<void> _showPerMealKcalShareDialog(BuildContext context) async {
+    await showDialog(
       context: context,
       builder: (context) => PerMealKcalShareDialog(
         settingsBloc: _settingsBloc,
@@ -1173,10 +1343,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         calendarDayBloc: _calendarDayBloc,
       ),
     );
+    _refreshRowSummaries();
   }
 
-  void _openNutrientGoalsScreen(BuildContext context) {
-    Navigator.of(context).push(
+  Future<void> _openNutrientGoalsScreen(BuildContext context) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => NutrientGoalsScreen(
           settingsBloc: _settingsBloc,
@@ -1187,6 +1358,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+    _refreshRowSummaries();
   }
 
   void _showDayBoundaryDialog(BuildContext context) {
@@ -1212,10 +1384,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _openNutrientVisibilityScreen(BuildContext context) {
-    Navigator.of(context).push(
+  Future<void> _openNutrientVisibilityScreen(BuildContext context) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const NutrientVisibilityScreen()),
     );
+    _refreshRowSummaries();
   }
 
   Future<void> _refreshAiAssistState() async {
@@ -1229,6 +1402,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _aiEndpoint = summary.endpoint;
       _aiProvider = summary.provider;
     });
+  }
+
+  Future<void> _refreshRowSummaries() async {
+    try {
+      final kcalAdjustment = await _settingsBloc.getKcalAdjustment();
+      final carbs = await _settingsBloc.getUserCarbGoalPct();
+      final protein = await _settingsBloc.getUserProteinGoalPct();
+      final fat = await _settingsBloc.getUserFatGoalPct();
+      final shares = await _settingsBloc.getMealKcalSharesPct();
+      final config = await locator<GetConfigUsecase>().getConfig();
+      final today = await _settingsBloc.getTodayTrackedDay(
+        await _settingsBloc.getCurrentLogicalDay(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _kcalAdjustment = kcalAdjustment;
+        _macroGoalPcts = (carbs: carbs, protein: protein, fat: fat);
+        _mealKcalShares = shares;
+        _hiddenNutrientCount = config.nutrientPanelVisibility.values
+            .where((visible) => !visible)
+            .length;
+        _disabledFoodSourceCount = config.foodSourceToggles.values
+            .where((enabled) => !enabled)
+            .length;
+        _nutrientGoalOverrides = [
+          today?.fibreGoal,
+          today?.satFatGoal,
+          today?.sugarsGoal,
+          today?.sodiumGoal,
+          today?.calciumGoal,
+          today?.ironGoal,
+          today?.potassiumGoal,
+          today?.vitaminDGoal,
+          today?.vitaminB12Goal,
+          today?.magnesiumGoal,
+        ].where((goal) => goal != null).length;
+      });
+    } catch (_) {
+      // Partial/test locator: subtitles keep their reading state and
+      // the next return to this screen retries.
+    }
   }
 
   /// The tile is the only place the destination is visible without opening
@@ -1257,17 +1471,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _refreshAiAssistState();
   }
 
-  void _openFoodSourcesScreen(BuildContext context) {
-    Navigator.of(
+  Future<void> _openFoodSourcesScreen(BuildContext context) async {
+    await Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const FoodSourcesScreen()));
+    _refreshRowSummaries();
   }
 
-  void _openHealthSyncScreen(BuildContext context) {
+  Future<void> _openHealthSyncScreen(BuildContext context) async {
     // The named route rather than a direct push: Health Connect can ask for
     // this same screen from outside the app (#927), and one registration is
     // easier to keep honest than two ways in.
-    Navigator.of(context).pushNamed(NavigationOptions.healthSyncRoute);
+    await Navigator.of(context).pushNamed(NavigationOptions.healthSyncRoute);
+    _settingsBloc.add(LoadSettingsEvent());
+    _refreshRowSummaries();
   }
 
   Future<void> _confirmClearOffCache(BuildContext context) async {
@@ -1785,9 +2002,8 @@ class _SettingsSwitchTile extends StatelessWidget {
   final AppPalette palette;
   final IconData icon;
 
-  /// BUILD-16 row tint pair; null keeps the accent wash.
-  final Color? iconColor;
-  final Color? iconBackgroundColor;
+  /// BUILD-17 full-page row tint pair; null keeps the accent wash.
+  final ProfileRowTint? tint;
   final String title;
   final String? subtitle;
   final bool value;
@@ -1797,8 +2013,7 @@ class _SettingsSwitchTile extends StatelessWidget {
     this.identifier,
     required this.palette,
     required this.icon,
-    this.iconColor,
-    this.iconBackgroundColor,
+    this.tint,
     required this.title,
     required this.value,
     required this.onChanged,
@@ -1813,8 +2028,8 @@ class _SettingsSwitchTile extends StatelessWidget {
       secondary: SettingsIconChip(
         palette: palette,
         icon: icon,
-        color: iconColor ?? accent,
-        backgroundColor: iconBackgroundColor,
+        color: tint?.icon ?? accent,
+        backgroundColor: tint?.background,
       ),
       title: Text(
         title,

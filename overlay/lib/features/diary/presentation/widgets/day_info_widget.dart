@@ -11,6 +11,7 @@ import 'package:opennutritracker/core/presentation/widgets/macro_nutriments_widg
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/empty_hint.dart';
 import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/custom_icons.dart';
@@ -835,22 +836,57 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
         }
       }
       final bloc = locator<MealDetailBloc>();
+      final created = <IntakeEntity>[];
       for (final item in items) {
-        await bloc.addIntake(
-          context,
-          item.unit,
-          item.amount.toString(),
-          type,
-          item.meal,
-          day,
+        created.add(
+          await bloc.addIntake(
+            context,
+            item.unit,
+            item.amount.toString(),
+            type,
+            item.meal,
+            day,
+          ),
         );
       }
       locator<HomeBloc>().add(const LoadItemsEvent());
       locator<CalendarDayBloc>().add(LoadCalendarDayEvent(widget.selectedDay));
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('已复制 ${items.length} 条到这一餐')));
+        // BUILD-17 P1: copy gets the same 5s undo bar. Undo removes
+        // the copies; in overwrite mode it also re-logs the entries
+        // the overwrite deleted (their own delete bars were replaced
+        // by this one, so this bar owns the whole reversal).
+        final undoContext = context;
+        final overwritten = overwrite ? List.of(current) : <IntakeEntity>[];
+        showUndoableSnackBar(
+          ScaffoldMessenger.of(context),
+          message: '已复制 ${items.length} 条到这一餐',
+          undoneMessage: '已撤销复制 ${created.length} 条',
+          onUndo: () async {
+            for (final intake in created) {
+              await locator<CalendarDayBloc>().deleteIntakeItem(
+                undoContext,
+                intake,
+                intake.dateTime,
+              );
+            }
+            for (final intake in overwritten) {
+              await bloc.addIntake(
+                undoContext,
+                intake.unit,
+                intake.amount.toString(),
+                intake.type,
+                intake.meal,
+                intake.dateTime,
+                countsAsRealRecord: false,
+              );
+            }
+            locator<HomeBloc>().add(const LoadItemsEvent());
+            locator<CalendarDayBloc>().add(
+              LoadCalendarDayEvent(widget.selectedDay),
+            );
+          },
+        );
       }
     } finally {
       if (mounted) setState(() => _copyingYesterday = false);

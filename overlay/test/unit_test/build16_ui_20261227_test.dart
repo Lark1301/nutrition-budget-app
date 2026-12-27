@@ -213,8 +213,9 @@ void main() {
           ),
         ),
       );
-      expect(find.text('T3 游离糖下界'), findsOneWidget);
-      expect(find.text('本日已确认游离糖至少 40g，无未知项'), findsOneWidget);
+      // BUILD-17: free sugars live only in the T3 row; the
+      // duplicate lower-bound card is gone.
+      expect(find.text('T3 游离糖下界'), findsNothing);
       // Week card hidden while week data is absent.
       expect(find.textContaining('日均'), findsNothing);
     });
@@ -231,13 +232,13 @@ void main() {
         _intake(name: 'old', day: DateTime(2026, 12, 20, 9), amount: 9999),
       ], anchor);
       expect(summary.totalKcal, 4200);
-      expect(summary.dailyAverageKcal, 600);
+      expect(summary.dailyAverageKcal, 1400); // BUILD-17 valid-day average
       expect(summary.highestDay, DateTime(2026, 12, 25));
       expect(summary.highestDayKcal, 2100);
       expect(summary.coveredDays, 3);
       expect(
         weeklyEnergySummaryText(const Locale('zh'), summary),
-        '日均 600 kcal · 最高日 12月25日 2100 kcal · 覆盖 3/7 天',
+        '有记录日均 1400 kcal · 最高日 12月25日 2100 kcal · 覆盖 3/7 天（完整周均值待定）',
       );
     });
 

@@ -8,6 +8,7 @@ import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
@@ -68,7 +69,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
   }
 
   Future<void> _relog(IntakeEntity intake) async {
-    await locator<MealDetailBloc>().addIntake(
+    final created = await locator<MealDetailBloc>().addIntake(
       context,
       intake.unit,
       intake.amount.toString(),
@@ -78,9 +79,22 @@ class _InsightsScreenState extends State<InsightsScreen> {
     );
     _refresh();
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('已再记：${intake.meal.name ?? ''}')));
+      // BUILD-17 P1: copy/re-log gets the same 5s undo bar.
+      final undoContext = context;
+      showUndoableSnackBar(
+        ScaffoldMessenger.of(context),
+        message: '已再记：${intake.meal.name ?? ''}',
+        undoneMessage: '已撤销再记',
+        onUndo: () async {
+          await locator<CalendarDayBloc>().deleteIntakeItem(
+            undoContext,
+            created,
+            created.dateTime,
+          );
+          _refresh();
+          _load();
+        },
+      );
       _load();
     }
   }
@@ -143,23 +157,40 @@ class _InsightsScreenState extends State<InsightsScreen> {
 
   Future<void> _useCombo(Map<String, dynamic> combo) async {
     final items = (combo['items'] as List).cast<Map<String, dynamic>>();
+    final created = <IntakeEntity>[];
     for (final item in items) {
       final intake = IntakeEntity.fromIntakeDBO(IntakeDBO.fromJson(item));
       if (!mounted) return;
-      await locator<MealDetailBloc>().addIntake(
-        context,
-        intake.unit,
-        intake.amount.toString(),
-        intake.type,
-        intake.meal,
-        DateTime.now(),
+      created.add(
+        await locator<MealDetailBloc>().addIntake(
+          context,
+          intake.unit,
+          intake.amount.toString(),
+          intake.type,
+          intake.meal,
+          DateTime.now(),
+        ),
       );
     }
     _refresh();
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('组合「${combo['name']}」已记入今天')));
+      final undoContext = context;
+      showUndoableSnackBar(
+        ScaffoldMessenger.of(context),
+        message: '组合「${combo['name']}」已记入今天',
+        undoneMessage: '已撤销组合 ${created.length} 条',
+        onUndo: () async {
+          for (final intake in created) {
+            await locator<CalendarDayBloc>().deleteIntakeItem(
+              undoContext,
+              intake,
+              intake.dateTime,
+            );
+          }
+          _refresh();
+          _load();
+        },
+      );
       _load();
     }
   }

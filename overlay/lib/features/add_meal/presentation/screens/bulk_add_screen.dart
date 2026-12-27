@@ -28,6 +28,8 @@ import 'package:opennutritracker/features/add_meal/presentation/voice/voice_inpu
 import 'package:opennutritracker/features/add_meal/presentation/widgets/own_server_wait_indicator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
@@ -1892,7 +1894,7 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
       // The same validated rows, onto the list instead of into the diary.
       // The review this screen exists for (#599) has happened by now; the
       // list only defers the write.
-      logTray.addAll([
+      final trayItems = [
         for (final write in writes)
           LogTrayItem(
             meal: write.row.meal!,
@@ -1902,11 +1904,16 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
                 '${write.row.amountText.trim()} '
                 '${_unitLabel(context, write.row.effectiveUnit, write.row)}',
           ),
-      ]);
+      ];
+      logTray.addAll(trayItems);
       setState(() => _quantityErrors.clear());
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(S.of(context).logTrayAddedLabel)));
+      // BUILD-17 P1: tray adds get the same 5s undo bar.
+      showUndoableSnackBar(
+        ScaffoldMessenger.of(context),
+        message: S.of(context).logTrayAddedLabel,
+        undoneMessage: '已撤销加入待记 ${trayItems.length} 条',
+        onUndo: () async => logTray.removeAll(trayItems),
+      );
       Navigator.of(
         context,
       ).popUntil(namedRouteOrFirst(NavigationOptions.addMealRoute));
@@ -1919,21 +1926,24 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
     });
 
     final mealDetailBloc = locator<MealDetailBloc>();
+    final created = <IntakeEntity>[];
     try {
       // Sequential, not concurrent. The tracked-day totals are accumulated
       // with a read-modify-write, so overlapping writes lose updates and
       // the day silently under-counts.
       for (final write in writes) {
-        await mealDetailBloc.addIntake(
-          context,
-          // The suffix is a display device; the stored vocabulary stays
-          // the closed set the export format and QR payload were written
-          // against. #864 decision 3.
-          storedBaseUnit(write.row.effectiveUnit),
-          write.amount.toString(),
-          _args.intakeTypeEntity,
-          write.row.meal!,
-          _args.day,
+        created.add(
+          await mealDetailBloc.addIntake(
+            context,
+            // The suffix is a display device; the stored vocabulary stays
+            // the closed set the export format and QR payload were written
+            // against. #864 decision 3.
+            storedBaseUnit(write.row.effectiveUnit),
+            write.amount.toString(),
+            _args.intakeTypeEntity,
+            write.row.meal!,
+            _args.day,
+          ),
         );
       }
     } catch (e, stackTrace) {
@@ -1952,9 +1962,26 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
     locator<DiaryBloc>().add(const LoadDiaryYearEvent());
     locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(S.of(context).infoAddedIntakeLabel)));
+    // BUILD-17 P1: adding gets the same 5s undo bar as deleting.
+    final messenger = ScaffoldMessenger.of(context);
+    final undoContext = context;
+    showUndoableSnackBar(
+      messenger,
+      message: S.of(context).infoAddedIntakeLabel,
+      undoneMessage: '已撤销添加 ${created.length} 条',
+      onUndo: () async {
+        for (final intake in created) {
+          await locator<CalendarDayBloc>().deleteIntakeItem(
+            undoContext,
+            intake,
+            intake.dateTime,
+          );
+        }
+        locator<HomeBloc>().add(const LoadItemsEvent());
+        locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+        locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
+      },
+    );
     MainTabRequest.requestDiaryTab();
     Navigator.of(
       context,

@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/presentation/widgets/edit_dialog.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/met_calc.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_user_activity_usecase.dart';
 import 'package:opennutritracker/features/activity_detail/presentation/bloc/activity_detail_bloc.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
@@ -716,7 +717,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     } else {
       finalType = type.getIntakeType();
     }
-    await _mealDetailBloc.addIntake(
+    final created = await _mealDetailBloc.addIntake(
       context,
       intakeEntity.unit,
       intakeEntity.amount.toString(),
@@ -725,6 +726,27 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       DateTime.now(),
     );
     _diaryBloc.updateHomePage();
+    _diaryBloc.add(const LoadDiaryYearEvent());
+    _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+    if (!mounted) return;
+    // BUILD-17 P1: copy previously had no bar; same 5s undo now.
+    final undoContext = context;
+    showUndoableSnackBar(
+      ScaffoldMessenger.of(context),
+      message: '已复制 ${intakeEntity.meal.name ?? '条目'}',
+      undoneMessage: '已撤销复制',
+      onUndo: () async {
+        await _calendarDayBloc.deleteIntakeItem(
+          undoContext,
+          created,
+          created.dateTime,
+        );
+        _diaryBloc.add(const LoadDiaryYearEvent());
+        _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+        _diaryBloc.updateHomePage();
+        _refreshTrends();
+      },
+    );
   }
 
   void _onCopyActivityItem(
@@ -732,6 +754,13 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     TrackedDayEntity? trackedDayEntity,
   ) async {
     final activity = userActivityEntity.physicalActivityEntity;
+    // BUILD-17 P1: persistActivity does not return the new entry,
+    // so capture today's ids first; the copy is the one new id
+    // after, which is exactly what undo deletes.
+    final beforeIds =
+        (await locator<GetUserActivityUsecase>().getTodayUserActivity())
+            .map((a) => a.id)
+            .toSet();
     if (activity.isCustom) {
       // Custom activities (#70) store the user-entered kcal directly — the
       // MET formula would just return zero for them, so we pass the saved
@@ -758,6 +787,33 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       );
     }
     _diaryBloc.updateHomePage();
+    final created =
+        (await locator<GetUserActivityUsecase>().getTodayUserActivity())
+            .where((a) => !beforeIds.contains(a.id))
+            .toList();
+    _diaryBloc.add(const LoadDiaryYearEvent());
+    _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+    if (!mounted || created.isEmpty) return;
+    final undoContext = context;
+    final name = activity.getName(context);
+    showUndoableSnackBar(
+      ScaffoldMessenger.of(context),
+      message: '已复制 $name',
+      undoneMessage: '已撤销复制',
+      onUndo: () async {
+        for (final copy in created) {
+          await _calendarDayBloc.deleteUserActivityItem(
+            undoContext,
+            copy,
+            copy.date,
+          );
+        }
+        _diaryBloc.add(const LoadDiaryYearEvent());
+        _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+        _diaryBloc.updateHomePage();
+        _refreshTrends();
+      },
+    );
   }
 
   void _onEditIntakeItem(

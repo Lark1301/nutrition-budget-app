@@ -99,8 +99,8 @@ const Map<String, NutrientInfo> nutrientInfoById = {
     reference: 'EFSA UL意见（2022，未设UL）',
   ),
   'addedSugars': NutrientInfo(
-    headline: '添加糖应尽可能低；无安全上限',
-    function: '添加糖为加工、烹调或食用时加入的糖，属于游离糖的一部分。EFSA认为在营养充足饮食中应尽可能低。',
+    headline: '游离糖应尽可能低；无安全上限（本行显示已知下界）',
+    function: '游离糖包括添加糖与蜂蜜、糖浆、果汁中的糖。本行只计已知下界，未知项另计，估算另列。EFSA认为应尽可能低。',
     deficiency: '官方未设需要量：添加糖非必需营养素，无缺乏表述。',
     excess: 'EFSA未设UL或安全量，证据关联肥胖、血脂异常等风险；WHO建议游离糖低于总能量10%，低于5%可能有额外益处。',
     sources: '含糖饮料、甜点、糖果、甜味酱料',
