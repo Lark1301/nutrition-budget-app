@@ -31,4 +31,20 @@ void main() {
       expect(l.nutrients.any((n) => n.nutrientId == 'omega3EpaDha'), isFalse);
     }
   });
+
+  test('A04 plan E denominator: 3301 plan vs 3224 maintenance', () {
+    NutrientResult sat(double refE, {double? plan}) {
+      final defs = budgetDefinitionsFor(weekly: false, personalTdeeKcal: 3224, planKcal: plan);
+      final r = BudgetEngine.evaluateDay(defs, [IntakeRecord(date: day, amounts: {'saturatedFat': 36.0, 'energy': 2720})], day, referenceEnergyKcal: refE, referenceEnergyIsPersonal: true);
+      return r.expand((l) => l.nutrients).firstWhere((n) => n.nutrientId == 'saturatedFat');
+    }
+    final withPlan = sat(3301, plan: 3301);
+    expect(withPlan.upperBudget, closeTo(36.68, 0.01));
+    expect(withPlan.status, isNot(BudgetStatus.over));
+    final fallback = sat(3224);
+    expect(fallback.upperBudget, closeTo(35.82, 0.01));
+    expect(fallback.status, BudgetStatus.over);
+    // 25.3g at plan = ~69%
+    expect(25.3 / withPlan.upperBudget! * 100, closeTo(69, 0.5));
+  });
 }

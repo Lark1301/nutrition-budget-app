@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_pal_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_water_intake_usecase.dart';
@@ -250,10 +251,20 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       }
     }
 
+    Future<double?> loadPlan() async {
+      try {
+        final v = await locator<GetKcalGoalUsecase>().getKcalGoal();
+        return (v.isFinite && v > 0) ? v : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
     final loaded = await Future.wait<Object?>([
       loadProfile(),
       loadWeekIntakes(),
       loadQuickWater(),
+      loadPlan(),
     ]);
     final profile =
         loaded[0]
@@ -272,6 +283,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       sex: profile.sex,
       ageYears: profile.ageYears,
       quickWaterRecords: loaded[2] as List<IntakeRecord>,
+      planKcal: loaded[3] as double?,
     );
   }
 
@@ -320,13 +332,18 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
             heightCm: data?.heightCm,
             activity: data?.activity,
           );
+          // A04: percent-of-energy bounds use personal plan E first,
+          // maintenance TDEE only as labelled fallback/reference.
           final referenceEnergyKcal =
-              personalEnergy?.tdeeKcal ?? BudgetEngine.referenceDailyEnergyKcal;
+              data?.planKcal ??
+              personalEnergy?.tdeeKcal ??
+              BudgetEngine.referenceDailyEnergyKcal;
           final definitions = budgetDefinitionsFor(
             weekly: _weekly,
             sex: data?.sex ?? BudgetSex.male,
             ageYears: data?.ageYears,
             personalTdeeKcal: personalEnergy?.tdeeKcal,
+            planKcal: data?.planKcal,
           );
           final records = [
             ...budgetRecordsFromIntakes(windowIntakes),
@@ -339,7 +356,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                   anchor,
                   bodyWeightKg: data?.weightKg,
                   referenceEnergyKcal: referenceEnergyKcal,
-                  referenceEnergyIsPersonal: personalEnergy != null,
+                  referenceEnergyIsPersonal: data?.planKcal != null || personalEnergy != null,
                 )
               : BudgetEngine.evaluateDay(
                   definitions,
@@ -347,7 +364,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                   anchor,
                   bodyWeightKg: data?.weightKg,
                   referenceEnergyKcal: referenceEnergyKcal,
-                  referenceEnergyIsPersonal: personalEnergy != null,
+                  referenceEnergyIsPersonal: data?.planKcal != null || personalEnergy != null,
                 );
           // Estimates are computed per row scope (feedback 34):
           // the supplement-side estimate excludes food, the
@@ -747,6 +764,7 @@ class _BudgetData {
   final BudgetSex sex;
   final int? ageYears;
   final List<IntakeRecord> quickWaterRecords;
+  final double? planKcal;
   const _BudgetData({
     required this.weightKg,
     this.heightCm,
@@ -755,6 +773,7 @@ class _BudgetData {
     this.sex = BudgetSex.male,
     this.ageYears,
     this.quickWaterRecords = const [],
+    this.planKcal,
   });
 }
 

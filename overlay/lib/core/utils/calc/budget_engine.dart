@@ -1707,6 +1707,7 @@ List<LevelDefinition> budgetDefinitionsFor({
   BudgetSex sex = BudgetSex.male,
   int? ageYears,
   double? personalTdeeKcal,
+  double? planKcal,
 }) {
   final base = weekly
       ? defaultWeeklyLevelDefinitions
@@ -1719,8 +1720,11 @@ List<LevelDefinition> budgetDefinitionsFor({
           personalTdeeKcal > 0)
       ? personalTdeeKcal
       : null;
+  final plan = (planKcal != null && planKcal.isFinite && planKcal > 0) ? planKcal : null;
   List<LevelDefinition> finish(List<LevelDefinition> defs) =>
-      (!weekly && tdee != null) ? _withPersonalEnergyBand(defs, tdee) : defs;
+      (!weekly && (plan ?? tdee) != null)
+          ? _withPersonalEnergyBand(defs, plan ?? tdee!, isPlan: plan != null, maintenanceKcal: tdee)
+          : defs;
   if (!female && age < 65) return finish(base);
 
   // key: nutrientId|scopeName. Weekly amounts are week totals.
@@ -1884,8 +1888,10 @@ List<LevelDefinition> budgetDefinitionsFor({
 /// never present it as a hard cap.
 List<LevelDefinition> _withPersonalEnergyBand(
   List<LevelDefinition> defs,
-  double tdeeKcal,
-) => [
+  double tdeeKcal, {
+  bool isPlan = false,
+  double? maintenanceKcal,
+}) => [
   for (final level in defs)
     LevelDefinition(
       level: level.level,
@@ -1897,19 +1903,22 @@ List<LevelDefinition> _withPersonalEnergyBand(
             NutrientBudget(
               nutrientId: 'energy',
               lower: BudgetBound(
-                tdeeKcal * 0.9,
+                isPlan ? tdeeKcal : tdeeKcal * 0.9,
                 strength: BudgetStrength.reference,
               ),
               upper: BudgetBound(
-                tdeeKcal * 1.1,
+                isPlan ? tdeeKcal : tdeeKcal * 1.1,
                 strength: BudgetStrength.reference,
               ),
               scope: nb.scope,
               pureUpperLimit: nb.pureUpperLimit,
-              note:
-                  '个人TDEE约${tdeeKcal.toStringAsFixed(0)} kcal'
-                  '（Mifflin-St Jeor BMR×活动系数），±10%为参考带、非官方值、非硬上限；'
-                  '能量百分比项按此TDEE换算，不按已记录能量缩',
+              note: isPlan
+                  ? '个人计划${tdeeKcal.toStringAsFixed(0)} kcal为当日基准，能量百分比项按计划换算；'
+                        '维持消耗估算${maintenanceKcal == null ? '未知' : '约${maintenanceKcal.toStringAsFixed(0)} kcal'}单列参考，不作分母；'
+                        '实际供能比按已记录能量另列'
+                  : '个人TDEE约${tdeeKcal.toStringAsFixed(0)} kcal'
+                        '（Mifflin-St Jeor BMR×活动系数），±10%为参考带、非官方值、非硬上限；'
+                        '能量百分比项按此TDEE换算，不按已记录能量缩',
             )
           else
             nb,
