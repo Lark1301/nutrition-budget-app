@@ -115,7 +115,7 @@ class UlWarning {
           ? (hant ? '（含估算）' : '（含估算）')
           : '';
       final niacinNote = niacinFormAssumed
-          ? (hant ? '（未分型，按菸鹼酸保守計）' : '（未分型，按烟酸保守计）')
+          ? (hant ? '（未分型，待核）' : '（未分型，待核）')
           : '';
       final care = hant ? '請注意' : '请注意';
       return '$name$dayWord$stateText$estimateNote，$that$kind$contains'
@@ -211,22 +211,7 @@ double declaredEstimateAmount(IntakeEntity intake, String nutrientId) {
 /// warning layer: supplement/fortified source, `niacinNE` filled
 /// (measured or declared estimate), and no nicotinamide /
 /// nicotinic-acid split filled. Returns (amount, estimated).
-(double, bool) _assumedNicotinicAcid(IntakeEntity intake) {
-  final source = intakeSourceOf(intake);
-  if (source == IntakeSource.food) return (0, false);
-  final n = intake.meal.nutriments;
-  final values = nutrientValuesFromEntity(n);
-  bool filled(String id) {
-    final v = values[id];
-    return v != null && v.isFinite && v > 0;
-  }
-
-  if (filled('nicotinamide') || filled('nicotinicAcid')) return (0, false);
-  if (!filled('niacinNE')) return (0, false);
-  final factor = intake.amount / 100.0;
-  if (!factor.isFinite || factor <= 0) return (0, false);
-  return (values['niacinNE']! * factor, n.isEstimated('niacinNE'));
-}
+(double, bool) _assumedNicotinicAcid(IntakeEntity intake) => (0, false); // BUILD-15: NE untyped = 待核, never conservative
 
 /// Warnings for adding [candidates] on top of [todayIntakes]
 /// (the target day's logged entries) plus [queuedIntakes]

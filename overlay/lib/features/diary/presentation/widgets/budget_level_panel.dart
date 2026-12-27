@@ -665,7 +665,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       ),
                       Text(
                         '效力估算 ${split.potencyEstimateUg.toStringAsFixed(1)}µg'
-                        '（D2按0.55折算，仅估算显示，不影响判定）',
+                        '（D2/D3等值合计）',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       // K2: amount only, no progress bar, no target —
