@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_pal_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
@@ -414,18 +415,45 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               ),
             ];
             final records = budgetRecordsFromIntakes(windowIntakes);
+            // BUILD-15 same denominator: diary summary and 守线 page
+            // must use the same plan energy E (personal TDEE), never
+            // diary=2000 fallback vs 守线=TDEE (A04).
+            final personalEnergy = user == null
+                ? null
+                : estimatePersonalEnergy(
+                    sex: sex,
+                    ageYears: user.age,
+                    weightKg: user.weightKG,
+                    heightCm: user.heightCM,
+                    activity: switch (user.pal) {
+                      UserPALEntity.sedentary =>
+                        BudgetActivityLevel.sedentary,
+                      UserPALEntity.lowActive =>
+                        BudgetActivityLevel.lowActive,
+                      UserPALEntity.active => BudgetActivityLevel.active,
+                      UserPALEntity.veryActive =>
+                        BudgetActivityLevel.veryActive,
+                    },
+                  );
+            final refE =
+                personalEnergy?.tdeeKcal ??
+                BudgetEngine.referenceDailyEnergyKcal;
             final evaluated = _weekly
                 ? BudgetEngine.evaluateRolling7Days(
                     levelDefs,
                     records,
                     anchor,
                     bodyWeightKg: user?.weightKG,
+                    referenceEnergyKcal: refE,
+                    referenceEnergyIsPersonal: personalEnergy != null,
                   )
                 : BudgetEngine.evaluateDay(
                     levelDefs,
                     records,
                     anchor,
                     bodyWeightKg: user?.weightKG,
+                    referenceEnergyKcal: refE,
+                    referenceEnergyIsPersonal: personalEnergy != null,
                   );
             return _DailyComputed(
               results: evaluated.first.nutrients,

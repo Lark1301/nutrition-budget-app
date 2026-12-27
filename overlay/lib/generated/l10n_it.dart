@@ -2854,11 +2854,11 @@ class SIt extends S {
   String get settingsShowMicronutrientsLabel => 'Mostra micronutrienti';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Mostra funzioni IA';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Foto del pasto e assistenza IA. Se disattivato, nulla viene inviato a un modello IA.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2955,7 +2955,7 @@ class SIt extends S {
   String get shareCodeLabel => 'Condividi codice';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Condividi alimento';
 
   @override
   String get shareMealLabel => 'Condividi pasto';

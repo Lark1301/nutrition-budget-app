@@ -421,5 +421,8 @@
   "nutritionalStatusRiskModerate": "Gemiddeld",
   "nutritionalStatusRiskSevere": "Hoog",
   "nutritionalStatusRiskVerySevere": "Zeer hoog",
-  "nutritionalStatusUnderweight": "Ondergewicht"
+  "nutritionalStatusUnderweight": "Ondergewicht",
+  "settingsShowAiFeaturesLabel": "AI-functies tonen",
+  "settingsShowAiFeaturesSubtitle": "Maaltijdfoto en AI-hulp. Uitgeschakeld wordt er niets naar een AI-model gestuurd.",
+  "shareFoodLabel": "Voedsel delen"
 }

@@ -2867,11 +2867,11 @@ class SRu extends S {
   String get settingsShowMicronutrientsLabel => 'Показывать микронутриенты';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Показывать функции ИИ';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Фото еды и помощь ИИ. Когда выключено, ничего не отправляется модели ИИ.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2968,7 +2968,7 @@ class SRu extends S {
   String get shareCodeLabel => 'Поделиться кодом';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Поделиться продуктом';
 
   @override
   String get shareMealLabel => 'Поделиться приёмом пищи';

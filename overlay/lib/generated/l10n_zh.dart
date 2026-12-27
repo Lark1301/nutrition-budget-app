@@ -2724,11 +2724,11 @@ class SZh extends S {
   String get settingsShowMicronutrientsLabel => '显示微量营养素';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => '显示 AI 功能';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      '拍餐与 AI 餐食辅助。关闭时不会向 AI 模型发送任何内容。';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel => '默认使用重量或体积，而不是份';
@@ -2821,7 +2821,7 @@ class SZh extends S {
   String get shareCodeLabel => '分享代码';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => '分享食物';
 
   @override
   String get shareMealLabel => '分享餐食';
@@ -6552,6 +6552,13 @@ class SZhTw extends SZh {
   String get settingsShowMicronutrientsLabel => '顯示微量營養素';
 
   @override
+  String get settingsShowAiFeaturesLabel => '顯示 AI 功能';
+
+  @override
+  String get settingsShowAiFeaturesSubtitle =>
+      '拍餐與 AI 餐食輔助。關閉時不會向 AI 模型傳送任何內容。';
+
+  @override
   String get settingsDefaultToRawFoodUnitsLabel => '預設使用重量或體積，而不是份';
 
   @override
@@ -6636,6 +6643,9 @@ class SZhTw extends SZh {
 
   @override
   String get shareCodeLabel => '分享程式碼';
+
+  @override
+  String get shareFoodLabel => '分享食物';
 
   @override
   String get shareMealLabel => '分享餐食';

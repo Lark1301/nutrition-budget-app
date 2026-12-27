@@ -45,6 +45,15 @@ library;
 /// except vitamin A / iodine / selenium, whose notes flag spikes).
 enum BudgetWindow { daily, weekly }
 
+/// Comparator for an upper bound (Astra freeze 2026-12-27): sodium
+/// and free/added sugar are strict (<), saturated/trans fat are <=.
+/// Compare before rounding (M01).
+enum BudgetComparator { lt, lte }
+
+/// Rule purpose: one component can carry several rules (multi-rule
+/// engine foundation, BUILD-15). Rule key = ruleId+version.
+enum RulePurpose { exposure, upperLimit, dailyControl, adequacy, structure, supplementReview, energy }
+
 /// Where an intake record came from. GY's framework accumulates the
 /// food side and the supplement side separately.
 enum IntakeSource { food, fortifiedFood, supplement }
@@ -187,7 +196,9 @@ class BudgetBound {
     this.amount, {
     this.basis = BudgetBasis.absolute,
     this.strength = BudgetStrength.official,
+    this.comparator = BudgetComparator.lte,
   });
+  final BudgetComparator comparator;
 
   /// Amount in the nutrient's canonical unit (see [NutrientUnits]),
   /// per kg, as a percent, or per MJ, depending on [basis].
@@ -214,6 +225,10 @@ class NutrientBudget {
     this.referencePoint,
     this.kcalPerGram,
     this.note,
+    this.ruleId,
+    this.ruleVersion = 15,
+    this.purpose,
+    this.deferred = false,
   }) : assert(
          upper == null || upperLimitKind == UpperLimitKind.bounded,
          'an entry with a numeric upper bound is bounded by definition',
@@ -256,6 +271,13 @@ class NutrientBudget {
   /// Source-text caveat (spike warnings, form restrictions, why a
   /// bound is left empty, ...). Shown to the user, never parsed.
   final String? note;
+  final String? ruleId;
+  final int ruleVersion;
+  final RulePurpose? purpose;
+  /// Deferred rule (phosphates ADI/copper ADI/supplemental DHA):
+  /// position kept, labelled not-yet-evaluated, never passes silently.
+  final bool deferred;
+  String get ruleKey => '${ruleId ?? nutrientId}@v$ruleVersion';
 
   bool get hasBound => lower != null || upper != null;
 }
@@ -288,6 +310,7 @@ class IntakeRecord {
     required this.date,
     required this.amounts,
     this.source = IntakeSource.food,
+    this.estimatedAmounts = const {},
   });
 
   /// Calendar day the food was eaten (time of day ignored).
@@ -298,6 +321,9 @@ class IntakeRecord {
 
   /// Food vs fortified food vs supplement, for [SourceScope] splits.
   final IntakeSource source;
+  /// Portion of [amounts] that is estimated (three-column output:
+  /// known / incl. estimate / missing count). Unknown != zero.
+  final Map<String, double> estimatedAmounts;
 }
 
 /// Result for one nutrient over one window.
@@ -322,6 +348,9 @@ class NutrientResult {
     required this.note,
     this.referenceEnergyKcal = BudgetEngine.referenceDailyEnergyKcal,
     this.referenceEnergyIsPersonal = false,
+    this.estimatedTotal = 0,
+    this.ruleKey = '',
+    this.deferred = false,
   });
 
   final String nutrientId;
@@ -375,6 +404,11 @@ class NutrientResult {
   /// True when [referenceEnergyKcal] is a personal TDEE estimate,
   /// false when it is the 2000 kcal fallback (profile incomplete).
   final bool referenceEnergyIsPersonal;
+  final double estimatedTotal;
+  final String ruleKey;
+  final bool deferred;
+  double get knownTotal => total - estimatedTotal;
+  bool get hasUnknown => missingRecords > 0;
 
   /// Fraction of the upper bound used (1.0 = exactly at the cap).
   double? get fractionOfUpperLimit =>
@@ -678,7 +712,9 @@ abstract final class BudgetEngine {
     final windowReferenceEnergyKcal = referenceEnergyKcal * windowDays;
 
     // Triage order: level 1 first (highest priority / easiest to exceed).
-    final sorted = [...levels]..sort((a, b) => a.level.compareTo(b.level));
+    final indexed = levels.asMap().entries.toList()
+      ..sort((a, b) { final c = a.value.level.compareTo(b.value.level); return c != 0 ? c : a.key.compareTo(b.key); });
+    final sorted = [for (final e in indexed) e.value];
 
     return [
       for (final level in sorted)
@@ -741,6 +777,7 @@ abstract final class BudgetEngine {
     bool referenceEnergyIsPersonal = false,
   }) {
     var total = 0.0;
+    var estimated = 0.0;
     var missing = 0;
     for (final r in inWindow) {
       if (!_inScope(nb.scope, r.source)) continue;
@@ -749,6 +786,7 @@ abstract final class BudgetEngine {
         missing++;
       } else {
         total += v;
+        estimated += r.estimatedAmounts[nb.nutrientId] ?? 0;
       }
     }
 
@@ -780,7 +818,8 @@ abstract final class BudgetEngine {
         (nb.upper != null && upper == null);
 
     final BudgetStatus status;
-    if (upper != null && total > upper) {
+    final strict = nb.upper?.comparator == BudgetComparator.lt;
+    if (upper != null && (strict ? total >= upper : total > upper)) {
       // A proven excess stays "over" even if other records are
       // missing: missing data can only make the true total higher.
       status = BudgetStatus.over;
@@ -833,6 +872,9 @@ abstract final class BudgetEngine {
       note: nb.note,
       referenceEnergyKcal: referenceEnergyKcal,
       referenceEnergyIsPersonal: referenceEnergyIsPersonal,
+      estimatedTotal: estimated,
+      ruleKey: nb.ruleKey,
+      deferred: nb.deferred,
     );
   }
 }
@@ -849,17 +891,21 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
   LevelDefinition(
     level: 1,
     window: BudgetWindow.daily,
-    name: '无上限但伴污染物',
-    nutrients: [],
+    name: 'T1 污染物与暴露',
+    nutrients: [
+      NutrientBudget(nutrientId: 'phosphorus', ruleId: 'phosphates-adi', purpose: RulePurpose.exposure, deferred: true, upperLimitKind: UpperLimitKind.lowerIsBetter, note: '磷酸盐组ADI 40mg/kg/日（元素磷）：尚未评估，数据覆盖待验证'),
+      NutrientBudget(nutrientId: 'copper', ruleId: 'copper-adi', purpose: RulePurpose.exposure, deferred: true, upperLimitKind: UpperLimitKind.lowerIsBetter, note: '铜ADI 0.07mg/kg/日：尚未评估（UL/AI见周表）'),
+      NutrientBudget(nutrientId: 'omega3EpaDha', ruleId: 'supplemental-dha', purpose: RulePurpose.upperLimit, deferred: true, upperLimitKind: UpperLimitKind.lowerIsBetter, note: '补充DHA安全水平1000mg/日（EPA/DHA<0.3）：尚未评估，无分字段'),
+    ],
   ),
   LevelDefinition(
-    level: 2,
+    level: 3,
     window: BudgetWindow.daily,
-    name: '纯上限项（到线即止，不用凑足）',
+    name: 'T3 日常控制',
     nutrients: [
       NutrientBudget(
         nutrientId: 'sodium',
-        upper: BudgetBound(2000), // mg; 约5g盐，EFSA 2019
+        upper: BudgetBound(2000, comparator: BudgetComparator.lt), // mg; WHO <2000严格
         pureUpperLimit: true,
         note: '以钠为准累计，盐=钠×2.5换算显示（2000mg钠≈5g盐），不重复累计；盐标签写"盐"，盐g÷2.5=钠g',
       ),
@@ -870,6 +916,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
           10,
           basis: BudgetBasis.percentOfEnergy,
           strength: BudgetStrength.reference,
+          comparator: BudgetComparator.lt,
         ),
         pureUpperLimit: true,
         kcalPerGram: 4,
@@ -911,7 +958,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'caffeine',
         upper: BudgetBound(400), // mg/day
         pureUpperLimit: true,
-        note: '单次≤200mg',
+        note: '单次参考200mg、全天400mg；同次分组尚未评估，单条>200提示，单次未核全',
       ),
       NutrientBudget(
         nutrientId: 'alcohol',
@@ -919,21 +966,12 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         pureUpperLimit: true,
         note: 'WHO 2023：无安全量，越少越好（官方未设安全阈值）',
       ),
-      NutrientBudget(
-        nutrientId: 'energy',
-        // EFSA参考体型（BMI 22）AR约2220–2560kcal，参考范围非硬上限。
-        lower: BudgetBound(2220, strength: BudgetStrength.reference),
-        upper: BudgetBound(2560, strength: BudgetStrength.reference),
-        pureUpperLimit: true,
-        note:
-            '资料缺失时为EFSA参考体型AR范围2220–2560 kcal；资料齐全时按个人TDEE±10%参考带（非硬上限）；能量百分比项按个人TDEE换算（缺失回退2000 kcal），不按已记录能量缩',
-      ),
     ],
   ),
   LevelDefinition(
-    level: 3,
+    level: 2,
     window: BudgetWindow.daily,
-    name: '非补剂食物，有上限，不易超',
+    name: 'T2 营养素上限',
     nutrients: [
       NutrientBudget(
         nutrientId: 'calcium',
@@ -952,7 +990,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
   LevelDefinition(
     level: 4,
     window: BudgetWindow.daily,
-    name: '非补剂食物，无上限或上限只计补剂',
+    name: 'T4 营养充足',
     nutrients: [
       NutrientBudget(
         nutrientId: 'protein',
@@ -1088,6 +1126,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
       // (0.05mg/kg, ~3.5mg at 70kg; men 3.4 / women 2.9mg/day)
       // sits ABOVE the 2025 safe intake level 3.3mg/day, so the
       // evidence has not converged — do not chase the AI.
+      NutrientBudget(nutrientId: 'phosphorus', ruleId: 'phosphorus-ai', purpose: RulePurpose.adequacy, lower: BudgetBound(550), upperLimitKind: UpperLimitKind.noUpperLimitSafe, note: '磷AI 550mg/日；EFSA未设营养素UL；磷酸盐ADI尚未评估'),
       NutrientBudget(
         nutrientId: 'fluoride',
         upper: BudgetBound(3.3, strength: BudgetStrength.safeLevel),
@@ -1108,9 +1147,9 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
     ],
   ),
   LevelDefinition(
-    level: 5,
+    level: 2,
     window: BudgetWindow.daily,
-    name: '补剂，有上限，容易超',
+    name: 'T2 营养素上限（补剂形式）',
     nutrients: [
       NutrientBudget(
         nutrientId: 'magnesium',
@@ -1146,7 +1185,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
   LevelDefinition(
     level: 6,
     window: BudgetWindow.daily,
-    name: '补剂，有上限，不易超',
+    name: 'T6 补充剂复核',
     nutrients: [
       NutrientBudget(
         nutrientId: 'calcium',
@@ -1158,14 +1197,14 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
   LevelDefinition(
     level: 7,
     window: BudgetWindow.daily,
-    name: '补剂，无上限，不易超',
+    name: 'T6 补充剂复核',
     nutrients: [
       NutrientBudget(
         nutrientId: 'vitaminC',
         // 补剂软上限1–2g（美国IOM，非EFSA）；原文"日摄入量不要过2g"。
         upper: BudgetBound(2000, strength: BudgetStrength.softLimit),
         scope: SourceScope.supplementOnly,
-        note: 'EFSA未设上限；软上限1–2g（IOM），单次≤500mg',
+        note: 'EFSA未设上限；外部参考（IOM 19+岁2000mg/日全来源）默认关，开启后标注机构人群周期',
       ),
       NutrientBudget(
         nutrientId: 'vitaminB1',
@@ -1195,13 +1234,22 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'choline',
         // EFSA未设UL；IOM UL 3500mg/天（各来源合计），软上限标注来源。
         upper: BudgetBound(3500, strength: BudgetStrength.softLimit),
-        note: 'EFSA未设UL；IOM UL 3500mg/天为各来源合计总量，非补剂单独上限',
+        note: 'EFSA未设UL；外部参考（IOM 19+岁3500mg/日全来源）默认关',
       ),
       NutrientBudget(
         nutrientId: 'potassium',
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         scope: SourceScope.supplementOnly,
         note: 'EFSA与IOM均未设UL（官方未设）；肾功能异常者不要自行补钾',
+      ),
+      NutrientBudget(
+        nutrientId: 'energy',
+        // EFSA参考体型（BMI 22）AR约2220–2560kcal，参考范围非硬上限。
+        lower: BudgetBound(2220, strength: BudgetStrength.reference),
+        upper: BudgetBound(2560, strength: BudgetStrength.reference),
+        pureUpperLimit: true,
+        note:
+            '资料缺失时为EFSA参考体型AR范围2220–2560 kcal；资料齐全时按个人TDEE±10%参考带（非硬上限）；能量百分比项按个人TDEE换算（缺失回退2000 kcal），不按已记录能量缩',
       ),
     ],
   ),
@@ -1213,14 +1261,8 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
   LevelDefinition(
     level: 1,
     window: BudgetWindow.weekly,
-    name: '无营养素上限，但伴污染物',
+    name: 'T1 污染物与暴露',
     nutrients: [
-      NutrientBudget(
-        nutrientId: 'omega3EpaDha',
-        upperLimitKind: UpperLimitKind.noUpperLimitSafe,
-        lower: BudgetBound(1750), // mg/week = 250mg/day
-        note: 'EPA+DHA 250mg/天；未设上限；ALA不计入',
-      ),
       NutrientBudget(
         nutrientId: 'methylmercury',
         upper: BudgetBound(1.3, basis: BudgetBasis.perKgBodyWeight),
@@ -1304,7 +1346,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
   LevelDefinition(
     level: 2,
     window: BudgetWindow.weekly,
-    name: '非补剂食物，有上限，容易超',
+    name: 'T2 营养素上限',
     nutrients: [
       NutrientBudget(
         nutrientId: 'vitaminAPreformed',
@@ -1327,9 +1369,9 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
     ],
   ),
   LevelDefinition(
-    level: 3,
+    level: 2,
     window: BudgetWindow.weekly,
-    name: '非补剂食物，有上限，不易超',
+    name: 'T2 营养素上限',
     nutrients: [
       NutrientBudget(
         nutrientId: 'iron',
@@ -1385,8 +1427,14 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
   LevelDefinition(
     level: 4,
     window: BudgetWindow.weekly,
-    name: '非补剂食物，无上限',
+    name: 'T4 营养充足',
     nutrients: [
+            NutrientBudget(
+        nutrientId: 'omega3EpaDha',
+        upperLimitKind: UpperLimitKind.noUpperLimitSafe,
+        lower: BudgetBound(1750), // mg/week = 250mg/day
+        note: 'EPA+DHA 250mg/天；未设上限；ALA不计入',
+      ),
       NutrientBudget(
         nutrientId: 'vitaminK1',
         scope: SourceScope.foodOnly,
@@ -1421,9 +1469,9 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
   // judged, exactly the supplement-stacking case the text warns
   // about. Level 5/6 display rows unify on supplement+fortified.
   LevelDefinition(
-    level: 5,
+    level: 2,
     window: BudgetWindow.weekly,
-    name: '补剂，有上限，容易超',
+    name: 'T2 营养素上限（补剂形式）',
     nutrients: [
       NutrientBudget(
         nutrientId: 'vitaminD',
@@ -1472,7 +1520,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
   LevelDefinition(
     level: 6,
     window: BudgetWindow.weekly,
-    name: '补剂，有上限，不易超',
+    name: 'T6 补充剂复核',
     nutrients: [
       NutrientBudget(
         nutrientId: 'vitaminE',
@@ -1501,9 +1549,9 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
     ],
   ),
   LevelDefinition(
-    level: 7,
+    level: 6,
     window: BudgetWindow.weekly,
-    name: '补剂，无上限，不易超',
+    name: 'T6 补充剂复核',
     nutrients: [
       NutrientBudget(
         nutrientId: 'vitaminK1',

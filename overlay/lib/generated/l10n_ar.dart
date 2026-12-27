@@ -2832,11 +2832,11 @@ class SAr extends S {
   String get settingsShowMicronutrientsLabel => 'Show Micronutrients';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'إظهار ميزات الذكاء الاصطناعي';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'صورة الوجبة ومساعدة الذكاء الاصطناعي. عند الإيقاف لا يُرسل شيء إلى نموذج ذكاء اصطناعي.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2933,7 +2933,7 @@ class SAr extends S {
   String get shareCodeLabel => 'Share code';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'مشاركة الطعام';
 
   @override
   String get shareMealLabel => 'Share meal';
