@@ -220,7 +220,7 @@ class SHu extends S {
 
   @override
   String get appDescription =>
-      'Az OpenNutriTracker egy ingyenes, nyílt forráskódú kalória- és tápanyag-nyomkövető alkalmazás, amely tiszteletben tartja a felhasználók magánéletét.';
+      'Az NutriTier egy ingyenes, nyílt forráskódú kalória- és tápanyag-nyomkövető alkalmazás, amely tiszteletben tartja a felhasználók magánéletét.';
 
   @override
   String get appLicenseLabel => 'GPL-3.0 licenc';
@@ -666,7 +666,7 @@ class SHu extends S {
 
   @override
   String get disclaimerText =>
-      'Az OpenNutriTracker nem orvosi alkalmazás. A megadott adatok nem kerültek ellenőrzésre, ezért azok használatakor körültekintéssel kell eljárni. Kérjük, tartson fenn egészséges életmódot, és ha bármilyen problémája van, forduljon szakemberhez. Betegség, terhesség vagy szoptatás idején nem ajánlott a használata. Az egyes számítások alapjául szolgáló, szakértői értékelésen átesett források megtekintéséhez érintse meg az információs ikont a Főoldalon vagy a Profil képernyőn.';
+      'Az NutriTier nem orvosi alkalmazás. A megadott adatok nem kerültek ellenőrzésre, ezért azok használatakor körültekintéssel kell eljárni. Kérjük, tartson fenn egészséges életmódot, és ha bármilyen problémája van, forduljon szakemberhez. Betegség, terhesség vagy szoptatás idején nem ajánlott a használata. Az egyes számítások alapjául szolgáló, szakértői értékelésen átesett források megtekintéséhez érintse meg az információs ikont a Főoldalon vagy a Profil képernyőn.';
 
   @override
   String get downloadSampleCsvAction => 'Mintaételek (csv)';
@@ -757,7 +757,7 @@ class SHu extends S {
 
   @override
   String get exportImportErrorUnreadableLabel =>
-      'A kiválasztott fájlt nem sikerült beolvasni. Válassza ki az OpenNutriTracker által exportált .zip biztonsági mentést.';
+      'A kiválasztott fájlt nem sikerült beolvasni. Válassza ki az NutriTier által exportált .zip biztonsági mentést.';
 
   @override
   String get exportImportErrorWriteFailedLabel =>
@@ -878,7 +878,7 @@ class SHu extends S {
 
   @override
   String get trendsEnergyCompositionNote =>
-      'Converted from grams: protein/carbs 4, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.';
+      'Converted from grams: protein/net carbs 4, fiber 2, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.';
 
   @override
   String get trendsDaysOnTrack => 'a héten rögzített napok száma';
@@ -1304,7 +1304,7 @@ class SHu extends S {
       'Napi étkezés-naplózási emlékeztető';
 
   @override
-  String get notificationsDailyReminderTitle => 'OpenNutriTracker';
+  String get notificationsDailyReminderTitle => 'NutriTier';
 
   @override
   String get notificationsPermissionDeniedSnack =>
@@ -3016,7 +3016,7 @@ class SHu extends S {
 
   @override
   String get sourcesNonBinaryDescription =>
-      'Az energiafelhasználással kapcsolatos kutatások eddig mindig bináris nemi kategóriákat alkalmaztak, ezért a nem bináris emberek számára nincs egyetlen validált TDEE-képlet sem. Az OpenNutriTracker ezért a Beállítások → Számítások menüpont alatt lehetővé teszi, hogy átlagos referenciaérték, ösztrogén-jellegű referenciaérték vagy tesztoszteron-jellegű referenciaérték közül válasszon. Ha az egészségügyi ellátása szempontjából valóban fontos a pontos érték, kérjük, forduljon egy olyan orvoshoz, aki ismeri a hormonális állapotát.';
+      'Az energiafelhasználással kapcsolatos kutatások eddig mindig bináris nemi kategóriákat alkalmaztak, ezért a nem bináris emberek számára nincs egyetlen validált TDEE-képlet sem. Az NutriTier ezért a Beállítások → Számítások menüpont alatt lehetővé teszi, hogy átlagos referenciaérték, ösztrogén-jellegű referenciaérték vagy tesztoszteron-jellegű referenciaérték közül válasszon. Ha az egészségügyi ellátása szempontjából valóban fontos a pontos érték, kérjük, forduljon egy olyan orvoshoz, aki ismeri a hormonális állapotát.';
 
   @override
   String get sourcesNutrientReferenceTitle =>
@@ -3034,7 +3034,7 @@ class SHu extends S {
 
   @override
   String get sourcesScreenIntro =>
-      'Az OpenNutriTracker minden feltüntetett számításához elismert, szakértői értékelésen átesett módszereket alkalmaz. Az alábbi hivatkozások az eredeti forrásokra mutatnak, így bármelyik adatot saját maga is ellenőrizheti.';
+      'Az NutriTier minden feltüntetett számításához elismert, szakértői értékelésen átesett módszereket alkalmaz. Az alábbi hivatkozások az eredeti forrásokra mutatnak, így bármelyik adatot saját maga is ellenőrizheti.';
 
   @override
   String get sugarLabel => 'cukor';
@@ -3490,7 +3490,7 @@ class SHu extends S {
 
   @override
   String get aiAssistDisclosureCommon =>
-      'A naplója és a profilja soha nem kerül elküldésre. A tápértékadatok mindig az élelmiszer-adatbázisokból származnak, soha nem a modellből. A kulcs kizárólag ezen az eszközön van tárolva: az OpenNutriTracker soha nem látja, és nem fizet a használatáért.';
+      'A naplója és a profilja soha nem kerül elküldésre. A tápértékadatok mindig az élelmiszer-adatbázisokból származnak, soha nem a modellből. A kulcs kizárólag ezen az eszközön van tárolva: az NutriTier soha nem látja, és nem fizet a használatáért.';
 
   @override
   String get aiAssistDisclosureAnthropic =>
@@ -3692,7 +3692,7 @@ class SHu extends S {
 
   @override
   String get bulkAddPhotoDisclosureCommon =>
-      'Az OpenNutriTracker nem készít saját másolatot, és az adatok soha nem kerülnek bele az exportált fájlokba.';
+      'Az NutriTier nem készít saját másolatot, és az adatok soha nem kerülnek bele az exportált fájlokba.';
 
   @override
   String get bulkAddPhotoDisclosureAnthropic =>
@@ -3846,7 +3846,7 @@ class SHu extends S {
 
   @override
   String healthSyncPermissionDeniedLabel(String platform) {
-    return 'A(z) $platform elérése nem biztosított. Engedélyezze az OpenNutriTracker számára az edzések olvasását az importáláshoz.';
+    return 'A(z) $platform elérése nem biztosított. Engedélyezze az NutriTier számára az edzések olvasását az importáláshoz.';
   }
 
   @override
@@ -3856,12 +3856,12 @@ class SHu extends S {
 
   @override
   String healthSyncDisclosureBody(String platform) {
-    return 'Az OpenNutriTracker beolvassa a(z) $platform alkalmazásból a befejezett edzéseidet — azok típusát, időpontját, időtartamát és az általuk jelzett energiaértéket.\n\nAz edzések tevékenységként kerülnek rögzítésre a naplóba, ahol szerkesztheti vagy törölheti őket, és az általuk jelzett energiaérték az Ön által választott arányban növeli az adott nap kalóriacélját.';
+    return 'Az NutriTier beolvassa a(z) $platform alkalmazásból a befejezett edzéseidet — azok típusát, időpontját, időtartamát és az általuk jelzett energiaértéket.\n\nAz edzések tevékenységként kerülnek rögzítésre a naplóba, ahol szerkesztheti vagy törölheti őket, és az általuk jelzett energiaérték az Ön által választott arányban növeli az adott nap kalóriacélját.';
   }
 
   @override
   String healthSyncDisclosureBodyFatAddendum(String platform) {
-    return 'Az OpenNutriTracker beolvassa a(z) $platform által tárolt legfrissebb testzsírszázalék-adatot is. A testzsírszázalék-adatot arra használja, hogy javaslatot tegyen arra, milyennek kellene lennie ennek az aránynak.';
+    return 'Az NutriTier beolvassa a(z) $platform által tárolt legfrissebb testzsírszázalék-adatot is. A testzsírszázalék-adatot arra használja, hogy javaslatot tegyen arra, milyennek kellene lennie ennek az aránynak.';
   }
 
   @override
@@ -3885,14 +3885,14 @@ class SHu extends S {
       'Az importált edzések esetében az alkalmazás kevesebb energiát számol el, mint amennyit a készülék jelez. Az emberek az edzés hatását úgy kompenzálják, hogy a nap többi részében kevesebb kalóriát égetnek el – átlagosan körülbelül 28%-kal kevesebbet, és ez az arány magasabb testzsírszázalék esetén még nagyobb. A javasolt érték ezen kutatáson alapul, és a Beállítások → Egészségszinkronizálás menüpontban felülírhatja. Magát az energiaértéket az edzést rögzítő alkalmazás vagy készülék jelenti, nem pedig az alkalmazás MET-képlete alapján számítja ki.';
 
   @override
-  String get settingsSupportLabel => 'Support OpenNutriTracker';
+  String get settingsSupportLabel => 'Support NutriTier';
 
   @override
   String get settingsSupportSubtitle => 'Tip, translate, code, rate';
 
   @override
   String get supportHeader =>
-      'OpenNutriTracker is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.';
+      'NutriTier is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.';
 
   @override
   String get supportGroupSpreadWord => 'Spread the word';
@@ -3907,8 +3907,7 @@ class SHu extends S {
   String get supportRateTitle => 'Rate the app';
 
   @override
-  String get supportRateSubtitle =>
-      'A rating helps others find OpenNutriTracker.';
+  String get supportRateSubtitle => 'A rating helps others find NutriTier.';
 
   @override
   String get supportShareTitle => 'Share with a friend';
@@ -3965,7 +3964,7 @@ class SHu extends S {
 
   @override
   String supportTipThanksBody(String tipName, String price) {
-    return 'Your $tipName ($price) helps keep OpenNutriTracker free.';
+    return 'Your $tipName ($price) helps keep NutriTier free.';
   }
 
   @override

@@ -113,15 +113,22 @@ List<TrackedDayEntity> liveTrackedDays({
 }
 
 /// One day's energy composition in kcal, converted from macro grams
-/// (GY 2026-12-25 stacked bars): protein/carbs 4, fat 9, alcohol
-/// 7 kcal/g. This is a composition view, not a second calorie
-/// total — fibre, label rounding and missing macro fields make it
-/// differ from the recorded energy, and the card says so.
+/// (GY 2026-12-25 stacked bars; fibre segment BUILD-12): protein /
+/// net carbs 4, fibre 2, fat 9, alcohol 7 kcal/g — the same
+/// factors and net-carbs rule as the meal-detail energy ring, so a
+/// food's segments read identically in both places. [carbsKcal] is
+/// NET carbs (total carbs minus fibre, clamped at 0 per intake):
+/// fibre is part of total carbs, so stacking full carbs plus a
+/// fibre segment would count fibre energy twice. This is a
+/// composition view, not a second calorie total — label rounding
+/// and missing macro fields make it differ from the recorded
+/// energy, and the card says so.
 typedef DailyEnergyComposition = ({
   double proteinKcal,
   double carbsKcal,
   double fatKcal,
   double alcoholKcal,
+  double fibreKcal,
 });
 
 /// Per-day [DailyEnergyComposition] from the same live intakes the
@@ -133,7 +140,10 @@ typedef DailyEnergyComposition = ({
 ///
 /// Alcohol grams come from `extraNutrients100['alcohol']` (g/100,
 /// the budget adapter's canonical slot); absent means no alcohol
-/// segment, not an estimate.
+/// segment, not an estimate. Fibre grams come from `fiber100`;
+/// absent means no fibre segment and carbs stay un-netted (the
+/// ring's rule: unknown fibre is never treated as measured zero
+/// for display, it just cannot be split out).
 Map<DateTime, DailyEnergyComposition> dailyEnergyComposition({
   required List<IntakeEntity> intakes,
   required int dayStartOffsetMinutes,
@@ -148,18 +158,34 @@ Map<DateTime, DailyEnergyComposition> dailyEnergyComposition({
     );
     final parts = key.split('-').map(int.parse).toList();
     final day = DateTime(parts[0], parts[1], parts[2]);
-    final alcoholPer100 = intake.meal.nutriments.extraNutrients100?['alcohol'];
+    final nutriments = intake.meal.nutriments;
+    final alcoholPer100 = nutriments.extraNutrients100?['alcohol'];
     final alcoholGrams = alcoholPer100 == null
         ? 0.0
         : alcoholPer100 * intake.amount / 100.0;
+    final fibrePer100 = nutriments.fiber100;
+    final fibreGrams = fibrePer100 == null
+        ? 0.0
+        : fibrePer100 * intake.amount / 100.0;
+    // Net carbs per intake (ring rule): fibre cannot exceed the
+    // carbs it is part of, so clamp instead of going negative
+    // when a label's fibre > carbs.
+    final netCarbsGrams = intake.totalCarbsGram - fibreGrams;
     final t =
         byDay[day] ??
-        (proteinKcal: 0.0, carbsKcal: 0.0, fatKcal: 0.0, alcoholKcal: 0.0);
+        (
+          proteinKcal: 0.0,
+          carbsKcal: 0.0,
+          fatKcal: 0.0,
+          alcoholKcal: 0.0,
+          fibreKcal: 0.0,
+        );
     byDay[day] = (
       proteinKcal: t.proteinKcal + segment(intake.totalProteinsGram, 4),
-      carbsKcal: t.carbsKcal + segment(intake.totalCarbsGram, 4),
+      carbsKcal: t.carbsKcal + segment(netCarbsGrams, 4),
       fatKcal: t.fatKcal + segment(intake.totalFatsGram, 9),
       alcoholKcal: t.alcoholKcal + segment(alcoholGrams, 7),
+      fibreKcal: t.fibreKcal + segment(fibreGrams, 2),
     );
   }
   return byDay;

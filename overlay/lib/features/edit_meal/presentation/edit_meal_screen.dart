@@ -826,7 +826,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            '与1–7级预算定义对齐（64项）：宏量/矿物质/维生素/其他分组折叠，'
+            '与1–7级守线定义对齐（64项）：宏量/矿物质/维生素/其他分组折叠，'
             'K1与K2、D2与D3分开填；留空=未知，不会按0算。钠为判定值，盐自动换算显示。',
             style: Theme.of(context).textTheme.bodySmall,
           ),

@@ -206,7 +206,7 @@ class STr extends S {
 
   @override
   String get appDescription =>
-      'OpenNutriTracker, gizliliğinize saygı duyan ücretsiz ve açık kaynaklı bir kalori ve besin takipçisidir.';
+      'NutriTier, gizliliğinize saygı duyan ücretsiz ve açık kaynaklı bir kalori ve besin takipçisidir.';
 
   @override
   String get appLicenseLabel => 'GPL-3.0 lisansı';
@@ -647,7 +647,7 @@ class STr extends S {
 
   @override
   String get disclaimerText =>
-      'OpenNutriTracker bir tıbbi uygulama değildir. Sağlanan tüm veriler doğrulanmamıştır ve dikkatle kullanılmalıdır. Lütfen sağlıklı bir yaşam tarzı sürdürün ve herhangi bir sorununuz varsa bir profesyonele danışın. Hastalık, hamilelik veya emzirme döneminde kullanımı önerilmez.\n\n\nUygulama hala geliştirme aşamasındadır. Hatalar, aksaklıklar ve çökmeler meydana gelebilir.\n\nHer hesaplamanın hakemli kaynaklarına Ana Sayfa veya Profil ekranındaki bilgi simgesine dokunarak ulaşabilirsin.';
+      'NutriTier bir tıbbi uygulama değildir. Sağlanan tüm veriler doğrulanmamıştır ve dikkatle kullanılmalıdır. Lütfen sağlıklı bir yaşam tarzı sürdürün ve herhangi bir sorununuz varsa bir profesyonele danışın. Hastalık, hamilelik veya emzirme döneminde kullanımı önerilmez.\n\n\nUygulama hala geliştirme aşamasındadır. Hatalar, aksaklıklar ve çökmeler meydana gelebilir.\n\nHer hesaplamanın hakemli kaynaklarına Ana Sayfa veya Profil ekranındaki bilgi simgesine dokunarak ulaşabilirsin.';
 
   @override
   String get downloadSampleCsvAction => 'Örnek yemekler (csv)';
@@ -736,7 +736,7 @@ class STr extends S {
 
   @override
   String get exportImportErrorUnreadableLabel =>
-      'Seçilen dosya okunamadı. OpenNutriTracker\'ın dışa aktardığı .zip yedeğini seçin.';
+      'Seçilen dosya okunamadı. NutriTier\'ın dışa aktardığı .zip yedeğini seçin.';
 
   @override
   String get exportImportErrorWriteFailedLabel =>
@@ -855,7 +855,7 @@ class STr extends S {
 
   @override
   String get trendsEnergyCompositionNote =>
-      'Converted from grams: protein/carbs 4, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.';
+      'Converted from grams: protein/net carbs 4, fiber 2, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.';
 
   @override
   String get trendsDaysOnTrack => 'bu hafta hedefteki gün';
@@ -1277,7 +1277,7 @@ class STr extends S {
       'Öğünlerinizi kaydetmeniz için günlük hatırlatma';
 
   @override
-  String get notificationsDailyReminderTitle => 'OpenNutriTracker';
+  String get notificationsDailyReminderTitle => 'NutriTier';
 
   @override
   String get notificationsPermissionDeniedSnack => 'Bildirim izni reddedildi.';
@@ -2977,7 +2977,7 @@ class STr extends S {
 
   @override
   String get sourcesNonBinaryDescription =>
-      'Enerji harcaması üzerine yapılan araştırmalar tarihsel olarak yalnızca ikili cinsiyet kategorilerini kullanmıştır; bu nedenle non-binary kişiler için doğrulanmış tek bir TDEE formülü yoktur. Bu yüzden OpenNutriTracker, Ayarlar → Hesaplamalar bölümünde ortalanmış bir referans, östrojen-tipik bir referans ve testosteron-tipik bir referans arasında seçim yapmanı sağlar. Bakımın için kesin bir değer gerçekten önemliyse lütfen hormon durumunu bilen bir klinisyenle görüş.';
+      'Enerji harcaması üzerine yapılan araştırmalar tarihsel olarak yalnızca ikili cinsiyet kategorilerini kullanmıştır; bu nedenle non-binary kişiler için doğrulanmış tek bir TDEE formülü yoktur. Bu yüzden NutriTier, Ayarlar → Hesaplamalar bölümünde ortalanmış bir referans, östrojen-tipik bir referans ve testosteron-tipik bir referans arasında seçim yapmanı sağlar. Bakımın için kesin bir değer gerçekten önemliyse lütfen hormon durumunu bilen bir klinisyenle görüş.';
 
   @override
   String get sourcesNutrientReferenceTitle => 'Besin referans alımları';
@@ -2994,7 +2994,7 @@ class STr extends S {
 
   @override
   String get sourcesScreenIntro =>
-      'OpenNutriTracker, gösterdiği her hesaplama için yerleşik ve hakemli yöntemler kullanır. Aşağıdaki kaynaklar orijinal yayınlara bağlanır, böylece her değeri kendin doğrulayabilirsin.';
+      'NutriTier, gösterdiği her hesaplama için yerleşik ve hakemli yöntemler kullanır. Aşağıdaki kaynaklar orijinal yayınlara bağlanır, böylece her değeri kendin doğrulayabilirsin.';
 
   @override
   String get sugarLabel => 'şeker';
@@ -3441,7 +3441,7 @@ class STr extends S {
 
   @override
   String get aiAssistDisclosureCommon =>
-      'Günlüğünüz ve profiliniz asla gönderilmez. Besin değerleri her zaman besin veritabanlarından gelir, modelden değil. Anahtar yalnızca bu cihazda saklanır: OpenNutriTracker onu asla görmez ve kullanımı için ödeme yapmaz.';
+      'Günlüğünüz ve profiliniz asla gönderilmez. Besin değerleri her zaman besin veritabanlarından gelir, modelden değil. Anahtar yalnızca bu cihazda saklanır: NutriTier onu asla görmez ve kullanımı için ödeme yapmaz.';
 
   @override
   String get aiAssistDisclosureAnthropic =>
@@ -3641,7 +3641,7 @@ class STr extends S {
 
   @override
   String get bulkAddPhotoDisclosureCommon =>
-      'OpenNutriTracker kendi kopyasını saklamaz ve fotoğraf dışa aktarımlarınıza asla dahil edilmez.';
+      'NutriTier kendi kopyasını saklamaz ve fotoğraf dışa aktarımlarınıza asla dahil edilmez.';
 
   @override
   String get bulkAddPhotoDisclosureAnthropic =>
@@ -3792,7 +3792,7 @@ class STr extends S {
 
   @override
   String healthSyncPermissionDeniedLabel(String platform) {
-    return '$platform erişimi verilmedi. Antrenmanları içe aktarmak için OpenNutriTracker’ın antrenman verilerini okumasına izin ver.';
+    return '$platform erişimi verilmedi. Antrenmanları içe aktarmak için NutriTier’ın antrenman verilerini okumasına izin ver.';
   }
 
   @override
@@ -3802,12 +3802,12 @@ class STr extends S {
 
   @override
   String healthSyncDisclosureBody(String platform) {
-    return 'OpenNutriTracker, tamamlanmış antrenmanlarını $platform uygulamasından okuyacak — türlerini, ne zaman yapıldıklarını, ne kadar sürdüklerini ve bildirdikleri enerjiyi.\n\nAntrenmanlar günlüğüne, düzenleyebileceğin veya silebileceğin etkinlikler olarak eklenir; bildirilen enerji, o günün kalori hedefini senin belirlediğin oranda yükseltir.';
+    return 'NutriTier, tamamlanmış antrenmanlarını $platform uygulamasından okuyacak — türlerini, ne zaman yapıldıklarını, ne kadar sürdüklerini ve bildirdikleri enerjiyi.\n\nAntrenmanlar günlüğüne, düzenleyebileceğin veya silebileceğin etkinlikler olarak eklenir; bildirilen enerji, o günün kalori hedefini senin belirlediğin oranda yükseltir.';
   }
 
   @override
   String healthSyncDisclosureBodyFatAddendum(String platform) {
-    return 'OpenNutriTracker ayrıca $platform uygulamasında kayıtlı en güncel vücut yağ oranını da okuyacak. Vücut yağ oranı, bu oranı önermek için kullanılır.';
+    return 'NutriTier ayrıca $platform uygulamasında kayıtlı en güncel vücut yağ oranını da okuyacak. Vücut yağ oranı, bu oranı önermek için kullanılır.';
   }
 
   @override
@@ -3830,14 +3830,14 @@ class STr extends S {
       'İçe aktarılan antrenmanlar, cihazın bildirdiği enerjinin tamamından daha azıyla sayılır. İnsanlar egzersizi, günün geri kalanında daha az kalori yakarak dengeler; ortalama olarak yaklaşık %28, vücut yağ oranı yüksek olanlarda daha fazla. Önerilen pay bu araştırmadan gelir ve Ayarlar → Sağlık senkronizasyonu bölümünden değiştirebilirsin. Enerjinin kendisi antrenmanı kaydeden uygulama veya cihaz tarafından bildirilir; uygulamadaki MET formülüyle hesaplanmaz.';
 
   @override
-  String get settingsSupportLabel => 'Support OpenNutriTracker';
+  String get settingsSupportLabel => 'Support NutriTier';
 
   @override
   String get settingsSupportSubtitle => 'Tip, translate, code, rate';
 
   @override
   String get supportHeader =>
-      'OpenNutriTracker is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.';
+      'NutriTier is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.';
 
   @override
   String get supportGroupSpreadWord => 'Spread the word';
@@ -3852,8 +3852,7 @@ class STr extends S {
   String get supportRateTitle => 'Rate the app';
 
   @override
-  String get supportRateSubtitle =>
-      'A rating helps others find OpenNutriTracker.';
+  String get supportRateSubtitle => 'A rating helps others find NutriTier.';
 
   @override
   String get supportShareTitle => 'Share with a friend';
@@ -3910,7 +3909,7 @@ class STr extends S {
 
   @override
   String supportTipThanksBody(String tipName, String price) {
-    return 'Your $tipName ($price) helps keep OpenNutriTracker free.';
+    return 'Your $tipName ($price) helps keep NutriTier free.';
   }
 
   @override

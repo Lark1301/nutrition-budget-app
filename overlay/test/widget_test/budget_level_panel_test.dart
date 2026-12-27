@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
@@ -45,6 +46,13 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: Scaffold(
           body: SingleChildScrollView(
             child: BudgetLevelPanel(
@@ -56,7 +64,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('营养预算 · 1–7级'), findsOneWidget);
+    expect(find.text('累计摄入 · 七级把关'), findsOneWidget);
     expect(find.textContaining('钠（各来源合计）'), findsOneWidget);
     // Row details default collapsed (GY 2026-12-22): expand first rows.
     for (final tile
@@ -97,6 +105,13 @@ void main() {
   testWidgets('budget panel renders on an empty day', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: Scaffold(
           body: SingleChildScrollView(
             child: BudgetLevelPanel(
@@ -108,7 +123,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('营养预算 · 1–7级'), findsOneWidget);
+    expect(find.text('累计摄入 · 七级把关'), findsOneWidget);
     // Empty day still shows full-day bounds (saturated ~22g).
     expect(find.textContaining('参考上限 22.2g'), findsOneWidget);
     // GY 2026-12-26 (audit-20261226-6 §八): TDEE-conversion wording
@@ -156,6 +171,13 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: Scaffold(
           body: SingleChildScrollView(
             child: BudgetLevelPanel(
@@ -222,6 +244,13 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: Scaffold(
           body: SingleChildScrollView(
             child: BudgetLevelPanel(
@@ -250,6 +279,13 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: Scaffold(
           body: SingleChildScrollView(
             child: BudgetLevelPanel(
@@ -384,6 +420,13 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: Scaffold(
           body: SingleChildScrollView(
             child: BudgetLevelPanel(

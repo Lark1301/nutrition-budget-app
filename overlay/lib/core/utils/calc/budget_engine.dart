@@ -1218,7 +1218,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
           strength: BudgetStrength.reference,
         ),
         pureUpperLimit: true,
-        note: 'EFSA 2024无TWI，BMDL05 0.06µg/kg/天为参考点非预算上限；越低越好，大米砷高主食轮换',
+        note: 'EFSA 2024无TWI，BMDL05 0.06µg/kg/天为参考点非上限；越低越好，大米砷高主食轮换',
       ),
       NutrientBudget(
         nutrientId: 'lead',
@@ -1230,7 +1230,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
           strength: BudgetStrength.reference,
         ),
         pureUpperLimit: true,
-        note: 'EFSA 2010无TDI（无阈值），BMDL01 1.5µg/kg/天（成人血压）为参考点非预算上限；越低越好',
+        note: 'EFSA 2010无TDI（无阈值），BMDL01 1.5µg/kg/天（成人血压）为参考点非上限；越低越好',
       ),
       NutrientBudget(
         nutrientId: 'acrylamide',
@@ -1242,7 +1242,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
           strength: BudgetStrength.reference,
         ),
         pureUpperLimit: true,
-        note: 'EFSA 2015无TDI，BMDL10 0.17mg/kg/天为参考点非预算上限；越低越好',
+        note: 'EFSA 2015无TDI，BMDL10 0.17mg/kg/天为参考点非上限；越低越好',
       ),
       NutrientBudget(
         nutrientId: 'polycyclicAromaticHydrocarbons',
@@ -1254,7 +1254,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
           strength: BudgetStrength.reference,
         ),
         pureUpperLimit: true,
-        note: 'EFSA 2008无TDI，苯并[a]芘BMDL10 0.07mg/kg/天为参考点非预算上限；越低越好',
+        note: 'EFSA 2008无TDI，苯并[a]芘BMDL10 0.07mg/kg/天为参考点非上限；越低越好',
       ),
       NutrientBudget(
         nutrientId: 'nitrite',

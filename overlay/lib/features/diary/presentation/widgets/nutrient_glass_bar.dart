@@ -194,46 +194,55 @@ class NutrientAmountLine extends StatelessWidget {
     final percentColor =
         nutrientStateNumberColor(state, theme.brightness) ??
         theme.colorScheme.onSurface;
-    // Right inset (BUILD 20261226-11, 推测 Orion's right-edge
-    // label clipping): the right-aligned amount/percent line sat
-    // flush against the card edge and could clip at large text
-    // scales; 4dp keeps it inside the card's visual padding.
+    // Right-edge estimate-label clipping (BUILD-12 batch C): the
+    // old Wrap sized itself to its children, so a long
+    // measured+estimate amount at large text scales could push
+    // the percentage flush against (or past) the card edge,
+    // where the card's rounded clip ate its right glyphs. Now
+    // the percentage is a fixed trailing child that can never be
+    // pushed out, the amount is Flexible and wraps inside the
+    // remaining width (never ellipsised), and the whole line
+    // keeps an 8dp right inset inside the card padding.
     return Padding(
-      padding: const EdgeInsets.only(right: 4),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: Wrap(
-          spacing: 8,
-          alignment: WrapAlignment.end,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
+      padding: const EdgeInsets.only(right: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Text(
               amountText,
               textAlign: TextAlign.right,
+              softWrap: true,
+              overflow: TextOverflow.visible,
               style: TextStyle(color: muted),
             ),
-            if (percentValue != null)
-              Text.rich(
-                TextSpan(
-                  children: [
-                    if (percentLabel != null)
-                      TextSpan(
-                        text: percentLabel,
-                        style: TextStyle(color: muted),
-                      ),
+          ),
+          if (percentValue != null) ...[
+            const SizedBox(width: 8),
+            Text.rich(
+              TextSpan(
+                children: [
+                  if (percentLabel != null)
                     TextSpan(
-                      text: percentValue,
-                      style: TextStyle(
-                        color: percentColor,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      text: percentLabel,
+                      style: TextStyle(color: muted),
                     ),
-                  ],
-                ),
-                textAlign: TextAlign.right,
+                  TextSpan(
+                    text: percentValue,
+                    style: TextStyle(
+                      color: percentColor,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
+              textAlign: TextAlign.right,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

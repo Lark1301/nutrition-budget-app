@@ -48,7 +48,35 @@ import 'package:opennutritracker/features/diary/presentation/widgets/panel_compu
 ///
 /// Strings are hard-coded Chinese for this fork's phase 1B; moving
 /// them into intl_en.arb / Weblate is l10n debt before any upstream
-/// contribution.
+/// contribution. BUILD-12 batch C: the panel header block (title,
+/// daily/weekly toggle, large-text switch, calculation notes) now
+/// branches zh / es / en like the bubble guide; row-level strings
+/// (nutrient names, scope/status/bound labels, notes) are still
+/// Chinese-only l10n debt.
+
+/// Panel title by locale (BUILD-12 rename, GY final): 累计摄入 ·
+/// 七级把关 / 累計攝入 · 七級把關 / Ingesta · 7 niveles de
+/// prioridad / Intake · 7 Priority Tiers.
+String budgetPanelTitle(Locale locale) {
+  if (locale.languageCode == 'zh') {
+    final traditional =
+        locale.scriptCode == 'Hant' ||
+        const {'TW', 'HK', 'MO'}.contains(locale.countryCode);
+    return traditional ? '累計攝入 · 七級把關' : '累计摄入 · 七级把关';
+  }
+  if (locale.languageCode == 'es') {
+    return 'Ingesta · 7 niveles de prioridad';
+  }
+  return 'Intake · 7 Priority Tiers';
+}
+
+String _panelText(Locale locale, String zh, String es, String en) =>
+    switch (locale.languageCode) {
+      'zh' => zh,
+      'es' => es,
+      _ => en,
+    };
+
 class BudgetLevelPanel extends StatefulWidget {
   final List<IntakeEntity> intakes;
   final DateTime? selectedDay;
@@ -375,6 +403,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
         final displayedIntakes = computed.displayedIntakes;
         final quickWaterMl = computed.quickWaterMl;
         final waterTotals = computed.waterTotals;
+        final locale = Localizations.localeOf(context);
         // RepaintBoundary: scrolling/dragging neighbouring meal
         // lists composites this panel's cached layer instead of
         // repainting every bar. No inner scrollable is introduced,
@@ -397,7 +426,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       children: [
                         Expanded(
                           child: Text(
-                            '营养预算 · 1–7级',
+                            budgetPanelTitle(locale),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.titleMedium,
@@ -406,9 +435,37 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                         Semantics(
                           identifier: 'budget-panel-window-toggle',
                           child: SegmentedButton<bool>(
-                            segments: const [
-                              ButtonSegment(value: false, label: Text('每日')),
-                              ButtonSegment(value: true, label: Text('每周')),
+                            // Inner-edge padding on both labels
+                            // (build12): the selected segment's
+                            // check + text used to sit against the
+                            // centre divider. Padding the inner side
+                            // of each label moves 每日 left and 每周
+                            // right, symmetrically, in both states —
+                            // so toggling never shifts the layout.
+                            segments: [
+                              ButtonSegment(
+                                value: false,
+                                label: Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: Text(
+                                    _panelText(locale, '每日', 'Diario', 'Daily'),
+                                  ),
+                                ),
+                              ),
+                              ButtonSegment(
+                                value: true,
+                                label: Padding(
+                                  padding: const EdgeInsets.only(left: 8),
+                                  child: Text(
+                                    _panelText(
+                                      locale,
+                                      '每周',
+                                      'Semanal',
+                                      'Weekly',
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ],
                             selected: {_weekly},
                             onSelectionChanged: (s) =>
@@ -421,7 +478,12 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       children: [
                         Expanded(
                           child: Text(
-                            '大字（仅放大本面板）',
+                            _panelText(
+                              locale,
+                              '大字（仅放大本面板）',
+                              'Texto grande (solo este panel)',
+                              'Large text (this panel only)',
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -442,7 +504,12 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       tilePadding: EdgeInsets.zero,
                       initiallyExpanded: false,
                       title: Text(
-                        '计算说明',
+                        _panelText(
+                          locale,
+                          '计算说明',
+                          'Cómo se calcula',
+                          "How it's calculated",
+                        ),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       children: [
@@ -450,8 +517,18 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                           alignment: Alignment.centerLeft,
                           child: Text(
                             _weekly
-                                ? '滚动7天累计，按周预算核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。'
-                                : '按全天累计，到上限即止；纯上限项不用凑足。',
+                                ? _panelText(
+                                    locale,
+                                    '滚动7天累计，按周上限核对；周表数值均为7天总量（日均×7）；食物端与补剂端分开累计。',
+                                    'Acumulado de 7 días móviles, comparado con el presupuesto semanal; los valores semanales son totales de 7 días (media diaria × 7); alimentos y suplementos se acumulan por separado.',
+                                    'Rolling 7-day totals against the weekly budget; weekly values are 7-day totals (daily average × 7); food and supplements accumulate separately.',
+                                  )
+                                : _panelText(
+                                    locale,
+                                    '按全天累计，到上限即止；纯上限项不用凑足。',
+                                    'Acumulado de todo el día, hasta el límite; los límites puros no hay que completarlos.',
+                                    'Whole-day totals, up to the limit; pure upper limits never need to be reached.',
+                                  ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
@@ -465,7 +542,12 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                         Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点行名（来源标注）或柱看食物贡献排行。',
+                            _panelText(
+                              locale,
+                              '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点行名（来源标注）或柱看食物贡献排行。',
+                              'La fila de estimación (segmento mate rayado) contiene estimaciones marcadas por el usuario o la IA y huecos de etiqueta estimados automáticamente con valores típicos de alimentos concretos de la biblioteca (387 alimentos, USDA SR Legacy) o proporciones por categoría. Las estimaciones no son medidas y nunca entran en el juicio; abre las fuentes para comprobar cada una. Contaminantes, vitamina K2, folato, yodo, selenio, cafeína y alcohol no se estiman. El total de agua es agua total (objetivo 2,5 L incluyendo el agua de los alimentos, EFSA): los líquidos cuentan por su proporción de agua (agua pura 100%, leche 87%, líquidos no reconocidos 100%), y el volumen bebido/líquido se indica aparte en la fila de agua; el objetivo de bebida de 1,9 L es el agua total menos ~20% de agua de alimentos, la misma base. Colores: el relleno es el color de identidad del nutriente (cristal brillante = medido, rayado mate = estimación); el estado solo mueve el color del número: rojo = alcohol presente / medido realmente sobre el límite, naranja oscuro = proteína sobre su límite blando / sobre el límite incluyendo estimaciones, naranja = aviso al 80% del límite. Toca el nombre de una fila (etiqueta de fuente) o la barra para ver el ranking de contribución.',
+                              'The estimate row (matte hatched segment) holds user/AI-labelled estimates and label gaps auto-estimated from typical values of specific foods in the food library (387 foods, USDA SR Legacy) or category ratios. Estimates are not measured and never enter the judgement; open the sources to check each one. Contaminants, vitamin K2, folate, iodine, selenium, caffeine and alcohol are not estimated. The water row total is total water (2.5 L target including food water, EFSA): liquids count by water-content ratio (pure water 100%, milk 87%, unrecognised liquids 100%), and drinking/liquid volume is labelled separately on the water row; the home drinking target of 1.9 L is total water minus about 20% food water, the same basis. Colours: bar fills are nutrient identity colours (glossy glass = measured, matte hatch = estimate); status moves only the number colour — red = alcohol present / measured truly over the limit, deep orange = protein over its soft cap / over including estimates, orange = 80%-of-limit warning. Tap a row name (source label) or bar for the food contribution ranking.',
+                            ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
@@ -485,7 +567,19 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       // always complete. No values, no verdict.
                       if (level.nutrients.isEmpty)
                         Text(
-                          _weekly ? '本级按每日表累计，切到「每日」查看。' : '污染物按周表累计，切到「每周」查看。',
+                          _weekly
+                              ? _panelText(
+                                  locale,
+                                  '本级按每日表累计，切到「每日」查看。',
+                                  'Este nivel se acumula por días; cambia a «Diario» para verlo.',
+                                  'This tier accumulates daily; switch to Daily to see it.',
+                                )
+                              : _panelText(
+                                  locale,
+                                  '污染物按周表累计，切到「每周」查看。',
+                                  'Los contaminantes se acumulan por semanas; cambia a «Semanal» para verlos.',
+                                  'Contaminants accumulate weekly; switch to Weekly to see them.',
+                                ),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       for (final (rowIndex, r) in level.nutrients.indexed)
@@ -782,9 +876,17 @@ class _BudgetRowState extends State<_BudgetRow> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '$name（${budgetScopeLabelZh(r.scope)}）'
-                    '${_showContribution ? '▾' : '›'}',
+                  // Right inset matching NutrientAmountLine, so a
+                  // long name wrapping to the card edge cannot
+                  // clip the › affordance (BUILD-12 batch C).
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(
+                      '$name（${budgetScopeLabelZh(r.scope)}）'
+                      '${_showContribution ? '▾' : '›'}',
+                      softWrap: true,
+                      overflow: TextOverflow.visible,
+                    ),
                   ),
                   NutrientAmountLine(
                     amountText: amountText,

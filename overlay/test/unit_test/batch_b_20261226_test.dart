@@ -107,7 +107,7 @@ void main() {
       final steps = bubbleGuideSteps();
       expect(steps, hasLength(3));
       expect(steps[0].titleZh, contains('加食物'));
-      expect(steps[1].titleZh, contains('预算'));
+      expect(steps[1].titleZh, contains('守线'));
       expect(steps[2].titleZh, contains('补剂'));
     });
   });
@@ -161,7 +161,7 @@ void main() {
       final questions = feedbackFaqs.map((f) => f.questionZh).join();
       expect(questions, contains('条码'));
       expect(questions, contains('估算'));
-      expect(questions, contains('预算'));
+      expect(questions, contains('守线'));
       expect(questions, contains('空日'));
       expect(questions, contains('换手机'));
       // Blank-value wording explains, never sells.
@@ -288,7 +288,7 @@ void main() {
       expect(find.text('加食物'), findsOneWidget);
       await tester.tap(find.bySemanticsIdentifier('bubble-guide-next'));
       await tester.pumpAndSettle();
-      expect(find.text('看预算条'), findsOneWidget);
+      expect(find.text('看守线条'), findsOneWidget);
       await tester.tap(find.bySemanticsIdentifier('bubble-guide-skip'));
       await tester.pumpAndSettle();
       expect(done, isTrue);

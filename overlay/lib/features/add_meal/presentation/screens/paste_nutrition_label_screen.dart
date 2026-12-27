@@ -6,7 +6,6 @@ import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/barcode_validator.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
-import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
@@ -100,6 +99,16 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   bool _estimated = false;
   AiPortionEstimate? _aiPortionEstimate;
 
+  /// Declared-estimate nutrientIds for the grouped form (the
+  /// per-row 「估算」 chips). Seeded from the initial meal, replaced
+  /// by a paste's declared marks, toggled by the user, and passed
+  /// to the built meal on save. BUILD-12 fix: this state did not
+  /// exist — the form's chips toggled internal state nobody read,
+  /// and _buildMeal preserved only the base meal's marks, so a
+  /// newly created custom food (empty base) saved every value as
+  /// measured no matter what was marked estimated.
+  Set<String> _estimatedIds = {};
+
   /// Where the portion value came from: 'aiConfirmed' (AI estimate
   /// the user agreed to fill in) or 'manual' (hand-typed, including
   /// editing an agreed value afterwards). Either way the portion is
@@ -159,6 +168,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         _barcodeController.text = code;
       }
       _unit = meal.isLiquid ? 'ml' : 'g';
+      _estimatedIds = {...?meal.nutriments.estimatedNutrientIds};
       _fillFromNutriments(meal.nutriments);
       // Plain water with missing macros: they are 0, not unknown, so
       // prefill 0 instead of leaving the add button locked.
@@ -169,9 +179,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     }
     _portionController.addListener(() {
       if (_fillingPortionFromAi || !mounted) return;
-      final source = _portionController.text.trim().isEmpty
-          ? null
-          : 'manual';
+      final source = _portionController.text.trim().isEmpty ? null : 'manual';
       if (source != _portionSource) {
         setState(() => _portionSource = source);
       }
@@ -250,8 +258,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     }
   }
 
-  static String _trimNumber(double value) =>
-      (value == value.roundToDouble() ? value.toInt().toString() : double.parse(value.toStringAsFixed(3)).toString());
+  static String _trimNumber(double value) => (value == value.roundToDouble()
+      ? value.toInt().toString()
+      : double.parse(value.toStringAsFixed(3)).toString());
 
   static String _fieldText(double? value) =>
       value == null ? '' : _trimNumber(value);
@@ -324,6 +333,10 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       // Parsed values win; fields the paste did not mention keep what
       // the form already holds (supplementing must not wipe data).
       final merged = parsed.toNutriments(base: _effectiveInitial?.nutriments);
+      // The paste's declared marks (incl. restaurant-mode
+      // all-estimated) become the form's marks, so the chips show
+      // them and saving keeps them (BUILD-12).
+      _estimatedIds = {...?merged.estimatedNutrientIds};
       _fillFromNutriments(merged);
       // Energy as printed: both units on the label show both printed
       // values (371 kJ stays 371, never a converted 368.192); only
@@ -458,9 +471,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     final estimate = parseAiPortionEstimate(text);
     if (!estimate.hasValue) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('没有解析到估算份量，请确认粘贴的是 AI 返回的 JSON，或手动填写份量'),
-        ),
+        const SnackBar(content: Text('没有解析到估算份量，请确认粘贴的是 AI 返回的 JSON，或手动填写份量')),
       );
       return;
     }
@@ -521,7 +532,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       _applyParsed(parseNutritionLabelPaste(clipboardText));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('输入框和剪贴板都是空的：先把 AI 返回的 JSON 粘进上方框，或复制后再点')),
+        const SnackBar(
+          content: Text('输入框和剪贴板都是空的：先把 AI 返回的 JSON 粘进上方框，或复制后再点'),
+        ),
       );
     }
   }
@@ -609,14 +622,16 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       url: initial?.url,
       mealQuantity: _perDose
           ? '1'
-          : (portion == null
-                ? initial?.mealQuantity
-                : _trimNumber(portion)),
+          : (portion == null ? initial?.mealQuantity : _trimNumber(portion)),
       mealUnit: _unit,
       servingQuantity: _perDose ? 1 : (portion ?? initial?.servingQuantity),
       servingUnit: _unit,
       servingSize: _perDose ? '1片' : (portionLabel ?? initial?.servingSize),
-      nutriments: nutrimentsFromNutrientValues(values, base: base),
+      nutriments: nutrimentsFromNutrientValues(
+        values,
+        base: base,
+        estimatedIds: _estimatedIds,
+      ),
       source: MealSourceEntity.custom,
       localImagePath: initial?.localImagePath,
       detailed: true,
@@ -654,6 +669,13 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             .firstOrNull;
         if (existing != null) {
           _effectiveInitial = MealEntity.fromMealDBO(existing);
+          // The swapped-in custom version's estimate marks must
+          // survive the save too: union, never silently downgrade
+          // an estimate to measured (BUILD-12).
+          _estimatedIds = {
+            ..._estimatedIds,
+            ...?_effectiveInitial!.nutriments.estimatedNutrientIds,
+          };
         }
       } catch (_) {
         // No custom-meal store registered (tests): save as new.
@@ -870,6 +892,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             controllers: _fields,
             excludeIds: const {'energy'},
             helperText: _perDose ? '每片/粒/份含量' : '每 100$_unit',
+            estimatedIds: _estimatedIds,
+            onEstimatedChanged: (ids) => _estimatedIds = ids,
           ),
           if (_plausibilityErrors.isNotEmpty) ...[
             const SizedBox(height: Dimens.spacing16),
@@ -1152,8 +1176,9 @@ Future<double?> showAiPortionEstimateDialog(
           if (grams != null)
             Text(
               '约 ${fmt(grams)}$shownUnit',
-              style: Theme.of(dialogContext).textTheme.headlineMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
+              style: Theme.of(
+                dialogContext,
+              ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
             ),
           if (estimate.rangeLow != null && estimate.rangeHigh != null)
             Text(

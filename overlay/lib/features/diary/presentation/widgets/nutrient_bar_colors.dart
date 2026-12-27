@@ -135,15 +135,21 @@ Color? nutrientStateNumberColor(
 /// fills, trends stack and energy ring share one definition.
 /// The remaining nutrients keep the pastel label family GY picked
 /// 2026-12-26 — sodium sky blue, added sugars pale yellow,
-/// saturated fat pale pink, energy pale green — each darkened so
-/// the fill keeps >= 3:1 against a light track (#E9EDEA
-/// reference), and follow their family at low saturation.
+/// saturated fat pale pink — each darkened so the fill keeps
+/// >= 3:1 against a light track (#E9EDEA reference), and follow
+/// their family at low saturation. Energy is the exception
+/// (BUILD-12 batch C): its old pale green #448A47 (hue ~123°)
+/// read as the fibre green #3F8B5A (hue ~141°), so it is now
+/// terracotta #BD6B42 (hue ~20°, 121° away from fibre), picked
+/// in the narrow luminance band that keeps >= 3:1 against BOTH
+/// tracks as a single hex: 3.32:1 on light #E9EDEA and 3.35:1
+/// on dark #2A3138 (script-computed, locked by test).
 const Map<String, Color> _identityLight = {
   // The six default-visible rows.
   'sodium': Color(0xFF2F7FB8),
   'addedSugars': Color(0xFFA67C00),
   'saturatedFat': Color(0xFFB84A6E),
-  'energy': Color(0xFF448A47),
+  'energy': Color(0xFFBD6B42),
   // Five macros: MacroColors five-colour set (GY 2026-12-26
   // 21:52), same hex light/dark, >= 3:1 on both tracks.
   'protein': MacroColors.proteinLight,
