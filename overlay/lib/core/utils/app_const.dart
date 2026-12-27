@@ -10,7 +10,7 @@ class AppConst {
   /// report names the exact web/native batch, not just the store
   /// version. Mirror of `web/index.html` `var BUILD` and
   /// `panelComputeBuildTag`; bump all three together per release.
-  static const buildTag = "20261227-13";
+  static const buildTag = "20261227-14";
   static const platformNameAndroid = "Android";
   static const platformNameIOS = "iOS";
   static const reportErrorEmail = "zgy2544@gmail.com";
