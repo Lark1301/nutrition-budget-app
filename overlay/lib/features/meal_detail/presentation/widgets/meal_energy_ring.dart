@@ -5,8 +5,10 @@ import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_detail_nutriments_table.dart';
 
-/// Energy-share ring: protein / net carbs / fiber / fat.
-/// Energy factors 4 / 4 / 2 / 9 kcal per gram. A macro the food lacks
+/// Energy-share ring: protein / net carbs / fiber / fat / alcohol
+/// (alcohol segment BUILD-12, appended last so the existing order
+/// is unchanged — same append rule as the trends stack).
+/// Energy factors 4 / 4 / 2 / 9 / 7 kcal per gram. A macro the food lacks
 /// (null) is omitted from the ring, never drawn as zero. All gram values
 /// are the current-portion totals, so the ring centre and legend follow
 /// quantity/unit changes live (shares themselves are portion-invariant).
@@ -25,10 +27,17 @@ class MealEnergyRing extends StatelessWidget {
   final double? carbsG;
   final double? fiberG;
   final double? fatG;
+
+  /// Alcohol grams in the current portion (from
+  /// `extraNutrients100['alcohol']`, the budget adapter's canonical
+  /// slot — same source as the trends stack). Null = unknown, the
+  /// segment is omitted, never drawn as zero.
+  final double? alcoholG;
   final String proteinLabel;
   final String carbsLabel;
   final String fiberLabel;
   final String fatLabel;
+  final String alcoholLabel;
 
   const MealEnergyRing({
     super.key,
@@ -37,10 +46,12 @@ class MealEnergyRing extends StatelessWidget {
     required this.carbsG,
     required this.fiberG,
     required this.fatG,
+    required this.alcoholG,
     required this.proteinLabel,
     required this.carbsLabel,
     required this.fiberLabel,
     required this.fatLabel,
+    required this.alcoholLabel,
   });
 
   @override
@@ -56,6 +67,7 @@ class MealEnergyRing extends StatelessWidget {
       (carbsLabel, netCarbsG, 4, MacroColors.carbs(brightness)),
       (fiberLabel, fiberG, 2, MacroColors.fibre(brightness)),
       (fatLabel, fatG, 9, MacroColors.fat(brightness)),
+      (alcoholLabel, alcoholG, 7, MacroColors.alcohol(brightness)),
     ];
     final totalEnergy = segments.fold<double>(
       0,
@@ -100,40 +112,45 @@ class MealEnergyRing extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Alcohol is an optional extra most foods do not carry:
+            // unknown alcohol gets no legend row at all (unlike the
+            // four macros, whose missing placeholder is deliberate),
+            // so ordinary foods do not gain a permanent "酒精 —".
             for (final s in segments)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        // Same glass read as the ring segment.
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color.lerp(s.$4, Colors.white, 0.38)!,
-                            s.$4,
-                            Color.lerp(s.$4, Colors.black, 0.14)!,
-                          ],
-                          stops: const [0, 0.5, 1],
+              if (!(s.$1 == alcoholLabel && alcoholG == null))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          // Same glass read as the ring segment.
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color.lerp(s.$4, Colors.white, 0.38)!,
+                              s.$4,
+                              Color.lerp(s.$4, Colors.black, 0.14)!,
+                            ],
+                            stops: const [0, 0.5, 1],
+                          ),
+                          shape: BoxShape.circle,
                         ),
-                        shape: BoxShape.circle,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      s.$2 == null
-                          ? '${s.$1} $missingNutrientPlaceholder'
-                          : '${s.$1} ${s.$2!.roundToPrecision(1)} g'
-                                ' · ${(s.$2! * s.$3 / totalEnergy * 100).round()}%',
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(
+                        s.$2 == null
+                            ? '${s.$1} $missingNutrientPlaceholder'
+                            : '${s.$1} ${s.$2!.roundToPrecision(1)} g'
+                                  ' · ${(s.$2! * s.$3 / totalEnergy * 100).round()}%',
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             Text(
               '纤维按 2 kcal/g',
               style: Theme.of(

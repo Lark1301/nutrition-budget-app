@@ -202,7 +202,7 @@ class SZh extends S {
   String get alphaVersionName => '[Alpha]';
 
   @override
-  String get appDescription => 'OpenNutriTracker是一款免费开源的卡路里和营养追踪应用，尊重您的隐私。';
+  String get appDescription => 'NutriTier是一款免费开源的卡路里和营养追踪应用，尊重您的隐私。';
 
   @override
   String get appLicenseLabel => 'GPL-3.0 许可证';
@@ -624,7 +624,7 @@ class SZh extends S {
 
   @override
   String get disclaimerText =>
-      'OpenNutriTracker不是医疗应用程序。提供的所有数据均未经验证，应谨慎使用。请保持健康的生活方式，如有任何问题请咨询专业人士。不建议在患病、怀孕或哺乳期使用。每一项计算所依据的同行评审来源，请点击「首页」或「个人资料」页面的信息图标查看。';
+      'NutriTier不是医疗应用程序。提供的所有数据均未经验证，应谨慎使用。请保持健康的生活方式，如有任何问题请咨询专业人士。不建议在患病、怀孕或哺乳期使用。每一项计算所依据的同行评审来源，请点击「首页」或「个人资料」页面的信息图标查看。';
 
   @override
   String get downloadSampleCsvAction => '示例餐食 (csv)';
@@ -711,7 +711,7 @@ class SZh extends S {
 
   @override
   String get exportImportErrorUnreadableLabel =>
-      '无法读取所选文件。请选择 OpenNutriTracker 导出的 .zip 备份文件。';
+      '无法读取所选文件。请选择 NutriTier 导出的 .zip 备份文件。';
 
   @override
   String get exportImportErrorWriteFailedLabel => '无法将文件保存到所选位置。请尝试其他文件夹。';
@@ -826,7 +826,7 @@ class SZh extends S {
 
   @override
   String get trendsEnergyCompositionNote =>
-      '按克换算：蛋白/碳水 4、脂肪 9、酒精 7 kcal/g，与记录总能量可有差。空缺为无记录日，不按 0 摄入计。';
+      '按克换算：蛋白/净碳水 4、纤维 2、脂肪 9、酒精 7 kcal/g，与记录总能量可有差。空缺为无记录日，不按 0 摄入计。';
 
   @override
   String get trendsDaysOnTrack => '本周达标天数';
@@ -1239,7 +1239,7 @@ class SZh extends S {
   String get notificationsDailyReminderChannelDescription => '每日记录餐食的提醒';
 
   @override
-  String get notificationsDailyReminderTitle => 'OpenNutriTracker';
+  String get notificationsDailyReminderTitle => 'NutriTier';
 
   @override
   String get notificationsPermissionDeniedSnack => '通知权限被拒绝。';
@@ -2879,7 +2879,7 @@ class SZh extends S {
 
   @override
   String get sourcesNonBinaryDescription =>
-      '能量消耗的研究历史上一直只采用二元性别分类，因此目前并不存在一条经过验证的、适用于非二元性别人士的 TDEE 公式。OpenNutriTracker 因此在 设置 → 计算 中提供平均参考、雌激素型参考、睾酮型参考三种选项供你选择。如果精确数值对你确实重要，请咨询了解你激素状况的临床医师。';
+      '能量消耗的研究历史上一直只采用二元性别分类，因此目前并不存在一条经过验证的、适用于非二元性别人士的 TDEE 公式。NutriTier 因此在 设置 → 计算 中提供平均参考、雌激素型参考、睾酮型参考三种选项供你选择。如果精确数值对你确实重要，请咨询了解你激素状况的临床医师。';
 
   @override
   String get sourcesNutrientReferenceTitle => '营养参考摄入量';
@@ -2896,7 +2896,7 @@ class SZh extends S {
 
   @override
   String get sourcesScreenIntro =>
-      'OpenNutriTracker 的每一项计算都采用成熟的、经同行评审的方法。以下引用直接链接到原始文献，你可以自行核对其中的每一个数值。';
+      'NutriTier 的每一项计算都采用成熟的、经同行评审的方法。以下引用直接链接到原始文献，你可以自行核对其中的每一个数值。';
 
   @override
   String get sugarLabel => '糖';
@@ -3339,7 +3339,7 @@ class SZh extends S {
 
   @override
   String get aiAssistDisclosureCommon =>
-      '您的日记和您的个人资料永远不会被发送。营养数值始终来自食物数据库，而非模型。密钥仅存储在本设备上：OpenNutriTracker 永远看不到它，也不会为其使用付费。';
+      '您的日记和您的个人资料永远不会被发送。营养数值始终来自食物数据库，而非模型。密钥仅存储在本设备上：NutriTier 永远看不到它，也不会为其使用付费。';
 
   @override
   String get aiAssistDisclosureAnthropic =>
@@ -3528,7 +3528,7 @@ class SZh extends S {
 
   @override
   String get bulkAddPhotoDisclosureCommon =>
-      'OpenNutriTracker 不会自行保留副本，该照片也绝不会出现在您的导出中。';
+      'NutriTier 不会自行保留副本，该照片也绝不会出现在您的导出中。';
 
   @override
   String get bulkAddPhotoDisclosureAnthropic => '该照片将发送给 Anthropic，以识别其中的食物。';
@@ -3670,7 +3670,7 @@ class SZh extends S {
 
   @override
   String healthSyncPermissionDeniedLabel(String platform) {
-    return '未获得$platform的访问权限。请允许 OpenNutriTracker 读取锻炼数据后再导入。';
+    return '未获得$platform的访问权限。请允许 NutriTier 读取锻炼数据后再导入。';
   }
 
   @override
@@ -3680,12 +3680,12 @@ class SZh extends S {
 
   @override
   String healthSyncDisclosureBody(String platform) {
-    return 'OpenNutriTracker 将从 $platform 读取你已完成的运动记录——类型、发生时间、持续时长以及记录的能量消耗。\n\n运动记录会作为活动写入你的日记，你可以编辑或删除；记录的能量会按你设定的比例提高当天的卡路里目标。';
+    return 'NutriTier 将从 $platform 读取你已完成的运动记录——类型、发生时间、持续时长以及记录的能量消耗。\n\n运动记录会作为活动写入你的日记，你可以编辑或删除；记录的能量会按你设定的比例提高当天的卡路里目标。';
   }
 
   @override
   String healthSyncDisclosureBodyFatAddendum(String platform) {
-    return 'OpenNutriTracker 还会读取 $platform 中最新的体脂率。体脂率用于为你建议这个比例。';
+    return 'NutriTier 还会读取 $platform 中最新的体脂率。体脂率用于为你建议这个比例。';
   }
 
   @override
@@ -3708,102 +3708,94 @@ class SZh extends S {
       '导入的锻炼计入的热量少于设备报告的数值。人体会在一天中的其余时间少消耗热量来补偿运动，平均约为 28%，体脂率越高补偿越多。建议值来自该研究，你可以在设置 → 健康同步中修改。热量数值由记录该锻炼的应用或设备提供，并非由应用内的 MET 公式计算。';
 
   @override
-  String get settingsSupportLabel => 'Support OpenNutriTracker';
+  String get settingsSupportLabel => '支持 NutriTier';
 
   @override
-  String get settingsSupportSubtitle => 'Tip, translate, code, rate';
+  String get settingsSupportSubtitle => '打赏、翻译、写代码、评分';
 
   @override
-  String get supportHeader =>
-      'OpenNutriTracker is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.';
+  String get supportHeader => 'NutriTier 免费、无广告、开源，由志愿者开发。如果它帮到了你，这里有几种回馈它的方式。';
 
   @override
-  String get supportGroupSpreadWord => 'Spread the word';
+  String get supportGroupSpreadWord => '帮忙宣传';
 
   @override
-  String get supportGroupSkills => 'Give your skills';
+  String get supportGroupSkills => '贡献技能';
 
   @override
-  String get supportGroupMoney => 'Give money';
+  String get supportGroupMoney => '出钱支持';
 
   @override
-  String get supportRateTitle => 'Rate the app';
+  String get supportRateTitle => '给应用评分';
 
   @override
-  String get supportRateSubtitle =>
-      'A rating helps others find OpenNutriTracker.';
+  String get supportRateSubtitle => '一个评分能帮更多人找到 NutriTier。';
 
   @override
-  String get supportShareTitle => 'Share with a friend';
+  String get supportShareTitle => '分享给朋友';
 
   @override
-  String get supportShareSubtitle => 'Send a link through any app.';
+  String get supportShareSubtitle => '用任意应用发送链接。';
 
   @override
-  String get supportStarTitle => 'Star on GitHub';
+  String get supportStarTitle => '在 GitHub 点星';
 
   @override
-  String get supportStarSubtitle =>
-      'Show the project some love where developers look.';
+  String get supportStarSubtitle => '在开发者常看的地方给项目一点支持。';
 
   @override
-  String get supportTranslateTitle => 'Help translate';
+  String get supportTranslateTitle => '帮忙翻译';
 
   @override
-  String get supportTranslateSubtitle =>
-      'Translate in your browser on Weblate. No coding needed.';
+  String get supportTranslateSubtitle => '在浏览器里用 Weblate 翻译，不需要写代码。';
 
   @override
-  String get supportReportTitle => 'Report a bug or idea';
+  String get supportReportTitle => '报告问题或想法';
 
   @override
-  String get supportReportSubtitle =>
-      'Open an issue on GitHub. Others can see and vote on it.';
+  String get supportReportSubtitle => '在 GitHub 开一个 issue，其他人可以查看和投票。';
 
   @override
-  String get supportCodeTitle => 'Contribute code';
+  String get supportCodeTitle => '贡献代码';
 
   @override
-  String get supportCodeSubtitle =>
-      'Flutter and Dart. Start with the contributing guide.';
+  String get supportCodeSubtitle => 'Flutter 和 Dart。先看贡献指南。';
 
   @override
-  String get supportTipTitle => 'Leave a tip';
+  String get supportTipTitle => '打赏一下';
 
   @override
-  String get supportTipSubtitle =>
-      'A one-time tip through the store. Unlocks nothing — it just helps.';
+  String get supportTipSubtitle => '通过商店一次性打赏。不解锁任何功能，只是帮忙。';
 
   @override
-  String get supportTipSmall => 'Small tip';
+  String get supportTipSmall => '小额打赏';
 
   @override
-  String get supportTipMedium => 'Medium tip';
+  String get supportTipMedium => '中额打赏';
 
   @override
-  String get supportTipLarge => 'Large tip';
+  String get supportTipLarge => '大额打赏';
 
   @override
-  String get supportTipThanksTitle => 'Thank you!';
+  String get supportTipThanksTitle => '谢谢！';
 
   @override
   String supportTipThanksBody(String tipName, String price) {
-    return 'Your $tipName ($price) helps keep OpenNutriTracker free.';
+    return '你的$tipName（$price）让 NutriTier 继续免费。';
   }
 
   @override
-  String get supportTipLeft => 'You left a tip — thank you!';
+  String get supportTipLeft => '你已经打赏过——谢谢！';
 
   @override
   String get supportTipLoadFailed =>
-      'Couldn\'t load tips. Tips work in the App Store and Google Play versions of the app.';
+      '无法加载打赏。打赏仅在 App Store 和 Google Play 版本可用。';
 
   @override
-  String get supportTipPending =>
-      'Your tip is waiting for the payment to go through.';
+  String get supportTipPending => '你的打赏正在等待付款完成。';
 
   @override
-  String get supportTipFailed => 'The tip didn\'t go through.';
+  String get supportTipFailed => '打赏没有完成。';
 
   @override
   String supportShareLinks(String appStoreUrl, String playStoreUrl) {

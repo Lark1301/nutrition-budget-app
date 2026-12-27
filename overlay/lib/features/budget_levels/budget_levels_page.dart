@@ -199,6 +199,8 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
               );
             },
           ),
+          const BudgetHowToGuide(),
+          const SizedBox(height: Dimens.spacing8),
           if (_loadFailed)
             Padding(
               padding: const EdgeInsets.only(bottom: Dimens.spacing8),
@@ -224,6 +226,116 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
             ),
           BudgetLevelPanel(intakes: intakes, selectedDay: _day),
         ],
+      ),
+    );
+  }
+}
+
+/// Plain-language how-to for the 1–7 budget table (build12): the
+/// lexicographic level-by-level veto, explained for a first-time
+/// reader. Collapsed by default (one title row at the top of the
+/// page): this is a daily-use list, and an always-expanded guide
+/// would push the table itself down on every visit; the title row
+/// stays visible as the entry point, one tap to read.
+class BudgetHowToGuide extends StatelessWidget {
+  const BudgetHowToGuide({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context);
+    final traditional =
+        locale.languageCode == 'zh' &&
+        (locale.scriptCode == 'Hant' ||
+            const {'TW', 'HK', 'MO'}.contains(locale.countryCode));
+    final text = Theme.of(context).textTheme;
+    // Finalised wording (GY 2026-12-27): 未超线/已超线/边界 lines are
+    // verbatim; the level-by-level explanation frames them.
+    final (title, lines) = switch (locale.languageCode) {
+      'zh' when traditional => (
+        '怎麼用這張表？逐級看，先過前面的關',
+        const [
+          '拿到一樣食物，從第1級往下逐級看：前一級沒過關，就先換食物，不用看後面。越靠前的級越重要，這叫逐級否決。',
+          '第1級看污染物、第2級看營養素上限，往下每一級同理。',
+          '「超線」看的是累計，不是單樣食物：本日／本週吃到現在加起來超過上限，才算超。',
+          '未超線：會讓這項攝入明顯增加的食物，先避開。',
+          '已超線：本日／本週內，含這項的食物都避開。',
+          '邊界：缺數據標「含量未知」，不給全綠承諾；未超但近線、一份就會超的也避開。',
+          '一直看到第7級：前面都過關，最後才補能量缺口，補的時候也不能碰前面任何一級的線。',
+        ],
+      ),
+      'zh' => (
+        '怎么用这张表？逐级看，先过前面的关',
+        const [
+          '拿到一样食物，从第1级往下逐级看：前一级没过关，就先换食物，不用看后面。越靠前的级越重要，这叫逐级否决。',
+          '第1级看污染物、第2级看营养素上限，往下每一级同理。',
+          '「超线」看的是累计，不是单样食物：本日／本周吃到现在加起来超过上限，才算超。',
+          '未超线：会让这项摄入明显增加的食物，先避开。',
+          '已超线：本日／本周内，含这项的食物都避开。',
+          '边界：缺数据标「含量未知」，不给全绿承诺；未超但近线、一份就会超的也避开。',
+          '一直看到第7级：前面都过关，最后才补能量缺口，补的时候也不能碰前面任何一级的线。',
+        ],
+      ),
+      'es' => (
+        'Cómo usar esta tabla: nivel a nivel, primero los anteriores',
+        const [
+          'Toma un alimento y revísalo nivel a nivel, desde el nivel 1: si un nivel anterior no pasa, cambia el alimento primero. Los niveles anteriores mandan (veto nivel a nivel).',
+          'El nivel 1 mira contaminantes, el 2 los límites superiores de nutrientes, y así en cada nivel.',
+          '«Pasarse» es el total acumulado, no un solo alimento: lo comido hoy / esta semana sumado contra el límite.',
+          'Sin pasarse: evita primero los alimentos que aumentarían mucho esta ingesta.',
+          'Ya pasado: hoy / esta semana, evita todo alimento que contenga esto.',
+          'Límites del dato: sin datos se marca «contenido desconocido», sin promesa de verde total; si estás cerca y una ración te pasaría, evítala también.',
+          'Hasta el nivel 7: solo cuando todo lo anterior pasa rellenas la energía que falta, sin cruzar ninguna línea anterior.',
+        ],
+      ),
+      _ => (
+        'How to use this table: level by level, earlier first',
+        const [
+          'Take a food and check it level by level, from level 1 down: if an earlier level fails, swap the food first. Earlier levels outrank later ones (a level-by-level veto).',
+          'Level 1 is pollutants, level 2 nutrient upper limits, and so on down the levels.',
+          '"Over the line" means the cumulative total, not one food: what you have eaten today / this week added up against the limit.',
+          'Not over yet: first avoid foods that would raise this intake a lot.',
+          'Already over: for the rest of today / this week, avoid every food containing it.',
+          'Edges: missing data is marked "content unknown" — no all-green promise; if you are close and one serving would cross the line, avoid that too.',
+          'Down to level 7: only when every level above passes do you fill the remaining energy gap, without crossing any earlier line.',
+        ],
+      ),
+    };
+    return Semantics(
+      identifier: 'budget-how-to-guide',
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            shape: const Border(),
+            collapsedShape: const Border(),
+            initiallyExpanded: false,
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: Dimens.spacing16,
+            ),
+            leading: const Icon(Icons.menu_book_rounded),
+            title: Text(
+              title,
+              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(
+              Dimens.spacing16,
+              0,
+              Dimens.spacing16,
+              Dimens.spacing16,
+            ),
+            children: [
+              for (final line in lines)
+                Padding(
+                  padding: const EdgeInsets.only(top: Dimens.spacing8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(line, style: text.bodyMedium),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 /// Cross-route request to switch the MainScreen bottom tab
 /// (BUILD 20261226-11): after adding food the flow pops back to the
 /// main route, which keeps whatever tab it was left on — adding
-/// from the budget （七级/预算） page via the centre FAB therefore
+/// from the budget （守线） page via the centre FAB therefore
 /// landed back on the budget page instead of the diary where the
 /// entry now sits. Add flows set [request] to [diaryTabIndex]
 /// before popping; MainScreen listens and switches.

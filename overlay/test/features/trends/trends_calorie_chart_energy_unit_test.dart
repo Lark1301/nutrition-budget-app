@@ -84,6 +84,7 @@ TrendsLoaded _loadedToday() {
         carbsKcal: _carbsKcal,
         fatKcal: _fatKcal,
         alcoholKcal: 0.0,
+        fibreKcal: 0.0,
       ),
     },
   );

@@ -74,14 +74,14 @@ List<BubbleGuideStep> bubbleGuideSteps() => [
   ),
   BubbleGuideStep(
     anchor: BubbleGuideAnchors.levelsNav,
-    titleZh: '看预算条',
+    titleZh: '看守线条',
     bodyZh:
-        '点底部「预算」看 1–7 级营养预算：实测与估算分开显示，'
+        '点底部「守线」看累计摄入的七级把关：实测与估算分开显示，'
         '点任意一行可看来源和计算说明。',
-    titleEn: 'Budget bars',
+    titleEn: 'Limits bars',
     bodyEn:
-        'Tap Budget in the bottom bar for the level 1–7 nutrient '
-        'budget. Measured and estimated amounts are shown separately; '
+        'Tap Limits in the bottom bar for the 7 priority tiers of '
+        'cumulative intake. Measured and estimated amounts are shown separately; '
         'tap a row for its source and calculation notes.',
   ),
   BubbleGuideStep(

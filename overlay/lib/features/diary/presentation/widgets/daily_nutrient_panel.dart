@@ -494,7 +494,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                   Text(
                     '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计'
                     '（估算哑光斜纹段，判定只看实测）；柱色为营养素身份色，'
-                    '超标看数字颜色；点行名/柱看食物贡献；分级判定见下方1到7级预算。',
+                    '超标看数字颜色；点行名/柱看食物贡献；分级判定见下方1到7级守线。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   // Per-row RepaintBoundary + stable key: one row's

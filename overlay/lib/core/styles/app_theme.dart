@@ -6,11 +6,31 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 /// Friendly, highly readable type. Nunito carries everything — rounded enough to
 /// feel warm, calm enough to stay legible in dense lists. Heavy weights give the
 /// hero numbers presence without needing a separate display face.
+/// CJK fallback chain for every text style (BUILD-12 batch C).
+/// Nunito carries no CJK glyphs at all (938 codepoints, Latin
+/// only — verified against the bundled TTF cmap), so every
+/// Chinese character already renders through system fallback;
+/// without an explicit chain the weekly panel's rarer pollutant
+/// names （甲基汞/镉/无机砷/丙烯酰胺/多环芳烃） could land on a
+/// fallback subset missing those glyphs and show tofu boxes.
+/// Naming the platform CJK families makes the engine pick a
+/// full-coverage CJK font first: PingFang (iOS/macOS), Noto Sans
+/// CJK / Noto Sans SC (Android/web), Microsoft YaHei (Windows).
+const List<String> appFontFamilyFallback = [
+  'PingFang SC',
+  'PingFang TC',
+  'Noto Sans CJK SC',
+  'Noto Sans SC',
+  'Microsoft YaHei',
+  'sans-serif',
+];
+
 TextTheme appTextTheme(AppPalette p) {
   const f = 'Nunito';
   TextStyle s(double size, FontWeight w, {double spacing = 0, Color? color}) =>
       TextStyle(
         fontFamily: f,
+        fontFamilyFallback: appFontFamilyFallback,
         fontSize: size,
         fontWeight: w,
         letterSpacing: spacing,

@@ -231,7 +231,7 @@ class SCs extends S {
 
   @override
   String get appDescription =>
-      'OpenNutriTracker je volně šiřitelný open-source tracker kalorického příjmu a nutričních hodnot, který respektuje Vaše soukromí.';
+      'NutriTier je volně šiřitelný open-source tracker kalorického příjmu a nutričních hodnot, který respektuje Vaše soukromí.';
 
   @override
   String get appLicenseLabel => 'Licence GPL-3.0';
@@ -670,7 +670,7 @@ class SCs extends S {
 
   @override
   String get disclaimerText =>
-      'OpenNutriTracker není aplikace pro lékařské účely. Doporučené hodnoty nejsou validovány a měly by být použity opatrně za použití selského rozumu. Dodržujte prosím obecné zásady zdravého životního stylu a kontaktujte lékaře v případě zdravotních problémů. Používání aplikace se nedoporučuje během nemoci, těhotenství či kojení. Recenzované zdroje ke každému výpočtu najdete přes ikonu informací na obrazovce Domů nebo Profil.';
+      'NutriTier není aplikace pro lékařské účely. Doporučené hodnoty nejsou validovány a měly by být použity opatrně za použití selského rozumu. Dodržujte prosím obecné zásady zdravého životního stylu a kontaktujte lékaře v případě zdravotních problémů. Používání aplikace se nedoporučuje během nemoci, těhotenství či kojení. Recenzované zdroje ke každému výpočtu najdete přes ikonu informací na obrazovce Domů nebo Profil.';
 
   @override
   String get downloadSampleCsvAction => 'Vzorová jídla (csv)';
@@ -759,7 +759,7 @@ class SCs extends S {
 
   @override
   String get exportImportErrorUnreadableLabel =>
-      'Vybraný soubor se nepodařilo přečíst. Vyberte zálohu .zip, kterou OpenNutriTracker exportoval.';
+      'Vybraný soubor se nepodařilo přečíst. Vyberte zálohu .zip, kterou NutriTier exportoval.';
 
   @override
   String get exportImportErrorWriteFailedLabel =>
@@ -878,7 +878,7 @@ class SCs extends S {
 
   @override
   String get trendsEnergyCompositionNote =>
-      'Converted from grams: protein/carbs 4, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.';
+      'Converted from grams: protein/net carbs 4, fiber 2, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.';
 
   @override
   String get trendsDaysOnTrack => 'dní v cíli tento týden';
@@ -1302,7 +1302,7 @@ class SCs extends S {
       'Denní připomenutí k zaznamenání jídel';
 
   @override
-  String get notificationsDailyReminderTitle => 'OpenNutriTracker';
+  String get notificationsDailyReminderTitle => 'NutriTier';
 
   @override
   String get notificationsPermissionDeniedSnack =>
@@ -3009,7 +3009,7 @@ class SCs extends S {
 
   @override
   String get sourcesNonBinaryDescription =>
-      'Výzkum energetického výdeje historicky používal pouze binární pohlavní kategorie, takže pro non-binární osoby neexistuje jediný validovaný vzorec TDEE. OpenNutriTracker proto v Nastavení → Výpočty nabízí volbu mezi zprůměrovanou referencí, estrogen-typickou referencí a testosteron-typickou referencí. Pokud na přesné hodnotě skutečně záleží, prosím poraď se s lékařem, který zná tvůj hormonální stav.';
+      'Výzkum energetického výdeje historicky používal pouze binární pohlavní kategorie, takže pro non-binární osoby neexistuje jediný validovaný vzorec TDEE. NutriTier proto v Nastavení → Výpočty nabízí volbu mezi zprůměrovanou referencí, estrogen-typickou referencí a testosteron-typickou referencí. Pokud na přesné hodnotě skutečně záleží, prosím poraď se s lékařem, který zná tvůj hormonální stav.';
 
   @override
   String get sourcesNutrientReferenceTitle => 'Referenční příjem živin';
@@ -3026,7 +3026,7 @@ class SCs extends S {
 
   @override
   String get sourcesScreenIntro =>
-      'OpenNutriTracker používá pro každý zobrazený výpočet zavedené, recenzované metody. Následující odkazy vedou na původní zdroje, takže si můžeš každé číslo sám ověřit.';
+      'NutriTier používá pro každý zobrazený výpočet zavedené, recenzované metody. Následující odkazy vedou na původní zdroje, takže si můžeš každé číslo sám ověřit.';
 
   @override
   String get sugarLabel => 'cukry';
@@ -3472,7 +3472,7 @@ class SCs extends S {
 
   @override
   String get aiAssistDisclosureCommon =>
-      'Váš deník ani váš profil se nikdy neodesílají. Výživové hodnoty vždy pocházejí z databází potravin, nikdy od modelu. Klíč je uložen pouze v tomto zařízení: OpenNutriTracker jej nikdy nevidí a neplatí za jeho použití.';
+      'Váš deník ani váš profil se nikdy neodesílají. Výživové hodnoty vždy pocházejí z databází potravin, nikdy od modelu. Klíč je uložen pouze v tomto zařízení: NutriTier jej nikdy nevidí a neplatí za jeho použití.';
 
   @override
   String get aiAssistDisclosureAnthropic =>
@@ -3674,7 +3674,7 @@ class SCs extends S {
 
   @override
   String get bulkAddPhotoDisclosureCommon =>
-      'OpenNutriTracker si neponechává vlastní kopii a fotka se nikdy nedostane do vašich exportů.';
+      'NutriTier si neponechává vlastní kopii a fotka se nikdy nedostane do vašich exportů.';
 
   @override
   String get bulkAddPhotoDisclosureAnthropic =>
@@ -3829,7 +3829,7 @@ class SCs extends S {
 
   @override
   String healthSyncPermissionDeniedLabel(String platform) {
-    return 'Přístup k $platform nebyl udělen. Povol aplikaci OpenNutriTracker číst tréninky, aby je mohla importovat.';
+    return 'Přístup k $platform nebyl udělen. Povol aplikaci NutriTier číst tréninky, aby je mohla importovat.';
   }
 
   @override
@@ -3839,12 +3839,12 @@ class SCs extends S {
 
   @override
   String healthSyncDisclosureBody(String platform) {
-    return 'OpenNutriTracker načte tvoje dokončené tréninky z $platform — jejich typ, kdy proběhly, jak dlouho trvaly a energii, kterou uvádějí.\n\nTréninky se do deníku ukládají jako aktivity, které můžeš upravit nebo smazat; uvedená energie zvýší kalorický cíl daného dne o podíl, který si zvolíš.';
+    return 'NutriTier načte tvoje dokončené tréninky z $platform — jejich typ, kdy proběhly, jak dlouho trvaly a energii, kterou uvádějí.\n\nTréninky se do deníku ukládají jako aktivity, které můžeš upravit nebo smazat; uvedená energie zvýší kalorický cíl daného dne o podíl, který si zvolíš.';
   }
 
   @override
   String healthSyncDisclosureBodyFatAddendum(String platform) {
-    return 'OpenNutriTracker také načte naposledy uložený podíl tělesného tuku z $platform. Údaj o tělesném tuku slouží k návrhu tohoto podílu.';
+    return 'NutriTier také načte naposledy uložený podíl tělesného tuku z $platform. Údaj o tělesném tuku slouží k návrhu tohoto podílu.';
   }
 
   @override
@@ -3867,14 +3867,14 @@ class SCs extends S {
       'Importované tréninky se započítávají s nižší energií, než jakou hlásí zařízení. Lidé cvičení kompenzují tím, že po zbytek dne spálí méně kalorií – v průměru asi 28 %, při vyšším podílu tělesného tuku více. Doporučená hodnota vychází z tohoto výzkumu a lze ji změnit v Nastavení → Synchronizace zdravotních dat. Samotnou energii hlásí aplikace nebo zařízení, které trénink zaznamenalo; nepočítá se vzorcem MET v aplikaci.';
 
   @override
-  String get settingsSupportLabel => 'Support OpenNutriTracker';
+  String get settingsSupportLabel => 'Support NutriTier';
 
   @override
   String get settingsSupportSubtitle => 'Tip, translate, code, rate';
 
   @override
   String get supportHeader =>
-      'OpenNutriTracker is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.';
+      'NutriTier is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.';
 
   @override
   String get supportGroupSpreadWord => 'Spread the word';
@@ -3889,8 +3889,7 @@ class SCs extends S {
   String get supportRateTitle => 'Rate the app';
 
   @override
-  String get supportRateSubtitle =>
-      'A rating helps others find OpenNutriTracker.';
+  String get supportRateSubtitle => 'A rating helps others find NutriTier.';
 
   @override
   String get supportShareTitle => 'Share with a friend';
@@ -3947,7 +3946,7 @@ class SCs extends S {
 
   @override
   String supportTipThanksBody(String tipName, String price) {
-    return 'Your $tipName ($price) helps keep OpenNutriTracker free.';
+    return 'Your $tipName ($price) helps keep NutriTier free.';
   }
 
   @override

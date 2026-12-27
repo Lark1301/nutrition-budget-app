@@ -1,4 +1,4 @@
-/// Which day the budget （七级/预算） page shows
+/// Which day the budget （守线） page shows
 /// (BUILD 20261226-11): it used to pin itself to the logical today
 /// while the diary calendar could be sitting on another day, so
 /// picking the 25th in the diary and switching tabs still showed

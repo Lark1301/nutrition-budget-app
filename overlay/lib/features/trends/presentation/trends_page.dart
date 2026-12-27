@@ -306,9 +306,10 @@ class _WeekDeltaChip extends StatelessWidget {
   }
 }
 
-/// Daily energy composition as stacked bars (GY 2026-12-25):
-/// protein / carbs / fat / alcohol kcal per day, converted from
-/// grams at 4/4/9/7 kcal/g (see [dailyEnergyComposition]). Days
+/// Daily energy composition as stacked bars (GY 2026-12-25;
+/// fibre segment BUILD-12): protein / net carbs / fat / alcohol /
+/// fibre kcal per day, converted from grams at 4/4/9/7/2 kcal/g
+/// (see [dailyEnergyComposition]). Days
 /// with no record are gaps — never zero-filled bars. Display only:
 /// no expenditure/net figures, and streak / daily-average cards do
 /// not read this data. Windows longer than 90 days show the most
@@ -325,12 +326,14 @@ class _EnergyCompositionCard extends StatelessWidget {
     required this.palette,
   });
 
-  // Macro + alcohol colours come from MacroColors, the single
-  // definition (five-colour set, GY 2026-12-26 21:52): protein
-  // #1F8FCE, carbs #AA6B14, fat #F24157, alcohol #A648F1, same
-  // hex light/dark. Adjacent stack segments are separated by a
-  // 2px background gap (below) and the legend above carries the
-  // text labels, so neighbours never rely on colour alone.
+  // Macro colours come from MacroColors, the single definition
+  // (five-colour set, GY 2026-12-26 21:52): protein #1F8FCE,
+  // carbs #AA6B14, fat #F24157, alcohol #A648F1, fibre #3F8B5A,
+  // same hex light/dark. Segment order is the existing stack
+  // order with fibre appended last (BUILD-12). Adjacent stack
+  // segments are separated by a 2px background gap (below) and
+  // the legend above carries the text labels, so neighbours
+  // never rely on colour alone.
 
   @override
   Widget build(BuildContext context) {
@@ -355,6 +358,7 @@ class _EnergyCompositionCard extends StatelessWidget {
         MacroColors.alcohol(brightness),
         (c) => conv(c.alcoholKcal),
       ),
+      (s.fiberLabel, MacroColors.fibre(brightness), (c) => conv(c.fibreKcal)),
     ];
     // Dashed average-goal reference, carried over from the old
     // calories line card (GY 2026-12-26: stacked bars replace the
@@ -371,7 +375,7 @@ class _EnergyCompositionCard extends StatelessWidget {
         today.subtract(Duration(days: shownDays - 1 - i)),
     ];
     double totalOf(DailyEnergyComposition c) =>
-        c.proteinKcal + c.carbsKcal + c.fatKcal + c.alcoholKcal;
+        c.proteinKcal + c.carbsKcal + c.fatKcal + c.alcoholKcal + c.fibreKcal;
     final maxTotal = days.fold<double>(0, (m, d) {
       final c = compositionByDay[d];
       if (c == null) return m;
