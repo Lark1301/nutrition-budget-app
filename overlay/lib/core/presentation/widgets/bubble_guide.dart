@@ -49,6 +49,8 @@ class BubbleGuideStep {
   final String bodyZh;
   final String titleEn;
   final String bodyEn;
+  final String titleEs;
+  final String bodyEs;
 
   const BubbleGuideStep({
     required this.anchor,
@@ -56,6 +58,8 @@ class BubbleGuideStep {
     required this.bodyZh,
     required this.titleEn,
     required this.bodyEn,
+    required this.titleEs,
+    required this.bodyEs,
   });
 }
 
@@ -71,6 +75,11 @@ List<BubbleGuideStep> bubbleGuideSteps() => [
         'Tap the + button, pick a meal, then search by name, scan a '
         'barcode, or paste label text. Portion references work without '
         'a scale and are labelled as estimates.',
+    titleEs: 'Añadir comida',
+    bodyEs:
+        'Toca +, elige una comida y busca por nombre, escanea un '
+        'código de barras o pega el texto de la etiqueta. Sin báscula, '
+        'usa las referencias de ración; se marcan como estimaciones.',
   ),
   BubbleGuideStep(
     anchor: BubbleGuideAnchors.levelsNav,
@@ -83,6 +92,11 @@ List<BubbleGuideStep> bubbleGuideSteps() => [
         'Tap Limits in the bottom bar for the 7 priority tiers of '
         'cumulative intake. Measured and estimated amounts are shown separately; '
         'tap a row for its source and calculation notes.',
+    titleEs: 'Barras de límites',
+    bodyEs:
+        'Toca Límites en la barra inferior para ver los 7 niveles de '
+        'prioridad de la ingesta acumulada. Medido y estimado van por '
+        'separado; toca una fila para ver su origen y el cálculo.',
   ),
   BubbleGuideStep(
     anchor: BubbleGuideAnchors.addFab,
@@ -94,6 +108,10 @@ List<BubbleGuideStep> bubbleGuideSteps() => [
     bodyEn:
         'Supplements live under + too: choose the supplement meal type. '
         'They are counted separately from food.',
+    titleEs: 'Registrar suplementos',
+    bodyEs:
+        'Los suplementos también están en +: elige el tipo suplemento. '
+        'Se cuentan por separado de la comida.',
   ),
 ];
 
@@ -152,7 +170,9 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final localeCode = Localizations.localeOf(context).languageCode;
+    final isZh = localeCode == 'zh';
+    final isEs = localeCode == 'es';
     final theme = Theme.of(context);
     final step = _steps[_step];
     final isLast = _step == _steps.length - 1;
@@ -223,7 +243,7 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
                         children: [
                           Expanded(
                             child: Text(
-                              isZh ? step.titleZh : step.titleEn,
+                              isZh ? step.titleZh : (isEs ? step.titleEs : step.titleEn),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleMedium?.copyWith(
@@ -241,7 +261,7 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        isZh ? step.bodyZh : step.bodyEn,
+                        isZh ? step.bodyZh : (isEs ? step.bodyEs : step.bodyEn),
                         style: theme.textTheme.bodyMedium,
                       ),
                       Row(
@@ -251,7 +271,7 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
                             identifier: 'bubble-guide-skip',
                             child: TextButton(
                               onPressed: widget.onDone,
-                              child: Text(isZh ? '跳过' : 'Skip'),
+                              child: Text(isZh ? '跳过' : (isEs ? 'Saltar' : 'Skip')),
                             ),
                           ),
                           Semantics(
@@ -260,8 +280,8 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
                               onPressed: _next,
                               child: Text(
                                 isLast
-                                    ? (isZh ? '开始记录' : 'Start logging')
-                                    : (isZh ? '下一步' : 'Next'),
+                                    ? (isZh ? '开始记录' : (isEs ? 'Empezar' : 'Start logging'))
+                                    : (isZh ? '下一步' : (isEs ? 'Siguiente' : 'Next')),
                               ),
                             ),
                           ),

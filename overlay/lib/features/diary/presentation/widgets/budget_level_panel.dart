@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
@@ -804,11 +805,17 @@ class _BudgetRowState extends State<_BudgetRow> {
     final measured = _showDetails ? _measured : null;
     final info = nutrientInfoFor(r.nutrientId);
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
-    final name = budgetNutrientNamesZh[r.nutrientId] ?? r.nutrientId;
+    final locale = Localizations.localeOf(context);
+    final name = budgetNutrientName(locale, r.nutrientId);
     final rawFraction = r.fractionOfUpperLimit ?? r.fractionOfLowerTarget;
-    // No-bound items (alcohol/cholesterol) still get a bar.
+    // No-bound items (alcohol/cholesterol) scale against a
+    // labelled display reference, not full width (BUILD-13).
     final fraction =
-        rawFraction ?? (r.total + (estimate?.total ?? 0) > 0 ? 1.0 : 0.0);
+        rawFraction ??
+        noBoundReferenceFraction(
+          r.nutrientId,
+          r.total + (estimate?.total ?? 0),
+        );
     final boundLabel = budgetBoundLabelZh(r);
     // Headline percentage counts measured + estimate when an estimate
     // exists; no per-row estimate label (the legend explains the
@@ -819,13 +826,7 @@ class _BudgetRowState extends State<_BudgetRow> {
         : rawFraction;
     final percentLabel = displayFraction == null
         ? null
-        : r.upperBudget == null
-        ? '达推荐量'
-        : r.lowerBudget != null && !r.pureUpperLimit
-        ? '占区间上限'
-        : r.upperStrength == BudgetStrength.official
-        ? '占上限'
-        : '占参考上限';
+        : budgetPercentLabel(locale, r);
     final percentValue = displayFraction == null
         ? null
         : '${(displayFraction * 100).toStringAsFixed(0)}%';
@@ -837,11 +838,17 @@ class _BudgetRowState extends State<_BudgetRow> {
     // measured/estimate split spelled out; judgement stays on
     // measured (明细说明 keeps the full breakdown).
     final estimateTotal = estimate?.total ?? 0;
-    final amountText = estimateTotal > 0
+    final referenceLabel = bound == null
+        ? noBoundReferenceLabelZh(r.nutrientId)
+        : null;
+    final amountTextBase = estimateTotal > 0
         ? '${budgetAmountLabelForValueZh(r.nutrientId, r.total + estimateTotal)}'
               '（实测${_fmt(r.total)}$unit+估算${_fmt(estimateTotal)}$unit）'
               '$budgetText'
         : '${budgetAmountLabelZh(r)}$budgetText';
+    final amountText = referenceLabel == null
+        ? amountTextBase
+        : '$amountTextBase（$referenceLabel）';
     final state = nutrientAlarmState(
       r,
       combinedTotal: r.total + (estimate?.total ?? 0),
@@ -881,11 +888,25 @@ class _BudgetRowState extends State<_BudgetRow> {
                   // clip the › affordance (BUILD-12 batch C).
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: Text(
-                      '$name（${budgetScopeLabelZh(r.scope)}）'
-                      '${_showContribution ? '▾' : '›'}',
-                      softWrap: true,
-                      overflow: TextOverflow.visible,
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '$name（${budgetScopeLabel(locale, r.scope)}）',
+                            softWrap: true,
+                            overflow: TextOverflow.visible,
+                          ),
+                        ),
+                        // Icon, not a text glyph: ›/▾ rendered as
+                        // tofu/mismatched glyphs in the bundled
+                        // font on first web load (BUILD-13).
+                        Icon(
+                          _showContribution
+                              ? Icons.expand_more_rounded
+                              : Icons.chevron_right_rounded,
+                          size: 18,
+                        ),
+                      ],
                     ),
                   ),
                   NutrientAmountLine(
@@ -903,7 +924,13 @@ class _BudgetRowState extends State<_BudgetRow> {
             measuredFraction: fraction,
             estimateFraction: estimate == null
                 ? 0
-                : estimate!.total / (r.upperBudget ?? r.lowerBudget ?? 1),
+                : (r.upperBudget ?? r.lowerBudget) != null
+                ? estimate!.total / (r.upperBudget ?? r.lowerBudget!)
+                : noBoundReferenceFraction(
+                    r.nutrientId,
+                    r.total + estimate!.total,
+                  ) -
+                  noBoundReferenceFraction(r.nutrientId, r.total),
             // Measured detail loads on tap only (lazy, memoised).
             onTap: () => showNutrientContributionSheet(
               context,
@@ -915,7 +942,7 @@ class _BudgetRowState extends State<_BudgetRow> {
           if (_showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,
-              scopeLabel: budgetScopeLabelZh(r.scope),
+              scopeLabel: budgetScopeLabel(locale, r.scope),
               // Lazy, memoised per detailsKey, scope-filtered.
               measured: _measured,
               estimate: estimate,

@@ -124,6 +124,7 @@ abstract class S {
     Locale('tr'),
     Locale('uk'),
     Locale('zh'),
+    Locale('zh', 'TW'),
   ];
 
   /// No description provided for @activityExample.
@@ -7130,6 +7131,18 @@ class _SDelegate extends LocalizationsDelegate<S> {
 }
 
 S lookupS(Locale locale) {
+  // Lookup logic when language+country codes are specified.
+  switch (locale.languageCode) {
+    case 'zh':
+      {
+        switch (locale.countryCode) {
+          case 'TW':
+            return SZhTw();
+        }
+        break;
+      }
+  }
+
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
     case 'ar':

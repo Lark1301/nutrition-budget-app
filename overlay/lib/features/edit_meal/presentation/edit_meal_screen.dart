@@ -1063,14 +1063,27 @@ class _EditMealScreenState extends State<EditMealScreen> {
           return;
         }
 
-        // Atwater consistency check (#213): warn if entered kcal disagrees
-        // with 4·carbs + 4·protein + 9·fat by more than 5%. Non-blocking.
+        // Atwater consistency check (#213): warn if entered kcal
+        // disagrees with the macro-implied energy by more than 5%.
+        // Non-blocking. BUILD-13: alcohol (7 kcal/g) and fibre
+        // (2 kcal/g, netted out of carbs) count — wine and
+        // high-fibre foods used to false-alarm on every save.
         if (enteredKcal != null &&
             enteredCarbs != null &&
             enteredFat != null &&
             enteredProtein != null) {
+          final enteredFibre =
+              double.tryParse(_nutrientControllers['fibre']?.text ?? '') ?? 0;
+          final enteredAlcohol =
+              double.tryParse(_nutrientControllers['alcohol']?.text ?? '') ??
+              0;
+          final netCarbs = enteredCarbs - enteredFibre;
           final expectedKcal =
-              4 * enteredCarbs + 4 * enteredProtein + 9 * enteredFat;
+              4 * (netCarbs > 0 ? netCarbs : 0) +
+              2 * enteredFibre +
+              4 * enteredProtein +
+              9 * enteredFat +
+              7 * enteredAlcohol;
           final delta = (enteredKcal - expectedKcal).abs();
           final ceiling = math.max(enteredKcal.abs(), expectedKcal.abs());
           if (ceiling > 0 && delta > 0.05 * ceiling) {

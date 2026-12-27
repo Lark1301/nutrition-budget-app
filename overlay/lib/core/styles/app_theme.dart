@@ -64,6 +64,10 @@ ThemeData buildAppTheme(AppPalette p) {
   const pill = StadiumBorder();
   return ThemeData(
     useMaterial3: true,
+    // BUILD-13: default text (no explicit style) also gets the
+    // CJK fallback chain — first web load showed tofu boxes for
+    // Chinese in unstyled Text before the subset font arrived.
+    fontFamilyFallback: appFontFamilyFallback,
     colorScheme: scheme,
     scaffoldBackgroundColor: p.canvas,
     textTheme: text,

@@ -500,7 +500,10 @@ class _EnergyCompositionCard extends StatelessWidget {
                               '$label ${valueOf(c).round()} ${EnergyDisplay.unitLabel(context)}',
                         ];
                         return BarTooltipItem(
-                          '$date · ${totalOf(c).round()} ${EnergyDisplay.unitLabel(context)}'
+                          // Total includes the alcohol segment and
+                          // follows the energy unit like the lines
+                          // below (BUILD-13).
+                          '$date · ${conv(totalOf(c)).round()} ${EnergyDisplay.unitLabel(context)}'
                           '${lines.isEmpty ? '' : '\n${lines.join('\n')}'}',
                           text.labelMedium ?? const TextStyle(),
                         );

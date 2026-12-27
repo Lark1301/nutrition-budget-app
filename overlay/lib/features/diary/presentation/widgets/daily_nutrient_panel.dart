@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/calc/dri_reference.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
@@ -543,17 +544,17 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     Set<String> renderedIds,
   ) {
     final est = computed.estimates[r.nutrientId];
-    final name = budgetNutrientNamesZh[r.nutrientId] ?? r.nutrientId;
+    final name = budgetNutrientName(Localizations.localeOf(context), r.nutrientId);
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final combined = r.total + (est?.total ?? 0);
     final bound = r.upperBudget ?? r.lowerBudget;
-    // No-bound items (alcohol/cholesterol) still get a bar: full
-    // identity bar when present, empty track when zero.
+    // No-bound items (alcohol/cholesterol) scale against a
+    // labelled display reference, not full width (BUILD-13).
     final fraction = bound == null || bound == 0
-        ? (combined > 0 ? 1.0 : 0.0)
+        ? noBoundReferenceFraction(r.nutrientId, combined)
         : combined / bound;
     final measuredFraction = bound == null || bound == 0
-        ? (r.total > 0 ? 1.0 : 0.0)
+        ? noBoundReferenceFraction(r.nutrientId, r.total)
         : r.total / bound;
     final state = nutrientAlarmState(r, combinedTotal: combined);
     String fmt(double v) =>
@@ -590,7 +591,13 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                   Row(
                     children: [
                       Flexible(child: Text(name)),
-                      Text('（各来源合计）${showContribution ? '▾' : '›'}'),
+                      const Text('（各来源合计）'),
+                      Icon(
+                        showContribution
+                            ? Icons.expand_more_rounded
+                            : Icons.chevron_right_rounded,
+                        size: 18,
+                      ),
                     ],
                   ),
                   NutrientAmountLine(

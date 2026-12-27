@@ -345,6 +345,17 @@ class MealNutrimentsEntity extends Equatable {
       niacin100: _gToMg(
         (offNutriments.niacin_100g as Object?).asDoubleOrNull(),
       ),
+      // Alcohol (BUILD-13): OFF alcohol_100g is % vol; canonical
+      // slot is g/100ml = %vol x 0.789 (ethanol density). Absent
+      // stays absent (unknown), never zero.
+      extraNutrients100: () {
+        final pctVol =
+            (offNutriments.alcohol_100g as Object?).asDoubleOrNull();
+        if (pctVol == null || !pctVol.isFinite || pctVol <= 0) {
+          return null;
+        }
+        return {'alcohol': pctVol * 0.789};
+      }(),
     );
   }
 
@@ -441,6 +452,15 @@ class MealNutrimentsEntity extends Equatable {
       vitaminB6100: fdcAmount(FDCConst.fdcVitaminB6Id),
       vitaminB12100: fdcAmount(FDCConst.fdcVitaminB12Id),
       niacin100: fdcAmount(FDCConst.fdcNiacinId),
+      // Alcohol (BUILD-13): FDC publishes ethyl alcohol in g/100g,
+      // the canonical slot directly.
+      extraNutrients100: () {
+        final alcohol = fdcAmount(FDCConst.fdcAlcoholId);
+        if (alcohol == null || !alcohol.isFinite || alcohol <= 0) {
+          return null;
+        }
+        return {'alcohol': alcohol};
+      }(),
     );
   }
 
@@ -566,7 +586,18 @@ double? atwaterEnergyRelativeError(MealNutrimentsEntity nutriments) {
   final protein = nutriments.proteins100;
   if (carbs == null && fat == null && protein == null) return null;
 
-  final computed = 4 * (carbs ?? 0) + 4 * (protein ?? 0) + 9 * (fat ?? 0);
+  // BUILD-13: alcohol (7 kcal/g) and fibre (2 kcal/g, netted out
+  // of carbs) count too — wine/beer and high-fibre foods used to
+  // read as energy-incoherent and get demoted/flagged.
+  final fibre = nutriments.fiber100 ?? 0;
+  final alcohol = nutriments.extraNutrients100?['alcohol'] ?? 0;
+  final netCarbs = (carbs ?? 0) - fibre;
+  final computed =
+      4 * (netCarbs > 0 ? netCarbs : 0) +
+      2 * fibre +
+      4 * (protein ?? 0) +
+      9 * (fat ?? 0) +
+      7 * alcohol;
   return (energy - computed).abs() / energy;
 }
 

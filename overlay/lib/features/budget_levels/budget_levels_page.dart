@@ -201,6 +201,8 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
           ),
           const BudgetHowToGuide(),
           const SizedBox(height: Dimens.spacing8),
+          const BudgetEducationGuide(),
+          const SizedBox(height: Dimens.spacing8),
           if (_loadFailed)
             Padding(
               padding: const EdgeInsets.only(bottom: Dimens.spacing8),
@@ -333,6 +335,327 @@ class BudgetHowToGuide extends StatelessWidget {
                     child: Text(line, style: text.bodyMedium),
                   ),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One-page education guide (GY core text 2026-12-27, BUILD-13):
+/// 随便吃 vs 注意吃, the foods that easily overshoot, supplement
+/// stacking, pollutant trade-offs, cheap combinations and the
+/// fridge list. Wording follows GY's text; collapsed by default
+/// like the how-to guide above it.
+class BudgetEducationGuide extends StatelessWidget {
+  const BudgetEducationGuide({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context);
+    final traditional =
+        locale.languageCode == 'zh' &&
+        (locale.scriptCode == 'Hant' ||
+            const {'TW', 'HK', 'MO'}.contains(locale.countryCode));
+    final text = Theme.of(context).textTheme;
+    final (title, sections) = switch (locale.languageCode) {
+      'zh' when traditional => (
+        '隨便吃還是注意吃？一頁看懂',
+        const [
+          (
+            '兩類營養素（長期健康成年人；有病史如腎病務必遵醫囑）',
+            [
+              '隨便吃：可以超通用膳食指南推薦標準，如維C（天然食材；補劑日攝入不要過2g）、鉀等。',
+              '注意吃：不能超。又分容易超和不容易超兩種。',
+            ],
+          ),
+          (
+            '容易超（偶爾吃，少量吃）',
+            [
+              '鈉鹽：生抽、老抽、蠔油三件套等等太多了。',
+              '添加糖：果汁、奶茶太多了。',
+              '飽和脂肪：椰子油、棕櫚油、黃油、點心……',
+              '維A：肝臟。硒：巴西堅果。碘：海帶海藻。',
+            ],
+          ),
+          (
+            '不容易超（普通食物，不考慮補劑）',
+            ['鈣、鎂、鐵、鋅、銅、磷、維E、B6、菸鹼酸、天然葉酸。'],
+          ),
+          (
+            '補劑疊加警告',
+            [
+              '普通食物不容易超，但補劑/強化食品很容易超：維D、鐵、鋅、鈣、鎂、B6、菸鹼酸、合成葉酸。',
+              '維D非常典型：天然食材幾乎不含，但補劑不起眼一兩小粒過10000IU甚至更高輕輕鬆鬆，再加添加維D的強化食品，互相疊加就很難說。類似的還有各種高鈣配方食品+補劑。',
+              '建議：核對補劑/強化食品所含營養素劑量，加權計算核對。食物端先湊，補劑只補缺口。',
+            ],
+          ),
+          (
+            '污染物取捨',
+            [
+              'Omega3是好東西、無上限、容易缺，但富含Omega3的深海魚（尤其食物鏈上游的大魚如金槍魚）汞容易富集，這是全球性無法避免的。',
+              '一般建議：一週1-2次深海魚，每次控制在100-200g。沙丁魚、青花魚汞低；大米砷高，主食輪換燕麥、麵包。',
+            ],
+          ),
+          (
+            '先管1、2級',
+            [
+              '不用把幾十項全記下來。先管1級和2級：鈉、添加糖、飽和脂肪、維A、硒——普通人最容易超的，超了也不是靠多吃別的能抵消的。',
+            ],
+          ),
+          (
+            '便宜又不捆綁的組合',
+            [
+              '雞蛋+牛奶：蛋白和B12都有，鈣也不低，價格便宜。',
+              '沙丁魚罐頭：EPA/DHA、維D、鈣一次到位，鈉要注意，選低鈉的。',
+              '冷凍蔬菜+豆類：鉀、鎂、葉酸、纖維，幾乎不帶鈉和飽和脂肪。',
+              '燕麥+酸奶：β-葡聚糖和鈣，糖自己控制。',
+              '好處理的原則：能生吃的生吃，能一鍋出的別分三鍋。堅持不下去的方案等於沒有。',
+            ],
+          ),
+          (
+            '冰箱清單（貼冰箱上就夠了）',
+            ['鹽少放，糖少喝，油換著吃，肝臟一週別超一次，巴西堅果一天別超一顆。'],
+          ),
+        ],
+      ),
+      'zh' => (
+        '随便吃还是注意吃？一页看懂',
+        const [
+          (
+            '两类营养素（长期健康成年人；有病史如肾病务必遵医嘱）',
+            [
+              '随便吃：可以超通用膳食指南推荐标准，如维C（天然食材；补剂日摄入不要过2g）、钾等。',
+              '注意吃：不能超。又分容易超和不容易超两种。',
+            ],
+          ),
+          (
+            '容易超（偶尔吃，少量吃）',
+            [
+              '钠盐：生抽、老抽、蚝油三件套等等太多了。',
+              '添加糖：果汁、奶茶太多了。',
+              '饱和脂肪：椰子油、棕榈油、黄油、点心……',
+              '维A：肝脏。硒：巴西坚果。碘：海带海藻。',
+            ],
+          ),
+          (
+            '不容易超（普通食物，不考虑补剂）',
+            ['钙、镁、铁、锌、铜、磷、维E、B6、烟酸、天然叶酸。'],
+          ),
+          (
+            '补剂叠加警告',
+            [
+              '普通食物不容易超，但补剂/强化食品很容易超：维D、铁、锌、钙、镁、B6、烟酸、合成叶酸。',
+              '维D非常典型：天然食材几乎不含，但补剂不起眼一两小粒过10000IU甚至更高轻轻松松，再加添加维D的强化食品，互相叠加就很难说。类似的还有各种高钙配方食品+补剂。',
+              '建议：核对补剂/强化食品所含营养素剂量，加权计算核对。食物端先凑，补剂只补缺口。',
+            ],
+          ),
+          (
+            '污染物取舍',
+            [
+              'Omega3是好东西、无上限、容易缺，但富含Omega3的深海鱼（尤其食物链上游的大鱼如金枪鱼）汞容易富集，这是全球性无法避免的。',
+              '一般建议：一周1-2次深海鱼，每次控制在100-200g。沙丁鱼、青花鱼汞低；大米砷高，主食轮换燕麦、面包。',
+            ],
+          ),
+          (
+            '先管1、2级',
+            [
+              '不用把几十项全记下来。先管1级和2级：钠、添加糖、饱和脂肪、维A、硒——普通人最容易超的，超了也不是靠多吃别的能抵消的。',
+            ],
+          ),
+          (
+            '便宜又不捆绑的组合',
+            [
+              '鸡蛋+牛奶：蛋白和B12都有，钙也不低，价格便宜。',
+              '沙丁鱼罐头：EPA/DHA、维D、钙一次到位，钠要注意，选低钠的。',
+              '冷冻蔬菜+豆类：钾、镁、叶酸、纤维，几乎不带钠和饱和脂肪。',
+              '燕麦+酸奶：β-葡聚糖和钙，糖自己控制。',
+              '好处理的原则：能生吃的生吃，能一锅出的别分三锅。坚持不下去的方案等于没有。',
+            ],
+          ),
+          (
+            '冰箱清单（贴冰箱上就够了）',
+            ['盐少放，糖少喝，油换着吃，肝脏一周别超一次，巴西坚果一天别超一颗。'],
+          ),
+        ],
+      ),
+      'es' => (
+        '¿Comer libre o con cuidado? Una página',
+        const [
+          (
+            'Dos clases (adultos sanos; con enfermedad, p. ej. renal, sigue a tu médico)',
+            [
+              'Libre: puede superar la recomendación general, p. ej. vitamina C (alimentos naturales; suplemento máx. 2 g/día), potasio.',
+              'Con cuidado: no superar. Unos se pasan fácil, otros no.',
+            ],
+          ),
+          (
+            'Fáciles de pasar (de vez en cuando, poco)',
+            [
+              'Sodio/sal: salsa de soja clara, oscura y de ostras, y mucho más.',
+              'Azúcares añadidos: zumos, té con leche.',
+              'Grasas saturadas: aceite de coco, palma, mantequilla, bollería.',
+              'Vitamina A: hígado. Selenio: nuez de Brasil. Yodo: algas/kelp.',
+            ],
+          ),
+          (
+            'Difíciles de pasar (comida normal, sin suplementos)',
+            [
+              'Calcio, magnesio, hierro, zinc, cobre, fósforo, vitamina E, B6, niacina, folato natural.',
+            ],
+          ),
+          (
+            'Aviso: suplementos que se suman',
+            [
+              'Con comida normal cuesta pasarse; con suplementos/fortificados es fácil: vitamina D, hierro, zinc, calcio, magnesio, B6, niacina, ácido fólico sintético.',
+              'La vitamina D es típica: casi no está en alimentos naturales, pero una o dos cápsulas pasan de 10000 UI sin esfuerzo, y con alimentos fortificados la suma se escapa. Igual con fórmulas altas en calcio + suplemento.',
+              'Revisa las dosis de suplementos y fortificados y súmalas. Primero la comida; el suplemento solo rellena el hueco.',
+            ],
+          ),
+          (
+            'Contaminantes: el equilibrio',
+            [
+              'El omega-3 es bueno, sin límite y fácil de quedarse corto, pero el pescado azul grande (p. ej. atún) acumula mercurio en todo el mundo.',
+              'Guía general: pescado azul 1-2 veces por semana, 100-200 g cada vez. Sardina y caballa, mercurio bajo; el arroz tiene arsénico, rota con avena y pan.',
+            ],
+          ),
+          (
+            'Primero los niveles 1 y 2',
+            [
+              'No memorices decenas de cifras. Empieza por sodio, azúcares añadidos, grasas saturadas, vitamina A y selenio: lo que más se pasa, y no se compensa comiendo otra cosa.',
+            ],
+          ),
+          (
+            'Combinaciones baratas sin ataduras',
+            [
+              'Huevo + leche: proteína, B12 y calcio a buen precio.',
+              'Sardinas en lata: EPA/DHA, vitamina D y calcio; ojo al sodio, elige bajas en sal.',
+              'Verdura congelada + legumbres: potasio, magnesio, folato y fibra, casi sin sodio ni saturadas.',
+              'Avena + yogur: betaglucano y calcio; el azúcar lo controlas tú.',
+              'Principio práctico: lo que se come crudo, crudo; una olla mejor que tres. Un plan que no se sostiene no sirve.',
+            ],
+          ),
+          (
+            'Lista de la nevera',
+            [
+              'Menos sal, menos azúcar bebido, rota los aceites, hígado máximo una vez por semana, nuez de Brasil máximo una al día.',
+            ],
+          ),
+        ],
+      ),
+      _ => (
+        'Eat freely or carefully? One page',
+        const [
+          (
+            'Two classes (healthy adults; with illness e.g. kidney disease, follow your doctor)',
+            [
+              'Freely: may exceed general guideline recommendations, e.g. vitamin C (natural foods; supplements max 2 g/day), potassium.',
+              'Carefully: do not exceed. Some overshoot easily, others do not.',
+            ],
+          ),
+          (
+            'Easy to overshoot (occasionally, small amounts)',
+            [
+              'Sodium/salt: light soy sauce, dark soy sauce, oyster sauce — and much more.',
+              'Added sugars: juice, milk tea.',
+              'Saturated fat: coconut oil, palm oil, butter, pastries.',
+              'Vitamin A: liver. Selenium: Brazil nuts. Iodine: kelp/seaweed.',
+            ],
+          ),
+          (
+            'Hard to overshoot (ordinary food, no supplements)',
+            [
+              'Calcium, magnesium, iron, zinc, copper, phosphorus, vitamin E, B6, niacin, natural folate.',
+            ],
+          ),
+          (
+            'Supplement stacking warning',
+            [
+              'Ordinary food rarely overshoots; supplements/fortified foods do easily: vitamin D, iron, zinc, calcium, magnesium, B6, niacin, synthetic folic acid.',
+              'Vitamin D is typical: almost absent from natural foods, yet one or two small capsules pass 10000 IU effortlessly, and fortified foods stack on top. Same with high-calcium formula foods + a supplement.',
+              'Check supplement/fortified doses and add them up. Food first; supplements only fill the gap.',
+            ],
+          ),
+          (
+            'Pollutant trade-off',
+            [
+              'Omega-3 is good, has no upper limit and is easy to miss, but large oily fish (e.g. tuna) accumulate mercury worldwide.',
+              'General guide: oily fish 1-2 times a week, 100-200 g each time. Sardines and mackerel are low in mercury; rice carries arsenic, rotate oats and bread.',
+            ],
+          ),
+          (
+            'Manage levels 1 and 2 first',
+            [
+              'Do not memorise dozens of numbers. Start with sodium, added sugars, saturated fat, vitamin A and selenium — the usual overshoots, and eating something else does not cancel them.',
+            ],
+          ),
+          (
+            'Cheap, unbundled combinations',
+            [
+              'Egg + milk: protein, B12 and decent calcium, cheap.',
+              'Canned sardines: EPA/DHA, vitamin D and calcium in one; watch sodium, pick low-salt.',
+              'Frozen vegetables + beans: potassium, magnesium, folate, fibre, almost no sodium or saturated fat.',
+              'Oats + yogurt: beta-glucan and calcium; you control the sugar.',
+              'Easy-handling rule: eat raw what can be eaten raw; one pot beats three. A plan you cannot keep is no plan.',
+            ],
+          ),
+          (
+            'Fridge list',
+            [
+              'Less salt, drink less sugar, rotate oils, liver at most once a week, Brazil nuts at most one a day.',
+            ],
+          ),
+        ],
+      ),
+    };
+    return Semantics(
+      identifier: 'budget-education-guide',
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            shape: const Border(),
+            collapsedShape: const Border(),
+            initiallyExpanded: false,
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: Dimens.spacing16,
+            ),
+            leading: const Icon(Icons.school_rounded),
+            title: Text(
+              title,
+              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(
+              Dimens.spacing16,
+              0,
+              Dimens.spacing16,
+              Dimens.spacing16,
+            ),
+            children: [
+              for (final (heading, lines) in sections) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: Dimens.spacing12),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      heading,
+                      style: text.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                for (final line in lines)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Dimens.spacing4),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(line, style: text.bodyMedium),
+                    ),
+                  ),
+              ],
             ],
           ),
         ),

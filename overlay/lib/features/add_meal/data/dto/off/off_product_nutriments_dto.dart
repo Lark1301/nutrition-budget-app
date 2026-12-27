@@ -94,6 +94,11 @@ class OFFProductNutrimentsDTO {
   final dynamic vitamin_b12_100g;
   @JsonKey(name: 'vitamin-pp_100g')
   final dynamic niacin_100g;
+  // OFF alcohol_100g is % vol (not grams); converted to g/100ml
+  // in MealNutrimentsEntity.fromOffNutriments (BUILD-13: without
+  // this, OFF beer/wine carried no alcohol at all, so the trends
+  // stack and the budget alcohol row silently missed it).
+  final dynamic alcohol_100g;
 
   OFFProductNutrimentsDTO({
     //required this.energy_kcal,
@@ -149,6 +154,7 @@ class OFFProductNutrimentsDTO {
     this.vitamin_b6_100g,
     this.vitamin_b12_100g,
     this.niacin_100g,
+    this.alcohol_100g,
   });
 
   factory OFFProductNutrimentsDTO.fromJson(Map<String, dynamic> json) =>
