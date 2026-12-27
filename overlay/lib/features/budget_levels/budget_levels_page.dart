@@ -11,7 +11,10 @@ import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/budget_levels/budget_day_sync.dart';
+import 'package:opennutritracker/features/budget_levels/budget_summary_cards.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/budget_level_panel.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/panel_compute_cache.dart'
+    show fetchPanelWeek;
 
 /// First-level 1-to-7 budget page (audit items 1+3, GY 2026-12-26):
 /// hosts the existing [BudgetLevelPanel] unchanged in the bottom-bar
@@ -42,6 +45,12 @@ class BudgetLevelsPage extends StatefulWidget {
 class _BudgetLevelsPageState extends State<BudgetLevelsPage>
     with WidgetsBindingObserver {
   List<IntakeEntity>? _intakes;
+
+  /// Rolling-7-day intakes for the BUILD-16 weekly summary card
+  /// under the panel. Null until the first week load lands (or
+  /// after a failed one with nothing cached): the card then
+  /// hides instead of showing a fabricated zero week.
+  List<IntakeEntity>? _weekIntakes;
   DateTime? _day;
   DateTime? _logicalToday;
   bool _loadFailed = false;
@@ -119,18 +128,59 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
           dayStartOffsetMinutes: config.dayStartOffsetMinutes,
         ),
       ];
+      // BUILD-16 weekly summary: same rolling-7-day window the
+      // panel's weekly table uses, loaded in parallel. A week
+      // failure must not fail the whole page — the summary card
+      // simply stays hidden / keeps its last good data.
+      List<IntakeEntity>? weekIntakes;
+      try {
+        Future<List<IntakeEntity>> byDay(
+          Future<List<IntakeEntity>> Function(
+            DateTime, {
+            int dayStartOffsetHours,
+            int dayStartOffsetMinutes,
+          })
+          fetch,
+          DateTime day,
+        ) => fetch(
+          day,
+          dayStartOffsetHours: config.dayStartOffsetHours,
+          dayStartOffsetMinutes: config.dayStartOffsetMinutes,
+        );
+        weekIntakes = await fetchPanelWeek<IntakeEntity>(
+          anchor: day,
+          fetchers: [
+            (d) => byDay(getIntake.getBreakfastIntakeByDay, d),
+            (d) => byDay(getIntake.getLunchIntakeByDay, d),
+            (d) => byDay(getIntake.getDinnerIntakeByDay, d),
+            (d) => byDay(getIntake.getSnackIntakeByDay, d),
+            (d) => byDay(getIntake.getSupplementIntakeByDay, d),
+          ],
+        );
+      } catch (_) {
+        weekIntakes = null;
+      }
       if (!mounted || generation != _loadGeneration) return;
       // A calendar reload for an unchanged day must not churn the
       // panel: a fresh list
       // identity would make it reload its week data for nothing.
       if (_day == day && _intakes != null && listEquals(_intakes, intakes)) {
-        if (_loadFailed) setState(() => _loadFailed = false);
+        // Panel list identity stays; the week summary may still
+        // have moved (an edit on another day of the window).
+        if (_loadFailed ||
+            (weekIntakes != null && !listEquals(_weekIntakes, weekIntakes))) {
+          setState(() {
+            _loadFailed = false;
+            if (weekIntakes != null) _weekIntakes = weekIntakes;
+          });
+        }
         return;
       }
       setState(() {
         _day = day;
         _logicalToday = today;
         _intakes = intakes;
+        if (weekIntakes != null) _weekIntakes = weekIntakes;
         _loadFailed = false;
       });
     } catch (_) {
@@ -229,6 +279,15 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
               ),
             ),
           BudgetLevelPanel(intakes: intakes, selectedDay: _day),
+          const SizedBox(height: Dimens.spacing8),
+          // BUILD-16: T3 free-sugars lower bound + rolling-7-day
+          // energy 日均/最高日/覆盖天数, under the panel (the
+          // panel's own daily/weekly toggle is unchanged).
+          BudgetSummaryCards(
+            dayIntakes: intakes,
+            weekIntakes: _weekIntakes,
+            anchor: _day ?? DateTime.now(),
+          ),
         ],
       ),
     );

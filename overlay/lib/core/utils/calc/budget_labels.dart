@@ -414,6 +414,13 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
 /// keyed by the engine name so daily/weekly variants both map.
 String budgetLevelName(Locale locale, String engineName) {
   const hant = {
+    'T1 污染物与暴露': 'T1 污染物與暴露',
+    'T2 营养素上限': 'T2 營養素上限',
+    'T3 日常控制': 'T3 日常控制',
+    'T4 营养充足': 'T4 營養充足',
+    'T5 膳食结构': 'T5 膳食結構',
+    'T6 补充剂复核': 'T6 補充劑複核',
+    'T7 能量平衡': 'T7 能量平衡',
     '无上限但伴污染物': '無上限但伴污染物',
     '纯上限项（到线即止，不用凑足）': '純上限項（到線即止，不用湊足）',
     '非补剂食物，有上限，不易超': '非補劑食物，有上限，不易超',
@@ -426,6 +433,13 @@ String budgetLevelName(Locale locale, String engineName) {
     '非补剂食物，无上限': '非補劑食物，無上限',
   };
   const es = {
+    'T1 污染物与暴露': 'T1 Contaminantes y exposición',
+    'T2 营养素上限': 'T2 Límites de nutrientes',
+    'T3 日常控制': 'T3 Control diario',
+    'T4 营养充足': 'T4 Suficiencia',
+    'T5 膳食结构': 'T5 Estructura dietética',
+    'T6 补充剂复核': 'T6 Revisión de suplementos',
+    'T7 能量平衡': 'T7 Equilibrio energético',
     '无上限但伴污染物': 'Sin límite, pero con contaminantes',
     '纯上限项（到线即止，不用凑足）': 'Solo límite (no hay que completarlo)',
     '非补剂食物，有上限，不易超': 'Alimentos, con límite, difícil de superar',
@@ -438,6 +452,13 @@ String budgetLevelName(Locale locale, String engineName) {
     '非补剂食物，无上限': 'Alimentos, sin límite',
   };
   const en = {
+    'T1 污染物与暴露': 'T1 Contaminants & exposure',
+    'T2 营养素上限': 'T2 Nutrient upper limits',
+    'T3 日常控制': 'T3 Daily control',
+    'T4 营养充足': 'T4 Adequacy',
+    'T5 膳食结构': 'T5 Dietary structure',
+    'T6 补充剂复核': 'T6 Supplement review',
+    'T7 能量平衡': 'T7 Energy balance',
     '无上限但伴污染物': 'No limit, but with contaminants',
     '纯上限项（到线即止，不用凑足）': 'Upper limit only (never needs reaching)',
     '非补剂食物，有上限，不易超': 'Food, capped, hard to exceed',

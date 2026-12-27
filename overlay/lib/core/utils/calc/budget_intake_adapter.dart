@@ -312,7 +312,9 @@ String _withUnit(String nutrientId, double value) => switch (nutrientId) {
 /// Accumulated total with unit, e.g. `800mg（≈盐2.0g）`,
 /// `400 kcal（1674 kJ）`, `20.0g`.
 String budgetAmountLabelZh(NutrientResult r) =>
-    _withUnit(r.nutrientId, r.total);
+    (r.total == 0 && r.missingRecords > 0 && r.estimatedTotal == 0)
+        ? '未知（另有${r.missingRecords}项缺数据）'
+        : _withUnit(r.nutrientId, r.total);
 
 /// [value] for [nutrientId] formatted exactly like
 /// [budgetAmountLabelZh] (same unit conversions), for the panel's
@@ -366,13 +368,13 @@ String budgetBoundLabelZh(NutrientResult r) {
     final amount = _withUnit(r.nutrientId, upper);
     final suffix = _basisSuffix(r, r.upperBasis, r.upperRawAmount);
     return switch (r.upperStrength) {
-      BudgetStrength.official => '上限 $amount$suffix',
+      BudgetStrength.official => r.upperComparator == BudgetComparator.lt ? '上限 <$amount$suffix（严格小于）' : '上限 $amount$suffix',
       BudgetStrength.safeLevel => '安全水平 $amount$suffix（非硬上限）',
       BudgetStrength.reference =>
         '参考上限 $amount'
             '${r.upperBasis == BudgetBasis.percentOfEnergy && r.upperRawAmount != null ? '（<${_fmtRawNum(r.upperRawAmount!)}%能量，非硬上限）' : '$suffix（非硬上限）'}',
       BudgetStrength.softLimit => '软上限 $amount$suffix（非EFSA硬上限）',
-      null => '上限 $amount$suffix',
+      null => r.upperComparator == BudgetComparator.lt ? '上限 <$amount$suffix（严格小于）' : '上限 $amount$suffix',
     };
   }
   if (lower != null) {

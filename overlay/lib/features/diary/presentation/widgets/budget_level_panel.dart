@@ -399,7 +399,38 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
           );
         });
         final personalEnergy = computed.personalEnergy;
-        final results = computed.results;
+        // BUILD-16: merge same-tier sections (T2/T6 were duplicated),
+        // canonical T1-T7 headings only, all seven always present.
+        const tierNames = {
+          1: 'T1 污染物与暴露', 2: 'T2 营养素上限', 3: 'T3 日常控制',
+          4: 'T4 营养充足', 5: 'T5 膳食结构', 6: 'T6 补充剂复核',
+          7: 'T7 能量平衡',
+        };
+        final byTier = <int, List<NutrientResult>>{};
+        for (final l in computed.results) {
+          byTier.putIfAbsent(l.definition.level, () => []).addAll(l.nutrients);
+        }
+        // Energy belongs to T7, EPA+DHA adequacy to T4 (already weekly).
+        final energyRows = <NutrientResult>[];
+        for (final rows in byTier.values) {
+          energyRows.addAll(rows.where((r) => r.nutrientId == 'energy'));
+          rows.removeWhere((r) => r.nutrientId == 'energy');
+        }
+        if (energyRows.isNotEmpty) {
+          byTier.putIfAbsent(7, () => []).addAll(energyRows);
+        }
+        final results = [
+          for (var t = 1; t <= 7; t++)
+            LevelResult(
+              definition: LevelDefinition(
+                level: t,
+                window: _weekly ? BudgetWindow.weekly : BudgetWindow.daily,
+                name: tierNames[t]!,
+                nutrients: const [],
+              ),
+              nutrients: byTier[t] ?? const [],
+            ),
+        ];
         final estimatesByScope = computed.estimatesByScope;
         final split = computed.split;
         final displayedIntakes = computed.displayedIntakes;
@@ -572,11 +603,11 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       Text(
                         budgetPanelText(
                           locale,
-                          '${level.definition.level}级 · ${level.definition.name}',
-                          'Nivel ${level.definition.level} · ${budgetLevelName(locale, level.definition.name)}',
-                          'Tier ${level.definition.level} · ${budgetLevelName(locale, level.definition.name)}',
+                          level.definition.name,
+                          budgetLevelName(locale, level.definition.name),
+                          budgetLevelName(locale, level.definition.name),
                           hant:
-                              '${level.definition.level}級 · ${budgetLevelName(locale, level.definition.name)}',
+                              budgetLevelName(locale, level.definition.name),
                         ),
                         style: Theme.of(context).textTheme.titleSmall,
                       ),

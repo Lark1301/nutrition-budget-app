@@ -355,14 +355,32 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
           ),
           bottom: PreferredSize(
             preferredSize: Size.fromHeight(dayKcalGoal > 0 ? 68 : 0),
-            child: DailyKcalOverview(
-              dayKcalConsumed: dayKcalConsumed,
-              dayKcalGoal: dayKcalGoal,
-              currentSelectionKcal: totalKcal,
-              targetDay: _day,
-              intakeType: intakeTypeEntity,
-              targetIsToday: _targetIsToday,
-            ),
+            // BUILD-16: whole-meal trial — the header counts the
+            // queued tray ("待记") on top of logged + this food.
+            // ListenableBuilder so a tray change under this screen
+            // re-reads instead of showing a stale queue total.
+            child: _logTray == null
+                ? DailyKcalOverview(
+                    dayKcalConsumed: dayKcalConsumed,
+                    dayKcalGoal: dayKcalGoal,
+                    currentSelectionKcal: totalKcal,
+                    targetDay: _day,
+                    intakeType: intakeTypeEntity,
+                    targetIsToday: _targetIsToday,
+                  )
+                : ListenableBuilder(
+                    listenable: _logTray!,
+                    builder: (context, _) => DailyKcalOverview(
+                      dayKcalConsumed: dayKcalConsumed,
+                      dayKcalGoal: dayKcalGoal,
+                      currentSelectionKcal: totalKcal,
+                      trayKcal: _logTray!.totalKcal,
+                      trayCount: _logTray!.length,
+                      targetDay: _day,
+                      intakeType: intakeTypeEntity,
+                      targetIsToday: _targetIsToday,
+                    ),
+                  ),
           ),
           flexibleSpace: FlexibleSpaceBar(
             background: Padding(

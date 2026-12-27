@@ -66,10 +66,48 @@ String mealDetailDayTotalText({
   }
 }
 
+/// Whole-meal trial line (BUILD-16): logged + queued tray +
+/// this selection -> projected day total, so the tray ("待记")
+/// is never invisible in the detail header. The current food is
+/// not in the tray yet when its detail is open, so the three
+/// parts never double-count.
+String mealDetailTrayBreakdownText({
+  required Locale locale,
+  required double loggedKcal,
+  required double trayKcal,
+  required int trayCount,
+  required double currentKcal,
+}) {
+  String n(double v) => v.toStringAsFixed(0);
+  final projected = loggedKcal + trayKcal + currentKcal;
+  final hant = locale.languageCode == 'zh' && isTraditionalChinese(locale);
+  return switch (locale.languageCode) {
+    'zh' when hant =>
+      '已記 ${n(loggedKcal)} + 待記 ${n(trayKcal)}（$trayCount項）'
+          ' + 本次 ${n(currentKcal)} → 整餐後 ${n(projected)} kcal',
+    'zh' =>
+      '已记 ${n(loggedKcal)} + 待记 ${n(trayKcal)}（$trayCount项）'
+          ' + 本次 ${n(currentKcal)} → 整餐后 ${n(projected)} kcal',
+    'es' =>
+      'Registrado ${n(loggedKcal)} + en espera ${n(trayKcal)} '
+          '($trayCount) + esto ${n(currentKcal)} → '
+          'tras la comida ${n(projected)} kcal',
+    _ =>
+      'Logged ${n(loggedKcal)} + queued ${n(trayKcal)} '
+          '($trayCount) + this ${n(currentKcal)} → '
+          'after meal ${n(projected)} kcal',
+  };
+}
+
 class DailyKcalOverview extends StatelessWidget {
   final double dayKcalConsumed;
   final double dayKcalGoal;
   final double currentSelectionKcal;
+
+  /// Queued log-tray ("待记") energy and item count (BUILD-16).
+  /// Zero keeps the pre-existing header exactly.
+  final double trayKcal;
+  final int trayCount;
 
   /// The day this add/detail targets (BUILD-15). Null keeps the
   /// pre-existing plain day-total label.
@@ -85,6 +123,8 @@ class DailyKcalOverview extends StatelessWidget {
     required this.dayKcalConsumed,
     required this.dayKcalGoal,
     required this.currentSelectionKcal,
+    this.trayKcal = 0,
+    this.trayCount = 0,
     this.targetDay,
     this.intakeType,
     this.targetIsToday,
@@ -110,7 +150,7 @@ class DailyKcalOverview extends StatelessWidget {
     final accent = Theme.of(context).colorScheme.primary;
     final textTheme = Theme.of(context).textTheme;
 
-    final projected = dayKcalConsumed + currentSelectionKcal;
+    final projected = dayKcalConsumed + trayKcal + currentSelectionKcal;
 
     final consumedFactor = (dayKcalConsumed / dayKcalGoal).clamp(0.0, 1.0);
     final projectedFactor = (projected / dayKcalGoal).clamp(0.0, 1.0);
@@ -188,7 +228,27 @@ class DailyKcalOverview extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
           ),
-          if (hasLiveSelection) ...[
+          if (trayCount > 0) ...[
+            const SizedBox(height: Dimens.spacing4),
+            // Same line slot as the selection label below, so the
+            // fixed-height header does not grow; scale down rather
+            // than ellipsise the numbers away.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                mealDetailTrayBreakdownText(
+                  locale: Localizations.localeOf(context),
+                  loggedKcal: dayKcalConsumed,
+                  trayKcal: trayKcal,
+                  trayCount: trayCount,
+                  currentKcal: currentSelectionKcal,
+                ),
+                maxLines: 1,
+                style: textTheme.labelSmall?.copyWith(color: palette.textMuted),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ] else if (hasLiveSelection) ...[
             const SizedBox(height: Dimens.spacing4),
             Text(
               S

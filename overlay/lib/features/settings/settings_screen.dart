@@ -58,6 +58,7 @@ import 'package:opennutritracker/features/settings/presentation/widgets/kcal_goa
 import 'package:opennutritracker/features/settings/presentation/widgets/macro_split_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/nutrient_goals_screen.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/per_meal_kcal_share_dialog.dart';
+import 'package:opennutritracker/features/settings/presentation/widgets/settings_colors.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/settings_rows.dart';
 
 /// What the settings route was opened *for*.
@@ -260,6 +261,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-food-units',
                   palette: palette,
                   icon: Icons.kitchen_rounded,
+                  iconColor: SettingsRowTints.foodUnits(isDark).icon,
+                  iconBackgroundColor: SettingsRowTints.foodUnits(
+                    isDark,
+                  ).background,
                   title: S.of(context).settingsFoodUnitsLabel,
                   subtitle: state.usesImperialFoodUnits
                       ? S.of(context).settingsFoodUnitsImperial
@@ -273,6 +278,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-height-units',
                   palette: palette,
                   icon: Icons.height_rounded,
+                  iconColor: SettingsRowTints.heightUnits(isDark).icon,
+                  iconBackgroundColor: SettingsRowTints.heightUnits(
+                    isDark,
+                  ).background,
                   title: S.of(context).settingsHeightUnitsLabel,
                   subtitle: state.usesImperialHeightUnits
                       ? S.of(context).settingsHeightUnitsImperial
@@ -286,6 +295,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-body-weight-unit',
                   palette: palette,
                   icon: Icons.monitor_weight_rounded,
+                  iconColor: SettingsRowTints.bodyWeightUnit(isDark).icon,
+                  iconBackgroundColor: SettingsRowTints.bodyWeightUnit(
+                    isDark,
+                  ).background,
                   title: S.of(context).settingsBodyWeightUnitLabel,
                   subtitle: state.bodyWeightUnit.getLabel(context),
                   onTap: () =>
@@ -295,6 +308,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-energy-unit',
                   palette: palette,
                   icon: Icons.local_fire_department_rounded,
+                  iconColor: SettingsRowTints.energyUnit(isDark).icon,
+                  iconBackgroundColor: SettingsRowTints.energyUnit(
+                    isDark,
+                  ).background,
                   title: S.of(context).settingsEnergyUnitLabel,
                   subtitle: state.usesKilojoules
                       ? S.of(context).energyUnitKjLabel
@@ -312,6 +329,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   identifier: 'settings-default-raw-food-units',
                   palette: palette,
                   icon: Icons.straighten_rounded,
+                  iconColor: SettingsRowTints.defaultRawFoodUnits(isDark).icon,
+                  iconBackgroundColor: SettingsRowTints.defaultRawFoodUnits(
+                    isDark,
+                  ).background,
                   title: S.of(context).settingsDefaultToRawFoodUnitsLabel,
                   subtitle: S.of(context).settingsDefaultToRawFoodUnitsSubtitle,
                   value: state.defaultToRawFoodUnits,
@@ -1651,6 +1672,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         applicationVersion: packageInfo.version,
         applicationLegalese: S.of(context).appLicenseLabel,
         children: [
+          // BUILD-16: in-app credit / signature: Luces.
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text('Luces'),
+          ),
           TextButton(
             onPressed: () {
               _launchSourceCodeUrl(context);
@@ -1758,6 +1784,10 @@ class _SettingsSwitchTile extends StatelessWidget {
   final String? identifier;
   final AppPalette palette;
   final IconData icon;
+
+  /// BUILD-16 row tint pair; null keeps the accent wash.
+  final Color? iconColor;
+  final Color? iconBackgroundColor;
   final String title;
   final String? subtitle;
   final bool value;
@@ -1767,6 +1797,8 @@ class _SettingsSwitchTile extends StatelessWidget {
     this.identifier,
     required this.palette,
     required this.icon,
+    this.iconColor,
+    this.iconBackgroundColor,
     required this.title,
     required this.value,
     required this.onChanged,
@@ -1778,7 +1810,12 @@ class _SettingsSwitchTile extends StatelessWidget {
     final accent = Theme.of(context).colorScheme.primary;
     final text = Theme.of(context).textTheme;
     final tile = SwitchListTile(
-      secondary: SettingsIconChip(palette: palette, icon: icon, color: accent),
+      secondary: SettingsIconChip(
+        palette: palette,
+        icon: icon,
+        color: iconColor ?? accent,
+        backgroundColor: iconBackgroundColor,
+      ),
       title: Text(
         title,
         style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),

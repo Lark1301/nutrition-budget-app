@@ -351,6 +351,7 @@ class NutrientResult {
     this.estimatedTotal = 0,
     this.ruleKey = '',
     this.deferred = false,
+    this.upperComparator = BudgetComparator.lte,
   });
 
   final String nutrientId;
@@ -407,6 +408,7 @@ class NutrientResult {
   final double estimatedTotal;
   final String ruleKey;
   final bool deferred;
+  final BudgetComparator upperComparator;
   double get knownTotal => total - estimatedTotal;
   bool get hasUnknown => missingRecords > 0;
 
@@ -875,6 +877,7 @@ abstract final class BudgetEngine {
       estimatedTotal: estimated,
       ruleKey: nb.ruleKey,
       deferred: nb.deferred,
+      upperComparator: nb.upper?.comparator ?? BudgetComparator.lte,
     );
   }
 }
@@ -895,7 +898,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
     nutrients: [
       NutrientBudget(nutrientId: 'phosphorus', ruleId: 'phosphates-adi', purpose: RulePurpose.exposure, deferred: true, upperLimitKind: UpperLimitKind.lowerIsBetter, note: '磷酸盐组ADI 40mg/kg/日（元素磷）：尚未评估，数据覆盖待验证'),
       NutrientBudget(nutrientId: 'copper', ruleId: 'copper-adi', purpose: RulePurpose.exposure, deferred: true, upperLimitKind: UpperLimitKind.lowerIsBetter, note: '铜ADI 0.07mg/kg/日：尚未评估（UL/AI见周表）'),
-      NutrientBudget(nutrientId: 'omega3EpaDha', ruleId: 'supplemental-dha', purpose: RulePurpose.upperLimit, deferred: true, upperLimitKind: UpperLimitKind.lowerIsBetter, note: '补充DHA安全水平1000mg/日（EPA/DHA<0.3）：尚未评估，无分字段'),
+      NutrientBudget(nutrientId: 'supplementalDha', ruleId: 'supplemental-dha', purpose: RulePurpose.upperLimit, deferred: true, upperLimitKind: UpperLimitKind.lowerIsBetter, note: '补充DHA安全水平1000mg/日（EPA/DHA<0.3）：尚未评估，无分字段'),
     ],
   ),
   LevelDefinition(
