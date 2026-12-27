@@ -52,7 +52,7 @@
       var started = false;
       // 每次发版改这个版本号：bootstrap 带版本参数绕过 HTTP/SW 旧缓存，
       // 页面底部显示版本，GY 截图即可确认拿到的是哪一版。
-      var BUILD = '20261227-14';
+      var BUILD = '20261227-15';
       var tPage = Date.now();
       window.__nbStage = 'index';
       document.getElementById('ver').textContent = '版本 ' + BUILD;
@@ -62,7 +62,7 @@
         d.style.display = 'block';
         d.innerHTML = '';
         var t = document.createElement('div');
-        t.textContent = msg + '（阶段 ' + window.__nbStage + '，已等 ' + elapsed() + ' 秒，版本 ' + BUILD + '）请截图发给 Muse。';
+        t.textContent = msg + '（阶段 ' + window.__nbStage + '，已等 ' + elapsed() + ' 秒，版本 ' + BUILD + '）请截图发给 Luces。';
         var b = document.createElement('button');
         b.type = 'button';
         b.textContent = '清理程序缓存并重试（不动记录数据）';
