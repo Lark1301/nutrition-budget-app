@@ -114,6 +114,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             state.snackSharePct,
             state.waterMlToday,
             state.waterGoalMl,
+            state.waterGoalIsCustom,
           );
         } else {
           return _getLoadingContent();
@@ -172,6 +173,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     int snackSharePct,
     int waterMlToday,
     int waterGoalMl,
+    bool waterGoalIsCustom,
   ) {
     if (showDisclaimerDialog) {
       _showDisclaimerDialog(context);
@@ -201,6 +203,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     waterMlToday: waterMlToday,
                     waterGoalMl: waterGoalMl,
                     usesImperialUnits: usesImperialUnits,
+                    waterGoalIsCustom: waterGoalIsCustom,
                   ),
                 ],
               ),

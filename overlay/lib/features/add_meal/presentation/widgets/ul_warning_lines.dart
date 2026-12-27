@@ -14,6 +14,7 @@ import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/util/ul_warning.dart';
+import 'package:opennutritracker/features/settings/domain/soft_reference_toggle.dart';
 
 /// Load the target [day]'s logged intakes (all meal sections +
 /// supplements) for the UL warning. Advisory only: any failure
@@ -131,7 +132,18 @@ class UlWarningLines extends StatefulWidget {
 class _UlWarningLinesState extends State<UlWarningLines> {
   List<IntakeEntity>? _dayIntakes;
   bool? _targetIsToday;
-  DateTime? _loadedDay;
+
+  /// Day [_dayIntakes] actually belongs to. Build renders nothing
+  /// while it differs from the widget's day, so a day switch never
+  /// shows the previous day's totals against the new candidate
+  /// while the reload is in flight (P0-02 async race).
+  DateTime? _intakesDay;
+
+  /// Monotonic load token: only the latest _load may publish.
+  /// The old day-equality guard let an A->B->A switch resurrect
+  /// the first A load if it finished last, overwriting fresher
+  /// intakes with stale ones.
+  int _loadGeneration = 0;
 
   /// BUILD-17 A04: warning denominators follow the selected day's
   /// plan (TrackedDay.calorieGoal, diary-header source), then the
@@ -142,10 +154,20 @@ class _UlWarningLinesState extends State<UlWarningLines> {
   int? _ageYears;
   double? _weightKg;
 
+  /// Soft-reference judgement switch (P1-07), default off.
+  bool _softReferenceOn = false;
+
   @override
   void initState() {
     super.initState();
     _load();
+    // Soft-reference switch loads beside, never blocking the
+    // warning load: default off until it resolves (P1-07).
+    loadSoftReferenceJudgement().then((on) {
+      if (mounted && on != _softReferenceOn) {
+        setState(() => _softReferenceOn = on);
+      }
+    });
   }
 
   @override
@@ -156,7 +178,7 @@ class _UlWarningLinesState extends State<UlWarningLines> {
 
   Future<void> _load() async {
     final day = widget.day;
-    _loadedDay = day;
+    final generation = ++_loadGeneration;
     final intakes = await loadUlDayIntakes(day);
     final isToday = await ulTargetIsToday(day);
     double? plan;
@@ -197,9 +219,10 @@ class _UlWarningLinesState extends State<UlWarningLines> {
         },
       )?.tdeeKcal;
     } catch (_) {}
-    if (!mounted || _loadedDay != day) return;
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _dayIntakes = intakes;
+      _intakesDay = day;
       _targetIsToday = isToday;
       _planKcal = plan;
       _tdeeKcal = tdee;
@@ -212,7 +235,13 @@ class _UlWarningLinesState extends State<UlWarningLines> {
   @override
   Widget build(BuildContext context) {
     final intakes = _dayIntakes;
-    if (intakes == null || widget.candidates.isEmpty) {
+    final intakesDay = _intakesDay;
+    final sameDay =
+        intakesDay != null &&
+        intakesDay.year == widget.day.year &&
+        intakesDay.month == widget.day.month &&
+        intakesDay.day == widget.day.day;
+    if (intakes == null || !sameDay || widget.candidates.isEmpty) {
       return const SizedBox.shrink();
     }
     final warnings = ulWarningsForCandidates(
@@ -226,6 +255,7 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       sex: _sex,
       ageYears: _ageYears,
       bodyWeightKg: _weightKg,
+      softReferenceEnabled: _softReferenceOn,
     );
     if (warnings.isEmpty) return const SizedBox.shrink();
     return Padding(

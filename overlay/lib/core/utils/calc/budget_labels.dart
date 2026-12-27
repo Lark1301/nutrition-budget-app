@@ -286,6 +286,17 @@ String budgetPercentLabel(Locale locale, NutrientResult r) {
       _ => 'of plan',
     };
   }
+  // Nicotinic-acid form UL (17残项9): the percent denominator is
+  // the supplement+fortified nicotinic-acid UL (10mg/day), not a
+  // total-niacin cap — say so in the qualifier itself so e.g.
+  // 524% cannot be misread as all-source niacin over the limit.
+  if (r.nutrientId == 'nicotinicAcid' && r.upperBudget != null) {
+    return switch (locale.languageCode) {
+      'zh' => isTraditionalChinese(locale) ? '占補劑菸鹼酸UL' : '占补剂烟酸UL',
+      'es' => 'del UL de ácido nicotínico (suplementos)',
+      _ => 'of supplement nicotinic-acid UL',
+    };
+  }
   final kind = r.upperBudget == null
       ? 'target'
       : (r.lowerBudget != null && !r.pureUpperLimit)
@@ -357,6 +368,18 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
   }
   if (locale.languageCode == 'zh' && !isTraditionalChinese(locale)) {
     return budgetStatusLabelZh(r);
+  }
+  // P1-07 soft reference, switch off: view-only wording in every
+  // locale, never a verdict (data states keep their labels).
+  if (r.softReference &&
+      !r.softReferenceOn &&
+      r.status != BudgetStatus.noRecords &&
+      r.status != BudgetStatus.notApplicable) {
+    return switch (locale.languageCode) {
+      'zh' => '軟參考（未開啟判定）',
+      'es' => 'Referencia blanda (juicio desactivado)',
+      _ => 'Soft reference (judgement off)',
+    };
   }
   final official = r.upperStrength == BudgetStrength.official;
   if (locale.languageCode == 'zh') {
@@ -515,4 +538,59 @@ String budgetLevelName(Locale locale, String engineName) {
   }
   if (locale.languageCode == 'es') return es[engineName] ?? engineName;
   return en[engineName] ?? engineName;
+}
+
+/// Row-set difference between two panels/windows (P1-06): ids in
+/// [otherIds] that [presentIds] does not contain, deduped, in
+/// [otherIds] order. The daily and weekly tables deliberately
+/// carry different rows (daily-only floors/caps vs weekly-only
+/// contaminants and cumulative rows), and the diary summary
+/// dedupes to one all-source row per nutrient — without naming
+/// what a view omits, a missing row reads as "not tracked".
+List<String> rowSetMissingIds(
+  Iterable<String> presentIds,
+  Iterable<String> otherIds,
+) {
+  final present = presentIds.toSet();
+  final seen = <String>{};
+  return [
+    for (final id in otherIds)
+      if (!present.contains(id) && seen.add(id)) id,
+  ];
+}
+
+/// Label naming the rows the current window does not carry and
+/// where they live (P1-06). Empty when nothing is missing.
+String panelRowSetMissingText(
+  Locale locale, {
+  required bool weekly,
+  required List<String> missingIds,
+}) {
+  if (missingIds.isEmpty) return '';
+  final names = missingIds
+      .map((id) => budgetNutrientName(locale, id))
+      .join(locale.languageCode == 'zh' ? '、' : ', ');
+  return budgetPanelText(
+    locale,
+    '本${weekly ? '周' : '日'}表未含以下行（见${weekly ? '日' : '周'}表）：$names。',
+    'Esta vista ${weekly ? 'semanal' : 'diaria'} no incluye (ver la ${weekly ? 'diaria' : 'semanal'}): $names.',
+    'Not in this ${weekly ? 'weekly' : 'daily'} view (see the ${weekly ? 'daily' : 'weekly'} view): $names.',
+    hant: '本${weekly ? '週' : '日'}表未含以下行（見${weekly ? '日' : '週'}表）：$names。',
+  );
+}
+
+/// Label naming rows folded behind 显示更多 (P1-06), so the
+/// collapsed state says what is not on screen, not just a count.
+String panelFoldedRowsText(Locale locale, List<String> foldedIds) {
+  if (foldedIds.isEmpty) return '';
+  final names = foldedIds
+      .map((id) => budgetNutrientName(locale, id))
+      .join(locale.languageCode == 'zh' ? '、' : ', ');
+  return budgetPanelText(
+    locale,
+    '未展开 ${foldedIds.length} 项：$names。',
+    'Sin desplegar (${foldedIds.length}): $names.',
+    'Folded (${foldedIds.length}): $names.',
+    hant: '未展開 ${foldedIds.length} 項：$names。',
+  );
 }

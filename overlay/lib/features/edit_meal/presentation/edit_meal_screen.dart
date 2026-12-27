@@ -18,6 +18,7 @@ import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/barcode_validator.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
@@ -30,7 +31,6 @@ import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
-import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/bloc/edit_meal_bloc.dart';
@@ -103,6 +103,10 @@ class _EditMealScreenState extends State<EditMealScreen> {
   /// Declared-estimate nutrientIds for this food (toggle in the
   /// grouped form); seeded from the meal, saved back with it.
   Set<String> _estimatedIds = {};
+
+  /// P1-01 chosen counting basis for a conflicting printed
+  /// salt/sodium pair (form notice / save dialog).
+  String? _saltSodiumBasis;
 
   // g, ml and L are separate options; g/ml stays the unknown-unit
   // fallback at index 2 (existing code references it by index).
@@ -240,21 +244,15 @@ class _EditMealScreenState extends State<EditMealScreen> {
         .toStringOrEmpty();
     fillNutrientControllers(_nutrientControllers, _mealEntity.nutriments);
     _estimatedIds = {...?_mealEntity.nutriments.estimatedNutrientIds};
+    _saltSodiumBasis = _mealEntity.nutriments.saltSodiumBasis;
     // Sodium helper shows the salt equivalent live (display only).
     _nutrientControllers['sodium']!.addListener(() {
       if (mounted) setState(() {});
     });
     _localImagePath = _mealEntity.localImagePath;
-    // Plain water whose record omits macros: they are 0, not unknown.
-    // Prefill 0 so saving is not locked by "missing" values.
-    if (looksLikeWater(_mealEntity.name, _mealEntity.brands)) {
-      if (_kcalTextController.text.isEmpty) _kcalTextController.text = '0';
-      if (_carbsTextController.text.isEmpty) _carbsTextController.text = '0';
-      if (_fatTextController.text.isEmpty) _fatTextController.text = '0';
-      if (_proteinTextController.text.isEmpty) {
-        _proteinTextController.text = '0';
-      }
-    }
+    // Plain water whose record omits macros: they stay unknown
+    // (P0-05). Name-based inference must not write an explicit 0
+    // the label never printed; unknown macros save and log fine.
     selectedUnit = _switchButtonUnit(_mealEntity.mealUnit);
 
     // Convert meal size to imperial units if necessary
@@ -827,7 +825,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           const SizedBox(height: 8),
           Text(
             '与1–7级守线定义对齐（64项）：宏量/矿物质/维生素/其他分组折叠，'
-            'K1与K2、D2与D3分开填；留空=未知，不会按0算。钠为判定值，盐自动换算显示。',
+            'K1与K2、D2与D3分开填；留空=未知，不会按0算。盐/钠按标签原值填，只算一次；两值不一致会提示核对选用。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
@@ -843,6 +841,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
             helperText: perQtyHelper,
             estimatedIds: _estimatedIds,
             onEstimatedChanged: (ids) => _estimatedIds = ids,
+            saltSodiumBasis: _saltSodiumBasis,
+            onSaltSodiumBasisChanged: (basis) =>
+                setState(() => _saltSodiumBasis = basis),
           ),
         ],
         if (!_editOnly) ...[
@@ -858,14 +859,6 @@ class _EditMealScreenState extends State<EditMealScreen> {
         ],
       ],
     );
-  }
-
-  /// Returns "0" for empty / whitespace-only text, otherwise the original
-  /// string. Used on the Simple-mode save path so a blank macro field is
-  /// stored as an explicit 0 — see the surrounding comment at the call
-  /// site for why "empty means zero" is the right default in Simple mode.
-  String _simpleFieldOrZero(String text) {
-    return text.trim().isEmpty ? '0' : text;
   }
 
   String _getDisplayQuantity() {
@@ -949,7 +942,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
         }
       }
 
-      final MealEntity newMealEntity;
+      MealEntity newMealEntity;
       if (_formMode == CustomMealFormMode.simple) {
         // Simple mode (#232): the user typed totals for one serving. Convert
         // kJ → kcal if needed, then store using baseQuantity="100" so the
@@ -965,16 +958,10 @@ class _EditMealScreenState extends State<EditMealScreen> {
         final kcalTextForSimple = (enteredEnergyRaw != null && usesKjOnSave)
             ? UnitCalc.kjToKcal(enteredEnergyRaw).toStringAsFixed(1)
             : _kcalTextController.text;
-        // Treat empty Simple-mode macro fields as an explicit zero rather
-        // than null. A user filling out a custom meal in Simple mode is the
-        // source of truth for that food — many real foods genuinely have
-        // zero of one macro (oil, plain meat, egg whites) and leaving the
-        // field blank should mean "this food has none", not "I don't know".
-        // The previous behaviour persisted null on the per-100g slot, which
-        // the meal-detail sheet's _hasRequiredProductInfoMissing() then
-        // blocked at log time with a "Product missing required kcal or
-        // macronutrients information" message that contradicted the on-
-        // screen 0.0 display.
+        // P0-05: blank macro fields stay unknown (null), never an
+        // explicit 0 — oil/meat/egg-white users who mean zero type
+        // 0, and that explicit 0 is kept. Unknown macros no longer
+        // lock logging in meal detail, so blank is safe to save.
         newMealEntity = _editMealBloc.createNewMealEntity(
           _mealEntity,
           _nameTextController.text,
@@ -983,10 +970,10 @@ class _EditMealScreenState extends State<EditMealScreen> {
           "100",
           "100",
           _units[2], // g/ml
-          _simpleFieldOrZero(kcalTextForSimple),
-          _simpleFieldOrZero(_carbsTextController.text),
-          _simpleFieldOrZero(_fatTextController.text),
-          _simpleFieldOrZero(_proteinTextController.text),
+          kcalTextForSimple,
+          _carbsTextController.text,
+          _fatTextController.text,
+          _proteinTextController.text,
           barcodeOverride: rawBarcode,
           localImagePathOverride: _localImagePath,
           clearLocalImagePath: _localImageCleared && _localImagePath == null,
@@ -1075,8 +1062,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           final enteredFibre =
               double.tryParse(_nutrientControllers['fibre']?.text ?? '') ?? 0;
           final enteredAlcohol =
-              double.tryParse(_nutrientControllers['alcohol']?.text ?? '') ??
-              0;
+              double.tryParse(_nutrientControllers['alcohol']?.text ?? '') ?? 0;
           final netCarbs = enteredCarbs - enteredFibre;
           final expectedKcal =
               4 * (netCarbs > 0 ? netCarbs : 0) +
@@ -1203,10 +1189,10 @@ class _EditMealScreenState extends State<EditMealScreen> {
                 : _baseQuantityTextController.text,
           ),
           selectedUnit == 'l' ? 'ml' : selectedUnit,
-          _simpleFieldOrZero(kcalText),
-          _simpleFieldOrZero(carbsText),
-          _simpleFieldOrZero(fatText),
-          _simpleFieldOrZero(proteinText),
+          kcalText,
+          carbsText,
+          fatText,
+          proteinText,
           fiberText: fiberText,
           saturatedFatText: saturatedFatText,
           sugarsText: sugarsText,
@@ -1222,9 +1208,34 @@ class _EditMealScreenState extends State<EditMealScreen> {
           chlorideText: chlorideText,
           nutrientTexts: nutrientTexts,
           estimatedIds: _estimatedIds,
+          saltSodiumBasis: _saltSodiumBasis,
           barcodeOverride: rawBarcode,
           localImagePathOverride: _localImagePath,
           clearLocalImagePath: _localImageCleared && _localImagePath == null,
+        );
+      }
+
+      // P1-01: a conflicting printed salt/sodium pair with no
+      // choice yet prompts here (simple mode never shows the
+      // pair; advanced users may have skipped the form notice).
+      // Both originals stay stored; only the chosen one counts.
+      final builtNutriments = newMealEntity.nutriments;
+      if (_saltSodiumBasis == null &&
+          SaltSodium.hasConflict(
+            sodiumMg: builtNutriments.sodium100,
+            saltG: builtNutriments.salt100,
+          )) {
+        final chosen = await showSaltSodiumConflictDialog(
+          context,
+          saltG: builtNutriments.salt100!,
+          sodiumMg: builtNutriments.sodium100!,
+        );
+        if (!mounted) return;
+        if (chosen == null) return; // back to verify/correct
+        _saltSodiumBasis = chosen;
+        newMealEntity = mealWithNutriments(
+          newMealEntity,
+          builtNutriments.copyWith(saltSodiumBasis: chosen),
         );
       }
 
@@ -1348,6 +1359,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           .toStringOrEmpty();
       fillNutrientControllers(_nutrientControllers, filled.nutriments);
       _estimatedIds = {...?filled.nutriments.estimatedNutrientIds};
+      _saltSodiumBasis = filled.nutriments.saltSodiumBasis;
     });
   }
 
@@ -1490,6 +1502,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
       _chlorideTextController.text = n.chloride100.toStringOrEmpty();
       fillNutrientControllers(_nutrientControllers, n);
       _estimatedIds = {...?n.estimatedNutrientIds};
+      _saltSodiumBasis = n.saltSodiumBasis;
     });
   }
 

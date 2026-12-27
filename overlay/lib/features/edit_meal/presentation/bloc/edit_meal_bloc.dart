@@ -108,6 +108,7 @@ MealNutrimentsEntity _withExtraAndMarks(
   chloride100: n.chloride100,
   extraNutrients100: extra,
   estimatedNutrientIds: marks,
+  saltSodiumBasis: n.saltSodiumBasis,
 );
 
 /// The same meal under a different [code]; nothing else moves.
@@ -124,6 +125,35 @@ MealEntity mealWithCode(MealEntity meal, String? code) => MealEntity(
   servingUnit: meal.servingUnit,
   servingSize: meal.servingSize,
   nutriments: meal.nutriments,
+  source: meal.source,
+  backendSource: meal.backendSource,
+  machineTranslatedName: meal.machineTranslatedName,
+  servingSizeIsLocalized: meal.servingSizeIsLocalized,
+  portions: meal.portions,
+  portionsUnavailable: meal.portionsUnavailable,
+  localImagePath: meal.localImagePath,
+  detailed: meal.detailed,
+);
+
+/// The same meal with different [nutriments]; nothing else moves.
+/// Used when the salt/sodium choice (P1-01) is made in the save
+/// dialog after the meal was built from the form.
+MealEntity mealWithNutriments(
+  MealEntity meal,
+  MealNutrimentsEntity nutriments,
+) => MealEntity(
+  code: meal.code,
+  name: meal.name,
+  brands: meal.brands,
+  thumbnailImageUrl: meal.thumbnailImageUrl,
+  mainImageUrl: meal.mainImageUrl,
+  url: meal.url,
+  mealQuantity: meal.mealQuantity,
+  mealUnit: meal.mealUnit,
+  servingQuantity: meal.servingQuantity,
+  servingUnit: meal.servingUnit,
+  servingSize: meal.servingSize,
+  nutriments: nutriments,
   source: meal.source,
   backendSource: meal.backendSource,
   machineTranslatedName: meal.machineTranslatedName,
@@ -226,6 +256,13 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
     /// individual text fields above.
     Map<String, String>? nutrientTexts,
     Set<String>? estimatedIds,
+
+    /// P1-01 chosen counting basis for a conflicting printed
+    /// salt/sodium pair. Null preserves the old meal's choice
+    /// (pruned by the catalog mapping if the pair no longer
+    /// conflicts); the screen prompts before save when a
+    /// conflicting pair has no choice yet.
+    String? saltSodiumBasis,
     String? barcodeOverride,
     String? localImagePathOverride,
     bool clearLocalImagePath = false,
@@ -325,23 +362,16 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
         );
       }
     }
-    // Sodium is canonical; a freshly typed sodium invalidates the
-    // inherited salt display value (recomputed in the mapping).
-    if (sodiumText?.toDoubleOrNull() != null &&
-        nutrientTexts?['salt']?.toDoubleOrNull() == null) {
-      catalogValues['salt'] = null;
-    }
-    // Salt is the parent entry (labels print sal): a freshly typed salt
-    // with no sodium typed recomputes sodium in the mapping
-    // (sodium mg = salt g x 400), judgement still on sodium.
-    if (nutrientTexts?['salt']?.toDoubleOrNull() != null &&
-        sodiumText?.toDoubleOrNull() == null) {
-      catalogValues['sodium'] = null;
-    }
+    // P1-01: salt and sodium are stored exactly as printed/
+    // entered. A freshly typed twin no longer invalidates or
+    // recomputes the other — counting derives a missing twin
+    // and follows the chosen basis for a conflicting pair, so
+    // neither original label value is ever overwritten here.
     var newMealNutriments = nutrimentsFromNutrientValues(
       catalogValues,
       base: old,
       estimatedIds: estimatedIds,
+      saltSodiumBasis: saltSodiumBasis,
     );
     // Salt/sodium are one quantity in two units: an estimate mark on
     // either must cover both, or the unmarked twin is judged as

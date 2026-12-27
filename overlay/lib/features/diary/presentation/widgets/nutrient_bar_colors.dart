@@ -54,6 +54,12 @@ NutrientAlarmState nutrientAlarmState(
   NutrientResult r, {
   double? combinedTotal,
 }) {
+  // P1-07: external soft reference with the switch off never
+  // colours the number — no soft-cap, warning or estimate-over
+  // signal from a reference the user has not opted to judge by.
+  if (r.softReference && !r.softReferenceOn) {
+    return NutrientAlarmState.ok;
+  }
   // Alcohol: any measured amount alarms (estimate never counts).
   if (r.nutrientId == 'alcohol') {
     return r.total > 0 ? NutrientAlarmState.alarm : NutrientAlarmState.ok;
@@ -65,7 +71,16 @@ NutrientAlarmState nutrientAlarmState(
   }
   final upper = r.upperBudget;
   final combined = combinedTotal ?? r.total;
-  if (upper != null && upper > 0 && r.total <= upper && combined > upper) {
+  // P1-08/P1-05: estimate-inclusive crossing is estimateOver
+  // （可能超过）, including exactly reaching a strict bound
+  // (sodium <2000mg: combined == 2000 already fails the strict
+  // line). Measured already over returned alarm/softCap above.
+  final strict = r.upperComparator == BudgetComparator.lt;
+  if (upper != null &&
+      upper > 0 &&
+      (strict ? r.total < upper : r.total <= upper) &&
+      (combined > upper + upper.abs() * 1e-9 ||
+          (strict && (combined - upper).abs() <= upper.abs() * 1e-9))) {
     return NutrientAlarmState.estimateOver;
   }
   if (r.status == BudgetStatus.warning ||

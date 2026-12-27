@@ -148,3 +148,94 @@ String uiUndoQueuedText(Locale locale, [int? count]) => uiText(
 
 String uiEntryFallback(Locale locale) =>
     uiText(locale, zh: '条目', hant: '條目', es: 'registro', en: 'entry');
+
+/// Note under the Trends streak number (audit-20261227-17 residual
+/// item 8). A bare 0 beside "今日未达标，按截至昨日计" misleads
+/// twice over: a user with no records at all has not "missed"
+/// today, and a 0 with records means yesterday broke the run, not
+/// that counting stopped at yesterday. The cases are kept apart:
+/// no records in the selected window / today not recorded yet /
+/// today recorded but not on track, for both a live streak and 0.
+/// Wording only — the streak arithmetic itself is unchanged.
+String uiStreakNoteText(
+  Locale locale, {
+  required int current,
+  required bool hasAnyRecord,
+  required bool todayRecorded,
+  required bool todayOnTrack,
+}) {
+  if (!hasAnyRecord) {
+    return uiText(
+      locale,
+      zh: '所选时段内暂无记录，记录并达标后开始连续计数',
+      hant: '所選時段內暫無記錄，記錄並達標後開始連續計數',
+      es: 'Sin registros en el periodo; la racha empieza al registrar y cumplir',
+      en: 'No records in this period yet — the streak starts once a day is logged and on track',
+    );
+  }
+  if (current > 0) {
+    if (todayOnTrack) {
+      return uiText(
+        locale,
+        zh: '含今日；今日未达标时按截至昨日计，不清零',
+        hant: '含今日；今日未達標時按截至昨日計，不清零',
+        es: 'Incluye hoy; si hoy aún no cumple, cuenta hasta ayer',
+        en: 'Includes today; an unfinished today counts to yesterday',
+      );
+    }
+    return todayRecorded
+        ? uiText(
+            locale,
+            zh: '今日已记但未达标，按截至昨日计，不清零',
+            hant: '今日已記但未達標，按截至昨日計，不清零',
+            es: 'Hoy ya está registrado pero aún no cumple; cuenta hasta ayer',
+            en: 'Today is logged but not on track yet — counted to yesterday, not reset',
+          )
+        : uiText(
+            locale,
+            zh: '今日尚未记录，按截至昨日计，不清零',
+            hant: '今日尚未記錄，按截至昨日計，不清零',
+            es: 'Hoy aún no hay registro; cuenta hasta ayer, no se reinicia',
+            en: 'Nothing logged today yet — counted to yesterday, not reset',
+          );
+  }
+  // current == 0 with records: yesterday was missing or off track,
+  // so say that instead of implying a run counted to yesterday.
+  return todayRecorded
+      ? uiText(
+          locale,
+          zh: '今日已记但未达标，昨日也未达标或无记录；达标后重新开始连续计数',
+          hant: '今日已記但未達標，昨日也未達標或無記錄；達標後重新開始連續計數',
+          es: 'Hoy está registrado pero no cumple, y ayer tampoco; la racha reinicia al cumplir',
+          en: 'Today is logged but not on track, and yesterday was not either — the streak restarts on the next on-track day',
+        )
+      : uiText(
+          locale,
+          zh: '今日尚未记录，昨日未达标或无记录；达标后开始连续计数',
+          hant: '今日尚未記錄，昨日未達標或無記錄；達標後開始連續計數',
+          es: 'Hoy aún no hay registro y ayer no cumplió; la racha empieza al cumplir',
+          en: 'Nothing logged today yet, and yesterday was not on track — the streak starts on the next on-track day',
+        );
+}
+
+/// Scanner empty/unusable-result prompt (audit-20261227-17
+/// residual item 7): the camera saw something with no usable
+/// product code (empty value, or a non-product code), or manual
+/// entry was submitted empty. Always names the manual-entry way
+/// out instead of leaving a silent camera/dialog.
+String uiEmptyBarcodeText(Locale locale) => uiText(
+  locale,
+  zh: '未读到可用条码（空码或非商品码）。请对准条码重试，或改手动输入条码。',
+  hant: '未讀到可用條碼（空碼或非商品碼）。請對準條碼重試，或改手動輸入條碼。',
+  es: 'No se leyó un código válido (vacío o no es de producto). Reintenta o escribe el código a mano.',
+  en: 'No usable barcode read (empty or not a product code). Aim again, or type the barcode instead.',
+);
+
+/// Inline error when the manual barcode field is submitted empty.
+String uiEmptyBarcodeFieldText(Locale locale) => uiText(
+  locale,
+  zh: '条码为空，请输入条码数字',
+  hant: '條碼為空，請輸入條碼數字',
+  es: 'El código está vacío; escribe los dígitos',
+  en: 'Barcode is empty — type the digits',
+);

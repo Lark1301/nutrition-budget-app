@@ -109,9 +109,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     _setPage(index);
   }
 
-  /// First real record cleared the demo flag (BUILD-14 P1-B):
-  /// hide the banner in place; demo rows stay for the user to
-  /// handle, nothing is wiped here.
+  /// First real record cleared demo mode (P0-01): registered
+  /// sample rows were deleted before that record was stored, so
+  /// this signal only hides the banner in place.
   void _onDemoCleared() {
     if (!mounted || DemoDataSignal.cleared.value != false) return;
     if (_isDemoData) setState(() => _isDemoData = false);

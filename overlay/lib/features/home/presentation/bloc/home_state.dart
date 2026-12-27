@@ -60,6 +60,10 @@ class HomeLoadedState extends HomeState {
   // is the user-configurable target (Settings → Calculations).
   final int waterMlToday;
   final int waterGoalMl;
+  // BUILD-17 residual 2: whether waterGoalMl is the user's stored
+  // override (true) or the EFSA-derived drinking seed (false), so
+  // the chip can name its goal source next to the total-water row.
+  final bool waterGoalIsCustom;
   final List<WaterIntakeEntity> waterIntakes;
 
   const HomeLoadedState({
@@ -94,6 +98,7 @@ class HomeLoadedState extends HomeState {
     required this.userCaloriesProfile,
     required this.waterMlToday,
     required this.waterGoalMl,
+    this.waterGoalIsCustom = false,
     required this.waterIntakes,
     this.supplementIntakeList = const [],
     this.showActivityTracking = true,
@@ -113,6 +118,7 @@ class HomeLoadedState extends HomeState {
     totalKcalDaily,
     waterMlToday,
     waterGoalMl,
+    waterGoalIsCustom,
     waterIntakes,
     showActivityTracking,
   ];

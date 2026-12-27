@@ -34,13 +34,19 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 /// the build tag in the key is belt-and-braces so that if this
 /// cache ever becomes longer-lived, a basis change still misses.
 
-/// Mirror of the web BUILD stamp (`web/index.html`, `var BUILD`).
-/// Bump together with it whenever a release changes any nutrient
-/// calculation basis (definitions, adapter routing, estimate
-/// tables): the tag is part of every cache key, so old-basis
-/// results can never be served under a new basis. A unit test
-/// asserts this stays in sync with `web/index.html`.
-const String panelComputeBuildTag = '20261227-17';
+/// Mirror of the web BUILD stamp (`web/index.html`, `var BUILD`)
+/// and `AppConst.buildTag`. Bump together with them whenever a
+/// release changes any nutrient calculation basis (definitions,
+/// adapter routing, estimate tables): the tag is part of every
+/// cache key, so old-basis results can never be served under a
+/// new basis. A unit test asserts the three stay in sync.
+///
+/// `.fix9` (audit-20261227-17 residual item 6): the batch is
+/// still 17, the suffix distinguishes the residual-fix build.
+/// Cache-key impact is one in-memory miss per panel — the memo
+/// is panel-State only, nothing persisted is keyed by this tag,
+/// so no stored data is invalidated or migrated.
+const String panelComputeBuildTag = '20261227-17.fix9';
 
 /// Two-lane content fingerprint. Two independent hash lanes make
 /// an accidental collision (which would serve stale numbers)
@@ -106,6 +112,7 @@ PanelFingerprint intakeListFingerprint(List<IntakeEntity> intakes) {
       ..add(n.cholesterol100)
       ..add(n.sodium100)
       ..add(n.salt100)
+      ..add(n.saltSodiumBasis)
       ..add(n.potassium100)
       ..add(n.magnesium100)
       ..add(n.calcium100)

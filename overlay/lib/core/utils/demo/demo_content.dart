@@ -15,6 +15,7 @@ import 'package:opennutritracker/core/domain/entity/water_intake_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_custom_activity_template_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/save_recipe_usecase.dart';
 import 'package:opennutritracker/core/utils/demo/unsplash_attribution.dart';
+import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
@@ -676,7 +677,7 @@ MealNutrimentsEntity _emptyRecipeNutriments() => MealNutrimentsEntity.empty();
 /// and lighter options — `SaveRecipeUseCase.save` recomputes the
 /// aggregated nutriments from the ingredient list, so only the ingredient
 /// amounts need to be realistic.
-Future<void> seedRecipes(DateTime now, DemoFoods foods) async {
+Future<List<String>> seedRecipes(DateTime now, DemoFoods foods) async {
   RecipeIngredientEntity ingredient(MealEntity meal, double amountG) =>
       RecipeIngredientEntity(
         snapshotMeal: meal,
@@ -758,14 +759,30 @@ Future<void> seedRecipes(DateTime now, DemoFoods foods) async {
   for (final recipe in recipes) {
     await saveRecipe.save(recipe);
   }
+  // P0-01: the seeder registers exactly these shared-library ids so
+  // leaving demo mode removes the sample recipes without touching
+  // recipes the user already had.
+  return [for (final recipe in recipes) recipe.id];
 }
 
-Future<void> seedCustomActivityTemplate() async {
-  await locator<AddCustomActivityTemplateUsecase>().addTemplate(
-    const CustomActivityTemplateEntity(
-      name: 'Gym session',
-      typicalKcal: 400,
-      notes: 'Full-body strength training',
-    ),
+/// Seeds the sample activity template unless the shared library
+/// already has one with that name (P0-01: a real template is never
+/// overwritten, registered, or removed when demo mode ends).
+/// Returns the seeded values for the demo registry, or null when
+/// seeding was skipped.
+Future<({String name, double typicalKcal, String? notes})?>
+seedCustomActivityTemplate() async {
+  const template = CustomActivityTemplateEntity(
+    name: 'Gym session',
+    typicalKcal: 400,
+    notes: 'Full-body strength training',
+  );
+  final existing = locator<HiveDBProvider>().customActivityTemplateBox.values;
+  if (existing.any((dbo) => dbo.name == template.name)) return null;
+  await locator<AddCustomActivityTemplateUsecase>().addTemplate(template);
+  return (
+    name: template.name,
+    typicalKcal: template.typicalKcal,
+    notes: template.notes,
   );
 }

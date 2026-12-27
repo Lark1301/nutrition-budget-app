@@ -60,6 +60,16 @@ class MealNutrimentsEntity extends Equatable {
   /// totals with a per-record source detail instead.
   final List<String>? estimatedNutrientIds;
 
+  /// Append-only (P1-01): for a label that printed BOTH salt and
+  /// sodium and the two disagree beyond rounding, which printed
+  /// value the user chose to count by — 'salt' or 'sodium'
+  /// (SaltSodium.basisSalt / basisSodium). Both printed values
+  /// stay stored untouched; this only steers the counting
+  /// resolution. Null = no choice recorded (single-sided label,
+  /// agreeing pair, or a database row nobody was prompted on):
+  /// resolution then prefers sodium, as before.
+  final String? saltSodiumBasis;
+
   bool isEstimated(String nutrientId) =>
       estimatedNutrientIds?.contains(nutrientId) ?? false;
 
@@ -128,6 +138,7 @@ class MealNutrimentsEntity extends Equatable {
     this.chloride100,
     this.extraNutrients100,
     this.estimatedNutrientIds,
+    this.saltSodiumBasis,
   });
 
   /// Copy with selected fields replaced. [extraNutrients100] uses a
@@ -142,6 +153,7 @@ class MealNutrimentsEntity extends Equatable {
     double? fiber100,
     Object? extraNutrients100 = _unset,
     Object? estimatedNutrientIds = _unset,
+    Object? saltSodiumBasis = _unset,
   }) {
     return MealNutrimentsEntity(
       energyKcal100: energyKcal100 ?? this.energyKcal100,
@@ -178,6 +190,9 @@ class MealNutrimentsEntity extends Equatable {
       estimatedNutrientIds: identical(estimatedNutrientIds, _unset)
           ? this.estimatedNutrientIds
           : estimatedNutrientIds as List<String>?,
+      saltSodiumBasis: identical(saltSodiumBasis, _unset)
+          ? this.saltSodiumBasis
+          : saltSodiumBasis as String?,
     );
   }
 
@@ -190,7 +205,13 @@ class MealNutrimentsEntity extends Equatable {
     if (extraNutrients100 != null) 'extraNutrients100': extraNutrients100,
     if (estimatedNutrientIds != null)
       'estimatedNutrientIds': estimatedNutrientIds,
+    if (saltSodiumBasis != null) 'saltSodiumBasis': saltSodiumBasis,
   };
+
+  static String? saltSodiumBasisFromJson(Map<String, dynamic> json) {
+    final raw = json['saltSodiumBasis'];
+    return (raw == 'salt' || raw == 'sodium') ? raw as String : null;
+  }
 
   static List<String>? estimatedNutrientIdsFromJson(Map<String, dynamic> json) {
     final raw = json['estimatedNutrientIds'];
@@ -273,6 +294,11 @@ class MealNutrimentsEntity extends Equatable {
               nutriments.estimatedNutrientIds!.isEmpty)
           ? null
           : List<String>.of(nutriments.estimatedNutrientIds!),
+      saltSodiumBasis:
+          (nutriments.saltSodiumBasis == 'salt' ||
+              nutriments.saltSodiumBasis == 'sodium')
+          ? nutriments.saltSodiumBasis
+          : null,
     );
   }
 
@@ -349,8 +375,7 @@ class MealNutrimentsEntity extends Equatable {
       // slot is g/100ml = %vol x 0.789 (ethanol density). Absent
       // stays absent (unknown), never zero.
       extraNutrients100: () {
-        final pctVol =
-            (offNutriments.alcohol_100g as Object?).asDoubleOrNull();
+        final pctVol = (offNutriments.alcohol_100g as Object?).asDoubleOrNull();
         if (pctVol == null || !pctVol.isFinite || pctVol <= 0) {
           return null;
         }

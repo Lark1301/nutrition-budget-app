@@ -32,6 +32,7 @@ import 'package:opennutritracker/core/utils/widget/calorie_widget_snapshot.dart'
 import 'package:opennutritracker/core/utils/widget/calorie_widget_writer.dart';
 import 'package:opennutritracker/core/utils/calc/macro_calc.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/reload_diary_and_trends.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
@@ -281,6 +282,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
             user.gender,
             caloriesProfile: user.caloriesProfile,
           ),
+          waterGoalIsCustom: configData.dailyWaterGoalMl != null,
           waterIntakes: waterIntakes,
         ),
       );
@@ -565,6 +567,11 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     );
     await _addWaterIntakeUsecase.addEntry(entry);
     add(const LoadItemsEvent());
+    // P1-06: the diary panels and trends read quick-water too;
+    // without this they kept the pre-drink water row until some
+    // unrelated intake change rebuilt them, so chip and diary
+    // disagreed after logging water.
+    reloadDiaryAndTrends();
   }
 
   /// Rolls back the most recent water entry for the configured logical
@@ -579,6 +586,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     entries.sort((a, b) => a.dateTime.compareTo(b.dateTime));
     await _deleteWaterIntakeUsecase.deleteEntry(entries.last.id);
     add(const LoadItemsEvent());
+    reloadDiaryAndTrends();
     return true;
   }
 

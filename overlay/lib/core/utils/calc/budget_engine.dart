@@ -106,6 +106,31 @@ enum BudgetBasis {
   perMegajoule,
 }
 
+/// Nutrients whose only upper figure is an external (non-EFSA)
+/// soft reference (P1-07): supplement vitamin C, choline and
+/// phosphorus carry IOM ULs where EFSA set none. Their soft rows
+/// are view-only by default — the reference amount and progress
+/// show, but no over/warning verdict is issued — until the user
+/// turns the soft-reference judgement switch on (Settings →
+/// Nutrients, default off), at which point the row judges as a
+/// soft cap and labels its institution/population/period.
+/// Protein's 2x-PRI soft cap is EFSA-derived and is NOT in this
+/// set: it always judges as before.
+const Set<String> softReferenceNutrientIds = {
+  'vitaminC',
+  'choline',
+  'phosphorus',
+};
+
+/// True for a budget row that is an external soft reference:
+/// a [BudgetStrength.softLimit] upper bound on one of
+/// [softReferenceNutrientIds]. The same nutrient's EFSA floor row
+/// (vitamin C PRI, choline/phosphorus AI) is not a soft reference
+/// and always evaluates normally.
+bool isSoftReferenceBudget(NutrientBudget nb) =>
+    nb.upper?.strength == BudgetStrength.softLimit &&
+    softReferenceNutrientIds.contains(nb.nutrientId);
+
 /// How authoritative a bound is. Only [official] upper bounds are EFSA
 /// ULs; the UI must not present the others as hard limits.
 enum BudgetStrength {
@@ -420,6 +445,8 @@ class NutrientResult {
     this.knownRecordCount = -1,
     this.recordedDays = 0,
     this.perDayTotals = const {},
+    this.softReference = false,
+    this.softReferenceOn = false,
   });
 
   final String nutrientId;
@@ -510,6 +537,16 @@ class NutrientResult {
   /// Known in-scope total per calendar day (explicit-zero days
   /// included, unknown days absent).
   final Map<DateTime, double> perDayTotals;
+
+  /// This row is an external soft reference (P1-07, see
+  /// [isSoftReferenceBudget]).
+  final bool softReference;
+
+  /// The user's soft-reference judgement switch was on for this
+  /// evaluation. Soft-reference rows judge (over/warning) only
+  /// when this is true; off (the default) they are view-only and
+  /// must never read as a verdict in status, colour or wording.
+  final bool softReferenceOn;
 
   /// Mutually exclusive presentation state (see [BudgetDataState]).
   BudgetDataState get dataState {
@@ -701,16 +738,55 @@ abstract final class NutrientUnits {
 abstract final class SaltSodium {
   static const double factor = 2.5;
 
+  /// Basis markers stored on a food whose label gave BOTH salt and
+  /// sodium and the two disagree (P1-01): which printed value the
+  /// user chose to count by. Both printed values stay stored as-is
+  /// (the original label is never overwritten by a conversion);
+  /// only the counting resolution follows the choice.
+  static const String basisSalt = 'salt';
+  static const String basisSodium = 'sodium';
+
   /// Sodium in mg from salt in g.
   static double sodiumMgFromSaltG(double saltG) => saltG / factor * 1000;
 
   /// Salt in g from sodium in mg.
   static double saltGFromSodiumMg(double sodiumMg) => sodiumMg / 1000 * factor;
 
-  /// Resolve a sodium amount (mg) from whatever a label/database gave:
-  /// prefer a directly reported sodium value; fall back to converting
-  /// salt; return null when neither is known (unknown, not zero).
-  static double? resolveSodiumMg({double? sodiumMg, double? saltG}) {
+  /// True when a label's salt (g) and sodium (mg) cannot both be
+  /// right under salt = sodium x 2.5, beyond label rounding.
+  /// EU labels print salt to 0.1 g (= 40 mg sodium steps, so the
+  /// printed salt alone can be ~20 mg of sodium away from the true
+  /// value) and sodium is often rounded too, hence a 25 mg floor
+  /// plus 10% of the larger reading. Either side unknown, or a
+  /// non-finite/negative reading, is not a conflict to prompt on:
+  /// unknown stays unknown and implausible values are the
+  /// plausibility checks' job, not this one's.
+  static bool hasConflict({double? sodiumMg, double? saltG}) {
+    if (sodiumMg == null || saltG == null) return false;
+    if (!sodiumMg.isFinite || !saltG.isFinite) return false;
+    if (sodiumMg < 0 || saltG < 0) return false;
+    final fromSalt = sodiumMgFromSaltG(saltG);
+    final larger = fromSalt > sodiumMg ? fromSalt : sodiumMg;
+    final tolerance = larger * 0.10 > 25 ? larger * 0.10 : 25.0;
+    return (fromSalt - sodiumMg).abs() > tolerance;
+  }
+
+  /// Resolve a sodium amount (mg) from whatever a label/database
+  /// gave. Exactly one quantity is ever returned — salt and sodium
+  /// are never accumulated twice. When the user has chosen a
+  /// [basis] for a conflicting pair, that printed value counts;
+  /// without a choice a directly reported sodium value is
+  /// preferred and salt is the fallback conversion. Null when
+  /// neither is known (unknown, not zero).
+  static double? resolveSodiumMg({
+    double? sodiumMg,
+    double? saltG,
+    String? basis,
+  }) {
+    if (basis == basisSalt && saltG != null) {
+      return sodiumMgFromSaltG(saltG);
+    }
+    if (basis == basisSodium && sodiumMg != null) return sodiumMg;
     if (sodiumMg != null) return sodiumMg;
     if (saltG != null) return sodiumMgFromSaltG(saltG);
     return null;
@@ -756,6 +832,7 @@ abstract final class BudgetEngine {
     double? bodyWeightKg,
     double referenceEnergyKcal = referenceDailyEnergyKcal,
     bool referenceEnergyIsPersonal = false,
+    bool softReferenceEnabled = false,
   }) {
     final start = DateTime(day.year, day.month, day.day);
     final end = start.add(const Duration(days: 1));
@@ -767,6 +844,7 @@ abstract final class BudgetEngine {
       bodyWeightKg: bodyWeightKg,
       referenceEnergyKcal: referenceEnergyKcal,
       referenceEnergyIsPersonal: referenceEnergyIsPersonal,
+      softReferenceEnabled: softReferenceEnabled,
       windowDays: 1,
     );
   }
@@ -781,6 +859,7 @@ abstract final class BudgetEngine {
     double? bodyWeightKg,
     double referenceEnergyKcal = referenceDailyEnergyKcal,
     bool referenceEnergyIsPersonal = false,
+    bool softReferenceEnabled = false,
   }) {
     final day = DateTime(dayInWeek.year, dayInWeek.month, dayInWeek.day);
     final monday = day.subtract(Duration(days: day.weekday - 1));
@@ -793,6 +872,7 @@ abstract final class BudgetEngine {
       bodyWeightKg: bodyWeightKg,
       referenceEnergyKcal: referenceEnergyKcal,
       referenceEnergyIsPersonal: referenceEnergyIsPersonal,
+      softReferenceEnabled: softReferenceEnabled,
       windowDays: 7,
     );
   }
@@ -808,6 +888,7 @@ abstract final class BudgetEngine {
     double? bodyWeightKg,
     double referenceEnergyKcal = referenceDailyEnergyKcal,
     bool referenceEnergyIsPersonal = false,
+    bool softReferenceEnabled = false,
   }) {
     final endDay = DateTime(lastDay.year, lastDay.month, lastDay.day);
     final start = endDay.subtract(const Duration(days: 6));
@@ -820,6 +901,7 @@ abstract final class BudgetEngine {
       bodyWeightKg: bodyWeightKg,
       referenceEnergyKcal: referenceEnergyKcal,
       referenceEnergyIsPersonal: referenceEnergyIsPersonal,
+      softReferenceEnabled: softReferenceEnabled,
       windowDays: 7,
     );
   }
@@ -832,6 +914,7 @@ abstract final class BudgetEngine {
     double? bodyWeightKg,
     required double referenceEnergyKcal,
     bool referenceEnergyIsPersonal = false,
+    bool softReferenceEnabled = false,
     required int windowDays,
   }) {
     final inWindow = records.where((r) {
@@ -867,6 +950,7 @@ abstract final class BudgetEngine {
                 windowReferenceEnergyKcal: windowReferenceEnergyKcal,
                 referenceEnergyKcal: referenceEnergyKcal,
                 referenceEnergyIsPersonal: referenceEnergyIsPersonal,
+                softReferenceEnabled: softReferenceEnabled,
                 windowDays: windowDays,
               ),
           ],
@@ -914,6 +998,7 @@ abstract final class BudgetEngine {
     required double windowReferenceEnergyKcal,
     double referenceEnergyKcal = referenceDailyEnergyKcal,
     bool referenceEnergyIsPersonal = false,
+    bool softReferenceEnabled = false,
     int windowDays = 1,
   }) {
     var total = 0.0;
@@ -990,7 +1075,15 @@ abstract final class BudgetEngine {
     // rows: the week total against the week bound, so a partial
     // known total already past the bound is a proven excess).
     final judgedTotal = nb.dailyRuleInWeekly ? (highestDayTotal ?? 0) : total;
-    if (upper != null &&
+    // P1-07: an external soft reference (vitamin C / choline /
+    // phosphorus IOM figures) does not judge while the user's
+    // soft-reference switch is off (the default): no over, no
+    // warning, and the level aggregate must not inherit a verdict
+    // from it either. Amount/progress still show for viewing.
+    final softReference = isSoftReferenceBudget(nb);
+    final softReferenceOff = softReference && !softReferenceEnabled;
+    if (!softReferenceOff &&
+        upper != null &&
         (strict ? judgedTotal >= upper : judgedTotal > upper) &&
         // A strict bound at exactly 0 with no known record is not
         // an excess; judgedTotal>0 or a known record must exist.
@@ -1003,6 +1096,10 @@ abstract final class BudgetEngine {
       status = BudgetStatus.noRecords;
     } else if (inScopeRecords == 0) {
       status = BudgetStatus.notApplicable;
+    } else if (softReferenceOff) {
+      // View-only soft reference: data states above still apply,
+      // everything verdict-shaped stops here (P1-07).
+      status = BudgetStatus.notSet;
     } else if (unresolvable) {
       status = BudgetStatus.incompleteData;
     } else if (windowDays > 1 &&
@@ -1076,6 +1173,8 @@ abstract final class BudgetEngine {
       knownRecordCount: knownRecords,
       recordedDays: recordedDaySet.length,
       perDayTotals: Map.unmodifiable(perDay),
+      softReference: softReference,
+      softReferenceOn: softReference && softReferenceEnabled,
     );
   }
 }
@@ -1140,7 +1239,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         lower: BudgetBound(950),
         upper: BudgetBound(2500),
         note:
-            '所有来源合计，按元素钙；单次≤500mg吸收更好；菠菜含草酸钙吸收差别算满；碳酸钙随餐、柠檬酸钙可空腹；与铁、锌补剂间隔约2小时',
+            '生效参考EFSA成人PRI 950mg/天（本行唯一下限判定母，65岁以上取IOM老年人RDA 1200mg，见定义标注）；个人目标如1000mg只作参考，不双判定；所有来源合计，按元素钙；单次≤500mg吸收更好；菠菜含草酸钙吸收差别算满；碳酸钙随餐、柠檬酸钙可空腹；与铁、锌补剂间隔约2小时',
       ),
       NutrientBudget(
         nutrientId: 'vitaminB6',
@@ -1164,7 +1263,9 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'nicotinicAcid',
         upper: BudgetBound(10),
         scope: SourceScope.supplementAndFortified,
-        note: '烟酸（形式），只计补剂+强化食品',
+        note:
+            '烟酸（形式）EFSA UL 10mg/天：分母只计补剂+强化食品中的烟酸形式，普通食物NE不计；'
+            '未分型NE待核、不计入此行比例（524%类读数是补剂形式超UL，不是全来源烟酸超量）',
       ),
       NutrientBudget(
         nutrientId: 'folicAcidSynthetic',
@@ -1412,7 +1513,11 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'fibre',
         scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
+        // Single effective reference: EFSA adult AI 25g/day. A diary
+        // personal target (e.g. 38g) is reference-only, never a
+        // second judging denominator (17残项3).
         lower: BudgetBound(25),
+        note: '生效参考EFSA成人AI 25g/天（本行唯一判定母）；个人目标如30g/38g只作参考，不双判定；未设上限',
       ),
       NutrientBudget(
         nutrientId: 'water',
@@ -1469,7 +1574,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'choline',
         // EFSA未设UL；IOM UL 3500mg/天（各来源合计），软上限标注来源。
         upper: BudgetBound(3500, strength: BudgetStrength.softLimit),
-        note: 'EFSA未设UL；外部参考（IOM 19+岁3500mg/日全来源）默认关',
+        note: 'EFSA未设UL；外部参考（IOM 19+岁UL 3500mg/日全来源）默认关，开启后标注机构人群周期',
       ),
       NutrientBudget(
         nutrientId: 'potassium',
@@ -1842,7 +1947,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(175),
-        note: '周表按有效日均对25g/天显示并列最高日',
+        note: '周表按有效日均对EFSA成人AI 25g/天（生效参考，唯一判定母）显示并列最高日；个人目标如30g/38g只作参考，不双判定',
       ),
       NutrientBudget(
         nutrientId: 'water',
@@ -1880,7 +1985,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         nutrientId: 'phosphorus',
         // EFSA未设UL；IOM UL 4000mg/天（各来源合计）-> 周28000mg，软上限标注来源。
         upper: BudgetBound(28000, strength: BudgetStrength.softLimit),
-        note: 'EFSA未设UL；IOM UL 4000mg/天为各来源合计总量，非补剂单独上限',
+        note: 'EFSA未设UL；外部参考（IOM 19+岁UL 4000mg/天全来源）默认关，开启后标注机构人群周期；非补剂单独上限',
       ),
       NutrientBudget(
         nutrientId: 'vitaminK1',

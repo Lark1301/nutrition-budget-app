@@ -9,11 +9,13 @@ import 'package:opennutritracker/core/domain/usecase/add_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_tracked_day_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_macro_goal_usecase.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/core/utils/sheet_bottom_inset.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
@@ -87,6 +89,9 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   bool _saving = false;
   Set<String> _estimatedIds = {};
 
+  /// P1-01 chosen counting basis for a conflicting salt/sodium pair.
+  String? _saltSodiumBasis;
+
   /// False: values are totals for this entry (the original Quick Add
   /// meaning). True: values are per 100 g/ml as printed on a label —
   /// mineral-water labels give mg/L, so per 100 ml = mg/L / 10.
@@ -143,17 +148,13 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   }
 
   bool get _canSubmit {
-    final energy = _parsed(_energyController);
     final amount = _parsed(_amountController);
     final hasTitle = _titleController.text.trim().isNotEmpty;
-    // 0 kcal is a real entry (mineral water, most supplements), so
-    // the button only needs a title, an energy value (0 allowed)
-    // and a positive amount.
-    return !_saving &&
-        hasTitle &&
-        energy != null &&
-        amount != null &&
-        amount > 0;
+    // P0-05: energy left blank is unknown (null), not 0, and does
+    // not block logging; an explicit 0 kcal (mineral water, most
+    // supplements) is kept as 0. Only a title and a positive
+    // amount are required.
+    return !_saving && hasTitle && amount != null && amount > 0;
   }
 
   /// Amount in the base unit nutriments are stored against:
@@ -175,9 +176,29 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     if (!_canSubmit) return;
     setState(() => _saving = true);
 
+    // P1-01: prompt on a conflicting salt/sodium pair before
+    // saving; both originals are kept, only the chosen counts.
+    final pair = saltSodiumFromControllers(_nutrientControllers);
+    if (_saltSodiumBasis == null &&
+        SaltSodium.hasConflict(sodiumMg: pair.sodiumMg, saltG: pair.saltG)) {
+      final chosen = await showSaltSodiumConflictDialog(
+        context,
+        saltG: pair.saltG!,
+        sodiumMg: pair.sodiumMg!,
+      );
+      if (!mounted) return;
+      if (chosen == null) {
+        setState(() => _saving = false);
+        return;
+      }
+      _saltSodiumBasis = chosen;
+    }
+
     final usesKj = context.read<EnergyUnitProvider>().usesKilojoules;
-    final enteredEnergy = _parsed(_energyController)!;
-    final kcal = usesKj ? UnitCalc.kjToKcal(enteredEnergy) : enteredEnergy;
+    final enteredEnergy = _parsed(_energyController);
+    final kcal = enteredEnergy == null
+        ? null
+        : (usesKj ? UnitCalc.kjToKcal(enteredEnergy) : enteredEnergy);
     final carbs = _parsed(_carbsController);
     final fat = _parsed(_fatController);
     final protein = _parsed(_proteinController);
@@ -220,7 +241,10 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
 
       locator<HomeBloc>().add(const LoadItemsEvent());
       locator<DiaryBloc>().add(const LoadDiaryYearEvent());
-      locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+      // P1-09: load the entry's day, not whatever day the diary
+      // last showed — saving to a picked past day must land back
+      // on that day's diary, never bounce to today.
+      locator<CalendarDayBloc>().add(LoadCalendarDayEvent(widget.day));
 
       if (!mounted) return;
       final mealTypeLabel = _intakeTypeLabel(context, widget.intakeType);
@@ -229,11 +253,15 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       // removes every route (including this sheet's), so reading from
       // context afterwards would be looking up a deactivated widget.
       final addedMessage = S.of(context).quickAddAddedSnack(mealTypeLabel);
-      MainTabRequest.requestDiaryTab();
+      // P1-09: pop back to the EXISTING main route (like every
+      // other add flow) and ask the diary to open on the entry's
+      // day. pushNamedAndRemoveUntil recreated MainScreen +
+      // DiaryPage, whose picked date reset to today.
+      MainTabRequest.requestDiaryTab(day: widget.day);
       Navigator.of(
         context,
         rootNavigator: true,
-      ).pushNamedAndRemoveUntil(NavigationOptions.mainRoute, (route) => false);
+      ).popUntil(namedRouteOrFirst(NavigationOptions.mainRoute));
       // BUILD-17 P1: adding gets the same 5s undo bar as deleting.
       final undoContext = context;
       showUndoableSnackBar(
@@ -263,7 +291,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   }
 
   IntakeEntity _buildIntake({
-    required double kcal,
+    required double? kcal,
     required double? carbs,
     required double? fat,
     required double? protein,
@@ -288,6 +316,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     final nutriments = nutrimentsFromNutrientValues(
       values,
       estimatedIds: _estimatedIds,
+      saltSodiumBasis: _saltSodiumBasis,
     );
     final meal = MealEntity(
       code: IdGenerator.getUniqueID(),
@@ -358,9 +387,11 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     if (amount == null || amount <= 0) return null;
     try {
       final usesKj = context.read<EnergyUnitProvider>().usesKilojoules;
-      final enteredEnergy = _parsed(_energyController) ?? 0;
+      final enteredEnergy = _parsed(_energyController);
       final intake = _buildIntake(
-        kcal: usesKj ? UnitCalc.kjToKcal(enteredEnergy) : enteredEnergy,
+        kcal: enteredEnergy == null
+            ? null
+            : (usesKj ? UnitCalc.kjToKcal(enteredEnergy) : enteredEnergy),
         carbs: _parsed(_carbsController),
         fat: _parsed(_fatController),
         protein: _parsed(_proteinController),
@@ -469,7 +500,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
               label: usesKj
                   ? s.quickAddEnergyLabelKj
                   : s.quickAddEnergyLabelKcal,
-              isRequired: true,
+              isRequired: false,
               numeric: true,
             ),
             Row(
@@ -520,6 +551,9 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
               excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},
               estimatedIds: _estimatedIds,
               onEstimatedChanged: (ids) => _estimatedIds = ids,
+              saltSodiumBasis: _saltSodiumBasis,
+              onSaltSodiumBasisChanged: (basis) =>
+                  setState(() => _saltSodiumBasis = basis),
             ),
             const SizedBox(height: 16),
             // UL reminder in the form before submit (BUILD-14),

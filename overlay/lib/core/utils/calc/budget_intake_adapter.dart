@@ -201,6 +201,9 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
     saltG: (n.salt100 == null || saltSodiumEstimated)
         ? null
         : n.salt100! * factor,
+    // P1-01: a conflicting printed pair counts by the value the
+    // user chose; both originals stay stored, counted once.
+    basis: n.saltSodiumBasis,
   );
   if (sodiumMg != null && sodiumMg.isFinite) amounts['sodium'] = sodiumMg;
 
@@ -314,6 +317,14 @@ String budgetScopeLabelZh(SourceScope scope) => switch (scope) {
 /// reference/soft bound is not a hard limit.
 String budgetStatusLabelZh(NutrientResult r) => r.deferred
     ? '尚未评估'
+    // P1-07: soft reference with the switch off is view-only —
+    // never 未超线/超参考值 wording, which would read as a verdict
+    // the user did not opt into. Data states keep their labels.
+    : (r.softReference &&
+          !r.softReferenceOn &&
+          r.status != BudgetStatus.noRecords &&
+          r.status != BudgetStatus.notApplicable)
+    ? '软参考（未开启判定）'
     : switch (r.status) {
         // A range (total fat / carbohydrate / energy) is not a cap, and a
         // reference cap (saturated fat / added sugar) is not a hard limit:
@@ -379,11 +390,30 @@ String energyPlanLineZh(double totalKcal, double planKcal) {
       '${diff >= 0 ? '还差 $approx$diff' : '超出 $approx${-diff}'} kcal';
 }
 
-String _missingNoteZh(NutrientResult r) => r.missingRecords <= 0
-    ? ''
-    : r.nutrientId == 'addedSugars'
-    ? '（另有${r.missingRecords}项组成未知，实际可能更高）'
-    : '（另有${r.missingRecords}项未报此项）';
+/// Missing note, split-aware when the caller supplies the split
+/// (P1-08): estimate-covered records are not lumped with truly
+/// unknown ones. Without a split the legacy combined count shows.
+String _missingNoteZh(NutrientResult r, [BudgetMissingSplit? split]) {
+  if (split != null) {
+    if (r.nutrientId == 'addedSugars') {
+      return split.unknownRecords <= 0
+          ? ''
+          : '（另有${split.unknownRecords}项组成未知，实际可能更高）';
+    }
+    final parts = <String>[
+      if (split.estimatedRecords > 0) '${split.estimatedRecords}项估算覆盖',
+      if (split.unknownRecords > 0) '${split.unknownRecords}项真未知',
+    ];
+    if (parts.isEmpty) return '';
+    final tail = split.unknownRecords > 0 ? '，实际可能更高' : '，非实测';
+    return '（另有${parts.join('、')}$tail）';
+  }
+  return r.missingRecords <= 0
+      ? ''
+      : r.nutrientId == 'addedSugars'
+      ? '（另有${r.missingRecords}项组成未知，实际可能更高）'
+      : '（另有${r.missingRecords}项未报此项）';
+}
 
 String _noRecordsLabelZh(NutrientResult r) =>
     r.windowDays > 1 ? '近7天无记录，暂无法评估' : '当日无记录，暂无法评估';
@@ -405,16 +435,19 @@ String _withUnit(String nutrientId, double value) => switch (nutrientId) {
 
 /// Accumulated total with unit, e.g. `800mg（≈盐2.0g）`,
 /// `400 kcal（1674 kJ）`, `20.0g`.
-String budgetAmountLabelZh(NutrientResult r) => switch (r.dataState) {
+String budgetAmountLabelZh(
+  NutrientResult r, {
+  BudgetMissingSplit? missingSplit,
+}) => switch (r.dataState) {
   BudgetDataState.noRecords => _noRecordsLabelZh(r),
   BudgetDataState.notApplicable => _notApplicableLabelZh(r),
   // Free-sugar lower bound always shows its number, even 0g.
   BudgetDataState.unknown =>
     r.nutrientId == 'addedSugars'
-        ? '至少 ${_withUnit(r.nutrientId, 0)}${_missingNoteZh(r)}'
-        : '未知${_missingNoteZh(r)}',
+        ? '至少 ${_withUnit(r.nutrientId, 0)}${_missingNoteZh(r, missingSplit)}'
+        : '未知${_missingNoteZh(r, missingSplit)}',
   BudgetDataState.partialKnown =>
-    '已知至少 ${_withUnit(r.nutrientId, r.total)}${_missingNoteZh(r)}',
+    '已知至少 ${_withUnit(r.nutrientId, r.total)}${_missingNoteZh(r, missingSplit)}',
   BudgetDataState.explicitZero || BudgetDataState.known =>
     '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
         '${_withUnit(r.nutrientId, r.total)}',
@@ -425,20 +458,23 @@ String budgetAmountLabelZh(NutrientResult r) => switch (r.dataState) {
 /// bound; weekly-cumulative rows (methylmercury/cadmium) keep the
 /// week total. Unknown (no valid day / all missing) never shows
 /// a 0 average or 0%.
-String budgetWeeklyAmountLabelZh(NutrientResult r) {
+String budgetWeeklyAmountLabelZh(
+  NutrientResult r, {
+  BudgetMissingSplit? missingSplit,
+}) {
   if (r.isNoRecords) return _noRecordsLabelZh(r);
   if (r.isNotApplicable) return _notApplicableLabelZh(r);
   // 覆盖 = days with a reported value (explicit zero counts),
   // not recorded days and not complete days; say so on the row.
   final coverage = '覆盖（有有效值）${r.validDays}/7天';
   if (r.weeklyCumulative) {
-    return '${budgetAmountLabelZh(r)}（周累计 · $coverage）';
+    return '${budgetAmountLabelZh(r, missingSplit: missingSplit)}（周累计 · $coverage）';
   }
   final avg = r.dailyAverage;
   if (avg == null || r.isUnknown) {
     return r.nutrientId == 'addedSugars'
-        ? '至少 ${_withUnit(r.nutrientId, 0)}（周下界${_missingNoteZh(r)} · $coverage）'
-        : '未知${_missingNoteZh(r)} · $coverage';
+        ? '至少 ${_withUnit(r.nutrientId, 0)}（周下界${_missingNoteZh(r, missingSplit)} · $coverage）'
+        : '未知${_missingNoteZh(r, missingSplit)} · $coverage';
   }
   final highest = r.highestDayTotal;
   final day = r.highestDay;
@@ -446,7 +482,7 @@ String budgetWeeklyAmountLabelZh(NutrientResult r) {
       '日均 ${_withUnit(r.nutrientId, avg)}'
       '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${_withUnit(r.nutrientId, highest)}' : ''}'
       ' · $coverage'
-      '${_missingNoteZh(r)}';
+      '${_missingNoteZh(r, missingSplit)}';
 }
 
 /// Weekly bound label on the daily caliber: weekly bound / 7,
@@ -482,6 +518,8 @@ String budgetWeeklyBoundLabelZh(NutrientResult r) {
     deferred: r.deferred,
     upperComparator: r.upperComparator,
     windowDays: 1,
+    softReference: r.softReference,
+    softReferenceOn: r.softReferenceOn,
   );
   if (daily.lowerBudget != null && daily.lowerBudget == daily.upperBudget) {
     final kind = r.nutrientId == 'energy' ? '计划' : '界限';
@@ -516,6 +554,18 @@ String _basisSuffix(NutrientResult r, BudgetBasis? basis, double? raw) =>
       _ => '',
     };
 
+/// Institution / population / period of an external soft
+/// reference (P1-07), shown on the bound label whenever the row
+/// is visible, on or off. Amounts are the IOM all-source ULs;
+/// the vitamin C row itself counts supplements only, which the
+/// wording keeps separate from the all-source figure.
+String _softReferenceSourceZh(NutrientResult r) => switch (r.nutrientId) {
+  'vitaminC' => 'IOM 19+岁UL 2000mg/日（全来源；本行只计补剂端）',
+  'choline' => 'IOM 19+岁UL 3500mg/日（全来源）',
+  'phosphorus' => 'IOM 19+岁UL 4000mg/日（全来源）',
+  _ => '外部机构参考',
+};
+
 /// Bound label, e.g. total fat `区间 44.4g–77.8g（20–35%能量）`,
 /// saturated fat `参考上限 22.2g（≤10%能量，非硬上限）`,
 /// sodium `上限 2000mg（≈盐5.0g）`. Empty when no numeric bound.
@@ -533,12 +583,32 @@ String budgetBoundLabelZh(NutrientResult r) {
       return '区间 $range（${_fmtRawNum(r.lowerRawAmount!)}–'
           '${_fmtRawNum(r.upperRawAmount!)}%能量）';
     }
+    // Calcium single effective reference (P1-03): the floor that
+    // judges is EFSA adult PRI 950mg/day (IOM older-adult RDA
+    // 1200mg from 65, per the definition override); a personal
+    // goal such as 1000mg is reference-only, never a second
+    // denominator on this row.
+    if (r.nutrientId == 'calcium') {
+      final source = lower == 1200
+          ? '下限为IOM老年人RDA（65岁以上，生效参考）'
+          : '下限为EFSA成人PRI（生效参考）';
+      return '区间 $range（$source；个人目标如1000mg只作参考，不双判定）';
+    }
     return r.upperStrength == BudgetStrength.reference
         ? '参考区间 $range（非硬上限）'
         : '区间 $range';
   }
   if (upper != null) {
     final amount = _withUnit(r.nutrientId, upper);
+    // Niacin-form UL (17残项9): a bare "占上限524%" reads as total
+    // niacin over a general cap. State the denominator inline:
+    // supplement+fortified nicotinic-acid form only; ordinary-food
+    // NE is not counted and unspecified NE stays 待核, outside
+    // this ratio (see niacinFormAssessmentFromIntakes).
+    if (r.nutrientId == 'nicotinicAcid') {
+      return '上限 $amount（EFSA UL，只计补剂+强化食品中的烟酸形式；'
+          '普通食物NE不计，未分型NE待核、不计入此比例）';
+    }
     final suffix = _basisSuffix(r, r.upperBasis, r.upperRawAmount);
     return switch (r.upperStrength) {
       BudgetStrength.official =>
@@ -549,7 +619,15 @@ String budgetBoundLabelZh(NutrientResult r) {
       BudgetStrength.reference =>
         '参考上限 $amount'
             '${r.upperBasis == BudgetBasis.percentOfEnergy && r.upperRawAmount != null ? '（${r.upperComparator == BudgetComparator.lt ? '<' : '≤'}${_fmtRawNum(r.upperRawAmount!)}%能量，非硬上限）' : '$suffix（非硬上限）'}',
-      BudgetStrength.softLimit => '软上限 $amount$suffix（非EFSA硬上限）',
+      BudgetStrength.softLimit =>
+        r.softReference
+            // P1-07: external soft reference labels its institution,
+            // population and period, plus the switch state — off
+            // (default) it must not read as a judging cap, on it
+            // judges as a soft cap, never an EFSA hard limit.
+            ? '软参考 $amount$suffix（${_softReferenceSourceZh(r)}；'
+                  '${r.softReferenceOn ? '已开启判定，非EFSA硬上限' : '默认关，未开启不判定'}）'
+            : '软上限 $amount$suffix（非EFSA硬上限）',
       null =>
         r.upperComparator == BudgetComparator.lt
             ? '上限 <$amount$suffix（严格小于）'
@@ -557,6 +635,14 @@ String budgetBoundLabelZh(NutrientResult r) {
     };
   }
   if (lower != null) {
+    // Fibre dual denominator (17残项3): the effective reference in
+    // this table is the EFSA adult AI 25g/day (weekly 175/7). A
+    // diary personal target (e.g. 38g) is reference-only and must
+    // not act as a second judging denominator on this row.
+    if (r.nutrientId == 'fibre') {
+      return '推荐量 ${_withUnit(r.nutrientId, lower)}'
+          '（EFSA成人AI，生效参考；个人目标如30g/38g只作参考，不双判定）';
+    }
     return '推荐量 ${_withUnit(r.nutrientId, lower)}'
         '${_basisSuffix(r, r.lowerBasis, r.lowerRawAmount)}';
   }
@@ -592,6 +678,7 @@ BudgetHeadline budgetHeadlineZh(
   required bool weekly,
   BudgetEstimate? estimate,
   required String percentLabelBase,
+  BudgetMissingSplit? missingSplit,
 }) {
   final state = r.dataState;
   if (state == BudgetDataState.noRecords) {
@@ -649,30 +736,53 @@ BudgetHeadline budgetHeadlineZh(
   String secondaryText() {
     if (estimateTotal <= 0) return '';
     if (r.nutrientId == 'addedSugars') {
+      // Estimate stays text-only for free sugars: it is not a
+      // confirmed lower-bound amount, so it must not enter the
+      // bar (striped segment) or the headline percent — a near-
+      // full stripe beside a 0% known floor read as a contradiction
+      // (17残项1). Bar fill and % are the known floor only.
       return '；估算另计${weekly ? '周合计' : ''}'
           '${_withUnit(r.nutrientId, estimateTotal)}'
-          '（类别比例估算，非已确认游离糖，不混入下界）';
+          '（类别比例估算，非已确认游离糖，不混入下界；条形与%只计已知下界）';
     }
     final combined = numerator(combined: true);
     final pct = (dailyBound == null || dailyBound <= 0)
         ? ''
         : '，$percentLabelBase${budgetPercentText(combined / dailyBound)}';
+    // P1-08: measured under the line but estimate-inclusive over
+    // it is a 可能超过 state, said on the row — not buried under
+    // 数据不完整/估算已补齐. Strict equality is 恰达不满足严格上限.
+    final crossing = (r.upperBudget == null || dailyBound == null)
+        ? BudgetEstimateCrossing.none
+        : budgetEstimateCrossing(
+            measuredTotal: numerator(combined: false),
+            combinedTotal: combined,
+            upper: dailyBound,
+            comparator: r.upperComparator,
+          );
+    final crossingNote = switch (crossing) {
+      BudgetEstimateCrossing.none => '',
+      BudgetEstimateCrossing.mayExceed => '，含估算可能超过上限',
+      BudgetEstimateCrossing.mayReachStrictLine => '，含估算恰达上限，不满足严格上限',
+    };
     if (!weekly) {
-      return '；含估算约${_withUnit(r.nutrientId, combined)}$pct';
+      return '；含估算约${_withUnit(r.nutrientId, combined)}$pct$crossingNote';
     }
     if (r.weeklyCumulative) {
       return '；含估算约${_withUnit(r.nutrientId, combined)}'
-          '（周累计 · 覆盖（有有效值或估算）$unionDays/7天）$pct';
+          '（周累计 · 覆盖（有有效值或估算）$unionDays/7天）$pct$crossingNote';
     }
     final highest = combinedHighest;
     final day = combinedHighestDay;
     return '；含估算日均约${_withUnit(r.nutrientId, combined)}'
         '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${_withUnit(r.nutrientId, highest)}' : ''}'
-        ' · 覆盖（有有效值或估算）$unionDays/7天$pct';
+        ' · 覆盖（有有效值或估算）$unionDays/7天$pct$crossingNote';
   }
 
   if (state == BudgetDataState.unknown) {
-    final main = weekly ? budgetWeeklyAmountLabelZh(r) : budgetAmountLabelZh(r);
+    final main = weekly
+        ? budgetWeeklyAmountLabelZh(r, missingSplit: missingSplit)
+        : budgetAmountLabelZh(r, missingSplit: missingSplit);
     final amount =
         '$main$boundSuffix$deferredSuffix${secondaryText()}'
         '${r.nutrientId == 'sulfite' && bound == null ? '；无数值额度（EFSA撤回临时ADI）' : ''}';
@@ -705,8 +815,8 @@ BudgetHeadline budgetHeadlineZh(
                   ' · 覆盖（有有效值）${r.validDays}/7天'
             : energyPlanLineZh(r.total, r.lowerBudget!))
       : weekly
-      ? budgetWeeklyAmountLabelZh(r)
-      : budgetAmountLabelZh(r);
+      ? budgetWeeklyAmountLabelZh(r, missingSplit: missingSplit)
+      : budgetAmountLabelZh(r, missingSplit: missingSplit);
   final hasSecondary = estimateTotal > 0 && r.nutrientId != 'addedSugars';
   if (hasSecondary && !isEnergyPlan) {
     // Main caliber is explicitly the known one (water: 已知0.90L).
@@ -761,7 +871,12 @@ BudgetHeadline budgetHeadlineZh(
     percentLabel: percentLabel,
     percentValue: budgetPercentText(knownNumerator / dailyBound),
     measuredFraction: knownNumerator / dailyBound,
-    estimateFraction: estimateTotal > 0
+    // Striped estimate segment only where the estimate is part of
+    // the labelled secondary caliber (hasSecondary). Free sugars
+    // are excluded: their estimate is text-only (see secondaryText)
+    // so the stripe can never contradict the known-floor percent.
+    // Unknown rows never reach here with a bar (handled above).
+    estimateFraction: hasSecondary
         ? ((combinedNumerator - knownNumerator) / dailyBound)
               .clamp(0.0, double.infinity)
               .toDouble()
@@ -950,13 +1065,15 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
           '液体 ${fmtN(ml)}ml × 含水比例 ${ratio.toStringAsFixed(2)}'
           ' = ${fmtN(value)}ml';
     } else if (nutrientId == 'sodium' &&
+        n.salt100 != null &&
         (n.sodium100 == null ||
+            n.saltSodiumBasis == SaltSodium.basisSalt ||
             n.isEstimated('sodium') ||
-            n.isEstimated('salt')) &&
-        n.salt100 != null) {
+            n.isEstimated('salt'))) {
       basis =
           '每100$amountUnit 盐 ${fmtN(n.salt100!)}g × $amountLabel'
-          ' ÷ 2.5 换算钠 ${fmtN(value)}mg';
+          ' ÷ 2.5 换算钠 ${fmtN(value)}mg'
+          '${n.saltSodiumBasis == SaltSodium.basisSalt && n.sodium100 != null ? '（盐/钠标签不一致，按所选盐计，钠原值 ${fmtN(n.sodium100!)}mg/100$amountUnit 保留不计）' : ''}';
     } else if (nutrientId == 'addedSugars') {
       basis =
           '游离糖已知下界（已报添加糖全计，果汁/蜂蜜/糖浆全糖全计，取较大者）'
@@ -1235,17 +1352,23 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
       if (id == 'salt' || id == 'sodium') {
         if (saltSodiumEstimateAdded) continue;
         saltSodiumEstimateAdded = true;
-        final sodiumPer100 =
-            n.sodium100 ?? (n.salt100 == null ? null : n.salt100! * 400);
+        final sodiumPer100 = SaltSodium.resolveSodiumMg(
+          sodiumMg: n.sodium100,
+          saltG: n.salt100,
+          basis: n.saltSodiumBasis,
+        );
         if (sodiumPer100 == null || !sodiumPer100.isFinite) continue;
+        final countedFromSalt =
+            n.salt100 != null &&
+            (n.sodium100 == null || n.saltSodiumBasis == SaltSodium.basisSalt);
         add(
           'sodium',
           sodiumPer100 * factor,
           intake: i,
           sourceLabel: '用户/AI标注估算',
-          basisLabel: n.sodium100 != null
-              ? '每100g ${fmtN(sodiumPer100)}mg × ${fmtN(i.amount)}g'
-              : '每100g 盐${fmtN(n.salt100!)}g × ${fmtN(i.amount)}g（钠=盐÷2.5）',
+          basisLabel: countedFromSalt
+              ? '每100g 盐${fmtN(n.salt100!)}g × ${fmtN(i.amount)}g（钠=盐÷2.5）'
+              : '每100g ${fmtN(sodiumPer100)}mg × ${fmtN(i.amount)}g',
         );
         continue;
       }
@@ -2536,21 +2659,93 @@ FreeSugarsLowerBound freeSugarsLowerBoundFromIntakes(
   );
 }
 
-/// Records truly missing [nutrientId] (GY 2026-12-22): not reported
-/// on the label AND not covered by any estimate layer (declared,
-/// food-library, specific-food, category or ratio estimate). Only
-/// these are labelled 数据不完整 in the panel; estimate-covered
-/// records no longer count as missing. Returns food name + amount
-/// labels so the panel can expand the list for error screening.
-List<String> budgetMissingDetailsFromIntakes(
+/// P1-08: missing records split into estimate-covered vs truly
+/// unknown. The engine's `missingRecords` counts every record
+/// that did not report a measured value, which lumps a declared
+/// or auto estimate (a labelled number exists) together with a
+/// record nothing is known about. The panel must say which:
+/// 估算覆盖 N项 is not 真未知 N项， and only the truly unknown
+/// remainder can still push the real total higher.
+class BudgetMissingSplit {
+  /// Records with no measured value but a declared/auto estimate.
+  final int estimatedRecords;
+
+  /// Records with neither a measured value nor any estimate
+  /// (including a known floor whose remainder is unknown, e.g.
+  /// free sugars). Only these are labelled 数据不完整/真未知.
+  final int unknownRecords;
+
+  /// Food name + amount labels of the truly unknown records, for
+  /// the panel's expandable error-screening list.
+  final List<String> unknownDetails;
+
+  const BudgetMissingSplit({
+    this.estimatedRecords = 0,
+    this.unknownRecords = 0,
+    this.unknownDetails = const [],
+  });
+
+  int get missingRecords => estimatedRecords + unknownRecords;
+}
+
+/// Estimate-inclusive crossing state (P1-08): measured total is
+/// still under the line, but adding estimates crosses it. That is
+/// 可能超过， never a definite 超上限 (judgement stays measured),
+/// and strict-bound equality is 恰达不满足严格上限， not 高于.
+enum BudgetEstimateCrossing { none, mayReachStrictLine, mayExceed }
+
+BudgetEstimateCrossing budgetEstimateCrossing({
+  required double measuredTotal,
+  required double combinedTotal,
+  required double upper,
+  BudgetComparator comparator = BudgetComparator.lte,
+}) {
+  if (upper <= 0 || !upper.isFinite || !combinedTotal.isFinite) {
+    return BudgetEstimateCrossing.none;
+  }
+  final strict = comparator == BudgetComparator.lt;
+  bool overLine(double v) => strict ? v >= upper : v > upper;
+  // Measured already over is a definite excess, not a "may".
+  if (overLine(measuredTotal)) return BudgetEstimateCrossing.none;
+  final eps = upper.abs() * 1e-9;
+  if (combinedTotal > upper + eps) return BudgetEstimateCrossing.mayExceed;
+  if (strict && (combinedTotal - upper).abs() <= eps) {
+    return BudgetEstimateCrossing.mayReachStrictLine;
+  }
+  return BudgetEstimateCrossing.none;
+}
+
+String budgetEstimateCrossingLabelZh(BudgetEstimateCrossing crossing) =>
+    switch (crossing) {
+      BudgetEstimateCrossing.none => '',
+      BudgetEstimateCrossing.mayExceed => '含估算可能超过上限（实测未超，判定按实测）',
+      BudgetEstimateCrossing.mayReachStrictLine =>
+        '含估算恰达上限，不满足严格上限（实测未达，判定按实测）',
+    };
+
+bool _declaredEstimateFor(IntakeEntity i, String nutrientId) {
+  final n = i.meal.nutriments;
+  if (n.isEstimated(nutrientId)) return true;
+  return switch (nutrientId) {
+    // Salt/sodium are one quantity; a mark on either twin is a
+    // declared sodium estimate.
+    'sodium' => n.isEstimated('salt'),
+    'vitaminD' => n.isEstimated('vitaminD2') || n.isEstimated('vitaminD3'),
+    'folateDFE' => n.isEstimated('folicAcidSynthetic'),
+    _ => false,
+  };
+}
+
+/// Split missing records for every id in [nutrientIds] in one
+/// pass over [intakes] (library/category/specific lookups are
+/// per-record, not per-nutrient), filtered to [scope] exactly
+/// like the measured/estimate details.
+Map<String, BudgetMissingSplit> budgetMissingSplitsFromIntakes(
   List<IntakeEntity> intakes,
-  String nutrientId,
   SourceScope scope,
+  Iterable<String> nutrientIds,
 ) {
-  // Biotin: the 387-food library carries no biotin values at all,
-  // so every record would read "missing" — that is a library gap,
-  // not incomplete user data. Panel labels it 食物库暂无估算.
-  if (nutrientId == 'biotin') return const [];
+  // Nutrients with no estimate layer at all: unreported = unknown.
   const neverEstimated = {
     'methylmercury',
     'cadmium',
@@ -2567,41 +2762,102 @@ List<String> budgetMissingDetailsFromIntakes(
     'caffeine',
     'alcohol',
   };
-  final missing = <String>[];
+  final ids = nutrientIds.toSet();
+  final estimated = {for (final id in ids) id: 0};
+  final unknownDetails = {for (final id in ids) id: <String>[]};
   for (final i in intakes) {
     if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
-    if (_reported(i, nutrientId)) continue;
+    final record = budgetRecordFromIntake(i);
     final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}'.toLowerCase();
-    var covered = false;
-    if (!neverEstimated.contains(nutrientId)) {
-      final library = matchFoodLibrary(name);
-      covered =
-          (library?.nutrientsPer100g.containsKey(nutrientId) ?? false) ||
-          _categoryMicroEstimates(name).containsKey(nutrientId) ||
-          _specificFoodMicroEstimates(name).containsKey(nutrientId);
-      // Ratio estimates from a reported proxy.
-      final n = i.meal.nutriments;
-      if (!covered) {
-        covered = switch (nutrientId) {
-          'addedSugars' => n.sugars100 != null,
-          'saturatedFat' || 'transFat' => n.fat100 != null,
-          'fibre' => n.carbohydrates100 != null,
-          'vitaminAPreformed' => n.vitaminA100 != null,
-          'cholesterol' => RegExp(
-            r'蛋|egg|虾|蟹|肉|鸡|鱼|牛奶|奶酪|黄油|meat|chicken|fish|milk|cheese|butter|shrimp|crab|沙丁|鲭',
-          ).hasMatch(name),
-          'water' => true,
-          _ => false,
-        };
-      }
-    }
-    if (!covered) {
+    final library = matchFoodLibrary(name);
+    final category = _categoryMicroEstimates(name);
+    final specific = _specificFoodMicroEstimates(name);
+    final n = i.meal.nutriments;
+    String label() {
       final unit = i.unit.split('#').first.trim();
       final amount = i.amount == i.amount.roundToDouble()
           ? i.amount.toStringAsFixed(0)
           : '${i.amount}';
-      missing.add('${(i.meal.name ?? '未命名食物').trim()} $amount$unit');
+      return '${(i.meal.name ?? '未命名食物').trim()} $amount$unit';
+    }
+
+    for (final id in ids) {
+      // Known floor, unknown remainder (free sugars): truly
+      // unknown even when a ratio estimate also exists — the
+      // estimate is text-only and never confirms the remainder.
+      if (record.unknownNutrientIds.contains(id)) {
+        unknownDetails[id]!.add(label());
+        continue;
+      }
+      final declared = _declaredEstimateFor(i, id);
+      // Measured (incl. synthesized totals like DFE from synthetic
+      // folate, sodium from salt) or reported via a split form:
+      // not missing at all.
+      if (!declared && (record.amounts.containsKey(id) || _reported(i, id))) {
+        continue;
+      }
+      if (declared) {
+        estimated[id] = estimated[id]! + 1;
+        continue;
+      }
+      // Biotin: the 387-food library carries no biotin values at
+      // all, so every record would read "missing" — that is a
+      // library gap, not incomplete user data. Panel labels it
+      // 食物库暂无估算； it is neither estimate-covered nor unknown.
+      if (id == 'biotin') continue;
+      var covered = false;
+      if (!neverEstimated.contains(id)) {
+        covered =
+            (library?.nutrientsPer100g.containsKey(id) ?? false) ||
+            category.containsKey(id) ||
+            specific.containsKey(id);
+        // Ratio estimates from a reported proxy.
+        if (!covered) {
+          covered = switch (id) {
+            'addedSugars' => n.sugars100 != null,
+            'saturatedFat' || 'transFat' => n.fat100 != null,
+            'fibre' => n.carbohydrates100 != null,
+            'vitaminAPreformed' => n.vitaminA100 != null,
+            'cholesterol' => RegExp(
+              r'蛋|egg|虾|蟹|肉|鸡|鱼|牛奶|奶酪|黄油|meat|chicken|fish|milk|cheese|butter|shrimp|crab|沙丁|鲭',
+            ).hasMatch(name),
+            'water' => true,
+            _ => false,
+          };
+        }
+      }
+      if (covered) {
+        estimated[id] = estimated[id]! + 1;
+      } else {
+        unknownDetails[id]!.add(label());
+      }
     }
   }
-  return missing;
+  return {
+    for (final id in ids)
+      id: BudgetMissingSplit(
+        estimatedRecords: estimated[id]!,
+        unknownRecords: unknownDetails[id]!.length,
+        unknownDetails: List.unmodifiable(unknownDetails[id]!),
+      ),
+  };
 }
+
+BudgetMissingSplit budgetMissingSplitFromIntakes(
+  List<IntakeEntity> intakes,
+  String nutrientId,
+  SourceScope scope,
+) => budgetMissingSplitsFromIntakes(intakes, scope, [nutrientId])[nutrientId]!;
+
+/// Records truly missing [nutrientId] (GY 2026-12-22): not reported
+/// on the label AND not covered by any estimate layer (declared,
+/// food-library, specific-food, category or ratio estimate). Only
+/// these are labelled 数据不完整 in the panel; estimate-covered
+/// records no longer count as missing. Returns food name + amount
+/// labels so the panel can expand the list for error screening.
+/// This is the truly-unknown half of [budgetMissingSplitFromIntakes].
+List<String> budgetMissingDetailsFromIntakes(
+  List<IntakeEntity> intakes,
+  String nutrientId,
+  SourceScope scope,
+) => budgetMissingSplitFromIntakes(intakes, nutrientId, scope).unknownDetails;

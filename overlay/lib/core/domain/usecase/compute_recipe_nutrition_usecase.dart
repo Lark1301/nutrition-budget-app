@@ -1,4 +1,5 @@
 import 'package:opennutritracker/core/domain/entity/recipe_ingredient_entity.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 
@@ -113,7 +114,7 @@ class _NutrientAccumulator {
   double _sodium = 0, _potassium = 0, _magnesium = 0, _calcium = 0;
   double _iron = 0, _zinc = 0, _phosphorus = 0;
   double _vitA = 0, _vitC = 0, _vitD = 0, _vitB6 = 0, _vitB12 = 0, _niacin = 0;
-  double _salt = 0, _dryResidue = 0, _bicarbonate = 0, _chloride = 0;
+  double _dryResidue = 0, _bicarbonate = 0, _chloride = 0;
   // GY 2026-12-24 audit residual: aggregate extra nutrients and
   // estimate marks were dropped on every re-aggregation (share
   // import recomputes from ingredients), so a recipe lost e.g.
@@ -137,7 +138,7 @@ class _NutrientAccumulator {
   bool _hasIron = false, _hasZinc = false, _hasPhosphorus = false;
   bool _hasVitA = false, _hasVitC = false, _hasVitD = false;
   bool _hasVitB6 = false, _hasVitB12 = false, _hasNiacin = false;
-  bool _hasSalt = false, _hasDryResidue = false;
+  bool _hasDryResidue = false;
   bool _hasBicarbonate = false, _hasChloride = false;
 
   void addFrom(MealNutrimentsEntity n, double convertedAmountG) {
@@ -176,8 +177,17 @@ class _NutrientAccumulator {
     if (n.cholesterol100 != null) _hasCholesterol = true;
     _cholesterol += (n.cholesterol100 ?? 0) * ratio;
 
-    if (n.sodium100 != null) _hasSodium = true;
-    _sodium += (n.sodium100 ?? 0) * ratio;
+    // One quantity, counted once per ingredient (P1-01): a
+    // salt-only ingredient contributes its derived sodium, and a
+    // conflicting printed pair contributes the value the user
+    // chose for that ingredient — never both twins.
+    final resolvedSodium = SaltSodium.resolveSodiumMg(
+      sodiumMg: n.sodium100,
+      saltG: n.salt100,
+      basis: n.saltSodiumBasis,
+    );
+    if (resolvedSodium != null) _hasSodium = true;
+    _sodium += (resolvedSodium ?? 0) * ratio;
 
     if (n.potassium100 != null) _hasPotassium = true;
     _potassium += (n.potassium100 ?? 0) * ratio;
@@ -215,8 +225,9 @@ class _NutrientAccumulator {
     if (n.niacin100 != null) _hasNiacin = true;
     _niacin += (n.niacin100 ?? 0) * ratio;
 
-    if (n.salt100 != null) _hasSalt = true;
-    _salt += (n.salt100 ?? 0) * ratio;
+    // The aggregate's salt is derived from its sodium in
+    // toEntityPerHundredG (a computed recipe has no printed
+    // label of its own), so the pair can never disagree.
 
     if (n.dryResidue100 != null) _hasDryResidue = true;
     _dryResidue += (n.dryResidue100 ?? 0) * ratio;
@@ -265,7 +276,9 @@ class _NutrientAccumulator {
       vitaminB6100: norm(_vitB6, _hasVitB6),
       vitaminB12100: norm(_vitB12, _hasVitB12),
       niacin100: norm(_niacin, _hasNiacin),
-      salt100: norm(_salt, _hasSalt),
+      salt100: _hasSodium
+          ? SaltSodium.saltGFromSodiumMg(_sodium * 100 / totalWeightG)
+          : null,
       dryResidue100: norm(_dryResidue, _hasDryResidue),
       bicarbonate100: norm(_bicarbonate, _hasBicarbonate),
       chloride100: norm(_chloride, _hasChloride),

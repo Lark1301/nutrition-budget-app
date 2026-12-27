@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -195,6 +196,98 @@ String formatNutrientValue(double? value) {
   return double.parse(value.toStringAsFixed(4)).toString();
 }
 
+/// The salt/sodium pair currently in [controllers] (canonical
+/// units), for hosts validating before save (P1-01).
+({double? saltG, double? sodiumMg}) saltSodiumFromControllers(
+  Map<String, TextEditingController> controllers,
+) {
+  final values = readNutrientControllers(controllers);
+  return (saltG: values['salt'], sodiumMg: values['sodium']);
+}
+
+/// P1-01 prompt: the label's salt and sodium disagree beyond
+/// rounding. Both printed values are kept as entered; the user
+/// verifies against the label and chooses which one counts.
+/// Returns SaltSodium.basisSalt / basisSodium, or null when the
+/// user goes back to correct the fields instead.
+Future<String?> showSaltSodiumConflictDialog(
+  BuildContext context, {
+  required double saltG,
+  required double sodiumMg,
+}) {
+  String fmt(double v) =>
+      v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+  final fromSalt = SaltSodium.sodiumMgFromSaltG(saltG);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(
+        _t(
+          ctx,
+          zh: '盐与钠不一致，请核对标签',
+          hant: '鹽與鈉不一致，請核對標籤',
+          es: 'Sal y sodio no coinciden: verifica la etiqueta',
+          en: 'Salt and sodium disagree — check the label',
+        ),
+      ),
+      content: Text(
+        _t(
+          ctx,
+          zh: '标签盐 ${fmt(saltG)}g 换算钠约 ${fmt(fromSalt)}mg，但标签钠是 ${fmt(sodiumMg)}mg（盐=钠×2.5）。两个原值都会保留，只按你选的一个计入，不会双算。选错可回来改。',
+          hant:
+              '標籤鹽 ${fmt(saltG)}g 換算鈉約 ${fmt(fromSalt)}mg，但標籤鈉是 ${fmt(sodiumMg)}mg（鹽=鈉×2.5）。兩個原值都會保留，只按你選的一個計入，不會雙算。選錯可回來改。',
+          es: 'La sal de la etiqueta (${fmt(saltG)} g) equivale a unos ${fmt(fromSalt)} mg de sodio, pero el sodio impreso es ${fmt(sodiumMg)} mg (sal = sodio × 2,5). Ambos valores se conservan; solo cuenta el que elijas, sin doble conteo.',
+          en: 'Label salt ${fmt(saltG)} g converts to about ${fmt(fromSalt)} mg sodium, but the printed sodium is ${fmt(sodiumMg)} mg (salt = sodium × 2.5). Both printed values are kept; only the one you choose counts, never both.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(
+            _t(
+              ctx,
+              zh: '回去核对修改',
+              hant: '回去核對修改',
+              es: 'Volver y corregir',
+              en: 'Go back and fix',
+            ),
+          ),
+        ),
+        Semantics(
+          identifier: 'salt-sodium-choose-salt',
+          child: TextButton(
+            onPressed: () => Navigator.of(ctx).pop(SaltSodium.basisSalt),
+            child: Text(
+              _t(
+                ctx,
+                zh: '按盐计',
+                hant: '按鹽計',
+                es: 'Contar por la sal',
+                en: 'Count by salt',
+              ),
+            ),
+          ),
+        ),
+        Semantics(
+          identifier: 'salt-sodium-choose-sodium',
+          child: FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(SaltSodium.basisSodium),
+            child: Text(
+              _t(
+                ctx,
+                zh: '按钠计',
+                hant: '按鈉計',
+                es: 'Contar por el sodio',
+                en: 'Count by sodium',
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// The 1–7 level nutrient entry form: macro / mineral / vitamin / other
 /// groups, each collapsible so the form never becomes one long wall.
 /// Macro starts open (the fields most labels carry); the rest start
@@ -214,6 +307,13 @@ class NutrientGroupsForm extends StatefulWidget {
   /// Called with the full mark set whenever a toggle changes.
   final ValueChanged<Set<String>>? onEstimatedChanged;
 
+  /// P1-01: chosen counting basis for a conflicting printed
+  /// salt/sodium pair ('salt' / 'sodium'), null = not chosen yet.
+  final String? saltSodiumBasis;
+
+  /// Called when the user picks a basis in the conflict notice.
+  final ValueChanged<String?>? onSaltSodiumBasisChanged;
+
   const NutrientGroupsForm({
     super.key,
     required this.controllers,
@@ -221,6 +321,8 @@ class NutrientGroupsForm extends StatefulWidget {
     this.helperText,
     this.estimatedIds = const {},
     this.onEstimatedChanged,
+    this.saltSodiumBasis,
+    this.onSaltSodiumBasisChanged,
   });
 
   @override
@@ -229,6 +331,7 @@ class NutrientGroupsForm extends StatefulWidget {
 
 class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   late Set<String> _estimatedIds;
+  String? _saltSodiumBasis;
   final Map<String, String> _units = {};
 
   Map<String, TextEditingController> get controllers => widget.controllers;
@@ -250,6 +353,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   void initState() {
     super.initState();
     _estimatedIds = _linkSaltSodium(widget.estimatedIds);
+    _saltSodiumBasis = widget.saltSodiumBasis;
   }
 
   @override
@@ -262,6 +366,100 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
       _estimatedIds = incoming;
       _restsCaptured = false; // external refill: recapture remainders
     }
+    if (oldWidget.saltSodiumBasis != widget.saltSodiumBasis) {
+      _saltSodiumBasis = widget.saltSodiumBasis;
+    }
+  }
+
+  void _chooseSaltSodiumBasis(String basis) {
+    setState(() => _saltSodiumBasis = basis);
+    widget.onSaltSodiumBasisChanged?.call(basis);
+  }
+
+  /// P1-01 conflict notice, shown at the top of the form whenever
+  /// the entered/printed salt and sodium disagree beyond
+  /// rounding — the mineral group (and the sodium child) start
+  /// folded, so a notice buried there would never be seen. Both
+  /// values stay as entered; the chips choose which one counts.
+  Widget? _saltSodiumConflictNotice(BuildContext context) {
+    if (excludeIds.contains('salt') && excludeIds.contains('sodium')) {
+      return null;
+    }
+    final saltG = _val('salt');
+    final sodiumMg = _val('sodium');
+    if (saltG == null ||
+        sodiumMg == null ||
+        !SaltSodium.hasConflict(sodiumMg: sodiumMg, saltG: saltG)) {
+      return null;
+    }
+    String fmt(double v) =>
+        v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+    final fromSalt = SaltSodium.sodiumMgFromSaltG(saltG);
+    final palette = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: Dimens.spacing12),
+      padding: const EdgeInsets.all(Dimens.spacing12),
+      decoration: BoxDecoration(
+        color: palette.errorContainer,
+        borderRadius: Dimens.borderRadiusM,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _t(
+              context,
+              zh: '盐与钠不一致，请核对标签：盐 ${fmt(saltG)}g≈钠 ${fmt(fromSalt)}mg，标签钠 ${fmt(sodiumMg)}mg。两个原值都保留，只按所选一个计入，不双算。',
+              hant:
+                  '鹽與鈉不一致，請核對標籤：鹽 ${fmt(saltG)}g≈鈉 ${fmt(fromSalt)}mg，標籤鈉 ${fmt(sodiumMg)}mg。兩個原值都保留，只按所選一個計入，不雙算。',
+              es: 'Sal y sodio no coinciden, verifica la etiqueta: sal ${fmt(saltG)} g ≈ sodio ${fmt(fromSalt)} mg, sodio impreso ${fmt(sodiumMg)} mg. Ambos se conservan; solo cuenta el elegido.',
+              en: 'Salt and sodium disagree — check the label: salt ${fmt(saltG)} g ≈ sodium ${fmt(fromSalt)} mg, printed sodium ${fmt(sodiumMg)} mg. Both are kept; only the chosen one counts.',
+            ),
+            style: TextStyle(color: palette.onErrorContainer),
+          ),
+          const SizedBox(height: Dimens.spacing8),
+          Wrap(
+            spacing: Dimens.spacing8,
+            children: [
+              Semantics(
+                identifier: 'salt-sodium-basis-salt',
+                child: ChoiceChip(
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '按盐计',
+                      hant: '按鹽計',
+                      es: 'Por la sal',
+                      en: 'By salt',
+                    ),
+                  ),
+                  selected: _saltSodiumBasis == SaltSodium.basisSalt,
+                  onSelected: (_) =>
+                      _chooseSaltSodiumBasis(SaltSodium.basisSalt),
+                ),
+              ),
+              Semantics(
+                identifier: 'salt-sodium-basis-sodium',
+                child: ChoiceChip(
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '按钠计',
+                      hant: '按鈉計',
+                      es: 'Por el sodio',
+                      en: 'By sodium',
+                    ),
+                  ),
+                  selected: _saltSodiumBasis == SaltSodium.basisSodium,
+                  onSelected: (_) =>
+                      _chooseSaltSodiumBasis(SaltSodium.basisSodium),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   bool _sameSet(Set<String> a, Set<String> b) =>
@@ -300,6 +498,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
+        ?_saltSodiumConflictNotice(context),
         for (final group in NutrientFieldGroup.values)
           _buildGroup(context, group),
       ],
@@ -435,13 +634,46 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
           _val('folicAcidSynthetic') ?? 0,
         );
       case 'sodium':
-        final v = _val('sodium');
-        _writeVal('salt', v == null ? null : v * 2.5 / 1000);
       case 'salt':
-        final v = _val('salt');
-        _writeVal('sodium', v == null ? null : v * 400);
+        // P1-01: never overwrite the twin. Salt and sodium are
+        // stored exactly as printed/entered; the derived
+        // equivalent shows as helper text, counting derives the
+        // missing twin, and a conflicting pair prompts for a
+        // choice (notice above / dialog on save) instead of one
+        // printed value silently replacing the other.
+        break;
     }
     setState(() {});
+  }
+
+  /// Derived equivalent for the salt/sodium fields (P1-01): the
+  /// twin is shown as a conversion, never written into its field
+  /// or into storage as if the label had printed it.
+  String? _saltSodiumHelper(BuildContext context, String id) {
+    if (id != 'salt' && id != 'sodium') return null;
+    final saltG = _val('salt');
+    final sodiumMg = _val('sodium');
+    String fmt(double v) =>
+        v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+    if (id == 'salt' && saltG != null && sodiumMg == null) {
+      return _t(
+        context,
+        zh: '≈钠 ${fmt(SaltSodium.sodiumMgFromSaltG(saltG))}mg（换算，只算一次）',
+        hant: '≈鈉 ${fmt(SaltSodium.sodiumMgFromSaltG(saltG))}mg（換算，只算一次）',
+        es: '≈ sodio ${fmt(SaltSodium.sodiumMgFromSaltG(saltG))} mg (conversión, cuenta una vez)',
+        en: '≈ sodium ${fmt(SaltSodium.sodiumMgFromSaltG(saltG))} mg (converted, counted once)',
+      );
+    }
+    if (id == 'sodium' && sodiumMg != null && saltG == null) {
+      return _t(
+        context,
+        zh: '≈盐 ${fmt(SaltSodium.saltGFromSodiumMg(sodiumMg))}g（换算，只算一次）',
+        hant: '≈鹽 ${fmt(SaltSodium.saltGFromSodiumMg(sodiumMg))}g（換算，只算一次）',
+        es: '≈ sal ${fmt(SaltSodium.saltGFromSodiumMg(sodiumMg))} g (conversión, cuenta una vez)',
+        en: '≈ salt ${fmt(SaltSodium.saltGFromSodiumMg(sodiumMg))} g (converted, counted once)',
+      );
+    }
+    return null;
   }
 
   Widget _buildField(BuildContext context, NutrientFieldDef def) {
@@ -509,7 +741,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                           en: 'Over 100 g/100 g — impossible value',
                         )
                       : null,
-                  helperText: helperText,
+                  helperText: _saltSodiumHelper(context, def.id) ?? helperText,
                   // Filled style: with an outline border the floated
                   // label straddles the top edge and reads as cut in
                   // half (GY 2026-12-22); underline border keeps the
@@ -651,10 +883,10 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                       : def.id == 'salt'
                       ? _t(
                           context,
-                          zh: '子项（钠，自动换算，判定看钠，只算一次）',
-                          hant: '子項（鈉，自動換算，判定看鈉，只算一次）',
-                          es: 'Subcampo (sodio, conversión automática, cuenta una vez)',
-                          en: 'Sub-field (sodium, auto-converted, counted once)',
+                          zh: '子项（钠，标签印了才填；没填按盐换算判定，只算一次；两值不一致会提示选用）',
+                          hant: '子項（鈉，標籤印了才填；沒填按鹽換算判定，只算一次；兩值不一致會提示選用）',
+                          es: 'Subcampo (sodio: rellena solo si la etiqueta lo imprime; si no, se convierte desde la sal, cuenta una vez)',
+                          en: 'Sub-field (sodium: fill only if printed; otherwise converted from salt, counted once)',
                         )
                       : def.id == 'folateDFE'
                       ? _t(

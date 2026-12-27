@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 
-/// Demo-mode exit signal (BUILD-14 P1-B): the first real record
-/// clears the persisted isDemoData flag and the banner must
-/// disappear in place, without wiping the demo rows (the user
-/// may still want to inspect/delete them; the banner's own
-/// "set up your profile" flow remains the wipe path).
+/// Demo-mode exit signal: leaving sample data (banner exit or
+/// the first real record, P0-01) clears the persisted
+/// isDemoData flag and the banner must disappear in place. The
+/// sample rows themselves are cleared by the demo registry
+/// (demo/demo_registry.dart) before the flag flips, so totals,
+/// trends, recent/frequent lists and exports never mix sample
+/// and real rows.
 class DemoDataSignal {
   DemoDataSignal._();
 
@@ -16,7 +18,8 @@ class DemoDataSignal {
 }
 
 /// Clears the demo flag if set. Returns whether it cleared.
-/// Demo rows are deliberately left untouched.
+/// Flag only — row clearing is the registry's job; this remains
+/// for paths that have already handled the rows.
 Future<bool> clearDemoDataFlag({
   required Future<bool> Function() readIsDemoData,
   required Future<void> Function(bool) writeIsDemoData,

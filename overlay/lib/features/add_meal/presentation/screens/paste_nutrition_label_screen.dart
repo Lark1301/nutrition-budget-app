@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/barcode_validator.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -26,8 +27,9 @@ import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 ///
 /// Two ways in:
 ///  * [initialMeal] set — supplement/edit that product (name, barcode and
-///    known nutrients prefilled, missing macros editable, 0 allowed,
-///    plain water defaults to 0). Saving stores a custom version under
+///    known nutrients prefilled, missing macros editable; blank
+///    stays unknown (null), an explicit 0 stays 0). Saving stores
+///    a custom version under
 ///    the same barcode, so the next scan of that barcode uses it.
 ///  * [initialMeal] null — paste the JSON an external AI returned for
 ///    a label photo (step 1), parse it into the same editable form,
@@ -111,6 +113,12 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   /// measured no matter what was marked estimated.
   Set<String> _estimatedIds = {};
 
+  /// P1-01 chosen counting basis for a conflicting printed
+  /// salt/sodium pair; seeded from the initial meal, reset by a
+  /// paste that supplies either twin, chosen in the form notice
+  /// or the save dialog.
+  String? _saltSodiumBasis;
+
   /// Where the portion value came from: 'aiConfirmed' (AI estimate
   /// the user agreed to fill in) or 'manual' (hand-typed, including
   /// editing an agreed value afterwards). Either way the portion is
@@ -171,11 +179,13 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       }
       _unit = meal.isLiquid ? 'ml' : 'g';
       _estimatedIds = {...?meal.nutriments.estimatedNutrientIds};
+      _saltSodiumBasis = meal.nutriments.saltSodiumBasis;
       _fillFromNutriments(meal.nutriments);
-      // Plain water with missing macros: they are 0, not unknown, so
-      // prefill 0 instead of leaving the add button locked.
+      // Plain water: unit defaults to ml, but missing macros stay
+      // unknown (P0-05) — name-based inference must not write an
+      // explicit 0 the label never printed. The explicit
+      // "这是水 / 缺失项全填 0" button remains for the user to say so.
       if (looksLikeWater(meal.name, meal.brands)) {
-        _fillMissingRequiredWithZero();
         _unit = 'ml';
       }
     }
@@ -350,6 +360,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       // all-estimated) become the form's marks, so the chips show
       // them and saving keeps them (BUILD-12).
       _estimatedIds = {...?merged.estimatedNutrientIds};
+      _saltSodiumBasis = merged.saltSodiumBasis;
       _fillFromNutriments(merged);
       // Energy as printed: both units on the label show both printed
       // values (371 kJ stays 371, never a converted 368.192); only
@@ -365,9 +376,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         _syncingEnergy = false;
         _fields['energy']!.text = _kcalController.text;
       }
-      if (looksLikeWater(_nameController.text, _brandsController.text)) {
-        _fillMissingRequiredWithZero();
-      }
+      // No name-based zero fill (P0-05): a pasted water label that
+      // omits macros leaves them unknown until the user fills 0
+      // explicitly (button below) or the label prints it.
       _plausibilityErrors = _computePlausibilityErrors();
     });
     ScaffoldMessenger.of(context).showSnackBar(
@@ -590,8 +601,11 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               : IdGenerator.getUniqueID());
     final base = initial?.nutriments ?? MealNutrimentsEntity.empty();
     // Catalog values from the grouped form; blank keeps the base
-    // value (supplementing never wipes), required four fall back to
-    // an explicit 0 so nothing stays locked as "missing".
+    // value (supplementing never wipes) and, with no base value,
+    // stays unknown (null) — P0-05: blank must never be written
+    // as an explicit 0. A typed/pasted 0 is a real value and is
+    // kept as 0. Unknown macros no longer lock adding (meal
+    // detail logs them as unknown, totals count known values).
     final values = nutrientValuesFromEntity(base);
     final formValues = readNutrientControllers(
       _fields,
@@ -600,10 +614,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     for (final entry in formValues.entries) {
       if (entry.value != null) values[entry.key] = entry.value;
     }
-    values['energy'] = _number(_kcalController) ?? base.energyKcal100 ?? 0;
-    for (final id in const ['carbohydrates', 'fat', 'protein']) {
-      values[id] ??= 0;
-    }
+    values['energy'] = _number(_kcalController) ?? base.energyKcal100;
     // Per-tablet dose: the form shows per-tablet amounts and quantity
     // 1 must mean 1 tablet, so stored per-100 values are x100 and the
     // serving is 1 entry unit. The confirmation banner says so.
@@ -644,6 +655,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         values,
         base: base,
         estimatedIds: _estimatedIds,
+        saltSodiumBasis: _saltSodiumBasis,
       ),
       source: MealSourceEntity.custom,
       localImagePath: initial?.localImagePath,
@@ -689,10 +701,27 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             ..._estimatedIds,
             ...?_effectiveInitial!.nutriments.estimatedNutrientIds,
           };
+          _saltSodiumBasis ??= _effectiveInitial!.nutriments.saltSodiumBasis;
         }
       } catch (_) {
         // No custom-meal store registered (tests): save as new.
       }
+    }
+    // P1-01: a conflicting printed salt/sodium pair must be
+    // verified and chosen before saving — never silently resolved
+    // to one twin. Both originals are kept either way.
+    final candidate = _buildMeal();
+    final cn = candidate.nutriments;
+    if (_saltSodiumBasis == null &&
+        SaltSodium.hasConflict(sodiumMg: cn.sodium100, saltG: cn.salt100)) {
+      final chosen = await showSaltSodiumConflictDialog(
+        context,
+        saltG: cn.salt100!,
+        sodiumMg: cn.sodium100!,
+      );
+      if (!mounted) return;
+      if (chosen == null) return; // back to verify/correct
+      setState(() => _saltSodiumBasis = chosen);
     }
     final meal = _buildMeal();
     if (widget.fillOnly) {
@@ -755,8 +784,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         children: [
           if (_isSupplement) ...[
             Text(
-              '数据库缺少这个产品的部分营养数据。在下方补齐（没有的填 0，'
-              '水类已默认 0），保存后存为自定义食物，下次扫同一条码优先用这一版。',
+              '数据库缺少这个产品的部分营养数据。在下方补齐（标签没写的留空=未知，'
+              '确为 0 才填 0），保存后存为自定义食物，下次扫同一条码优先用这一版。',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: Dimens.spacing16),
@@ -773,8 +802,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           Text(
             _supplementEntryDefault
                 ? '从补剂入口进入：默认按每片/粒/份录入（下方可改基准）。'
-                      '以下数值可改；能量、碳水、脂肪、蛋白质留空将按 0 保存，不会锁死添加。'
-                : '以下数值可改；能量、碳水、脂肪、蛋白质留空将按 0 保存，不会锁死添加。',
+                      '以下数值可改；留空=未知（不按 0 算），确为 0 请填 0；未知也可添加。'
+                : '以下数值可改；留空=未知（不按 0 算），确为 0 请填 0；未知也可添加，合计只算已知并标未知。',
           ),
           const SizedBox(height: Dimens.spacing16),
           _textField(_nameController, '产品名称', identifier: 'paste-label-name'),
@@ -912,6 +941,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             helperText: _perDose ? '每片/粒/份含量' : '每 100$_unit',
             estimatedIds: _estimatedIds,
             onEstimatedChanged: (ids) => _estimatedIds = ids,
+            saltSodiumBasis: _saltSodiumBasis,
+            onSaltSodiumBasisChanged: (basis) =>
+                setState(() => _saltSodiumBasis = basis),
           ),
           if (_plausibilityErrors.isNotEmpty) ...[
             const SizedBox(height: Dimens.spacing16),

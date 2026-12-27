@@ -1,3 +1,4 @@
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 
 /// The full nutrient entry catalog, aligned with the 1–7 level budget
@@ -280,6 +281,13 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   /// (partial forms); an explicit set replaces them. Marks whose
   /// value ends up unknown are pruned.
   Set<String>? estimatedIds,
+
+  /// P1-01 salt/sodium counting basis ('salt' / 'sodium') chosen
+  /// for a conflicting printed pair. Null preserves [base]'s
+  /// choice; the stored basis is pruned unless both printed
+  /// values are present and still conflict, so a corrected or
+  /// single-sided label never carries a stale choice.
+  String? saltSodiumBasis,
 }) {
   double? v(String id) => values[id];
   final extra = <String, double>{...?base?.extraNutrients100};
@@ -301,12 +309,14 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   // vitaminD storage = unspecified remainder only; D2/D3 live in
   // extra and the adapter sums them once (parent auto-sum in form).
   var vitaminD = v('vitaminD');
-  // Salt <-> sodium cross-fill (salt g = sodium mg x 2.5 / 1000); sodium
-  // is canonical, salt is its display conversion.
-  var salt = v('salt');
-  var sodium = v('sodium');
-  salt ??= sodium == null ? null : sodium * 2.5 / 1000;
-  sodium ??= salt == null ? null : salt * 400;
+  // Salt and sodium are stored exactly as printed/entered
+  // (P1-01): the twin is never synthesised into storage, so a
+  // salt-only label stays salt-only (sodium unknown as printed,
+  // derived only at counting/display time via SaltSodium) and a
+  // conflicting pair keeps both original values for the user to
+  // verify and choose between.
+  final salt = v('salt');
+  final sodium = v('sodium');
 
   return MealNutrimentsEntity(
     energyKcal100: v('energy'),
@@ -338,6 +348,15 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
     bicarbonate100: v('bicarbonate'),
     chloride100: v('chloride'),
     extraNutrients100: extra.isEmpty ? null : extra,
+    saltSodiumBasis: () {
+      final basis = saltSodiumBasis ?? base?.saltSodiumBasis;
+      if (basis != SaltSodium.basisSalt && basis != SaltSodium.basisSodium) {
+        return null;
+      }
+      return SaltSodium.hasConflict(sodiumMg: sodium, saltG: salt)
+          ? basis
+          : null;
+    }(),
     estimatedNutrientIds: () {
       final marks = normalizeEstimatedNutrientIds(
         estimatedIds ?? base?.estimatedNutrientIds ?? const <String>[],

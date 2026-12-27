@@ -79,6 +79,11 @@ class MealNutrimentsDBO extends HiveObject {
   // HiveField number; older rows read back null = all measured.
   @HiveField(29)
   final List<String>? estimatedNutrientIds;
+  // Append-only (P1-01): 'salt' / 'sodium' — which printed value
+  // counts when a label gave both and they disagree. Next free
+  // HiveField number; older rows read back null = no choice.
+  @HiveField(30)
+  final String? saltSodiumBasis;
 
   MealNutrimentsDBO({
     required this.energyKcal100,
@@ -111,6 +116,7 @@ class MealNutrimentsDBO extends HiveObject {
     this.chloride100,
     this.extraNutrients100,
     this.estimatedNutrientIds,
+    this.saltSodiumBasis,
   });
 
   factory MealNutrimentsDBO.fromProductNutrimentsEntity(
@@ -147,6 +153,7 @@ class MealNutrimentsDBO extends HiveObject {
       chloride100: nutriments.chloride100,
       extraNutrients100: nutriments.extraNutrients100,
       estimatedNutrientIds: nutriments.estimatedNutrientIds,
+      saltSodiumBasis: nutriments.saltSodiumBasis,
     );
   }
 

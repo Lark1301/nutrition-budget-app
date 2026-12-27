@@ -29,9 +29,14 @@ const List<Color> accentPresetColors = <Color>[
 ];
 
 /// Display names for [accentPresetColors], same order
-/// (zh, hant, es, en). The settings accent row shows the current
-/// colour by name — a bare swatch left users unable to tell
-/// which colour was selected (audit-20261227-17 item 5).
+/// (zh, hant, es, en) — all four shipped languages, so no ARB
+/// key is missing for these. The settings accent row and the
+/// accent picker show the current colour by name + swatch — a
+/// bare swatch left users unable to tell which colour was
+/// selected (audit-20261227-17 residual item 5). Fallback,
+/// stated plainly: a locale outside zh/hant/es gets the English
+/// name; a free-picked custom colour has no name and callers
+/// show its hex instead.
 const List<(String, String, String, String)> accentPresetNames = [
   ('默认石板灰', '預設石板灰', 'Gris pizarra (predeterminado)', 'Default slate'),
   (

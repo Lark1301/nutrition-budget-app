@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 
@@ -533,7 +534,17 @@ class ParsedNutritionLabel {
       ..removeWhere(
         (id) => supplied.contains(id) && !estimatedNutrientIds.contains(id),
       );
-    return nutrimentsFromNutrientValues(values, base: b, estimatedIds: marks);
+    return nutrimentsFromNutrientValues(
+      values,
+      base: b,
+      estimatedIds: marks,
+      // A freshly pasted salt/sodium pair needs its own choice
+      // (P1-01): an old basis chosen for different printed values
+      // must not silently decide the new pair. '' clears it; the
+      // form notice / save dialog then prompts. A paste that
+      // mentions neither twin keeps the base choice.
+      saltSodiumBasis: (salt100 != null || sodiumMg100 != null) ? '' : null,
+    );
   }
 }
 
@@ -748,6 +759,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     '蛋白',
   ], 'protein');
   final salt = num(['salt', 'sal', 'salt_100g', '盐'], 'salt');
+  final sodiumMg = num(['sodiumMg', 'sodium', 'sodio', '钠'], 'sodium');
   final extra = _extraFromJson(flat);
   final folateDeductionNote = _deductFolateDfeTotal(extra);
   final estimatedAll =
@@ -775,7 +787,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     fiber100: fiber,
     proteins100: protein,
     salt100: salt,
-    sodiumMg100: num(['sodiumMg', 'sodium', 'sodio', '钠'], 'sodium'),
+    sodiumMg100: sodiumMg,
     potassiumMg100: num([
       'potassiumMg',
       'potassium',
@@ -852,6 +864,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     portionItemLines: _portionItemLines(flat),
     warnings: [
       ?folateDeductionNote,
+      ?_saltSodiumConflictWarning(salt, sodiumMg),
       if (_truthy(flat[_normKey('perDose')])) '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
       if (_truthy(flat[_normKey('estimated')]))
         '餐厅模式估算：全部营养数值为估算；份量经弹窗确认或手动填入后再保存',
@@ -888,6 +901,21 @@ const _gramMacroLabelsZh = <String, String>{
   'salt': '盐',
   'alcohol': '酒精',
 };
+
+/// P1-01: a pasted label whose salt and sodium disagree beyond
+/// rounding. Both printed values are kept; the confirmation form
+/// prompts the user to verify and choose which one counts.
+String? _saltSodiumConflictWarning(double? saltG, double? sodiumMg) {
+  if (!SaltSodium.hasConflict(sodiumMg: sodiumMg, saltG: saltG)) {
+    return null;
+  }
+  String fmt(double v) =>
+      v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+  return '⚠ 盐与钠不一致：盐 ${fmt(saltG!)}g≈钠 '
+      '${fmt(SaltSodium.sodiumMgFromSaltG(saltG))}mg，标签钠 '
+      '${fmt(sodiumMg!)}mg。请核对标签，并在表单里选按盐还是按钠计'
+      '（两个原值都保留，只算一个）';
+}
 
 List<String> _plausibilityWarnings(
   Map<String, double?> gramValues, {
@@ -2098,6 +2126,11 @@ ParsedNutritionLabel _parseText(String input) {
   // same basis as the synthetic part it was derived from.
   final folateDeductionNote = _deductFolateDfeTotal(extra);
   if (folateDeductionNote != null) warnings.add(folateDeductionNote);
+  final saltSodiumWarning = _saltSodiumConflictWarning(
+    values['salt'],
+    sodiumMg,
+  );
+  if (saltSodiumWarning != null) warnings.add(saltSodiumWarning);
 
   // Name: "Nombre: X" / "名称：X", else the first line when it carries
   // no digits and is not a nutrition heading.

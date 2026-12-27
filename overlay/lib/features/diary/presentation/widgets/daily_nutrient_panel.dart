@@ -21,6 +21,8 @@ import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_co
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_glass_bar.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_info.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/panel_compute_cache.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/quick_water_records.dart';
+import 'package:opennutritracker/features/settings/domain/soft_reference_toggle.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 
@@ -68,14 +70,21 @@ class DailyNutrientPanel extends StatefulWidget {
   });
 
   // ---- Default daily references (#173) ----------------------------------
-  // Published DRIs / FDA Daily Values used when the user hasn't set their
-  // own target in Settings → Nutrient goals. Iron and magnesium default
-  // to a gender-aware value; the rest are gender-neutral.
-  static const double defaultFibreRefG = 30.0;
+  // Published references used when the user hasn't set their own
+  // target in Settings → Nutrient goals. Fibre and calcium read
+  // the SAME effective reference the diary/守线 judgement uses
+  // (P1-03): EFSA adult AI 25 g/day and EFSA adult PRI
+  // 950 mg/day — not the old 30 g / 1000 mg figures, which made
+  // settings and the panel disagree about the denominator. A
+  // personal goal (e.g. fibre 30/38 g, calcium 1000 mg) stays
+  // reference-only and never becomes a second judging母.
+  // Iron and magnesium default to a gender-aware value; the rest
+  // are gender-neutral.
+  static const double defaultFibreRefG = 25.0;
   static const double defaultSaturatedFatRefG = 20.0;
   static const double defaultSugarRefG = 50.0;
   static const double defaultSodiumRefMg = 2300.0;
-  static const double defaultCalciumRefMg = 1000.0;
+  static const double defaultCalciumRefMg = 950.0;
   static const double defaultPotassiumRefMg = 3500.0;
   static const double defaultVitaminDRefUg = 15.0;
   static const double defaultVitaminB12RefUg = 2.4;
@@ -316,12 +325,19 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       loadWeek(),
       loadVisibility(),
       loadFallbackPlan(),
+      // P1-06: quick-water entries count in this panel's water
+      // row exactly as in the chip and the 守线 panel (shared
+      // loader); P1-07: soft-reference judgement switch.
+      loadQuickWaterRecords(widget.selectedDay ?? DateTime.now()),
+      loadSoftReferenceJudgement(),
     ]);
     return _PanelData(
       user: loaded[0] as UserEntity?,
       weekIntakes: loaded[1] as List<IntakeEntity>,
       visibility: loaded[2] as Map<String, bool>,
       fallbackPlanKcal: loaded[3] as double?,
+      quickWaterRecords: loaded[4] as List<IntakeRecord>,
+      softReferenceOn: loaded[5] as bool,
     );
   }
 
@@ -403,6 +419,9 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             (trackedGoal != null && trackedGoal.isFinite && trackedGoal > 0)
             ? trackedGoal
             : data?.fallbackPlanKcal;
+        final quickWaterRecords =
+            data?.quickWaterRecords ?? const <IntakeRecord>[];
+        final quickWaterFp = intakeRecordListFingerprint(quickWaterRecords);
         final computed = _computeMemo.get(
           panelComputeKey(
             panel: 'dailyNutrientPanel',
@@ -418,6 +437,10 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               // A04: plan in the key, or the first frame's
               // fallback denominators stick (BUILD-16 bug).
               'planKcal': planKcal,
+              // P1-06/P1-07: quick-water set and the soft-reference
+              // switch are inputs; changing either must recompute.
+              'quickWater': '${quickWaterFp.$1}.${quickWaterFp.$2}',
+              'softReferenceOn': data?.softReferenceOn ?? false,
               'dataLoaded': data != null,
             },
           ),
@@ -470,7 +493,10 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                 nutrients: budgets,
               ),
             ];
-            final records = budgetRecordsFromIntakes(windowIntakes);
+            final records = [
+              ...budgetRecordsFromIntakes(windowIntakes),
+              ...quickWaterRecords,
+            ];
             // BUILD-17 A04 same source: selected day's plan
             // (TrackedDay.calorieGoal = diary header) is the
             // denominator here, on the 守线 page and in warnings;
@@ -489,6 +515,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     referenceEnergyKcal: refE,
                     referenceEnergyIsPersonal:
                         planKcal != null || personalEnergy != null,
+                    softReferenceEnabled: data?.softReferenceOn ?? false,
                   )
                 : BudgetEngine.evaluateDay(
                     levelDefs,
@@ -498,10 +525,17 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     referenceEnergyKcal: refE,
                     referenceEnergyIsPersonal:
                         planKcal != null || personalEnergy != null,
+                    softReferenceEnabled: data?.softReferenceOn ?? false,
                   );
             return _DailyComputed(
               results: evaluated.first.nutrients,
               estimates: budgetEstimatesFromIntakes(windowIntakes),
+              // P1-08 missing split, same memoised compute.
+              splits: budgetMissingSplitsFromIntakes(
+                windowIntakes,
+                SourceScope.allSources,
+                {for (final r in evaluated.first.nutrients) r.nutrientId},
+              ),
               windowIntakes: windowIntakes,
             );
           },
@@ -598,13 +632,46 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                   Text(
                     budgetPanelText(
                       locale,
-                      '参考量EFSA PRI/AI；各来源合计，主行已知口径、次行含估算口径（估算哑光斜纹段，判定只看实测，金额与百分比同组数）；无记录显暂无法评估、成分未知显未知、明确为0显0；柱色为营养素身份色，超标看数字颜色；点行名/柱看食物贡献；分级判定见下方1到7级守线。',
+                      '参考量EFSA PRI/AI；各来源合计，主行已知口径、次行含估算口径（估算哑光斜纹段，判定只看实测，金额与百分比同组数）；无记录显暂无法评估、成分未知显未知、明确为0显0；柱色为营养素身份色，超标看数字颜色；点行名/柱看食物贡献；水行含快捷饮水（与饮水chip、守线总水行同一口径）；本表为各来源合计汇总行，食物端/补剂端分行与软参考行（补剂维C/胆碱/磷）见下方1到7级守线。',
                       'Referencias EFSA PRI/AI; alimentos+suplementos, medido+estimado (estimación en segmento mate rayado, el juicio solo mira lo medido); el color de la barra es la identidad del nutriente, el exceso se ve en el color del número; toca el nombre o la barra para ver la contribución; el juicio por niveles está en Límites 1-7.',
                       'EFSA PRI/AI references; food+supplements, measured+estimate combined (estimate is the matte hatched segment, judgement reads measured only); bar colour is the nutrient identity, excess shows in the number colour; tap a row name or bar for food contribution; tiered judgement is under Limits 1-7.',
                       hant:
                           '參考量EFSA PRI/AI；食物+補劑合計，實測+估算合計（估算啞光斜紋段，判定只看實測）；柱色為營養素身份色，超標看數字顏色；點行名/柱看食物貢獻；分級判定見下方1到7級守線。',
                     ),
                     style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  // Row-set missing label (P1-06): name the rows
+                  // this window does not carry (daily/weekly tables
+                  // differ by design; the weekly summary also
+                  // folds contaminant rows into the daily/守线
+                  // view) instead of letting absence read as
+                  // "not tracked".
+                  Builder(
+                    builder: (context) {
+                      final missing = rowSetMissingIds(
+                        [for (final r in results) r.nutrientId],
+                        [
+                          for (final l
+                              in (_weekly
+                                  ? defaultDailyLevelDefinitions
+                                  : defaultWeeklyLevelDefinitions))
+                            for (final nb in l.nutrients) nb.nutrientId,
+                        ],
+                      );
+                      final text = panelRowSetMissingText(
+                        locale,
+                        weekly: _weekly,
+                        missingIds: missing,
+                      );
+                      if (text.isEmpty) return const SizedBox.shrink();
+                      return Semantics(
+                        identifier: 'daily-panel-rowset-missing',
+                        child: Text(
+                          text,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      );
+                    },
                   ),
                   // Per-row RepaintBoundary + stable key: one row's
                   // repaint (or alarm promotion reordering rows) does
@@ -621,6 +688,16 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                         key: ValueKey('daily-row-${r.nutrientId}'),
                         child: _row(context, r, computed, renderedIds),
                       ),
+                  if (hidden.isNotEmpty && !_showMore)
+                    Semantics(
+                      identifier: 'daily-panel-folded-rows',
+                      child: Text(
+                        panelFoldedRowsText(locale, [
+                          for (final r in hidden) r.nutrientId,
+                        ]),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                   if (hidden.isNotEmpty)
                     Semantics(
                       identifier: 'daily-nutrient-panel-show-more',
@@ -679,6 +756,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       weekly: _weekly,
       estimate: est,
       percentLabelBase: budgetPercentLabel(locale, r),
+      missingSplit: computed.splits[r.nutrientId],
     );
     final combinedForAlarm = r.dailyRuleInWeekly
         ? (r.highestDayTotal ?? 0)
@@ -742,41 +820,41 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           // rows (GY 2026-12-27): no fill, no percent; estimate
           // striped bars unchanged when showBar.
           NutrientGlassBar(
+            nutrientId: r.nutrientId,
+            measuredFraction: !headline.showBar
+                ? 0
+                : bound == null
+                ? noBoundReferenceFraction(r.nutrientId, r.total)
+                : headline.measuredFraction,
+            estimateFraction: !headline.showBar
+                ? 0
+                : bound == null
+                ? (est == null
+                      ? 0
+                      : noBoundReferenceFraction(
+                              r.nutrientId,
+                              r.total + est.total,
+                            ) -
+                            noBoundReferenceFraction(r.nutrientId, r.total))
+                : headline.estimateFraction,
+            onTap: () => showNutrientContributionSheet(
+              context,
               nutrientId: r.nutrientId,
-              measuredFraction: !headline.showBar
-                  ? 0
-                  : bound == null
-                  ? noBoundReferenceFraction(r.nutrientId, r.total)
-                  : headline.measuredFraction,
-              estimateFraction: !headline.showBar
-                  ? 0
-                  : bound == null
-                  ? (est == null
-                        ? 0
-                        : noBoundReferenceFraction(
-                                r.nutrientId,
-                                r.total + est.total,
-                              ) -
-                              noBoundReferenceFraction(r.nutrientId, r.total))
-                  : headline.estimateFraction,
-              onTap: () => showNutrientContributionSheet(
-                context,
-                nutrientId: r.nutrientId,
-                // Computed on tap only, then memoised per nutrient
-                // in the cached window result.
-                measured: computed.measuredDetailsFor(r.nutrientId),
-                estimate: est,
-                windowLabel: _weekly
-                    ? budgetPanelText(
-                        locale,
-                        '近7天',
-                        'últimos 7 días',
-                        'last 7 days',
-                        hant: '近7天',
-                      )
-                    : budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日'),
-              ),
+              // Computed on tap only, then memoised per nutrient
+              // in the cached window result.
+              measured: computed.measuredDetailsFor(r.nutrientId),
+              estimate: est,
+              windowLabel: _weekly
+                  ? budgetPanelText(
+                      locale,
+                      '近7天',
+                      'últimos 7 días',
+                      'last 7 days',
+                      hant: '近7天',
+                    )
+                  : budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日'),
             ),
+          ),
           if (showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,
@@ -1040,7 +1118,16 @@ class NutrientPanelTotals {
 
     return NutrientPanelTotals(
       fiberG: sum((n) => n.fiber100),
-      sodiumMg: sum((n) => n.sodium100),
+      // Salt-only labels count too (sodium derived once, by the
+      // P1-01 chosen basis when the printed pair conflicts);
+      // summing sodium100 alone silently dropped them.
+      sodiumMg: sum(
+        (n) => SaltSodium.resolveSodiumMg(
+          sodiumMg: n.sodium100,
+          saltG: n.salt100,
+          basis: n.saltSodiumBasis,
+        ),
+      ),
       saturatedFatG: sum((n) => n.saturatedFat100),
       sugarG: sum((n) => n.sugars100),
       calciumMg: sum((n) => n.calcium100),
@@ -1093,6 +1180,7 @@ class NutrientPanelKeys {
 class _DailyComputed {
   final List<NutrientResult> results;
   final Map<String, BudgetEstimate> estimates;
+  final Map<String, BudgetMissingSplit> splits;
   final List<IntakeEntity> windowIntakes;
 
   final Map<String, BudgetEstimate> _measuredDetails = {};
@@ -1102,6 +1190,7 @@ class _DailyComputed {
   _DailyComputed({
     required this.results,
     required this.estimates,
+    required this.splits,
     required this.windowIntakes,
   });
 
@@ -1128,10 +1217,19 @@ class _PanelData {
   final List<IntakeEntity> weekIntakes;
   final double? fallbackPlanKcal;
 
+  /// Quick-water records for the anchor week (P1-06 shared
+  /// loader with the 守线 panel).
+  final List<IntakeRecord> quickWaterRecords;
+
+  /// Soft-reference judgement switch (P1-07), default off.
+  final bool softReferenceOn;
+
   _PanelData({
     required this.user,
     required this.visibility,
     required this.weekIntakes,
     this.fallbackPlanKcal,
+    this.quickWaterRecords = const [],
+    this.softReferenceOn = false,
   });
 }

@@ -625,12 +625,13 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
           if (state is! HomeLoadedState) {
             // Reserve the chip's height so the diary does not jump
             // when the first load lands.
-            return const SizedBox(height: 36);
+            return const SizedBox(height: 72);
           }
           return QuickWaterWidget(
             waterMlToday: state.waterMlToday,
             waterGoalMl: state.waterGoalMl,
             usesImperialUnits: widget.usesImperialUnits,
+            waterGoalIsCustom: state.waterGoalIsCustom,
           );
         },
       ),

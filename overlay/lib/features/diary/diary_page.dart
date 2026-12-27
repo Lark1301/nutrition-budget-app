@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 
-
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
@@ -26,6 +24,7 @@ import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/day_info_widget.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/drag_drop_signal.dart';
 import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
+import 'package:opennutritracker/core/presentation/main_tab_request.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/day_swipe_logic.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
@@ -42,7 +41,8 @@ String _t(
   required String hant,
   required String es,
   required String en,
-}) => uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 class DiaryPage extends StatefulWidget {
   const DiaryPage({super.key});
@@ -113,11 +113,30 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     // First-run guidance is the bubble guide in MainScreen (merged
     // with the old light onboarding — never two first-run popups).
     if (_diaryBloc.state is DiaryLoadedState) _loadedToday = _currentDate;
+    // P1-09: an add flow (Quick Add) may ask the diary to open
+    // on the entry's day instead of today. Consume a pending
+    // request now (recreated page) and listen for later ones
+    // (page kept alive in the IndexedStack).
+    final pendingDay = MainTabRequest.consumeDiaryDay();
+    if (pendingDay != null) {
+      _pickedDate = resolveDiaryPickedDate(pendingDay, _currentDate);
+    }
+    MainTabRequest.diaryDayRequest.addListener(_onDiaryDayRequest);
     super.initState();
+  }
+
+  void _onDiaryDayRequest() {
+    final day = MainTabRequest.consumeDiaryDay();
+    if (day == null || !mounted) return;
+    setState(() {
+      _pickedDate = resolveDiaryPickedDate(day, _currentDate);
+    });
+    _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
   }
 
   @override
   void dispose() {
+    MainTabRequest.diaryDayRequest.removeListener(_onDiaryDayRequest);
     _edgeScrollTimer?.cancel();
     _scrollController.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -271,7 +290,10 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     // (undo_snackbar.dart); replaces whatever is showing.
     showUndoSnackBar(
       messenger,
-      message: uiDeletedText(Localizations.localeOf(context), intake.meal.name ?? uiEntryFallback(Localizations.localeOf(context))),
+      message: uiDeletedText(
+        Localizations.localeOf(context),
+        intake.meal.name ?? uiEntryFallback(Localizations.localeOf(context)),
+      ),
       onUndo: () async {
         // One restore per delete: a double-tap (or an automated
         // retry click) before the bar dismisses must not re-log
@@ -296,7 +318,13 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         // reads as "undo did nothing".
         messenger.hideCurrentSnackBar();
         messenger.showSnackBar(
-          buildRestoredSnackBar(uiRestoredText(Localizations.localeOf(context), intake.meal.name ?? uiEntryFallback(Localizations.localeOf(context)))),
+          buildRestoredSnackBar(
+            uiRestoredText(
+              Localizations.localeOf(context),
+              intake.meal.name ??
+                  uiEntryFallback(Localizations.localeOf(context)),
+            ),
+          ),
         );
       },
     );
@@ -387,7 +415,15 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                   padding: const EdgeInsets.only(right: Dimens.spacing8),
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.insights_rounded, size: 18),
-                    label: Text(_t(context, zh: '常用 · 趋势 · 导出', hant: '常用 · 趨勢 · 匯出', es: 'Frecuentes · Tendencias · Exportar', en: 'Frequent · Trends · Export')),
+                    label: Text(
+                      _t(
+                        context,
+                        zh: '常用 · 趋势 · 导出',
+                        hant: '常用 · 趨勢 · 匯出',
+                        es: 'Frecuentes · Tendencias · Exportar',
+                        en: 'Frequent · Trends · Export',
+                      ),
+                    ),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const InsightsScreen()),
                     ),
@@ -441,7 +477,15 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                                     Icons.share_rounded,
                                     size: 18,
                                   ),
-                                  label: Text(_t(context, zh: '分享全天', hant: '分享全天', es: 'Compartir el día', en: 'Share whole day')),
+                                  label: Text(
+                                    _t(
+                                      context,
+                                      zh: '分享全天',
+                                      hant: '分享全天',
+                                      es: 'Compartir el día',
+                                      en: 'Share whole day',
+                                    ),
+                                  ),
                                   onPressed: () =>
                                       _shareWholeDay(context, allIntakes),
                                 ),
@@ -518,7 +562,13 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         context: context,
         useRootNavigator: true,
         builder: (_) => ShareQrDialog(
-          title: _t(context, zh: '分享全天（四餐+补剂）', hant: '分享全天（四餐+補劑）', es: 'Compartir el día (4 comidas + suplementos)', en: 'Share whole day (4 meals + supplements)'),
+          title: _t(
+            context,
+            zh: '分享全天（四餐+补剂）',
+            hant: '分享全天（四餐+補劑）',
+            es: 'Compartir el día (4 comidas + suplementos)',
+            en: 'Share whole day (4 meals + supplements)',
+          ),
           code: code!,
           fileBaseName: 'day_qr',
         ),
@@ -530,13 +580,29 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
           context: context,
           useRootNavigator: true,
           builder: (dialogContext) => AlertDialog(
-            title: Text(_t(context, zh: '分享全天（四餐+补剂）', hant: '分享全天（四餐+補劑）', es: 'Compartir el día (4 comidas + suplementos)', en: 'Share whole day (4 meals + supplements)')),
+            title: Text(
+              _t(
+                context,
+                zh: '分享全天（四餐+补剂）',
+                hant: '分享全天（四餐+補劑）',
+                es: 'Compartir el día (4 comidas + suplementos)',
+                en: 'Share whole day (4 meals + supplements)',
+              ),
+            ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_t(context, zh: '二维码弹窗打开失败，下面是分享代码，复制后发给对方导入：', hant: '二維碼彈窗打開失敗，下面是分享代碼，複製後發給對方匯入：', es: 'El QR no se abrió; copia este código para compartir:', en: 'QR dialog failed — copy this share code instead:')),
+                  Text(
+                    _t(
+                      context,
+                      zh: '二维码弹窗打开失败，下面是分享代码，复制后发给对方导入：',
+                      hant: '二維碼彈窗打開失敗，下面是分享代碼，複製後發給對方匯入：',
+                      es: 'El QR no se abrió; copia este código para compartir:',
+                      en: 'QR dialog failed — copy this share code instead:',
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   SelectableText(code!),
                 ],
@@ -547,24 +613,60 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: code!));
                   if (dialogContext.mounted) {
-                    ScaffoldMessenger.of(
-                      dialogContext,
-                    ).showSnackBar(SnackBar(content: Text(_t(dialogContext, zh: '分享代码已复制', hant: '分享代碼已複製', es: 'Código copiado', en: 'Share code copied'))));
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          _t(
+                            dialogContext,
+                            zh: '分享代码已复制',
+                            hant: '分享代碼已複製',
+                            es: 'Código copiado',
+                            en: 'Share code copied',
+                          ),
+                        ),
+                      ),
+                    );
                   }
                 },
-                child: Text(_t(dialogContext, zh: '复制代码', hant: '複製代碼', es: 'Copiar código', en: 'Copy code')),
+                child: Text(
+                  _t(
+                    dialogContext,
+                    zh: '复制代码',
+                    hant: '複製代碼',
+                    es: 'Copiar código',
+                    en: 'Copy code',
+                  ),
+                ),
               ),
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text(_t(dialogContext, zh: '关闭', hant: '關閉', es: 'Cerrar', en: 'Close')),
+                child: Text(
+                  _t(
+                    dialogContext,
+                    zh: '关闭',
+                    hant: '關閉',
+                    es: 'Cerrar',
+                    en: 'Close',
+                  ),
+                ),
               ),
             ],
           ),
         );
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(_t(context, zh: '分享失败：$e', hant: '分享失敗：$e', es: 'Error al compartir: $e', en: 'Share failed: $e'))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _t(
+                context,
+                zh: '分享失败：$e',
+                hant: '分享失敗：$e',
+                es: 'Error al compartir: $e',
+                en: 'Share failed: $e',
+              ),
+            ),
+          ),
+        );
       }
     }
   }
@@ -636,7 +738,10 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     final messenger = ScaffoldMessenger.of(context);
     showUndoSnackBar(
       messenger,
-      message: uiDeletedMealText(Localizations.localeOf(context), intakes.length),
+      message: uiDeletedMealText(
+        Localizations.localeOf(context),
+        intakes.length,
+      ),
       onUndo: () async {
         for (final intake in intakes) {
           await _mealDetailBloc.addIntake(
@@ -655,7 +760,9 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         _refreshTrends();
         messenger.hideCurrentSnackBar();
         messenger.showSnackBar(
-          buildRestoredSnackBar(uiRestoredMealText(Localizations.localeOf(context), intakes.length)),
+          buildRestoredSnackBar(
+            uiRestoredMealText(Localizations.localeOf(context), intakes.length),
+          ),
         );
       },
     );
@@ -704,7 +811,11 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         _diaryBloc.updateHomePage();
         _refreshTrends();
         messenger.hideCurrentSnackBar();
-        messenger.showSnackBar(buildRestoredSnackBar(uiRestoredText(Localizations.localeOf(context), name)));
+        messenger.showSnackBar(
+          buildRestoredSnackBar(
+            uiRestoredText(Localizations.localeOf(context), name),
+          ),
+        );
       },
     );
   }
@@ -736,7 +847,11 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     final undoContext = context;
     showUndoableSnackBar(
       ScaffoldMessenger.of(context),
-      message: uiCopiedText(Localizations.localeOf(context), intakeEntity.meal.name ?? uiEntryFallback(Localizations.localeOf(context))),
+      message: uiCopiedText(
+        Localizations.localeOf(context),
+        intakeEntity.meal.name ??
+            uiEntryFallback(Localizations.localeOf(context)),
+      ),
       undoneMessage: uiUndoCopyText(Localizations.localeOf(context)),
       onUndo: () async {
         await _calendarDayBloc.deleteIntakeItem(

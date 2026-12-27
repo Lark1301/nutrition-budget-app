@@ -127,7 +127,7 @@ const Map<String, NutrientInfo> nutrientInfoById = {
   ),
   'calcium': NutrientInfo(
     headline: '构成骨牙并助肌肉神经；防骨量流失',
-    function: '钙是骨骼与牙齿矿化的主要成分，也参与肌肉收缩、神经传导与凝血。EFSA成人参考摄入量约950–1000毫克/日。',
+    function: '钙是骨骼与牙齿矿化的主要成分，也参与肌肉收缩、神经传导与凝血。生效参考EFSA成人PRI 950毫克/日（65岁以上取IOM老年人RDA 1200毫克/日）；个人目标如1000毫克只作参考，不双判定。',
     deficiency: '长期摄入不足可损害骨矿化并增加骨质疏松风险（IOM口径）。',
     excess: 'EFSA成人UL为2500毫克/日；过高补充摄入与肾结石等风险相关（IOM口径）。',
     sources: '奶、酸奶、奶酪、带骨小鱼、钙强化食品',

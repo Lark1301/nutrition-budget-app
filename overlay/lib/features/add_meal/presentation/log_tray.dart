@@ -128,9 +128,9 @@ class LogTray extends ChangeNotifier {
 ///
 /// One serving where the food has one the app can scale, unless the user
 /// prefers raw units (#1126); otherwise 100 g/ml, or 1 oz/fl oz in imperial.
-/// Null when the food lacks the values the detail screen requires before it
-/// lets anything be added — the caller opens that screen instead, so the
-/// user sees why.
+/// Null when the food has unknown macros — the caller opens the
+/// detail screen instead, so the user sees what is unknown before
+/// adding it as unknown (P0-05; adding there is not locked).
 LogTrayItem? defaultLogTrayItem(
   BuildContext context,
   MealEntity meal, {
@@ -273,9 +273,12 @@ String logTrayAmountLabel(
   final estimate =
       !meal.isLiquid &&
       isLiquidFoodName(meal.name, meal.brands) &&
-      const {'ml', 'l', 'fl oz', 'fl.oz'}.contains(
-        unit.split('#').first.trim().toLowerCase(),
-      );
+      const {
+        'ml',
+        'l',
+        'fl oz',
+        'fl.oz',
+      }.contains(unit.split('#').first.trim().toLowerCase());
   return '${_formatQuantity(quantity)} '
       '${logTrayUnitLabel(context, unit, meal)}'
       '${estimate ? '（估算）' : ''}';

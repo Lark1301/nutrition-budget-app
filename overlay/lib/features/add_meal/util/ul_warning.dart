@@ -56,13 +56,26 @@ enum UlWarningState {
   /// Day total already at/over the bound （已过量）.
   over,
 
-  /// Day total at/above 90% of the bound （已接近摄入上限）.
+  /// Day total at/above 90% of the bound and this portion does
+  /// not cross it （已接近摄入上限）.
   near,
 
-  /// Day total below 90%, but this portion crosses the bound
-  /// （加本份将超摄入上限）.
+  /// Day total not yet over, but this portion crosses the bound
+  /// （加本份将超摄入上限）. Checked BEFORE [near]: a day already
+  /// at 90%+ whose portion pushes it over the line is a crossing,
+  /// not merely near (P0-02: 1800mg + 100g bread at 4mg/g = 2200mg
+  /// against the strict <2000mg sodium line).
   crosses,
 }
+
+/// Severity rank for dedup/sort, independent of enum declaration
+/// order and of the order bounds are considered in: a crossing
+/// always outranks near, an already-over day outranks both.
+int ulWarningSeverity(UlWarningState state) => switch (state) {
+  UlWarningState.over => 3,
+  UlWarningState.crosses => 2,
+  UlWarningState.near => 1,
+};
 
 /// One candidate portion being added (a tray/bulk batch passes
 /// several; their amounts sum for the crosses test).
@@ -92,6 +105,16 @@ class UlWarning {
   final double upperDaily;
   final double candidateAmount;
 
+  /// Bound is strict (<, e.g. sodium <2000mg): reaching the line
+  /// exactly already fails it, but must be worded 恰达/不满足严格
+  /// 上限， never 高于 (P1-05 equality wording).
+  final bool strictBound;
+
+  /// External soft reference (P1-07): only ever warned when the
+  /// user turned soft-reference judgement on; wording labels it
+  /// as an IOM soft reference, never an EFSA hard limit.
+  final bool softReference;
+
   const UlWarning({
     required this.nutrientId,
     required this.state,
@@ -102,6 +125,8 @@ class UlWarning {
     required this.todayTotal,
     required this.upperDaily,
     required this.candidateAmount,
+    this.strictBound = false,
+    this.softReference = false,
   });
 
   bool get alreadyOver => state == UlWarningState.over;
@@ -121,6 +146,12 @@ class UlWarning {
     final after = fmt(todayTotal + candidateAmount);
     final before = fmt(todayTotal);
     final cap = fmt(upperDaily);
+    // P1-05: exactly at the line is 恰达， never 高于/above. A
+    // strict bound (<2000mg sodium) is already failed at equality
+    // and says so; a <= bound at equality is not above it.
+    final afterTotal = todayTotal + candidateAmount;
+    final atLine = (afterTotal - upperDaily).abs() <= upperDaily.abs() * 1e-9;
+    final aboveLine = !atLine && afterTotal > upperDaily;
     if (locale.languageCode == 'zh') {
       final hant = isTraditionalChinese(locale);
       final dayWord = targetIsToday ? '今日' : (hant ? '該日' : '该日');
@@ -132,21 +163,35 @@ class UlWarning {
       final niacinNote = niacinFormAssumed
           ? (hant ? '（未分型，待核）' : '（未分型，待核）')
           : '';
+      final relation = atLine
+          ? (strictBound
+                ? (hant
+                      ? '恰達當日參考 $cap $unit，不滿足嚴格上限（須低於 $cap $unit）'
+                      : '恰达当日参考 $cap $unit，不满足严格上限（须低于 $cap $unit）')
+                : (hant
+                      ? '恰達當日參考 $cap $unit，未高於參考'
+                      : '恰达当日参考 $cap $unit，未高于参考'))
+          : aboveLine
+          ? (hant ? '高於當日參考 $cap $unit' : '高于当日参考 $cap $unit')
+          : (hant ? '當日參考 $cap $unit' : '当日参考 $cap $unit');
       final head = switch (state) {
         UlWarningState.over =>
           hant
-              ? '$name$dayWord已過量：加入這份後全天約 $after $unit，高於當日參考 $cap $unit'
-              : '$name$dayWord已过量：加入这份后全天约 $after $unit，高于当日参考 $cap $unit',
+              ? '$name$dayWord已過量：加入這份後全天約 $after $unit，$relation'
+              : '$name$dayWord已过量：加入这份后全天约 $after $unit，$relation',
         UlWarningState.near =>
           hant
-              ? '$name$dayWord已接近上限：全天已記約 $before $unit，加入這份後約 $after $unit，當日參考 $cap $unit'
-              : '$name$dayWord已接近上限：全天已记约 $before $unit，加入这份后约 $after $unit，当日参考 $cap $unit',
+              ? '$name$dayWord已接近上限：全天已記約 $before $unit，加入這份後約 $after $unit，$relation'
+              : '$name$dayWord已接近上限：全天已记约 $before $unit，加入这份后约 $after $unit，$relation',
         UlWarningState.crosses =>
           hant
-              ? '加入這份後，全天$name約 $after $unit，高於當日參考 $cap $unit'
-              : '加入这份后，全天$name约 $after $unit，高于当日参考 $cap $unit',
+              ? '加入這份後，全天$name約 $after $unit，$relation'
+              : '加入这份后，全天$name约 $after $unit，$relation',
       };
-      return '$head$estimateNote$niacinNote。';
+      final softNote = softReference
+          ? (hant ? '（軟參考：IOM 19+歲，非EFSA硬上限）' : '（软参考：IOM 19+岁，非EFSA硬上限）')
+          : '';
+      return '$head$estimateNote$niacinNote$softNote。';
     }
     if (locale.languageCode == 'es') {
       final dayWord = targetIsToday ? 'hoy' : 'ese día';
@@ -154,30 +199,50 @@ class UlWarning {
       final niacinNote = niacinFormAssumed
           ? ' (forma no especificada; contado como ácido nicotínico)'
           : '';
+      final relation = atLine
+          ? (strictBound
+                ? 'justo en la referencia de $cap $unit, sin cumplir el límite estricto (debe quedar por debajo de $cap $unit)'
+                : 'justo en la referencia de $cap $unit, sin superarla')
+          : aboveLine
+          ? 'sobre la referencia de $cap $unit'
+          : 'referencia $cap $unit';
       final head = switch (state) {
         UlWarningState.over =>
-          '$name ya supera el límite de $dayWord: con esta porción el día suma unos $after $unit, sobre la referencia de $cap $unit',
+          '$name ya supera el límite de $dayWord: con esta porción el día suma unos $after $unit, $relation',
         UlWarningState.near =>
-          '$name está cerca del límite de $dayWord: el día lleva unos $before $unit y con esta porción unos $after $unit (referencia $cap $unit)',
+          '$name está cerca del límite de $dayWord: el día lleva unos $before $unit y con esta porción unos $after $unit ($relation)',
         UlWarningState.crosses =>
-          'Con esta porción, el día suma unos $after $unit de $name, sobre la referencia de $cap $unit',
+          'Con esta porción, el día suma unos $after $unit de $name, $relation',
       };
-      return '$head$estimateNote$niacinNote.';
+      final softNote = softReference
+          ? ' (referencia blanda IOM 19+ años, no límite duro EFSA)'
+          : '';
+      return '$head$estimateNote$niacinNote$softNote.';
     }
     final dayWord = targetIsToday ? "today's" : "that day's";
     final estimateNote = estimateInvolved ? ' (includes estimates)' : '';
     final niacinNote = niacinFormAssumed
         ? ' (form unspecified; counted as nicotinic acid)'
         : '';
+    final relation = atLine
+        ? (strictBound
+              ? 'exactly at the $cap $unit reference, which does not satisfy the strict limit (must stay below $cap $unit)'
+              : 'exactly at the $cap $unit reference, not above it')
+        : aboveLine
+        ? 'above the $cap $unit reference'
+        : 'reference $cap $unit';
     final head = switch (state) {
       UlWarningState.over =>
-        '$name is already over $dayWord limit: with this portion the day totals about $after $unit, above the $cap $unit reference',
+        '$name is already over $dayWord limit: with this portion the day totals about $after $unit, $relation',
       UlWarningState.near =>
-        '$name is close to $dayWord limit: the day is at about $before $unit, and about $after $unit with this portion (reference $cap $unit)',
+        '$name is close to $dayWord limit: the day is at about $before $unit, and about $after $unit with this portion ($relation)',
       UlWarningState.crosses =>
-        'Adding this portion brings the day to about $after $unit of $name, above the $cap $unit reference',
+        'Adding this portion brings the day to about $after $unit of $name, $relation',
     };
-    return '$head$estimateNote$niacinNote.';
+    final softNote = softReference
+        ? ' (soft reference: IOM age 19+, not an EFSA hard limit)'
+        : '';
+    return '$head$estimateNote$niacinNote$softNote.';
   }
 }
 
@@ -253,6 +318,11 @@ List<UlWarning> ulWarningsForCandidates({
   BudgetSex sex = BudgetSex.male,
   int? ageYears,
   double? bodyWeightKg,
+
+  /// Soft-reference judgement switch (P1-07), default off: while
+  /// off, vitamin C / choline / phosphorus soft rows never warn
+  /// here either — the same not-always-judged rule as the panels.
+  bool softReferenceEnabled = false,
 }) {
   final usable = [
     for (final c in candidates)
@@ -367,6 +437,7 @@ List<UlWarning> ulWarningsForCandidates({
     required double measuredDayTotal,
     required double upperDaily,
     BudgetComparator comparator = BudgetComparator.lte,
+    bool softReference = false,
   }) {
     if (_excludedIds.contains(nutrientId)) return;
     if (upperDaily <= 0 || !upperDaily.isFinite) return;
@@ -381,12 +452,16 @@ List<UlWarning> ulWarningsForCandidates({
     // is already over; <= bounds (saturated fat) cross only past it.
     final strict = comparator == BudgetComparator.lt;
     bool overLine(double v) => strict ? v >= upperDaily : v > upperDaily;
+    // P0-02: crosses before near. A day at/above 90% that this
+    // portion pushes over (or, strict bound, exactly onto) the
+    // line is a crossing; near is only for portions that stay
+    // under the line.
     final state = overLine(dayTotal)
         ? UlWarningState.over
-        : dayTotal >= 0.9 * upperDaily
-        ? UlWarningState.near
         : overLine(dayTotal + amount)
         ? UlWarningState.crosses
+        : dayTotal >= 0.9 * upperDaily
+        ? UlWarningState.near
         : null;
     if (state == null) return;
     final warning = UlWarning(
@@ -399,10 +474,15 @@ List<UlWarning> ulWarningsForCandidates({
       todayTotal: dayTotal,
       upperDaily: upperDaily,
       candidateAmount: amount,
+      strictBound: strict,
+      softReference: softReference,
     );
+    // Order-independent dedup (P0-02): whichever bound/scope is
+    // considered first, the surviving warning is the most severe
+    // (over > crosses > near), then the fullest day fraction.
     final existing = warnings[nutrientId];
     if (existing == null ||
-        warning.state.index < existing.state.index ||
+        ulWarningSeverity(warning.state) > ulWarningSeverity(existing.state) ||
         (warning.state == existing.state &&
             warning.todayTotal / warning.upperDaily >
                 existing.todayTotal / existing.upperDaily)) {
@@ -426,17 +506,24 @@ List<UlWarning> ulWarningsForCandidates({
     referenceEnergyKcal: referenceEnergyKcal,
     referenceEnergyIsPersonal:
         referenceEnergyKcal != BudgetEngine.referenceDailyEnergyKcal,
+    softReferenceEnabled: softReferenceEnabled,
   );
   for (final level in daily) {
     for (final r in level.nutrients) {
       if (r.upperBudget == null || r.deferred) continue;
-      if (r.upperStrength == BudgetStrength.softLimit) continue;
+      // Soft rows warn only for opted-in soft references (P1-07);
+      // protein's EFSA soft cap keeps its old no-warning rule.
+      if (r.upperStrength == BudgetStrength.softLimit &&
+          !(r.softReference && softReferenceEnabled)) {
+        continue;
+      }
       consider(
         nutrientId: r.nutrientId,
         scope: r.scope,
         measuredDayTotal: r.total,
         upperDaily: r.upperBudget!,
         comparator: r.upperComparator,
+        softReference: r.softReference,
       );
     }
   }
@@ -466,12 +553,16 @@ List<UlWarning> ulWarningsForCandidates({
     referenceEnergyKcal: referenceEnergyKcal,
     referenceEnergyIsPersonal:
         referenceEnergyKcal != BudgetEngine.referenceDailyEnergyKcal,
+    softReferenceEnabled: softReferenceEnabled,
   );
   for (final level in weekly) {
     for (final r in level.nutrients) {
       if (r.upperBudget == null || r.deferred) continue;
       if (dailyChecked.contains(r.nutrientId)) continue;
-      if (r.upperStrength == BudgetStrength.softLimit) continue;
+      if (r.upperStrength == BudgetStrength.softLimit &&
+          !(r.softReference && softReferenceEnabled)) {
+        continue;
+      }
       var measuredTotal = 0.0;
       for (final record in records) {
         if (!_scopeIncludes(r.scope, record.source)) continue;
@@ -488,13 +579,17 @@ List<UlWarning> ulWarningsForCandidates({
         // amount; never divide them by 7 (M16).
         upperDaily: r.dailyRuleInWeekly ? r.upperBudget! : r.upperBudget! / 7,
         comparator: r.upperComparator,
+        softReference: r.softReference,
       );
     }
   }
 
   final out = warnings.values.toList()
     ..sort((a, b) {
-      if (a.state != b.state) return a.state.index.compareTo(b.state.index);
+      final bySeverity = ulWarningSeverity(
+        b.state,
+      ).compareTo(ulWarningSeverity(a.state));
+      if (bySeverity != 0) return bySeverity;
       return (b.todayTotal / b.upperDaily).compareTo(
         a.todayTotal / a.upperDaily,
       );
@@ -516,6 +611,7 @@ List<UlWarning> ulWarningsForCandidate({
   BudgetSex sex = BudgetSex.male,
   int? ageYears,
   double? bodyWeightKg,
+  bool softReferenceEnabled = false,
 }) => ulWarningsForCandidates(
   todayIntakes: todayIntakes,
   candidates: [
@@ -533,4 +629,5 @@ List<UlWarning> ulWarningsForCandidate({
   sex: sex,
   ageYears: ageYears,
   bodyWeightKg: bodyWeightKg,
+  softReferenceEnabled: softReferenceEnabled,
 );
