@@ -1,0 +1,1922 @@
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
+import 'package:opennutritracker/core/utils/calc/food_library.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+
+/// Adapter from OpenNutriTracker's [IntakeEntity] to the budget
+/// engine's [IntakeRecord] (1-to-7 level nutrition budget, GY's
+/// framework). Pure function, unit-tested.
+///
+/// Honesty rules, mirroring the engine's missing != zero semantics:
+///  * A nutrient the meal does not report stays absent from
+///    [IntakeRecord.amounts] (unknown), never 0.
+///  * `sugars100` is TOTAL sugars, not added sugars, so it is NOT
+///    mapped to the engine's `addedSugars` budget — that entry will
+///    honestly report incomplete data until a source distinguishes
+///    added sugar.
+///  * `vitaminA100` from OFF/FDC is µg RAE (preformed + carotenoid
+///    conversion), not preformed only, so it is NOT mapped to
+///    `vitaminAPreformed` (whose cap counts preformed only). But the
+///    entry form/parser field labelled 维生素A（预formed/视黄醇）
+///    stores into that same legacy slot, and those entries are
+///    custom-source; an explicitly filled preformed value (custom
+///    source, or extra['vitaminAPreformed']) DOES enter measured
+///    judgement (audit 2026-12-22 §6).
+///  * `niacin100` is preformed niacin (mg); mapped to `niacinNE`
+///    as a lower bound (tryptophan contribution unknown).
+///  * Sodium is the single accumulated quantity: it falls back to
+///    EU label salt via [SaltSodium] (salt = sodium x 2.5) when
+///    only salt is reported, and salt itself is NOT put into
+///    [IntakeRecord.amounts] — salt is a display conversion of
+///    sodium, never a second accumulation (no double counting).
+///  * Source marking: 【补剂】/补充剂/supplement in the meal name
+///    marks [IntakeSource.supplement], 【强化】 marks fortified;
+///    default food (GY scheme 2026-12-20).
+/// Explicitly declared preformed vitamin A per 100, or null when the
+/// record only carries total RAE. Extra['vitaminAPreformed'] is the
+/// explicit marker (food library, edit-form stamp); otherwise a
+/// custom-source entry's vitaminA100 came from the form/parser field
+/// labelled preformed/retinol, while OFF/FDC/unknown vitaminA100 is
+/// RAE and stays out of the preformed judgement.
+double? _explicitPreformedPer100(IntakeEntity intake) {
+  final n = intake.meal.nutriments;
+  final extra = n.extraNutrients100?['vitaminAPreformed'];
+  if (extra != null && extra.isFinite) return extra;
+  // GY 2026-12-24 residual: an OFF/FDC product edited in simple
+  // mode becomes source=custom while its vitaminA100 is still
+  // total RAE; the edit stamps extra['vitaminATotalRAE'] so the
+  // custom-source heuristic below cannot judge RAE as preformed.
+  if (n.extraNutrients100?.containsKey('vitaminATotalRAE') ?? false) {
+    return null;
+  }
+  if (intake.meal.source == MealSourceEntity.custom &&
+      n.vitaminA100 != null &&
+      n.vitaminA100!.isFinite) {
+    return n.vitaminA100;
+  }
+  return null;
+}
+
+IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
+  final n = intake.meal.nutriments;
+  final factor = intake.amount / 100.0;
+  final amounts = <String, double>{};
+  final mealLabel = '${intake.meal.name ?? ''} ${intake.meal.brands ?? ''}';
+
+  void put(String id, double? per100) {
+    // Declared estimates never enter measured totals / judgement;
+    // budgetEstimatesFromIntakes routes them to estimate totals.
+    if (n.isEstimated(id)) return;
+    if (per100 != null && per100.isFinite) amounts[id] = per100 * factor;
+  }
+
+  put('energy', n.energyKcal100);
+  put('protein', n.proteins100);
+  put('fat', n.fat100);
+  put('saturatedFat', n.saturatedFat100);
+  put('transFat', n.transFat100);
+  put('cholesterol', n.cholesterol100);
+  put('carbohydrates', n.carbohydrates100);
+  put('fibre', n.fiber100);
+  put('potassium', n.potassium100);
+  put('magnesium', n.magnesium100);
+  put('calcium', n.calcium100);
+  put('iron', n.iron100);
+  put('zinc', n.zinc100);
+  put('phosphorus', n.phosphorus100);
+  put('vitaminC', n.vitaminC100);
+  put('vitaminD', n.vitaminD100);
+  put('vitaminB6', n.vitaminB6100);
+  put('vitaminB12', n.vitaminB12100);
+  put('niacinNE', n.niacin100);
+  put('dryResidue', n.dryResidue100);
+  put('bicarbonate', n.bicarbonate100);
+  put('chloride', n.chloride100);
+  // Append-only extra nutrients (vitaminK2/D2/D3/B2/K1/E/...),
+  // keyed by budget nutrientId, canonical unit per 100g/ml.
+  final extra = n.extraNutrients100;
+  if (extra != null) {
+    for (final e in extra.entries) {
+      if (n.isEstimated(e.key)) continue;
+      // Salt is display-only (sodium canonical, resolved below) and
+      // preformed vitamin A is resolved explicitly below so the
+      // legacy RAE slot can never double it.
+      if (e.key == 'salt' || e.key == 'vitaminAPreformed') continue;
+      if (e.value.isFinite) amounts[e.key] = e.value * factor;
+    }
+  }
+  // Explicit preformed vitamin A enters measured judgement; bare
+  // RAE (OFF/FDC vitaminA100) does not (see _explicitPreformedPer100).
+  if (!n.isEstimated('vitaminAPreformed')) {
+    final preformed = _explicitPreformedPer100(intake);
+    if (preformed != null) {
+      amounts['vitaminAPreformed'] = preformed * factor;
+    }
+  }
+  // Vitamin D judgement is EFSA-equal D2+D3 (1µg D2 = 1µg D3).
+  // Legacy vitaminD100 (unspecified form) counts into the same
+  // total; split D2/D3 entries add on top of it. The split is
+  // kept in amounts['vitaminD2'/'vitaminD3'] for display and the
+  // potency-estimate row only.
+  final dSplit = (amounts['vitaminD2'] ?? 0) + (amounts['vitaminD3'] ?? 0);
+  if (dSplit > 0) {
+    amounts['vitaminD'] = (amounts['vitaminD'] ?? 0) + dSplit;
+  }
+  // Water (feedback 8 + 17): a liquid logged in ml/L counts toward
+  // TOTAL water by its water-content ratio, not by volume: pure
+  // water 100%, milk 87% (500 ml milk = 435 ml water; + 350 ml
+  // water = 785 ml total, not 850). The liquid VOLUME (drinking
+  // amount) is tracked separately for display
+  // (beverageWaterTotals); amounts['water'] is always the
+  // water-content contribution. Solid food water stays an
+  // estimate, kept separate (budgetEstimatesFromIntakes 'water').
+  final liquidMl = liquidMlOfIntake(intake);
+  if (liquidMl != null && !n.isEstimated('water')) {
+    amounts['water'] = liquidMl * beverageWaterRatio(mealLabel);
+  }
+  // No 'salt' amount: sodium below is canonical, salt = sodium x 2.5
+  // is display-only (see budgetAmountLabelZh / budgetBoundLabelZh).
+
+  // Salt/sodium are one quantity: an estimate mark on either twin
+  // keeps the whole quantity out of measured judgement (the
+  // unmarked twin used to slip in as measured; audit §12).
+  final saltSodiumEstimated = n.isEstimated('salt') || n.isEstimated('sodium');
+  final sodiumMg = SaltSodium.resolveSodiumMg(
+    sodiumMg: (n.sodium100 == null || saltSodiumEstimated)
+        ? null
+        : n.sodium100! * factor,
+    saltG: (n.salt100 == null || saltSodiumEstimated)
+        ? null
+        : n.salt100! * factor,
+  );
+  if (sodiumMg != null && sodiumMg.isFinite) amounts['sodium'] = sodiumMg;
+
+  // Source marking (GY scheme 2026-12-20): text entry marks source
+  // in the name — 【补剂】/【强化】 prefix or supplement keywords.
+  // Default food. Barcode/search category preselection is next stage.
+  final label = mealLabel;
+  // Entries logged in the diary's supplement section count 100%
+  // supplement-side by type, so the visible name stays clean (no
+  // 【补剂】 marker needed); name markers remain for meal-type entries.
+  final source =
+      intake.type.name == 'supplement' ||
+          label.contains('【补剂】') ||
+          label.contains('补充剂') ||
+          label.toLowerCase().contains('supplement')
+      ? IntakeSource.supplement
+      : label.contains('【强化】')
+      ? IntakeSource.fortifiedFood
+      : IntakeSource.food;
+  return IntakeRecord(date: intake.dateTime, amounts: amounts, source: source);
+}
+
+List<IntakeRecord> budgetRecordsFromIntakes(List<IntakeEntity> intakes) => [
+  for (final i in intakes) budgetRecordFromIntake(i),
+];
+
+/// Chinese display names for engine nutrient ids (panel is GY's
+/// framework; upstream l10n has no keys for most of these yet).
+const Map<String, String> budgetNutrientNamesZh = {
+  'energy': '总能量',
+  'protein': '蛋白质',
+  'fat': '总脂肪',
+  'saturatedFat': '饱和脂肪',
+  'transFat': '反式脂肪',
+  'carbohydrates': '碳水',
+  'addedSugars': '添加糖',
+  'fibre': '膳食纤维',
+  'linoleicAcid': '亚油酸',
+  'alphaLinolenicAcid': 'α-亚麻酸',
+  'omega3EpaDha': 'Omega3 (EPA+DHA)',
+  'water': '水（总水，含食物水分）',
+  'salt': '盐',
+  'sodium': '钠',
+  'potassium': '钾',
+  'calcium': '钙',
+  'iron': '铁',
+  'magnesium': '镁',
+  'zinc': '锌',
+  'copper': '铜',
+  'manganese': '锰',
+  'molybdenum': '钼',
+  'phosphorus': '磷',
+  'cholesterol': '胆固醇',
+  'caffeine': '咖啡因',
+  'alcohol': '酒精',
+  'vitaminAPreformed': '维生素A（预制）',
+  'carotenoids': '类胡萝卜素',
+  'vitaminC': '维生素C',
+  'vitaminD': '维生素D（D2+D3等值）',
+  'vitaminD2': '维生素D2',
+  'vitaminD3': '维生素D3',
+  'vitaminK2': '维生素K2',
+  'vitaminE': '维生素E',
+  'vitaminK1': '维生素K1',
+  'vitaminB1': '维生素B1',
+  'vitaminB2': '维生素B2',
+  'vitaminB6': '维生素B6',
+  'vitaminB12': '维生素B12',
+  'niacinNE': '烟酸（NE）',
+  'nicotinamide': '烟酰胺',
+  'nicotinicAcid': '烟酸',
+  'pantothenicAcid': '泛酸',
+  'biotin': '生物素',
+  'folateDFE': '叶酸（DFE）',
+  'folicAcidSynthetic': '合成叶酸',
+  'choline': '胆碱',
+  'iodine': '碘',
+  'selenium': '硒',
+  'fluoride': '氟',
+  'methylmercury': '甲基汞',
+  'cadmium': '镉',
+  'inorganicArsenic': '无机砷',
+  'lead': '铅',
+  'acrylamide': '丙烯酰胺',
+  'polycyclicAromaticHydrocarbons': '多环芳烃',
+  'nitrite': '亚硝酸盐',
+  'sulfite': '亚硫酸盐',
+  'dryResidue': '干残渣',
+  'bicarbonate': '碳酸氢盐',
+  'chloride': '氯化物',
+};
+
+/// Scope label shown next to a budget row so food-side and
+/// supplement-side accumulation are visibly separate.
+String budgetScopeLabelZh(SourceScope scope) => switch (scope) {
+  SourceScope.allSources => '各来源合计',
+  SourceScope.foodOnly => '食物端',
+  SourceScope.supplementOnly => '补剂端',
+  SourceScope.supplementAndFortified => '补剂+强化食品',
+};
+
+/// Status label. Wording follows GY's principle: lower-is-better is
+/// never "安全", no-upper-limit-safe is never an alarm, and a
+/// reference/soft bound is not a hard limit.
+String budgetStatusLabelZh(NutrientResult r) => switch (r.status) {
+  // A range (total fat / carbohydrate / energy) is not a cap, and a
+  // reference cap (saturated fat / added sugar) is not a hard limit:
+  // wording must keep the three apart.
+  BudgetStatus.ok =>
+    r.pureUpperLimit && r.upperStrength == BudgetStrength.reference
+        ? '未超参考上限（越低越好）'
+        : (r.lowerBudget != null && r.upperBudget != null && !r.pureUpperLimit)
+        ? '在区间内'
+        : '未超线',
+  BudgetStatus.warning =>
+    r.upperStrength == BudgetStrength.official ? '接近上限' : '接近参考上限',
+  BudgetStatus.over =>
+    r.upperStrength == BudgetStrength.official ? '超上限' : '超参考值',
+  BudgetStatus.belowTarget =>
+    (r.lowerBudget != null && r.upperBudget != null) ? '低于区间下限' : '未达推荐量',
+  BudgetStatus.notSet => '上限计入总量判定',
+  BudgetStatus.noUpperLimitSafe => '无上限（安全）',
+  BudgetStatus.lowerIsBetter =>
+    r.exposureTier == null ? '越低越好' : '越低越好 · 提示档位${r.exposureTier}/4',
+  BudgetStatus.incompleteData => '数据不完整',
+};
+
+/// --- Amount / bound display labels -----------------------------------
+/// Full-window basis (2026-12-20): converted bounds already use the
+/// full day's reference energy in the engine; these labels say so
+/// and keep range vs reference-cap vs hard-cap wording apart.
+/// Energy is shown as kcal/kJ only. Sodium is canonical; salt
+/// (sodium x 2.5) is a display conversion, never accumulated twice.
+/// Water is stored in mL but shown in L.
+String _fmtBudgetNum(double v) =>
+    v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+String _fmtRawNum(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
+/// [value] in the nutrient's canonical unit, formatted with unit.
+String _withUnit(String nutrientId, double value) => switch (nutrientId) {
+  'energy' =>
+    '${_fmtBudgetNum(value)} kcal（${_fmtBudgetNum(value * 4.184)} kJ）',
+  'sodium' =>
+    '${_fmtBudgetNum(value)}mg（≈盐${_fmtBudgetNum(SaltSodium.saltGFromSodiumMg(value))}g）',
+  'water' => '${(value / 1000).toStringAsFixed(2)}L',
+  _ => '${_fmtBudgetNum(value)}${NutrientUnits.canonical[nutrientId] ?? ''}',
+};
+
+/// Accumulated total with unit, e.g. `800mg（≈盐2.0g）`,
+/// `400 kcal（1674 kJ）`, `20.0g`.
+String budgetAmountLabelZh(NutrientResult r) =>
+    _withUnit(r.nutrientId, r.total);
+
+/// [value] for [nutrientId] formatted exactly like
+/// [budgetAmountLabelZh] (same unit conversions), for the panel's
+/// measured+estimate combined headline: the amount shown must be
+/// the same total the headline percentage is computed from (GY
+/// 2026-12-26: 添加糖 measured 0.0 beside a combined 79% read as a
+/// bug — amount and percent now share one source).
+String budgetAmountLabelForValueZh(String nutrientId, double value) =>
+    _withUnit(nutrientId, value);
+
+/// Basis suffix for the bound label shown above each nutrient bar.
+/// GY 2026-12-26 (audit-20261226-6 §八): the TDEE-conversion wording
+/// is deleted from above the bar to de-duplicate — it stays in the
+/// row's 明细说明 note (budget_engine notes, e.g. 按个人TDEE换算，
+/// 资料缺失回退2000 kcal) and in the panel's folded 计算说明
+/// ([personalEnergyBasisLabelZh]), so no basis information is lost.
+String _basisSuffix(
+  NutrientResult r,
+  BudgetBasis? basis,
+  double? raw,
+) => switch (basis) {
+  BudgetBasis.percentOfEnergy when raw != null => '（${_fmtRawNum(raw)}%能量）',
+  BudgetBasis.perMegajoule when raw != null => '（${_fmtRawNum(raw)}mg/MJ）',
+  BudgetBasis.perKgBodyWeight when raw != null =>
+    '（${_fmtRawNum(raw)}${NutrientUnits.canonical[r.nutrientId] ?? ''}/kg体重）',
+  _ => '',
+};
+
+/// Bound label, e.g. total fat `区间 44.4g–77.8g（20–35%能量）`,
+/// saturated fat `参考上限 22.2g（<10%能量，非硬上限）`,
+/// sodium `上限 2000mg（≈盐5.0g）`. Empty when no numeric bound.
+/// No TDEE-conversion wording here (above the bar); see
+/// [_basisSuffix] for where that explanation is kept.
+String budgetBoundLabelZh(NutrientResult r) {
+  final lower = r.lowerBudget;
+  final upper = r.upperBudget;
+  if (lower != null && upper != null) {
+    final range =
+        '${_withUnit(r.nutrientId, lower)}–${_withUnit(r.nutrientId, upper)}';
+    if (r.lowerBasis == BudgetBasis.percentOfEnergy &&
+        r.lowerRawAmount != null &&
+        r.upperRawAmount != null) {
+      return '区间 $range（${_fmtRawNum(r.lowerRawAmount!)}–'
+          '${_fmtRawNum(r.upperRawAmount!)}%能量）';
+    }
+    return r.upperStrength == BudgetStrength.reference
+        ? '参考区间 $range（非硬上限）'
+        : '区间 $range';
+  }
+  if (upper != null) {
+    final amount = _withUnit(r.nutrientId, upper);
+    final suffix = _basisSuffix(r, r.upperBasis, r.upperRawAmount);
+    return switch (r.upperStrength) {
+      BudgetStrength.official => '上限 $amount$suffix',
+      BudgetStrength.safeLevel => '安全水平 $amount$suffix（非硬上限）',
+      BudgetStrength.reference =>
+        '参考上限 $amount'
+            '${r.upperBasis == BudgetBasis.percentOfEnergy && r.upperRawAmount != null ? '（<${_fmtRawNum(r.upperRawAmount!)}%能量，非硬上限）' : '$suffix（非硬上限）'}',
+      BudgetStrength.softLimit => '软上限 $amount$suffix（非EFSA硬上限）',
+      null => '上限 $amount$suffix',
+    };
+  }
+  if (lower != null) {
+    return '推荐量 ${_withUnit(r.nutrientId, lower)}'
+        '${_basisSuffix(r, r.lowerBasis, r.lowerRawAmount)}';
+  }
+  return '';
+}
+
+/// Panel sentence for the personal-energy basis, with formula and
+/// activity-factor sources stated (task requirement). Null
+/// estimate = profile incomplete: the fallback is labelled, never
+/// presented as personal.
+String personalEnergyBasisLabelZh(PersonalEnergyEstimate? e) {
+  if (e == null) {
+    return '用户资料不完整（年龄/性别/体重/身高/活动量缺一不可），'
+        '总能量与能量百分比项按全天参考2000 kcal换算（回退值，非个人目标）；'
+        '参考值非硬上限。';
+  }
+  final formula = e.sex == BudgetSex.male
+      ? '男 BMR=10×体重kg+6.25×身高cm−5×年龄+5'
+      : '女 BMR=10×体重kg+6.25×身高cm−5×年龄−161';
+  return '总能量按个人TDEE约${e.tdeeKcal.toStringAsFixed(0)} kcal'
+      '（Mifflin-St Jeor 1990：$formula，BMR约${e.bmrKcal.toStringAsFixed(0)} kcal；'
+      '活动系数×${e.activity.factor}「${e.activity.labelZh}」档，'
+      'IOM 2005 PAL分档代表值，与资料中的活动量档位一致）；'
+      '能量百分比项（总脂肪20–35%、饱和脂肪<10%等）按此TDEE换算，'
+      '参考值非硬上限。';
+}
+
+/// --- Estimates (估算) -------------------------------------------------
+/// GY-approved 2026-12-20: when a budget nutrient is not reported,
+/// estimate it from a reported proxy by food-type typical ratio.
+/// Estimates are accumulated SEPARATELY from measured totals and
+/// labelled 估算 in the panel: missing != 0, estimate != measured.
+/// The engine status keeps judging measured data only.
+///
+/// * addedSugars: no source distinguishes added from total sugars,
+///   so estimate = total sugars x type ratio (sweet drinks/candy
+///   ~all added; plain milk/fruit ~none; unknown processed ~half).
+/// * saturatedFat: only when the label omits it,
+///   estimate = total fat x type ratio.
+/// One contributing record behind an estimate total, so the panel
+/// can show GY exactly where each estimated number came from
+/// (2026-12-20: 估算来源可查, for verification).
+class BudgetEstimateDetail {
+  /// Logged food name (as entered).
+  final String foodName;
+
+  /// Logged amount + unit, e.g. `100g` / `500ml`.
+  final String amountLabel;
+
+  /// Matched food-library entry (Chinese name), when the library
+  /// supplied the value; null for ratio/category/spice sources.
+  final String? matchedEntry;
+
+  /// Data source label: 食物库·USDA SR Legacy / 香料表·USDA典型值 /
+  /// 具体食物表·USDA典型值 / 类别比例 / 类别典型值 / 含水比例.
+  final String sourceLabel;
+
+  /// How the value was derived, e.g. `每100g 28.1mg × 100g` or
+  /// `总糖 10.0g × 0.95`. Canonical unit included by caller values.
+  final String basisLabel;
+
+  /// Estimated amount for this record, canonical unit.
+  final double value;
+  const BudgetEstimateDetail({
+    required this.foodName,
+    required this.amountLabel,
+    required this.sourceLabel,
+    required this.basisLabel,
+    required this.value,
+    this.matchedEntry,
+  });
+}
+
+class BudgetEstimate {
+  final double total;
+  final int records;
+
+  /// Per-record breakdown, largest first; sums to [total].
+  final List<BudgetEstimateDetail> details;
+  const BudgetEstimate(this.total, this.records, [this.details = const []]);
+}
+
+/// Which source an intake counts as (same rule as
+/// [budgetRecordFromIntake]).
+IntakeSource intakeSourceOf(IntakeEntity intake) {
+  final label = '${intake.meal.name ?? ''} ${intake.meal.brands ?? ''}';
+  return intake.type.name == 'supplement' ||
+          label.contains('【补剂】') ||
+          label.contains('补充剂') ||
+          label.toLowerCase().contains('supplement')
+      ? IntakeSource.supplement
+      : label.contains('【强化】')
+      ? IntakeSource.fortifiedFood
+      : IntakeSource.food;
+}
+
+bool _scopeIncludes(SourceScope scope, IntakeSource source) => switch (scope) {
+  SourceScope.allSources => true,
+  SourceScope.foodOnly => source != IntakeSource.supplement,
+  SourceScope.supplementOnly => source == IntakeSource.supplement,
+  SourceScope.supplementAndFortified =>
+    source == IntakeSource.supplement || source == IntakeSource.fortifiedFood,
+};
+
+/// Measured per-record breakdown for one nutrient (feedback 32,
+/// GY 2026-12-21): the measured total expands exactly like the
+/// estimate total. Mirrors [budgetRecordFromIntake] amount-for-
+/// amount (scope filter, declared estimates excluded, salt->sodium
+/// canonical, vitamin D2+D3 added into vitaminD, liquids counted
+/// toward water by water ratio), so the detail sum equals the
+/// measured total the engine judged. [quickWaterMl] is the home
+/// quick-water total in the same window (water row only).
+BudgetEstimate budgetMeasuredDetailsFromIntakes(
+  List<IntakeEntity> intakes,
+  String nutrientId,
+  SourceScope scope, {
+  double quickWaterMl = 0,
+}) {
+  final details = <BudgetEstimateDetail>[];
+  String fmtN(double v) =>
+      v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  final unit = NutrientUnits.canonical[nutrientId] ?? '';
+  for (final i in intakes) {
+    if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
+    final record = budgetRecordFromIntake(i);
+    final value = record.amounts[nutrientId];
+    if (value == null || !value.isFinite) continue;
+    final n = i.meal.nutriments;
+    final amountUnit = i.unit.split('#').first.trim();
+    // Same liquid rule as home/diary rows (audit item six): milk
+    // reads ml here and there, gram-based with the estimate label.
+    final amountLabel = intakeAmountLabel(
+      amount: i.amount,
+      storedUnit: i.unit,
+      mealUnit: i.meal.mealUnit,
+      name: i.meal.name,
+      brands: i.meal.brands,
+    );
+    final String basis;
+    if (nutrientId == 'water') {
+      final ml = liquidMlOfIntake(i) ?? 0;
+      final ratio = beverageWaterRatio(
+        '${i.meal.name ?? ''} ${i.meal.brands ?? ''}',
+      );
+      basis =
+          '液体 ${fmtN(ml)}ml × 含水比例 ${ratio.toStringAsFixed(2)}'
+          ' = ${fmtN(value)}ml';
+    } else if (nutrientId == 'sodium' &&
+        (n.sodium100 == null ||
+            n.isEstimated('sodium') ||
+            n.isEstimated('salt')) &&
+        n.salt100 != null) {
+      basis =
+          '每100$amountUnit 盐 ${fmtN(n.salt100!)}g × $amountLabel'
+          ' ÷ 2.5 换算钠 ${fmtN(value)}mg';
+    } else if (nutrientId == 'vitaminD') {
+      final parts = <String>[
+        if (n.vitaminD100 != null && !n.isEstimated('vitaminD'))
+          '未分型 ${fmtN(n.vitaminD100!)}µg/100$amountUnit',
+        if ((n.extraNutrients100?['vitaminD2'] ?? 0) > 0 &&
+            !n.isEstimated('vitaminD2'))
+          'D2 ${fmtN(n.extraNutrients100!['vitaminD2']!)}µg/100$amountUnit',
+        if ((n.extraNutrients100?['vitaminD3'] ?? 0) > 0 &&
+            !n.isEstimated('vitaminD3'))
+          'D3 ${fmtN(n.extraNutrients100!['vitaminD3']!)}µg/100$amountUnit',
+      ];
+      basis = '${parts.join(' + ')} × $amountLabel';
+    } else {
+      final per100 = _per100Value(n, nutrientId);
+      basis = per100 == null
+          ? '标签值 × $amountLabel'
+          : '每100$amountUnit ${fmtN(per100)}$unit × $amountLabel';
+    }
+    details.add(
+      BudgetEstimateDetail(
+        foodName: (i.meal.name ?? '').trim().isEmpty
+            ? '（未命名食物）'
+            : i.meal.name!.trim(),
+        amountLabel: amountLabel,
+        sourceLabel: '标签实测',
+        basisLabel: basis,
+        value: value,
+      ),
+    );
+  }
+  if (nutrientId == 'water' && quickWaterMl > 0) {
+    details.add(
+      BudgetEstimateDetail(
+        foodName: '快速饮水',
+        amountLabel: '${fmtN(quickWaterMl)}ml',
+        sourceLabel: '标签实测',
+        basisLabel: '纯水 ${fmtN(quickWaterMl)}ml × 含水比例 1.00',
+        value: quickWaterMl,
+      ),
+    );
+  }
+  details.sort((a, b) => b.value.compareTo(a.value));
+  final total = details.fold(0.0, (sum, d) => sum + d.value);
+  return BudgetEstimate(total, details.length, details);
+}
+
+/// Spice names served by the hand spice table (vs specific-food
+/// vitamin C values), for source labelling only.
+bool _isSpiceName(String name) => [
+  '欧芹',
+  'parsley',
+  '胡椒',
+  'pepper',
+  '辣椒粉',
+  'chili powder',
+  'paprika',
+  '红椒粉',
+  '姜黄',
+  'turmeric',
+  '肉桂',
+  'cinnamon',
+  '孜然',
+  'cumin',
+  '咖喱粉',
+  'curry powder',
+  '迷迭香',
+  'rosemary',
+  '百里香',
+  'thyme',
+  '牛至',
+  'oregano',
+  '罗勒',
+  'basil',
+  '九层塔',
+  '月桂叶',
+  'bay leaf',
+  '香叶',
+  '八角',
+  'star anise',
+  '大料',
+  '香料',
+  '五香粉',
+  '十三香',
+  '花椒',
+  '调味粉',
+  'spice',
+  'seasoning',
+].any(name.contains);
+
+double _addedSugarRatio(String name) {
+  bool has(List<String> ks) => ks.any(name.contains);
+  if (has([
+    '牛奶',
+    '酸奶原味',
+    'milk',
+    '水果',
+    '蓝莓',
+    '番茄',
+    'tomate',
+    '菠菜',
+    '蔬菜',
+    '鸡蛋',
+    'egg',
+  ])) {
+    return 0.0;
+  }
+  if (has([
+    '可乐',
+    '汽水',
+    '果汁',
+    '饮料',
+    '糖果',
+    '巧克力',
+    '蜂蜜',
+    '果酱',
+    'cola',
+    'soda',
+    'juice',
+    'candy',
+    'chocolate',
+    'honey',
+    'jam',
+    '美乃滋',
+    'mayonnaise',
+    '酱',
+  ])) {
+    return 0.95;
+  }
+  if (has([
+    '面包',
+    '吐司',
+    '法棍',
+    '饼干',
+    '蛋糕',
+    '麦片',
+    '燕麦',
+    'bread',
+    'toast',
+    'biscuit',
+    'cake',
+    'cereal',
+  ])) {
+    return 0.7;
+  }
+  return 0.5;
+}
+
+double _saturatedFatRatio(String name) {
+  bool has(List<String> ks) => ks.any(name.contains);
+  if (has([
+    '黄油',
+    '奶酪',
+    '芝士',
+    '奶油',
+    '椰子',
+    '棕榈',
+    'butter',
+    'cheese',
+    'cream',
+    'coconut',
+    'palm',
+  ])) {
+    return 0.6;
+  }
+  if (has([
+    '香肠',
+    '培根',
+    '火腿',
+    '牛肉',
+    '猪肉',
+    'sausage',
+    'bacon',
+    'ham',
+    'beef',
+    'pork',
+  ])) {
+    return 0.4;
+  }
+  if (has([
+    '杏仁',
+    '坚果',
+    '奇亚',
+    '橄榄油',
+    '沙丁鱼',
+    '鲭鱼',
+    'almond',
+    'nut',
+    'chia',
+    'olive oil',
+    'sardine',
+    'mackerel',
+  ])) {
+    return 0.15;
+  }
+  return 0.3;
+}
+
+/// nutrientId -> estimate over [intakes] (already window-filtered),
+/// filtered to [scope] exactly like the measured detail (feedback
+/// 34): a supplement-side row must never include food estimates
+/// (spinach/chickpea vitamin C in the supplement row), and a
+/// food-side row must never include supplement estimates (Centrum
+/// in the non-supplement row). Detail sum = row estimate total.
+Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
+  List<IntakeEntity> intakes, {
+  SourceScope scope = SourceScope.allSources,
+}) {
+  final totals = <String, double>{};
+  final counts = <String, int>{};
+  final details = <String, List<BudgetEstimateDetail>>{};
+  void add(
+    String id,
+    double v, {
+    required IntakeEntity intake,
+    required String sourceLabel,
+    required String basisLabel,
+    String? matchedEntry,
+  }) {
+    totals[id] = (totals[id] ?? 0) + v;
+    counts[id] = (counts[id] ?? 0) + 1;
+    (details[id] ??= []).add(
+      BudgetEstimateDetail(
+        foodName: (intake.meal.name ?? '').trim().isEmpty
+            ? '（未命名食物）'
+            : intake.meal.name!.trim(),
+        amountLabel: intakeAmountLabel(
+          amount: intake.amount,
+          storedUnit: intake.unit,
+          mealUnit: intake.meal.mealUnit,
+          name: intake.meal.name,
+          brands: intake.meal.brands,
+        ),
+        sourceLabel: sourceLabel,
+        basisLabel: basisLabel,
+        value: v,
+        matchedEntry: matchedEntry,
+      ),
+    );
+  }
+
+  String fmtN(double v) =>
+      v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  String unitOf(String id) => NutrientUnits.canonical[id] ?? '';
+
+  for (final i in intakes) {
+    if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
+    final n = i.meal.nutriments;
+    final factor = i.amount / 100.0;
+    final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}'.toLowerCase();
+    final library = matchFoodLibrary(name);
+    bool has(List<String> ks) => ks.any(name.contains);
+    // Declared estimates (user/AI marked on the food entry): the
+    // stored value itself is the estimate. It replaces any
+    // library/category auto-estimate for the same nutrient
+    // (_reported treats marked ids as reported), so a nutrient is
+    // never counted twice for one food.
+    final markedIds = n.estimatedNutrientIds ?? const <String>[];
+    var saltSodiumEstimateAdded = false;
+    for (final id in markedIds) {
+      if (id == 'vitaminD2' || id == 'vitaminD3') continue;
+      // Salt/sodium are one quantity: a mark on either twin yields
+      // exactly one sodium estimate (previously salt-only marked
+      // with a stored sodium value produced no estimate at all,
+      // while the sodium slipped into measured; audit §12).
+      if (id == 'salt' || id == 'sodium') {
+        if (saltSodiumEstimateAdded) continue;
+        saltSodiumEstimateAdded = true;
+        final sodiumPer100 =
+            n.sodium100 ?? (n.salt100 == null ? null : n.salt100! * 400);
+        if (sodiumPer100 == null || !sodiumPer100.isFinite) continue;
+        add(
+          'sodium',
+          sodiumPer100 * factor,
+          intake: i,
+          sourceLabel: '用户/AI标注估算',
+          basisLabel: n.sodium100 != null
+              ? '每100g ${fmtN(sodiumPer100)}mg × ${fmtN(i.amount)}g'
+              : '每100g 盐${fmtN(n.salt100!)}g × ${fmtN(i.amount)}g（钠=盐÷2.5）',
+        );
+        continue;
+      }
+      final per100 = _per100Value(n, id);
+      if (per100 == null || !per100.isFinite) continue;
+      add(
+        id,
+        per100 * factor,
+        intake: i,
+        sourceLabel: '用户/AI标注估算',
+        basisLabel: '每100g ${fmtN(per100)}${unitOf(id)} × ${fmtN(i.amount)}g',
+      );
+    }
+    // Marked D2/D3 feed the vitamin D estimate total (EFSA-equal),
+    // mirroring the measured D2+D3 judgement sum.
+    final double markedD =
+        ((n.isEstimated('vitaminD2')
+            ? (n.extraNutrients100?['vitaminD2'] ?? 0)
+            : 0) +
+        (n.isEstimated('vitaminD3')
+            ? (n.extraNutrients100?['vitaminD3'] ?? 0)
+            : 0));
+    // Storage vitaminD is the unspecified remainder, so marked
+    // D2/D3 are separate from a marked remainder and always add.
+    if (markedD > 0) {
+      add(
+        'vitaminD',
+        markedD * factor,
+        intake: i,
+        sourceLabel: '用户/AI标注估算',
+        basisLabel: '每100g D2+D3 ${fmtN(markedD)}µg × ${fmtN(i.amount)}g',
+      );
+    }
+    // Added sugars from total sugars (no source distinguishes them).
+    // Every ratio/category estimate below first checks _reported:
+    // a label-reported (or declared-estimate) value must never get
+    // a second estimate stacked on it (audit 2026-12-22 §6).
+    if (!_reported(i, 'addedSugars') &&
+        n.sugars100 != null &&
+        n.sugars100!.isFinite) {
+      final ratio = _addedSugarRatio(name);
+      add(
+        'addedSugars',
+        n.sugars100! * factor * ratio,
+        intake: i,
+        sourceLabel: '类别比例',
+        basisLabel: '总糖 ${fmtN(n.sugars100! * factor)}g × $ratio',
+      );
+    }
+    // Saturated / trans fat from total fat when label omits them.
+    if (n.fat100 != null && n.fat100!.isFinite) {
+      if (!_reported(i, 'saturatedFat') &&
+          !(library?.nutrientsPer100g.containsKey('saturatedFat') ?? false)) {
+        final ratio = _saturatedFatRatio(name);
+        add(
+          'saturatedFat',
+          n.fat100! * factor * ratio,
+          intake: i,
+          sourceLabel: '类别比例',
+          basisLabel: '总脂肪 ${fmtN(n.fat100! * factor)}g × $ratio',
+        );
+      }
+      if (!_reported(i, 'transFat') &&
+          !(library?.nutrientsPer100g.containsKey('transFat') ?? false)) {
+        final r = has(['饼干', '蛋糕', '油炸', 'biscuit', 'cake', 'fried'])
+            ? 0.02
+            : 0.005;
+        add(
+          'transFat',
+          n.fat100! * factor * r,
+          intake: i,
+          sourceLabel: '类别比例',
+          basisLabel: '总脂肪 ${fmtN(n.fat100! * factor)}g × $r',
+        );
+      }
+    }
+    // Preformed vitamin A from total RAE: animal foods mostly
+    // preformed, plant foods mostly carotenoid (not counted). Only
+    // for bare RAE — an explicitly declared preformed value is
+    // already measured (or a declared estimate) and _reported
+    // covers it, so no ratio estimate is stacked on it.
+    if (!_reported(i, 'vitaminAPreformed') &&
+        n.vitaminA100 != null &&
+        n.vitaminA100!.isFinite &&
+        !(library?.nutrientsPer100g.containsKey('vitaminAPreformed') ??
+            false)) {
+      final r =
+          has([
+            '肝',
+            '蛋',
+            '牛奶',
+            '奶酪',
+            '黄油',
+            '鱼',
+            'liver',
+            'egg',
+            'milk',
+            'cheese',
+            'butter',
+            'fish',
+          ])
+          ? 0.9
+          : 0.05;
+      add(
+        'vitaminAPreformed',
+        n.vitaminA100! * factor * r,
+        intake: i,
+        sourceLabel: '类别比例',
+        basisLabel: '维A总量(RAE) ${fmtN(n.vitaminA100! * factor)}µg × $r',
+      );
+    }
+    // Cholesterol typical per-100g by type when label omits it;
+    // plant foods ~0. Crude, labelled estimate.
+    if (!_reported(i, 'cholesterol') &&
+        !(library?.nutrientsPer100g.containsKey('cholesterol') ?? false)) {
+      double? per100;
+      if (has(['蛋', 'egg'])) {
+        per100 = 370;
+      } else if (has(['虾', '蟹', 'shrimp', 'crab'])) {
+        per100 = 150;
+      } else if (has([
+        '肉',
+        '火鸡',
+        '鸡',
+        '鱼',
+        'meat',
+        'turkey',
+        'chicken',
+        'fish',
+        '沙丁',
+        '鲭',
+      ])) {
+        per100 = 70;
+      } else if (has(['牛奶', '奶酪', '黄油', 'milk', 'cheese', 'butter'])) {
+        per100 = 30;
+      }
+      if (per100 != null) {
+        add(
+          'cholesterol',
+          per100 * factor,
+          intake: i,
+          sourceLabel: '类别典型值',
+          basisLabel: '每100g ${fmtN(per100)}mg × ${fmtN(i.amount)}g',
+        );
+      }
+    }
+    // Fibre from carbohydrates when omitted.
+    if (!_reported(i, 'fibre') &&
+        !(library?.nutrientsPer100g.containsKey('fibre') ?? false) &&
+        n.carbohydrates100 != null &&
+        n.carbohydrates100!.isFinite) {
+      final r =
+          has([
+            '燕麦',
+            '全麦',
+            '豆',
+            '蔬菜',
+            '水果',
+            'oat',
+            'whole',
+            'bean',
+            'vegetable',
+            'fruit',
+          ])
+          ? 0.15
+          : 0.03;
+      add(
+        'fibre',
+        n.carbohydrates100! * factor * r,
+        intake: i,
+        sourceLabel: '类别比例',
+        basisLabel: '碳水 ${fmtN(n.carbohydrates100! * factor)}g × $r',
+      );
+    }
+    // Omega-3 EPA+DHA typical per-100g for oily fish (no field).
+    if (!_reported(i, 'omega3EpaDha') &&
+        !(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
+        has(['沙丁鱼', 'sardine'])) {
+      add(
+        'omega3EpaDha',
+        1900 * factor,
+        intake: i,
+        sourceLabel: '类别典型值',
+        basisLabel: '每100g 1900mg × ${fmtN(i.amount)}g',
+      );
+    } else if (!_reported(i, 'omega3EpaDha') &&
+        !(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
+        has(['鲭鱼', 'mackerel', 'caballa'])) {
+      add(
+        'omega3EpaDha',
+        1060 * factor,
+        intake: i,
+        sourceLabel: '类别典型值',
+        basisLabel: '每100g 1060mg × ${fmtN(i.amount)}g',
+      );
+    } else if (!_reported(i, 'omega3EpaDha') &&
+        !(library?.nutrientsPer100g.containsKey('omega3EpaDha') ?? false) &&
+        has(['三文鱼', 'salmon'])) {
+      add(
+        'omega3EpaDha',
+        1500 * factor,
+        intake: i,
+        sourceLabel: '类别典型值',
+        basisLabel: '每100g 1500mg × ${fmtN(i.amount)}g',
+      );
+    }
+    // Food water estimate (feedback 8): solid food moisture by
+    // category, estimate-only, never mixed into measured 'water'.
+    // Liquids logged in ml/L are measured (adapter amounts), so
+    // they are excluded here to avoid double counting; a reported
+    // water value (extra['water'], e.g. egg 76.15g) likewise must
+    // not get a category moisture estimate stacked on it.
+    if (liquidMlOfIntake(i) == null && !_reported(i, 'water')) {
+      final ratio = _foodWaterRatio(name);
+      if (ratio != null) {
+        add(
+          'water',
+          i.amount * ratio,
+          intake: i,
+          sourceLabel: '含水比例',
+          basisLabel:
+              '${fmtN(i.amount)}g × 含水${(ratio * 100).toStringAsFixed(0)}%',
+        );
+      }
+    }
+    // Label-absent vitamins/minerals (feedback 11 + B-block):
+    // specific-food typical values override the category average
+    // per nutrient (spinach vitamin C 28.1 mg/100g, not the
+    // generic vegetable 25); spices estimate automatically so the
+    // user never hand-fills pepper/parsley. Estimate-only, and
+    // only when the label/extra map does not already report the
+    // nutrient.
+    // Food library phase A (2026-12-20): a matched specific food
+    // (387 entries, USDA SR Legacy CC0) overrides category and
+    // hand-table values per nutrient; still estimate-only and
+    // only for nutrients the record does not report.
+    final categoryMicro = _categoryMicroEstimates(name);
+    final specificMicro = _specificFoodMicroEstimates(name);
+    final micro = <String, double>{
+      ...categoryMicro,
+      ...?library?.nutrientsPer100g,
+      // Hand-curated specific/spice values win over the library:
+      // dried parsley (122) must not be overridden by the fresh
+      // parsley library entry (133) via the bare 欧芹 alias.
+      ...specificMicro,
+    };
+    for (final e in micro.entries) {
+      if (_reported(i, e.key)) continue;
+      // Winning layer per nutrient, for the source breakdown:
+      // specific/spice table > food library > category average.
+      final fromSpecific = specificMicro.containsKey(e.key);
+      final fromLibrary =
+          !fromSpecific &&
+          (library?.nutrientsPer100g.containsKey(e.key) ?? false);
+      add(
+        e.key,
+        e.value * factor,
+        intake: i,
+        sourceLabel: fromSpecific
+            ? (_isSpiceName(name) ? '香料表·USDA典型值' : '具体食物表·USDA典型值')
+            : fromLibrary
+            ? '食物库·USDA SR Legacy'
+            : '类别典型值',
+        basisLabel:
+            '每100g ${fmtN(e.value)}${unitOf(e.key)} × ${fmtN(i.amount)}g',
+        matchedEntry: fromLibrary
+            ? '${library!.nameZh}（${library.usdaDescription}）'
+            : null,
+      );
+    }
+    // NOT estimated (no reliable proxy, would be inventing numbers):
+    // contaminants (methylmercury, cadmium, inorganic arsenic, lead,
+    // acrylamide, PAH, nitrite, sulfite), vitamin K2, folate,
+    // iodine, selenium, caffeine, alcohol — panel notes this.
+    // Vitamin K1 is estimated ONLY from the spice table below
+    // (parsley/pepper typical values are well documented and the
+    // amounts are grams); general foods still get no K1 estimate.
+  }
+  return {
+    for (final id in totals.keys)
+      id: BudgetEstimate(
+        totals[id]!,
+        counts[id]!,
+        (details[id] ?? [])..sort((a, b) => b.value.compareTo(a.value)),
+      ),
+  };
+}
+
+/// --- Water / D2-D3 / K2 helpers (2026-12-20 A-block) ---------------
+
+/// Millilitres when [intake] was logged as a liquid (unit ml or l;
+/// stored amount is already ml for litre entries, see
+/// portion_unit storedBaseUnit, but a raw 'l' unit is handled too).
+/// Null for solid (g/serving/oz) entries.
+double? liquidMlOfIntake(IntakeEntity intake) {
+  final unit = intake.unit.split('#').first.trim().toLowerCase();
+  if (!intake.amount.isFinite) return null;
+  return switch (unit) {
+    'ml' => intake.amount,
+    'l' => intake.amount * 1000,
+    _ => null,
+  };
+}
+
+/// Water-content ratio of a beverage by name (feedback 17):
+/// non-water drinks count toward total water by their typical
+/// moisture fraction, pure water counts 100%. Milk 0.87 is GY's
+/// figure (USDA whole milk ~87-88% water); the rest are typical
+/// USDA moisture values for the category. An unrecognised liquid
+/// defaults to 1.0 (preserves the pre-feedback-17 behaviour for
+/// plainly-logged water) — the panel wording says so.
+double beverageWaterRatio(String name) {
+  final n = name.toLowerCase();
+  bool has(List<String> ks) => ks.any(n.contains);
+  // Order matters: 奶茶 before 茶/奶, 西瓜汁 before 西瓜-as-solid,
+  // and plain 水/water last so e.g. watermelon never reads as water.
+  if (has(['奶茶', 'milk tea', 'bubble tea'])) return 0.85;
+  if (has(['牛奶', '鲜奶', 'milk', 'leche'])) return 0.87;
+  if (has(['酸奶', 'yogurt', 'yoghurt'])) return 0.85;
+  if (has(['豆浆', 'soy milk', 'soymilk'])) return 0.94;
+  if (has(['椰奶', 'coconut milk', '燕麦奶', 'oat milk'])) return 0.90;
+  if (has(['果汁', 'juice', 'zumo'])) return 0.88;
+  if (has(['可乐', '汽水', 'cola', 'soda', '雪碧', 'sprite'])) return 0.90;
+  if (has(['运动饮料', 'sports drink'])) return 0.94;
+  if (has(['啤酒', 'beer', 'cerveza'])) return 0.93;
+  if (has(['葡萄酒', '红酒', '白葡萄酒', 'wine', 'vino'])) return 0.87;
+  if (has(['白酒', '威士忌', '伏特加', 'whisky', 'whiskey', 'vodka'])) {
+    return 0.60;
+  }
+  if (has(['咖啡', 'coffee', '茶', 'tea'])) return 0.99;
+  if (has(['汤', 'soup', 'broth'])) return 0.92;
+  // Pure water (and anything unrecognised): 100%.
+  return 1.0;
+}
+
+/// Drinking amount vs total-water contribution of meal liquids,
+/// kept apart for display (feedback 17): [liquidVolumeMl] is how
+/// much was drunk (milk 500 + water 350 = 850 ml), [waterContentMl]
+/// is what counts toward total water (500x0.87 + 350 = 785 ml).
+class BeverageWaterTotals {
+  final double liquidVolumeMl;
+  final double waterContentMl;
+  const BeverageWaterTotals(this.liquidVolumeMl, this.waterContentMl);
+}
+
+BeverageWaterTotals beverageWaterTotals(List<IntakeEntity> intakes) {
+  var volume = 0.0;
+  var content = 0.0;
+  for (final i in intakes) {
+    final ml = liquidMlOfIntake(i);
+    if (ml == null) continue;
+    volume += ml;
+    content +=
+        ml * beverageWaterRatio('${i.meal.name ?? ''} ${i.meal.brands ?? ''}');
+  }
+  return BeverageWaterTotals(volume, content);
+}
+
+/// Water-content contribution of meal liquids, for the home top
+/// chip: quick-water entries (pure water, 100%) + liquids logged
+/// in meals at their water ratio, so the top number and the diary
+/// total-water row move together (feedback 8 + 17: milk 500 ml
+/// moves both by 435, not 500).
+double mealLiquidWaterMl(List<IntakeEntity> intakes) =>
+    beverageWaterTotals(intakes).waterContentMl;
+
+/// Typical moisture fraction of a solid food by category name.
+/// Null = unknown category, no estimate invented.
+double? _foodWaterRatio(String name) {
+  bool has(List<String> ks) => ks.any(name.contains);
+  if (has(['牛奶', '酸奶', 'milk', 'yogurt', 'yoghurt', '豆浆', 'soy milk'])) {
+    return 0.87;
+  }
+  if (has([
+    '西瓜',
+    '黄瓜',
+    '番茄',
+    'tomate',
+    'tomato',
+    '生菜',
+    '菠菜',
+    '蔬菜',
+    'vegetable',
+    '水果',
+    'fruit',
+    '蓝莓',
+    '苹果',
+    '橙',
+    '梨',
+    '桃',
+    '葡萄',
+    '草莓',
+    '芹菜',
+    '冬瓜',
+    '白菜',
+    '萝卜',
+  ])) {
+    return 0.90;
+  }
+  if (has(['鸡蛋', 'egg', '豆腐', 'tofu'])) return 0.75;
+  if (has([
+    '鸡胸',
+    '鸡肉',
+    '牛肉',
+    '猪肉',
+    '鱼',
+    '虾',
+    'chicken',
+    'beef',
+    'pork',
+    'fish',
+    'shrimp',
+    '肉',
+  ])) {
+    return 0.70;
+  }
+  if (has(['米饭', '粥', '面条', '土豆', '红薯', 'rice', 'noodle', 'potato'])) {
+    return 0.65;
+  }
+  if (has(['香料', '胡椒粉', '辣椒粉', '咖喱粉', '孜然', '肉桂', '姜黄', 'spice'])) {
+    return 0.10; // dried spices ~10% moisture
+  }
+  if (has(['奶酪', '芝士', 'cheese'])) return 0.40;
+  if (has(['面包', '吐司', '法棍', 'bread', 'toast'])) return 0.35;
+  if (has([
+    '燕麦',
+    '麦片',
+    '饼干',
+    '坚果',
+    '杏仁',
+    'oat',
+    'biscuit',
+    'nut',
+    'almond',
+    '奇亚',
+    'chia',
+    '黄油',
+    'butter',
+    '油',
+    'oil',
+  ])) {
+    return 0.05;
+  }
+  return null;
+}
+
+/// Stored per-100 value for a budget nutrientId (legacy slot or
+/// extra map), canonical unit. Null = unknown.
+double? _per100Value(MealNutrimentsEntity n, String id) {
+  final extra = n.extraNutrients100;
+  return switch (id) {
+    'energy' => n.energyKcal100,
+    'protein' => n.proteins100,
+    'fat' => n.fat100,
+    'saturatedFat' => n.saturatedFat100,
+    'monounsaturatedFat' => n.monounsaturatedFat100,
+    'polyunsaturatedFat' => n.polyunsaturatedFat100,
+    'transFat' => n.transFat100,
+    'cholesterol' => n.cholesterol100,
+    'carbohydrates' => n.carbohydrates100,
+    'sugars' => n.sugars100,
+    'fibre' => n.fiber100,
+    'sodium' => n.sodium100,
+    'salt' => n.salt100,
+    'potassium' => n.potassium100,
+    'magnesium' => n.magnesium100,
+    'calcium' => n.calcium100,
+    'iron' => n.iron100,
+    'zinc' => n.zinc100,
+    'phosphorus' => n.phosphorus100,
+    // Explicit preformed marker wins; the legacy slot is the mirror
+    // (or bare RAE for OFF/FDC, used only for the ratio estimate).
+    'vitaminAPreformed' => extra?['vitaminAPreformed'] ?? n.vitaminA100,
+    'vitaminC' => n.vitaminC100,
+    'vitaminD' => n.vitaminD100,
+    'vitaminB6' => n.vitaminB6100,
+    'vitaminB12' => n.vitaminB12100,
+    'niacinNE' => n.niacin100,
+    'dryResidue' => n.dryResidue100,
+    'bicarbonate' => n.bicarbonate100,
+    'chloride' => n.chloride100,
+    _ => extra?[id],
+  };
+}
+
+bool _reported(IntakeEntity i, String id) {
+  final n = i.meal.nutriments;
+  // A declared estimate already supplies this nutrient: no
+  // library/category auto-estimate on top (no double counting).
+  if (n.isEstimated(id)) return true;
+  if (n.extraNutrients100?.containsKey(id) ?? false) return true;
+  // Parent nutrients are also reported when only a split form is:
+  // D3 alone must not get a library total-vitamin-D estimate
+  // stacked on it, likewise nicotinamide/nicotinic acid for NE
+  // (audit 2026-12-22 §6). Declared-estimate split forms count too.
+  if (id == 'vitaminD' &&
+      (n.isEstimated('vitaminD2') ||
+          n.isEstimated('vitaminD3') ||
+          (n.extraNutrients100?.containsKey('vitaminD2') ?? false) ||
+          (n.extraNutrients100?.containsKey('vitaminD3') ?? false))) {
+    return true;
+  }
+  if (id == 'niacinNE' &&
+      (n.isEstimated('nicotinamide') ||
+          n.isEstimated('nicotinicAcid') ||
+          (n.extraNutrients100?.containsKey('nicotinamide') ?? false) ||
+          (n.extraNutrients100?.containsKey('nicotinicAcid') ?? false))) {
+    return true;
+  }
+  // Explicit preformed vitamin A is reported; bare RAE is not, so
+  // the RAE ratio estimate can still cover OFF/FDC records.
+  if (id == 'vitaminAPreformed') {
+    return _explicitPreformedPer100(i) != null;
+  }
+  return switch (id) {
+    'energy' => n.energyKcal100 != null,
+    'protein' => n.proteins100 != null,
+    'fat' => n.fat100 != null,
+    'saturatedFat' => n.saturatedFat100 != null,
+    'transFat' => n.transFat100 != null,
+    'cholesterol' => n.cholesterol100 != null,
+    'carbohydrates' => n.carbohydrates100 != null,
+    'fibre' => n.fiber100 != null,
+    'sodium' => n.sodium100 != null || n.salt100 != null,
+    'vitaminD' => n.vitaminD100 != null,
+    'vitaminB6' => n.vitaminB6100 != null,
+    'vitaminB12' => n.vitaminB12100 != null,
+    'vitaminC' => n.vitaminC100 != null,
+    'niacinNE' => n.niacin100 != null,
+    'calcium' => n.calcium100 != null,
+    'magnesium' => n.magnesium100 != null,
+    'potassium' => n.potassium100 != null,
+    'iron' => n.iron100 != null,
+    'zinc' => n.zinc100 != null,
+    'phosphorus' => n.phosphorus100 != null,
+    _ => false,
+  };
+}
+
+/// Typical per-100g vitamin/mineral content by food category for
+/// nutrients labels usually omit (milk B2/B12 is feedback 11).
+/// Crude category averages in canonical units; estimate-only.
+/// Deliberately absent: iodine, selenium, caffeine, alcohol,
+/// contaminants, K1/K2, folate (no reliable category proxy).
+Map<String, double> _categoryMicroEstimates(String name) {
+  bool has(List<String> ks) => ks.any(name.contains);
+  if (has(['牛奶', 'milk', '酸奶', 'yogurt', 'yoghurt'])) {
+    return const {
+      'vitaminB2': 0.18,
+      'vitaminB12': 0.45,
+      'vitaminB1': 0.04,
+      'vitaminB6': 0.04,
+      'pantothenicAcid': 0.35,
+      'biotin': 2.0,
+      'choline': 15,
+      'calcium': 115,
+      'phosphorus': 95,
+      'potassium': 150,
+      'magnesium': 11,
+      'zinc': 0.4,
+    };
+  }
+  if (has(['鸡蛋', 'egg'])) {
+    return const {
+      'vitaminB2': 0.46,
+      'vitaminB12': 1.1,
+      'vitaminB1': 0.04,
+      'vitaminB6': 0.17,
+      'pantothenicAcid': 1.5,
+      'biotin': 20,
+      'choline': 294,
+      'vitaminE': 1.05,
+      'iron': 1.8,
+      'zinc': 1.3,
+      'phosphorus': 198,
+      'potassium': 138,
+    };
+  }
+  if (has(['沙丁鱼', 'sardine', '鲭鱼', 'mackerel', '三文鱼', 'salmon', '鱼', 'fish'])) {
+    return const {
+      'vitaminB12': 8.0,
+      'vitaminB6': 0.5,
+      'vitaminB2': 0.2,
+      'niacinNE': 8.0,
+      'vitaminE': 1.5,
+      'phosphorus': 250,
+      'potassium': 350,
+      'magnesium': 30,
+      'iron': 1.0,
+      'zinc': 1.0,
+      'calcium': 60,
+    };
+  }
+  if (has(['牛肉', '猪肉', '鸡肉', '鸡胸', 'beef', 'pork', 'chicken', '肉'])) {
+    return const {
+      'vitaminB12': 2.0,
+      'vitaminB6': 0.5,
+      'vitaminB1': 0.2,
+      'vitaminB2': 0.2,
+      'niacinNE': 6.0,
+      'choline': 80,
+      'iron': 2.0,
+      'zinc': 4.0,
+      'phosphorus': 200,
+      'potassium': 320,
+      'magnesium': 22,
+    };
+  }
+  if (has([
+    '菠菜',
+    '蔬菜',
+    'vegetable',
+    '番茄',
+    'tomato',
+    'tomate',
+    '白菜',
+    '芹菜',
+    '生菜',
+  ])) {
+    return const {
+      'vitaminC': 25,
+      'vitaminB2': 0.15,
+      'vitaminB6': 0.15,
+      'magnesium': 40,
+      'potassium': 350,
+      'calcium': 80,
+      'iron': 1.5,
+      'manganese': 0.4,
+    };
+  }
+  if (has(['水果', 'fruit', '蓝莓', '苹果', '橙', '梨', '桃', '葡萄', '草莓', '西瓜'])) {
+    return const {
+      'vitaminC': 30,
+      'vitaminB6': 0.08,
+      'potassium': 180,
+      'magnesium': 12,
+      'manganese': 0.15,
+    };
+  }
+  if (has(['燕麦', '全麦', 'oat', 'whole', '豆', 'bean', '豆腐', 'tofu'])) {
+    return const {
+      'vitaminB1': 0.3,
+      'vitaminB2': 0.15,
+      'vitaminB6': 0.2,
+      'niacinNE': 2.0,
+      'magnesium': 90,
+      'iron': 3.0,
+      'zinc': 2.0,
+      'manganese': 1.5,
+      'copper': 0.4,
+      'phosphorus': 300,
+      'potassium': 350,
+    };
+  }
+  if (has(['杏仁', '坚果', 'almond', 'nut', '奇亚', 'chia'])) {
+    return const {
+      'vitaminE': 15,
+      'vitaminB2': 0.8,
+      'magnesium': 220,
+      'calcium': 200,
+      'iron': 3.0,
+      'zinc': 3.0,
+      'copper': 1.0,
+      'manganese': 2.0,
+      'potassium': 650,
+      'phosphorus': 450,
+    };
+  }
+  if (has(['奶酪', '芝士', 'cheese'])) {
+    return const {
+      'vitaminB2': 0.35,
+      'vitaminB12': 1.5,
+      'vitaminE': 0.6,
+      'calcium': 700,
+      'phosphorus': 500,
+      'zinc': 3.0,
+      'magnesium': 25,
+      'potassium': 100,
+    };
+  }
+  return const {};
+}
+
+/// Specific-food typical per-100g values (B-block), overriding the
+/// category averages above per nutrient. Two groups:
+///
+/// * Vitamin C for common vegetables/fruit (USDA FoodData Central,
+///   raw): spinach 28.1 mg/100g is the anchor case — the generic
+///   vegetable average (25) misstates specific foods both ways
+///   (tomato 13.7, broccoli 89.2), so a named food uses its own
+///   typical value and only unnamed category foods use the average.
+/// * Spices (胡椒粉/欧芹/辣椒粉/姜黄/肉桂/孜然/咖喱粉/迷迭香/
+///   百里香/牛至/罗勒/月桂叶/八角 + generic 香料 fallback): dried
+///   USDA typical values, estimated automatically so gram-level
+///   seasoning never needs hand-filling. This is also the ONLY
+///   vitamin K1 estimate (parsley/pepper K1 is well documented);
+///   folate/iodine/selenium etc. stay unestimated even here.
+///
+/// All estimate-only （估算另计）, never merged into measured totals,
+/// and skipped per nutrient when the label already reports it.
+Map<String, double> _specificFoodMicroEstimates(String name) {
+  bool has(List<String> ks) => ks.any(name.contains);
+  // --- Spices first: 姜黄 contains 姜, 辣椒粉 is not fresh 辣椒,
+  // 欧芹干/罗勒干 (dried) differ ~8x from fresh. ---
+  if (has(['欧芹干', '干欧芹', 'dried parsley', 'parsley flakes'])) {
+    return const {
+      'vitaminC': 122,
+      'vitaminK1': 1359.5,
+      'vitaminB2': 0.74,
+      'vitaminE': 4.9,
+      'calcium': 1140,
+      'iron': 22.0,
+      'magnesium': 422,
+      'phosphorus': 222,
+      'potassium': 2683,
+      'zinc': 5.5,
+      'manganese': 3.1,
+    };
+  }
+  if (has(['欧芹', 'parsley'])) {
+    // Fresh parsley.
+    return const {
+      'vitaminC': 133,
+      'vitaminK1': 1640,
+      'vitaminB2': 0.1,
+      'vitaminE': 0.75,
+      'calcium': 138,
+      'iron': 6.2,
+      'magnesium': 50,
+      'phosphorus': 58,
+      'potassium': 554,
+      'zinc': 1.1,
+      'manganese': 0.16,
+    };
+  }
+  if (has(['白胡椒', 'white pepper'])) {
+    return const {'calcium': 265, 'iron': 14.3, 'magnesium': 90, 'zinc': 1.0};
+  }
+  if (has(['胡椒粉', '黑胡椒', 'black pepper'])) {
+    return const {
+      'vitaminK1': 163.7,
+      'vitaminB2': 0.24,
+      'vitaminB6': 0.29,
+      'niacinNE': 1.1,
+      'vitaminE': 1.0,
+      'calcium': 443,
+      'iron': 9.7,
+      'magnesium': 171,
+      'phosphorus': 158,
+      'potassium': 1329,
+      'zinc': 1.2,
+      'manganese': 6.3,
+      'copper': 0.4,
+    };
+  }
+  if (has(['辣椒粉', 'chili powder', 'paprika', '红椒粉'])) {
+    return const {
+      'vitaminC': 76.4,
+      'vitaminK1': 105.7,
+      'vitaminE': 2.4,
+      'calcium': 330,
+      'iron': 17.3,
+      'magnesium': 152,
+      'phosphorus': 281,
+      'potassium': 1950,
+      'zinc': 1.6,
+      'manganese': 1.6,
+    };
+  }
+  if (has(['姜黄', 'turmeric'])) {
+    return const {
+      'vitaminC': 25.9,
+      'vitaminB6': 1.8,
+      'calcium': 168,
+      'iron': 41.4,
+      'magnesium': 208,
+      'phosphorus': 299,
+      'potassium': 2080,
+      'zinc': 4.4,
+      'manganese': 7.8,
+    };
+  }
+  if (has(['肉桂', 'cinnamon'])) {
+    return const {
+      'vitaminK1': 31.2,
+      'vitaminE': 2.3,
+      'calcium': 1002,
+      'iron': 8.3,
+      'magnesium': 60,
+      'phosphorus': 64,
+      'potassium': 431,
+      'zinc': 1.8,
+      'manganese': 17.5,
+    };
+  }
+  if (has(['孜然', 'cumin'])) {
+    return const {
+      'vitaminB2': 0.33,
+      'niacinNE': 4.6,
+      'vitaminE': 3.3,
+      'calcium': 931,
+      'iron': 66.4,
+      'magnesium': 366,
+      'phosphorus': 499,
+      'potassium': 1788,
+      'zinc': 4.8,
+      'manganese': 3.3,
+    };
+  }
+  if (has(['咖喱粉', 'curry powder'])) {
+    return const {
+      'vitaminK1': 31.3,
+      'vitaminE': 2.1,
+      'calcium': 525,
+      'iron': 19.1,
+      'magnesium': 255,
+      'phosphorus': 367,
+      'potassium': 1543,
+      'zinc': 1.7,
+    };
+  }
+  if (has(['迷迭香', 'rosemary'])) {
+    return const {
+      'vitaminC': 61.2,
+      'vitaminE': 1.9,
+      'calcium': 1280,
+      'iron': 29.3,
+      'magnesium': 220,
+      'potassium': 955,
+      'zinc': 3.2,
+      'manganese': 1.9,
+    };
+  }
+  if (has(['百里香', 'thyme'])) {
+    return const {
+      'vitaminC': 50,
+      'vitaminK1': 1714.5,
+      'vitaminE': 7.5,
+      'calcium': 1890,
+      'iron': 123.6,
+      'magnesium': 220,
+      'potassium': 814,
+      'zinc': 6.2,
+      'manganese': 7.9,
+    };
+  }
+  if (has(['牛至', 'oregano'])) {
+    return const {
+      'vitaminK1': 621.7,
+      'vitaminE': 18.3,
+      'vitaminB6': 1.04,
+      'calcium': 1597,
+      'iron': 36.8,
+      'magnesium': 270,
+      'potassium': 1260,
+      'zinc': 4.3,
+      'manganese': 4.4,
+    };
+  }
+  if (has(['罗勒', 'basil', '九层塔'])) {
+    // Fresh basil typical values; dried is ~8x denser, so a dried
+    // entry underestimates — still estimate-only, never measured.
+    return const {
+      'vitaminC': 18,
+      'vitaminK1': 414.8,
+      'calcium': 177,
+      'iron': 3.2,
+      'magnesium': 64,
+      'potassium': 295,
+    };
+  }
+  if (has(['月桂叶', 'bay leaf', '香叶'])) {
+    return const {
+      'vitaminC': 46.5,
+      'vitaminB6': 1.74,
+      'calcium': 834,
+      'iron': 43,
+      'magnesium': 120,
+      'potassium': 529,
+    };
+  }
+  if (has(['八角', 'star anise', '大料'])) {
+    return const {
+      'vitaminC': 21,
+      'calcium': 646,
+      'iron': 36.9,
+      'magnesium': 170,
+      'potassium': 1441,
+    };
+  }
+  if (has(['香料', '五香粉', '十三香', '花椒', '调味粉', 'spice', 'seasoning'])) {
+    // Generic dried-spice average: better than hand-filling or
+    // silently zero for gram-level seasoning.
+    return const {
+      'vitaminC': 20,
+      'vitaminK1': 120,
+      'vitaminE': 2,
+      'calcium': 600,
+      'iron': 20,
+      'magnesium': 250,
+      'phosphorus': 300,
+      'potassium': 1600,
+      'zinc': 2.5,
+      'manganese': 3,
+    };
+  }
+  // --- Vitamin C by specific vegetable/fruit (USDA raw). ---
+  // 核桃 is a nut, not a peach; category estimate already covers it.
+  if (has(['核桃', 'walnut'])) return const {};
+  double? vitC;
+  if (has(['菠菜', 'spinach', 'espinaca'])) {
+    vitC = 28.1;
+  } else if (has(['西兰花', 'broccoli'])) {
+    vitC = 89.2;
+  } else if (has(['花椰菜', '菜花', 'cauliflower'])) {
+    vitC = 48.2;
+  } else if (has(['红椒', '红甜椒', 'red pepper'])) {
+    vitC = 127.7;
+  } else if (has(['黄椒', 'yellow pepper'])) {
+    vitC = 183.5;
+  } else if (has(['青椒', '甜椒', 'bell pepper', 'green pepper'])) {
+    vitC = 80.4;
+  } else if (has(['苦瓜', 'bitter melon'])) {
+    vitC = 84.0;
+  } else if (has(['小白菜', '上海青', 'bok choy'])) {
+    vitC = 45.0;
+  } else if (has(['白菜', 'napa'])) {
+    vitC = 27.0;
+  } else if (has(['番茄', '西红柿', 'tomato', 'tomate'])) {
+    vitC = 13.7;
+  } else if (has(['黄瓜', 'cucumber'])) {
+    vitC = 2.8;
+  } else if (has(['胡萝卜', 'carrot'])) {
+    vitC = 5.9;
+  } else if (has(['芹菜', 'celery'])) {
+    vitC = 3.1;
+  } else if (has(['生菜', 'lettuce'])) {
+    vitC = 9.2;
+  } else if (has(['土豆', '马铃薯', 'potato'])) {
+    vitC = 19.7;
+  } else if (has(['红薯', '地瓜', 'sweet potato'])) {
+    vitC = 2.4;
+  } else if (has(['洋葱', 'onion'])) {
+    vitC = 7.4;
+  } else if (has(['大蒜', 'garlic'])) {
+    vitC = 31.2;
+  } else if (has(['生姜', '姜', 'ginger'])) {
+    vitC = 5.0;
+  } else if (has(['四季豆', '豆角', 'green bean'])) {
+    vitC = 12.2;
+  } else if (has(['豌豆', 'peas'])) {
+    vitC = 40.0;
+  } else if (has(['玉米', 'corn'])) {
+    vitC = 6.8;
+  } else if (has(['西葫芦', 'zucchini'])) {
+    vitC = 17.9;
+  } else if (has(['茄子', 'eggplant'])) {
+    vitC = 2.2;
+  } else if (has(['蘑菇', 'mushroom'])) {
+    vitC = 2.1;
+  } else if (has(['芦笋', 'asparagus'])) {
+    vitC = 5.6;
+  } else if (has(['秋葵', 'okra'])) {
+    vitC = 23.0;
+  } else if (has(['南瓜', 'pumpkin'])) {
+    vitC = 9.0;
+  } else if (has(['牛油果', 'avocado'])) {
+    vitC = 10.0;
+  } else if (has(['猕猴桃', '奇异果', 'kiwi'])) {
+    vitC = 92.7;
+  } else if (has(['柠檬', 'lemon'])) {
+    vitC = 53.0;
+  } else if (has(['西柚', 'grapefruit'])) {
+    vitC = 31.2;
+  } else if (has(['柚子', 'pomelo'])) {
+    vitC = 61.0;
+  } else if (has(['橙', 'orange', 'naranja'])) {
+    vitC = 53.2;
+  } else if (has(['芒果', 'mango'])) {
+    vitC = 36.4;
+  } else if (has(['菠萝', '凤梨', 'pineapple'])) {
+    vitC = 47.8;
+  } else if (has(['木瓜', 'papaya'])) {
+    vitC = 60.9;
+  } else if (has(['草莓', 'strawberry'])) {
+    vitC = 58.8;
+  } else if (has(['蓝莓', 'blueberry'])) {
+    vitC = 9.7;
+  } else if (has(['西瓜', 'watermelon'])) {
+    vitC = 8.1;
+  } else if (has(['苹果', 'apple'])) {
+    vitC = 4.6;
+  } else if (has(['香蕉', 'banana'])) {
+    vitC = 8.7;
+  } else if (has(['樱桃', 'cherry'])) {
+    vitC = 7.0;
+  } else if (has(['李子', 'plum'])) {
+    vitC = 9.5;
+  } else if (has(['梨', 'pear'])) {
+    vitC = 4.3;
+  } else if (has(['桃', 'peach'])) {
+    vitC = 6.6;
+  }
+  return vitC == null ? const {} : {'vitaminC': vitC};
+}
+
+/// Split vitamin D / K2 totals over [intakes] for panel display.
+/// D2/D3 come from extraNutrients100; legacy vitaminD100 is the
+/// unspecified-form remainder. Judgement uses EFSA-equal sum
+/// (adapter amounts['vitaminD']); [potencyEstimateUg] discounts
+/// D2 by 0.55 (midpoint of the 0.5-0.6 research range GY cited)
+/// for the estimate row ONLY and never affects the verdict.
+class VitaminSplitTotals {
+  final double d2Ug;
+  final double d3Ug;
+  final double dUnspecifiedUg;
+  final double k2Ug;
+  const VitaminSplitTotals({
+    required this.d2Ug,
+    required this.d3Ug,
+    required this.dUnspecifiedUg,
+    required this.k2Ug,
+  });
+  double get dTotalEfsaUg => d2Ug + d3Ug + dUnspecifiedUg;
+  double get potencyEstimateUg => d2Ug * 0.55 + d3Ug + dUnspecifiedUg;
+  bool get hasAny => dTotalEfsaUg > 0 || k2Ug > 0;
+}
+
+VitaminSplitTotals vitaminSplitTotals(List<IntakeEntity> intakes) {
+  var d2 = 0.0, d3 = 0.0, unspecified = 0.0, k2 = 0.0;
+  for (final i in intakes) {
+    final factor = i.amount / 100.0;
+    final n = i.meal.nutriments;
+    final extra = n.extraNutrients100 ?? const <String, double>{};
+    if (!n.isEstimated('vitaminD2')) d2 += (extra['vitaminD2'] ?? 0) * factor;
+    if (!n.isEstimated('vitaminD3')) d3 += (extra['vitaminD3'] ?? 0) * factor;
+    if (!n.isEstimated('vitaminK2')) k2 += (extra['vitaminK2'] ?? 0) * factor;
+    if (!n.isEstimated('vitaminD') &&
+        n.vitaminD100 != null &&
+        n.vitaminD100!.isFinite) {
+      unspecified += n.vitaminD100! * factor;
+    }
+  }
+  return VitaminSplitTotals(
+    d2Ug: d2,
+    d3Ug: d3,
+    dUnspecifiedUg: unspecified,
+    k2Ug: k2,
+  );
+}
+
+/// Records truly missing [nutrientId] (GY 2026-12-22): not reported
+/// on the label AND not covered by any estimate layer (declared,
+/// food-library, specific-food, category or ratio estimate). Only
+/// these are labelled 数据不完整 in the panel; estimate-covered
+/// records no longer count as missing. Returns food name + amount
+/// labels so the panel can expand the list for error screening.
+List<String> budgetMissingDetailsFromIntakes(
+  List<IntakeEntity> intakes,
+  String nutrientId,
+  SourceScope scope,
+) {
+  // Biotin: the 387-food library carries no biotin values at all,
+  // so every record would read "missing" — that is a library gap,
+  // not incomplete user data. Panel labels it 食物库暂无估算.
+  if (nutrientId == 'biotin') return const [];
+  const neverEstimated = {
+    'methylmercury',
+    'cadmium',
+    'inorganicArsenic',
+    'lead',
+    'acrylamide',
+    'pah',
+    'nitrite',
+    'sulfite',
+    'vitaminK2',
+    'folate',
+    'iodine',
+    'selenium',
+    'caffeine',
+    'alcohol',
+  };
+  final missing = <String>[];
+  for (final i in intakes) {
+    if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
+    if (_reported(i, nutrientId)) continue;
+    final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}'.toLowerCase();
+    var covered = false;
+    if (!neverEstimated.contains(nutrientId)) {
+      final library = matchFoodLibrary(name);
+      covered =
+          (library?.nutrientsPer100g.containsKey(nutrientId) ?? false) ||
+          _categoryMicroEstimates(name).containsKey(nutrientId) ||
+          _specificFoodMicroEstimates(name).containsKey(nutrientId);
+      // Ratio estimates from a reported proxy.
+      final n = i.meal.nutriments;
+      if (!covered) {
+        covered = switch (nutrientId) {
+          'addedSugars' => n.sugars100 != null,
+          'saturatedFat' || 'transFat' => n.fat100 != null,
+          'fibre' => n.carbohydrates100 != null,
+          'vitaminAPreformed' => n.vitaminA100 != null,
+          'cholesterol' => RegExp(
+            r'蛋|egg|虾|蟹|肉|鸡|鱼|牛奶|奶酪|黄油|meat|chicken|fish|milk|cheese|butter|shrimp|crab|沙丁|鲭',
+          ).hasMatch(name),
+          'water' => true,
+          _ => false,
+        };
+      }
+    }
+    if (!covered) {
+      final unit = i.unit.split('#').first.trim();
+      final amount = i.amount == i.amount.roundToDouble()
+          ? i.amount.toStringAsFixed(0)
+          : '${i.amount}';
+      missing.add('${(i.meal.name ?? '未命名食物').trim()} $amount$unit');
+    }
+  }
+  return missing;
+}
