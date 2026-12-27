@@ -172,9 +172,11 @@ class UlWarning {
       final dayWord = targetIsToday ? '今日' : (hant ? '該日' : '该日');
       final estimateNote = !estimateInvolved
           ? ''
+          : state == UlWarningState.crosses
+          ? (candidateEstimated ? '（估算含，可能超上限）' : '（含估算，可能超上限）')
           : candidateEstimated
-          ? (hant ? '（估算含）' : '（估算含）')
-          : (hant ? '（含估算）' : '（含估算）');
+          ? '（估算含）'
+          : '（含估算）';
       final niacinNote = niacinFormAssumed
           ? (hant ? '（未分型，待核）' : '（未分型，待核）')
           : '';
@@ -204,8 +206,8 @@ class UlWarning {
                     : '$name近7天累计已接近周上限：已记约 $before $unit，加入这份后约 $after $unit，$relation',
               UlWarningState.crosses =>
                 hant
-                    ? '加入這份後，近7天累計$name約 $after $unit，$relation'
-                    : '加入这份后，近7天累计$name约 $after $unit，$relation',
+                    ? '加入這份後將超周上限：近7天累計$name約 $after $unit，$relation'
+                    : '加入这份后将超周上限：近7天累计$name约 $after $unit，$relation',
             }
           : switch (state) {
               UlWarningState.over =>
@@ -218,8 +220,8 @@ class UlWarning {
                     : '$name$dayWord已接近上限：全天已记约 $before $unit，加入这份后约 $after $unit，$relation',
               UlWarningState.crosses =>
                 hant
-                    ? '加入這份後，全天$name約 $after $unit，$relation'
-                    : '加入这份后，全天$name约 $after $unit，$relation',
+                    ? '加入這份後將超上限：全天$name約 $after $unit，$relation'
+                    : '加入这份后将超上限：全天$name约 $after $unit，$relation',
             };
       final softNote = softReference
           ? (hant ? '（軟參考：IOM 19+歲，非EFSA硬上限）' : '（软参考：IOM 19+岁，非EFSA硬上限）')

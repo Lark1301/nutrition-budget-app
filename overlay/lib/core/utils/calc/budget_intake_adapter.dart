@@ -777,8 +777,11 @@ BudgetHeadline budgetHeadlineZh(
       return '；含估算约${_withUnit(r.nutrientId, combined)}$pct$crossingNote';
     }
     if (r.weeklyCumulative) {
-      return '；含估算约${_withUnit(r.nutrientId, combined)}'
-          '（周累计 · 覆盖（有有效值或估算）$unionDays/7天）$pct$crossingNote';
+      // Estimate stays separate: measured total/percent above
+      // never include it; combined only as 可能超过 advisory.
+      return '；估算另计${_withUnit(r.nutrientId, estimateTotal)}'
+          '（不计入实测总计与百分比；含估算约${_withUnit(r.nutrientId, combined)}'
+          '，覆盖（有有效值或估算）$unionDays/7天）$crossingNote';
     }
     final highest = combinedHighest;
     final day = combinedHighestDay;

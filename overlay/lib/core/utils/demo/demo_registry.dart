@@ -327,6 +327,74 @@ Future<void> clearRegisteredDemoRows(
 /// banner exit remains the consented full-wipe path), rather
 /// than blanket-deleting rows that may include real additions
 /// or an imported library.
+
+/// Legacy demo fingerprint (17修复循环): name -> (kcal, carbs,
+/// fat, protein) per 100g hand-written demo constants.
+const _legacyDemoFoods = <String, (double, double, double, double)>{
+  'Oatmeal': (150, 27, 3, 5),
+  'Brown rice': (123, 26, 1, 3),
+  'Wholegrain bread': (265, 49, 3.5, 9),
+  'Chicken breast': (165, 0, 3.6, 31),
+  'Greek yogurt': (59, 3.6, 0.4, 10),
+  'Salmon fillet': (208, 0, 13, 20),
+  'Olive oil': (884, 0, 100, 0),
+  'Almonds': (579, 22, 50, 21),
+  'Banana': (89, 23, 0.3, 1.1),
+  'Apple': (52, 14, 0.2, 0.3),
+  'Broccoli': (35, 7, 0.4, 2.4),
+};
+
+/// Identify legacy (pre-registry) demo intake rows by group
+/// fingerprint: exact name+macro tuple, seed time pattern
+/// (8/13/16/19h, minute<45, second=0), one dominant meal code
+/// per food, group gate >=50 rows / >=10 days / >=8 foods.
+/// Below gate returns null (flag-only, never guess-delete).
+DemoRegistry? identifyLegacyDemoRegistry(HiveDBProvider db, String profileId) {
+  final matched = <({String id, String name, String? code, DateTime at})>[];
+  for (final dbo in db.intakeBox.values) {
+    final fp = _legacyDemoFoods[dbo.meal.name];
+    if (fp == null) continue;
+    final n = dbo.meal.nutriments;
+    bool eq(double? v, double e) => v != null && (v - e).abs() < 1e-9;
+    if (!eq(n.energyKcal100, fp.$1) ||
+        !eq(n.carbohydrates100, fp.$2) ||
+        !eq(n.fat100, fp.$3) ||
+        !eq(n.proteins100, fp.$4)) {
+      continue;
+    }
+    final at = dbo.dateTime;
+    if (!{8, 13, 16, 19}.contains(at.hour) ||
+        at.minute >= 45 ||
+        at.second != 0) {
+      continue;
+    }
+    matched.add((id: dbo.id, name: dbo.meal.name!, code: dbo.meal.code, at: at));
+  }
+  if (matched.length < 50) return null;
+  final days = {for (final m in matched) '${m.at.year}-${m.at.month}-${m.at.day}'};
+  final foods = {for (final m in matched) m.name};
+  if (days.length < 10 || foods.length < 8) return null;
+  // Dominant code per food; rows with other codes are real copies.
+  final keep = <String>[];
+  for (final food in foods) {
+    final rows = matched.where((m) => m.name == food).toList();
+    final byCode = <String?, int>{};
+    for (final r in rows) {
+      byCode[r.code] = (byCode[r.code] ?? 0) + 1;
+    }
+    final dominant = byCode.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    if (dominant.value < rows.length * 0.8) return null;
+    keep.addAll(rows.where((r) => r.code == dominant.key).map((r) => r.id));
+  }
+  String key(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  return DemoRegistry(
+    profileId: profileId,
+    intakeIds: keep,
+    trackedDayKeys: {for (final m in matched) key(m.at)}.toList(),
+  );
+}
+
 Future<bool> clearDemoOnFirstRealRecord({
   required HiveDBProvider db,
   required String profileId,
@@ -340,10 +408,16 @@ Future<bool> clearDemoOnFirstRealRecord({
     await clearRegisteredDemoRows(db, registry);
     await restoreProfile(registry);
   } else {
-    _log.warning(
-      'Demo flag set without a registry for $profileId; '
-      'clearing the flag only, sample rows left for banner exit',
-    );
+    final legacy = identifyLegacyDemoRegistry(db, profileId);
+    if (legacy != null) {
+      await clearRegisteredDemoRows(db, legacy);
+      _log.info('Cleared legacy demo rows by fingerprint for $profileId');
+    } else {
+      _log.warning(
+        'Demo flag set without a registry for $profileId; '
+        'fingerprint gate not met, clearing the flag only',
+      );
+    }
   }
   await writeIsDemoData(false);
   DemoDataSignal.notifyCleared();
