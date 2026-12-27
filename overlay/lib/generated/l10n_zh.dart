@@ -3937,7 +3937,7 @@ class SZhTw extends SZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '个',
+      other: '個',
     );
     return '$_temp0';
   }
@@ -3957,7 +3957,7 @@ class SZhTw extends SZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '块',
+      other: '塊',
     );
     return '$_temp0';
   }
@@ -3997,7 +3997,7 @@ class SZhTw extends SZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '汤匙',
+      other: '湯匙',
     );
     return '$_temp0';
   }
