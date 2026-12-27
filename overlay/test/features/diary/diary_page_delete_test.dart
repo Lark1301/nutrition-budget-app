@@ -73,8 +73,9 @@ class _FakeMealDetailBloc extends Fake implements MealDetailBloc {
     String amountText,
     IntakeTypeEntity type,
     MealEntity meal,
-    DateTime day,
-  ) async {
+    DateTime day, {
+    bool countsAsRealRecord = true,
+  }) async {
     _undoLog.add('${meal.name} $amountText$unit ${type.name}');
   }
 }
@@ -357,8 +358,9 @@ void main() {
   // 2026-12-26 audit: trash delete + undo. The undo SnackBar must be
   // tappable, restore exactly once even on a double-tap, and confirm
   // visibly that the restore landed.
-  testWidgets('trash drop offers undo that restores once and confirms',
-      (tester) async {
+  testWidgets('trash drop offers undo that restores once and confirms', (
+    tester,
+  ) async {
     await setUpDiary(yesterdayHasRow: false, entriesToday: true);
     _undoLog.clear();
     await pumpDiary(tester);
@@ -366,8 +368,9 @@ void main() {
 
     await tester.ensureVisible(find.text('Toast'));
     await settle(tester);
-    final gesture =
-        await tester.startGesture(tester.getCenter(find.text('Toast')));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Toast')),
+    );
     await tester.pump(const Duration(milliseconds: 700));
     await gesture.moveTo(const Offset(540, 2000));
     await tester.pump();

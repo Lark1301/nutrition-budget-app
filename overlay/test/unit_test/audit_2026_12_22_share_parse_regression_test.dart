@@ -454,8 +454,9 @@ class _Intakes extends Fake implements MealDetailBloc {
     String amountText,
     IntakeTypeEntity type,
     MealEntity meal,
-    DateTime day,
-  ) async {
+    DateTime day, {
+    bool countsAsRealRecord = true,
+  }) async {
     meals.add(meal);
     types.add(type);
   }

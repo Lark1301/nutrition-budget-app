@@ -172,10 +172,7 @@ void main() {
         'alcohol_100g': 5.0,
       });
       final entity = MealNutrimentsEntity.fromOffNutriments(dto);
-      expect(
-        entity.extraNutrients100?['alcohol'],
-        closeTo(5.0 * 0.789, 0.001),
-      );
+      expect(entity.extraNutrients100?['alcohol'], closeTo(5.0 * 0.789, 0.001));
     });
 
     test('atwater includes alcohol 7 and fibre 2, net carbs', () {
@@ -210,14 +207,8 @@ void main() {
       );
       final w = warnings.firstWhere((w) => w.nutrientId == 'sodium');
       expect(w.alreadyOver, isTrue);
-      expect(
-        w.text(const Locale('zh'), isSupplement: false),
-        contains('已过量'),
-      );
-      expect(
-        w.text(const Locale('zh'), isSupplement: false),
-        contains('请注意'),
-      );
+      expect(w.text(const Locale('zh'), isSupplement: false), contains('已过量'));
+      expect(w.text(const Locale('zh'), isSupplement: false), contains('请注意'));
     });
 
     test('near 90% warns; far below does not', () {
@@ -257,11 +248,11 @@ void main() {
       expect(w.alreadyOver, isFalse);
     });
 
-    test('estimated candidate labelled 估算含 and cannot cross alone', () {
-      final candidate = _meal(
-        sodium100: 800,
-        estimatedIds: const ['sodium'],
-      );
+    // BUILD-14: an estimated candidate amount CAN trigger the
+    // crosses state now (warning layer counts declared
+    // estimates); the 守线 judgement stays measured-only.
+    test('estimated candidate labelled 估算含 and can cross alone', () {
+      final candidate = _meal(sodium100: 800, estimatedIds: const ['sodium']);
       final crossingOnly = ulWarningsForCandidate(
         todayIntakes: [
           _intake(_meal(sodium100: 1500), 100, IntakeTypeEntity.lunch),
@@ -271,7 +262,7 @@ void main() {
         candidateIsSupplement: false,
         day: day,
       );
-      expect(crossingOnly.any((w) => w.nutrientId == 'sodium'), isFalse);
+      expect(crossingOnly.any((w) => w.nutrientId == 'sodium'), isTrue);
       final nearToday = ulWarningsForCandidate(
         todayIntakes: [
           _intake(_meal(sodium100: 1900), 100, IntakeTypeEntity.lunch),
@@ -283,10 +274,7 @@ void main() {
       );
       final w = nearToday.firstWhere((w) => w.nutrientId == 'sodium');
       expect(w.candidateEstimated, isTrue);
-      expect(
-        w.text(const Locale('zh'), isSupplement: false),
-        contains('估算含'),
-      );
+      expect(w.text(const Locale('zh'), isSupplement: false), contains('估算含'));
     });
 
     test('weekly cap as daily average: supplement vitamin D spike', () {
@@ -314,9 +302,9 @@ void main() {
         isTrue,
       );
       expect(
-        searchNutrientsByName('added sugar').any(
-          (e) => e.nutrientId == 'addedSugars',
-        ),
+        searchNutrientsByName(
+          'added sugar',
+        ).any((e) => e.nutrientId == 'addedSugars'),
         isTrue,
       );
       expect(
@@ -329,7 +317,10 @@ void main() {
       final rows = libraryFoodsByNutrientDensity('calcium');
       expect(rows, isNotEmpty);
       for (var i = 1; i < rows.length; i++) {
-        expect(rows[i - 1].per100Kcal, greaterThanOrEqualTo(rows[i].per100Kcal));
+        expect(
+          rows[i - 1].per100Kcal,
+          greaterThanOrEqualTo(rows[i].per100Kcal),
+        );
       }
     });
 
@@ -369,14 +360,8 @@ void main() {
     test('traditional Chinese shipped + locale parse + 守線 name', () {
       expect(shippedLocales.containsKey('zh_TW'), isTrue);
       expect(parseLocaleCode('zh_TW'), const Locale('zh', 'TW'));
-      expect(
-        budgetNutrientName(const Locale('zh', 'TW'), 'sodium'),
-        '鈉',
-      );
-      expect(
-        budgetNutrientName(const Locale('es'), 'sodium'),
-        isNot('钠'),
-      );
+      expect(budgetNutrientName(const Locale('zh', 'TW'), 'sodium'), '鈉');
+      expect(budgetNutrientName(const Locale('es'), 'sodium'), isNot('钠'));
     });
 
     test('fluoride/chloride/chromium rows exist, fluoride capped', () {

@@ -47,8 +47,9 @@ class _FakeMealDetailBloc extends Fake implements MealDetailBloc {
     String amountText,
     IntakeTypeEntity type,
     MealEntity meal,
-    DateTime day,
-  ) => withTrackedDayLock(() async {
+    DateTime day, {
+    bool countsAsRealRecord = true,
+  }) => withTrackedDayLock(() async {
     await _addGate?.future;
     _dropLog.add('add');
   });
@@ -337,17 +338,21 @@ void main() {
   });
 
   testWidgets('passes macro sort to rows and drag feedback', (tester) async {
-    await tester.pumpWidget(_wrapWithMaterial(IntakeVerticalList(
-      day: DateTime(2026, 1, 1),
-      title: 'Breakfast',
-      listIcon: Icons.bakery_dining_outlined,
-      addMealType: AddMealType.breakfastType,
-      intakeList: intakes,
-      usesImperialUnits: false,
-      showMealMacros: false,
-      sortType: DiarySortType.protein,
-      onDeleteIntakeCallback: (_, _) {},
-    )));
+    await tester.pumpWidget(
+      _wrapWithMaterial(
+        IntakeVerticalList(
+          day: DateTime(2026, 1, 1),
+          title: 'Breakfast',
+          listIcon: Icons.bakery_dining_outlined,
+          addMealType: AddMealType.breakfastType,
+          intakeList: intakes,
+          usesImperialUnits: false,
+          showMealMacros: false,
+          sortType: DiarySortType.protein,
+          onDeleteIntakeCallback: (_, _) {},
+        ),
+      ),
+    );
     await tester.pump();
     final card = find.byType(IntakeCard);
     expect(find.text('5.0 g protein'), findsOneWidget);
@@ -356,88 +361,103 @@ void main() {
     await gesture.moveBy(const Offset(0, 20));
     await tester.pump();
     expect(find.text('5.0 g protein'), findsOneWidget);
-    expect(tester.widget<IntakeCard>(find.byType(IntakeCard)).sortType,
-        DiarySortType.protein);
+    expect(
+      tester.widget<IntakeCard>(find.byType(IntakeCard)).sortType,
+      DiarySortType.protein,
+    );
     await gesture.cancel();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'shows kcal + macro breakdown when showMealMacros is true',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(_wrapWithMaterial(IntakeVerticalList(
-        day: DateTime(2026, 1, 1),
-        title: 'Breakfast',
-        listIcon: Icons.bakery_dining_outlined,
-        addMealType: AddMealType.breakfastType,
-        intakeList: intakes,
-        usesImperialUnits: false,
-        showMealMacros: true,
-        onDeleteIntakeCallback: (_, _) {},
-      )));
-      await tester.pump();
+  testWidgets('shows kcal + macro breakdown when showMealMacros is true', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapWithMaterial(
+        IntakeVerticalList(
+          day: DateTime(2026, 1, 1),
+          title: 'Breakfast',
+          listIcon: Icons.bakery_dining_outlined,
+          addMealType: AddMealType.breakfastType,
+          intakeList: intakes,
+          usesImperialUnits: false,
+          showMealMacros: true,
+          onDeleteIntakeCallback: (_, _) {},
+        ),
+      ),
+    );
+    await tester.pump();
 
-      expect(find.text(headerWithMacros()), findsOneWidget);
-    },
-  );
+    expect(find.text(headerWithMacros()), findsOneWidget);
+  });
 
-  testWidgets(
-    'shows only kcal when showMealMacros is false',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(_wrapWithMaterial(IntakeVerticalList(
-        day: DateTime(2026, 1, 1),
-        title: 'Breakfast',
-        listIcon: Icons.bakery_dining_outlined,
-        addMealType: AddMealType.breakfastType,
-        intakeList: intakes,
-        usesImperialUnits: false,
-        showMealMacros: false,
-        onDeleteIntakeCallback: (_, _) {},
-      )));
-      await tester.pump();
+  testWidgets('shows only kcal when showMealMacros is false', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapWithMaterial(
+        IntakeVerticalList(
+          day: DateTime(2026, 1, 1),
+          title: 'Breakfast',
+          listIcon: Icons.bakery_dining_outlined,
+          addMealType: AddMealType.breakfastType,
+          intakeList: intakes,
+          usesImperialUnits: false,
+          showMealMacros: false,
+          onDeleteIntakeCallback: (_, _) {},
+        ),
+      ),
+    );
+    await tester.pump();
 
-      expect(find.text(headerWithMacros()), findsNothing);
-    },
-  );
+    expect(find.text(headerWithMacros()), findsNothing);
+  });
 
   testWidgets(
     'defaults to showing macro breakdown when showMealMacros is omitted',
     (WidgetTester tester) async {
-      await tester.pumpWidget(_wrapWithMaterial(IntakeVerticalList(
-        day: DateTime(2026, 1, 1),
-        title: 'Breakfast',
-        listIcon: Icons.bakery_dining_outlined,
-        addMealType: AddMealType.breakfastType,
-        intakeList: intakes,
-        usesImperialUnits: false,
-        onDeleteIntakeCallback: (_, _) {},
-      )));
+      await tester.pumpWidget(
+        _wrapWithMaterial(
+          IntakeVerticalList(
+            day: DateTime(2026, 1, 1),
+            title: 'Breakfast',
+            listIcon: Icons.bakery_dining_outlined,
+            addMealType: AddMealType.breakfastType,
+            intakeList: intakes,
+            usesImperialUnits: false,
+            onDeleteIntakeCallback: (_, _) {},
+          ),
+        ),
+      );
       await tester.pump();
 
       expect(find.text(headerWithMacros()), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'shows no header text when intake list is empty',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(_wrapWithMaterial(IntakeVerticalList(
-        day: DateTime(2026, 1, 1),
-        title: 'Breakfast',
-        listIcon: Icons.bakery_dining_outlined,
-        addMealType: AddMealType.breakfastType,
-        intakeList: const [],
-        usesImperialUnits: false,
-        showMealMacros: true,
-        onDeleteIntakeCallback: (_, _) {},
-      )));
-      await tester.pump();
+  testWidgets('shows no header text when intake list is empty', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapWithMaterial(
+        IntakeVerticalList(
+          day: DateTime(2026, 1, 1),
+          title: 'Breakfast',
+          listIcon: Icons.bakery_dining_outlined,
+          addMealType: AddMealType.breakfastType,
+          intakeList: const [],
+          usesImperialUnits: false,
+          showMealMacros: true,
+          onDeleteIntakeCallback: (_, _) {},
+        ),
+      ),
+    );
+    await tester.pump();
 
-      expect(find.text(headerWithMacros()), findsNothing);
-      expect(find.text(headerKcalOnly()), findsNothing);
-    },
-  );
+    expect(find.text(headerWithMacros()), findsNothing);
+    expect(find.text(headerKcalOnly()), findsNothing);
+  });
 
   // Regression: the QR-share/import options were dropped from the popup
   // menu when the macros toggle PR landed on a stale base. Lock in the
@@ -445,20 +465,26 @@ void main() {
   testWidgets(
     'popup menu shows Copy/Delete/Share/Import for non-empty section',
     (WidgetTester tester) async {
-      await tester.pumpWidget(_wrapWithMaterial(IntakeVerticalList(
-        day: DateTime(2026, 1, 1),
-        title: 'Breakfast',
-        listIcon: Icons.bakery_dining_outlined,
-        addMealType: AddMealType.breakfastType,
-        intakeList: intakes,
-        usesImperialUnits: false,
-        showMealMacros: true,
-        onCopyIntakeCallback: (_, _, _) {},
-        onDeleteIntakeCallback: (_, _) {},
-      )));
+      await tester.pumpWidget(
+        _wrapWithMaterial(
+          IntakeVerticalList(
+            day: DateTime(2026, 1, 1),
+            title: 'Breakfast',
+            listIcon: Icons.bakery_dining_outlined,
+            addMealType: AddMealType.breakfastType,
+            intakeList: intakes,
+            usesImperialUnits: false,
+            showMealMacros: true,
+            onCopyIntakeCallback: (_, _, _) {},
+            onDeleteIntakeCallback: (_, _) {},
+          ),
+        ),
+      );
       await tester.pump();
 
-      await tester.tap(find.byType(PopupMenuButton<VerticalListPopupMenuSelections>));
+      await tester.tap(
+        find.byType(PopupMenuButton<VerticalListPopupMenuSelections>),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text(l10nEn.dialogCopyLabel), findsOneWidget);
@@ -469,42 +495,48 @@ void main() {
     },
   );
 
-  testWidgets(
-    'popup menu shows only Import when section is empty',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(_wrapWithMaterial(IntakeVerticalList(
-        day: DateTime(2026, 1, 1),
-        title: 'Breakfast',
-        listIcon: Icons.bakery_dining_outlined,
-        addMealType: AddMealType.breakfastType,
-        intakeList: const [],
-        usesImperialUnits: false,
-        showMealMacros: true,
-        onDeleteIntakeCallback: (_, _) {},
-      )));
-      await tester.pump();
+  testWidgets('popup menu shows only Import when section is empty', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapWithMaterial(
+        IntakeVerticalList(
+          day: DateTime(2026, 1, 1),
+          title: 'Breakfast',
+          listIcon: Icons.bakery_dining_outlined,
+          addMealType: AddMealType.breakfastType,
+          intakeList: const [],
+          usesImperialUnits: false,
+          showMealMacros: true,
+          onDeleteIntakeCallback: (_, _) {},
+        ),
+      ),
+    );
+    await tester.pump();
 
-      await tester.tap(find.byType(PopupMenuButton<VerticalListPopupMenuSelections>));
-      await tester.pumpAndSettle();
+    await tester.tap(
+      find.byType(PopupMenuButton<VerticalListPopupMenuSelections>),
+    );
+    await tester.pumpAndSettle();
 
-      // Empty section: no Copy/Delete/Share — nothing to act on. Import is
-      // always available so the user can scan a QR to populate the section.
-      expect(find.text(l10nEn.dialogCopyLabel), findsNothing);
-      expect(find.text(l10nEn.deleteAllLabel), findsNothing);
-      expect(find.text(l10nEn.shareMealLabel), findsNothing);
-      expect(find.text(l10nEn.importMealLabel), findsOneWidget);
-      expect(find.text(l10nEn.pasteCodeLabel), findsOneWidget);
-    },
-  );
+    // Empty section: no Copy/Delete/Share — nothing to act on. Import is
+    // always available so the user can scan a QR to populate the section.
+    expect(find.text(l10nEn.dialogCopyLabel), findsNothing);
+    expect(find.text(l10nEn.deleteAllLabel), findsNothing);
+    expect(find.text(l10nEn.shareMealLabel), findsNothing);
+    expect(find.text(l10nEn.importMealLabel), findsOneWidget);
+    expect(find.text(l10nEn.pasteCodeLabel), findsOneWidget);
+  });
 
   // Regression: at a phone-width header the title used to be starved of space
   // by a Spacer competing with the kcal summary for flex, so "Breakfast"
   // wrapped onto a second line ("Breakfas" / "t"). The title now takes an
   // Expanded and shrinks to fit, so it must stay on exactly one line.
-  testWidgets(
-    'meal title stays on a single line beside the kcal summary',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(_wrapWithMaterial(
+  testWidgets('meal title stays on a single line beside the kcal summary', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapWithMaterial(
         Align(
           alignment: Alignment.topCenter,
           child: SizedBox(
@@ -522,21 +554,21 @@ void main() {
             ),
           ),
         ),
-      ));
-      await tester.pump();
+      ),
+    );
+    await tester.pump();
 
-      // No RenderFlex overflow from the header competing for width.
-      expect(tester.takeException(), isNull);
+    // No RenderFlex overflow from the header competing for width.
+    expect(tester.takeException(), isNull);
 
-      final titleFinder = find.text('Breakfast');
-      expect(titleFinder, findsOneWidget);
-      // A single line of titleLarge (21px) renders around one line-height tall;
-      // the old wrapped layout produced two lines (~double). Anything under
-      // this threshold can only be a single line.
-      final paragraph = tester.renderObject<RenderParagraph>(titleFinder);
-      expect(paragraph.size.height, lessThan(35));
-    },
-  );
+    final titleFinder = find.text('Breakfast');
+    expect(titleFinder, findsOneWidget);
+    // A single line of titleLarge (21px) renders around one line-height tall;
+    // the old wrapped layout produced two lines (~double). Anything under
+    // this threshold can only be a single line.
+    final paragraph = tester.renderObject<RenderParagraph>(titleFinder);
+    expect(paragraph.size.height, lessThan(35));
+  });
 
   testWidgets('a profile switch queued during a drag between meals waits '
       'for the delete', (WidgetTester tester) async {
@@ -577,18 +609,23 @@ void main() {
   // 2026-12-26 audit: dinner header 1643 vs visible entries ~1344.
   // Header and cards must read one deduped list: a row stored twice
   // under the same id counts once in the header and renders once.
-  testWidgets('duplicate-id rows count once in header and render once',
-      (tester) async {
-    await tester.pumpWidget(_wrapWithMaterial(IntakeVerticalList(
-      day: DateTime(2026, 1, 1),
-      title: 'Dinner',
-      listIcon: Icons.dinner_dining_outlined,
-      addMealType: AddMealType.dinnerType,
-      intakeList: [intakes.single, intakes.single],
-      usesImperialUnits: false,
-      showMealMacros: false,
-      onDeleteIntakeCallback: (_, _) {},
-    )));
+  testWidgets('duplicate-id rows count once in header and render once', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapWithMaterial(
+        IntakeVerticalList(
+          day: DateTime(2026, 1, 1),
+          title: 'Dinner',
+          listIcon: Icons.dinner_dining_outlined,
+          addMealType: AddMealType.dinnerType,
+          intakeList: [intakes.single, intakes.single],
+          usesImperialUnits: false,
+          showMealMacros: false,
+          onDeleteIntakeCallback: (_, _) {},
+        ),
+      ),
+    );
     await tester.pump();
     // Header (200) + the single card (200); a double count would
     // read 400 in the header.
@@ -597,8 +634,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('header total equals the sum of the entry cards',
-      (tester) async {
+  testWidgets('header total equals the sum of the entry cards', (tester) async {
     final second = _buildIntake(
       id: 'second',
       name: 'Second Meal',
@@ -608,16 +644,20 @@ void main() {
       fat100: 10,
       protein100: 5,
     );
-    await tester.pumpWidget(_wrapWithMaterial(IntakeVerticalList(
-      day: DateTime(2026, 1, 1),
-      title: 'Dinner',
-      listIcon: Icons.dinner_dining_outlined,
-      addMealType: AddMealType.dinnerType,
-      intakeList: [intakes.single, second],
-      usesImperialUnits: false,
-      showMealMacros: false,
-      onDeleteIntakeCallback: (_, _) {},
-    )));
+    await tester.pumpWidget(
+      _wrapWithMaterial(
+        IntakeVerticalList(
+          day: DateTime(2026, 1, 1),
+          title: 'Dinner',
+          listIcon: Icons.dinner_dining_outlined,
+          addMealType: AddMealType.dinnerType,
+          intakeList: [intakes.single, second],
+          usesImperialUnits: false,
+          showMealMacros: false,
+          onDeleteIntakeCallback: (_, _) {},
+        ),
+      ),
+    );
     await tester.pump();
     // 200 + 100 = 300 kcal header; cards show 200 and 100.
     expect(find.text('300 ${l10nEn.kcalLabel}'), findsOneWidget);
@@ -628,8 +668,9 @@ void main() {
   // writing must not add a second copy (its delete would find the
   // original already gone). The delete must also debit the diary
   // day the section is showing, not the logical today.
-  testWidgets('double drop during a move adds once and debits shown day',
-      (tester) async {
+  testWidgets('double drop during a move adds once and debits shown day', (
+    tester,
+  ) async {
     final shownDay = DateTime(2025, 12, 31);
     await tester.pumpWidget(
       _wrapWithMaterial(
@@ -653,8 +694,10 @@ void main() {
     final target = tester.widget<DragTarget<IntakeEntity>>(
       find.byType(DragTarget<IntakeEntity>),
     );
-    final details =
-        DragTargetDetails(data: intakes.single, offset: Offset.zero);
+    final details = DragTargetDetails(
+      data: intakes.single,
+      offset: Offset.zero,
+    );
     target.onAcceptWithDetails!(details);
     target.onAcceptWithDetails!(details);
     await tester.pump();

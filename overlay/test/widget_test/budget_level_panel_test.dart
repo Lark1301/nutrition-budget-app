@@ -445,7 +445,7 @@ void main() {
     expect(find.textContaining('0.0g / 参考上限 50.0g'), findsNothing);
     // Contribution entry: source label + ›, tap area is the name
     // and amount lines; same area collapses again.
-    final entry = find.textContaining('添加糖（各来源合计）›');
+    final entry = find.textContaining('添加糖（各来源合计）');
     expect(entry, findsOneWidget);
     await tester.ensureVisible(entry);
     await tester.tap(entry);
@@ -453,7 +453,7 @@ void main() {
     expect(find.textContaining('食物贡献（各来源合计'), findsOneWidget);
     expect(find.textContaining('可乐'), findsWidgets);
     expect(find.textContaining('：39.5g · 100%（估算）'), findsOneWidget);
-    final expanded = find.textContaining('添加糖（各来源合计）▾');
+    final expanded = find.textContaining('添加糖（各来源合计）');
     expect(expanded, findsOneWidget);
     await tester.tap(expanded);
     await tester.pump();

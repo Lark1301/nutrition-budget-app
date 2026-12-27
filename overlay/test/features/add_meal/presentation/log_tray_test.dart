@@ -169,8 +169,9 @@ class _FakeMealDetailBloc extends Fake implements MealDetailBloc {
     String amountText,
     IntakeTypeEntity intakeTypeEntity,
     MealEntity meal,
-    DateTime day,
-  ) async {
+    DateTime day, {
+    bool countsAsRealRecord = true,
+  }) async {
     if (failAt == writes.length) throw StateError('write failed');
     await gate?.future;
     writes.add((unit: unit, amount: amountText, name: meal.name));
@@ -199,8 +200,10 @@ class _RecordingAddIntakeUsecase extends Fake implements AddIntakeUsecase {
   final stored = <IntakeEntity>[];
 
   @override
-  Future<void> addIntake(IntakeEntity intakeEntity) async =>
-      stored.add(intakeEntity);
+  Future<void> addIntake(
+    IntakeEntity intakeEntity, {
+    bool countsAsRealRecord = true,
+  }) async => stored.add(intakeEntity);
 }
 
 /// A day that already has its row, so Quick add only adds to its totals.

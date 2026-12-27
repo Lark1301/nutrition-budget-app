@@ -43,7 +43,7 @@
       }
     }
   },
-  "measureUnitEgg": "{count, plural, other{个}}",
+  "measureUnitEgg": "{count, plural, other{個}}",
   "@measureUnitEgg": {
     "placeholders": {
       "count": {
@@ -59,7 +59,7 @@
       }
     }
   },
-  "measureUnitPiece": "{count, plural, other{块}}",
+  "measureUnitPiece": "{count, plural, other{塊}}",
   "@measureUnitPiece": {
     "placeholders": {
       "count": {
@@ -91,7 +91,7 @@
       }
     }
   },
-  "measureUnitTablespoon": "{count, plural, other{汤匙}}",
+  "measureUnitTablespoon": "{count, plural, other{湯匙}}",
   "@measureUnitTablespoon": {
     "placeholders": {
       "count": {

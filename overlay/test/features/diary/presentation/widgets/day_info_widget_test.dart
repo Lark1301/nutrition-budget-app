@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
@@ -78,37 +79,49 @@ Future<void> _pumpOmadDay(
   // A past day unless a test says otherwise.
   DateTime? currentDay,
 }) async {
-  await tester.pumpWidget(ChangeNotifierProvider<EnergyUnitProvider>(
-    create: (_) => EnergyUnitProvider(),
-    child: MaterialApp(
-      localizationsDelegates: const [S.delegate],
-      supportedLocales: S.supportedLocales,
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: DayInfoWidget(
-            selectedDay: DateTime(2026, 6, 15),
-            currentDay: currentDay ?? DateTime(2026, 6, 16),
-            trackedDayEntity: null,
-            userActivities: const [],
-            breakfastIntake: breakfastIntake,
-            lunchIntake: const [],
-            dinnerIntake: [_dinner],
-            snackIntake: const [],
-            usesImperialUnits: false,
-            showActivityTracking: false,
-            onDeleteIntake: onDeleteIntake ?? (_, _) {},
-            onDeleteActivity: (_, _) {},
-            onCopyIntake: (intake, _, _) => onCopyIntake?.call(intake),
-            onCopyActivity: (_, _) {},
-            breakfastSharePct: 0,
-            lunchSharePct: 0,
-            dinnerSharePct: 100,
-            snackSharePct: 0,
+  // Tall surface: the nutrient panel header (now localized, longer
+  // in English) must not push meal entries off-screen (P1-B).
+  tester.view.physicalSize = const Size(1200, 3000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ChangeNotifierProvider<EnergyUnitProvider>(
+      create: (_) => EnergyUnitProvider(),
+      child: MaterialApp(
+        localizationsDelegates: const [
+          S.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        supportedLocales: S.supportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DayInfoWidget(
+              selectedDay: DateTime(2026, 6, 15),
+              currentDay: currentDay ?? DateTime(2026, 6, 16),
+              trackedDayEntity: null,
+              userActivities: const [],
+              breakfastIntake: breakfastIntake,
+              lunchIntake: const [],
+              dinnerIntake: [_dinner],
+              snackIntake: const [],
+              usesImperialUnits: false,
+              showActivityTracking: false,
+              onDeleteIntake: onDeleteIntake ?? (_, _) {},
+              onDeleteActivity: (_, _) {},
+              onCopyIntake: (intake, _, _) => onCopyIntake?.call(intake),
+              onCopyActivity: (_, _) {},
+              breakfastSharePct: 0,
+              lunchSharePct: 0,
+              dinnerSharePct: 100,
+              snackSharePct: 0,
+            ),
           ),
         ),
       ),
     ),
-  ));
+  );
   await tester.pump();
 }
 
@@ -129,13 +142,12 @@ void main() {
   // #1305: OMAD puts breakfast, lunch and snack at 0 %. Food that still lands
   // in breakfast must get a section, or it counts toward the day with no way
   // to see, edit or delete it. Empty 0 % sections stay hidden.
-  testWidgets('a 0 % meal section with intakes is shown, an empty one is not',
-      (WidgetTester tester) async {
+  testWidgets('a 0 % meal section with intakes is shown, an empty one is not', (
+    WidgetTester tester,
+  ) async {
     await _pumpOmadDay(
       tester,
-      breakfastIntake: [
-        _intake(IntakeTypeEntity.breakfast, 'Hidden Porridge'),
-      ],
+      breakfastIntake: [_intake(IntakeTypeEntity.breakfast, 'Hidden Porridge')],
     );
 
     expect(find.text(l10nEn.breakfastLabel), findsOneWidget);
@@ -148,8 +160,9 @@ void main() {
   // #1305: showing the entry is half the fix; it must also be deletable
   // through the same long-press flow as any other entry. Once it is gone the
   // empty 0 % section hides again.
-  testWidgets('an entry in a 0 % meal section can be deleted',
-      (WidgetTester tester) async {
+  testWidgets('an entry in a 0 % meal section can be deleted', (
+    WidgetTester tester,
+  ) async {
     final porridge = _intake(IntakeTypeEntity.breakfast, 'Hidden Porridge');
     final deleted = <IntakeEntity>[];
     await _pumpOmadDay(
@@ -226,7 +239,7 @@ void main() {
     await _pumpOmadDay(tester, breakfastIntake: const []);
 
     // Dinner plus the always-shown supplement section: take the first.
-      await tester.tap(find.bySemanticsIdentifier('intake-section-menu').first);
+    await tester.tap(find.bySemanticsIdentifier('intake-section-menu').first);
     await tester.pumpAndSettle();
     expect(find.text(l10nEn.dialogCopyLabel), findsOneWidget);
   });
