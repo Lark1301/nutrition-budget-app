@@ -208,7 +208,17 @@ void main() {
       final w = warnings.firstWhere((w) => w.nutrientId == 'sodium');
       expect(w.alreadyOver, isTrue);
       expect(w.text(const Locale('zh'), isSupplement: false), contains('已过量'));
-      expect(w.text(const Locale('zh'), isSupplement: false), contains('请注意'));
+      // 17批修复: no '该食物含请注意' fragment; the warning
+      // states the projected whole-day total vs the day reference.
+      expect(w.text(const Locale('zh'), isSupplement: false), contains('全天'));
+      expect(
+        w.text(const Locale('zh'), isSupplement: false),
+        contains('高于当日参考'),
+      );
+      expect(
+        w.text(const Locale('zh'), isSupplement: false),
+        isNot(contains('请注意')),
+      );
     });
 
     test('near 90% warns; far below does not', () {

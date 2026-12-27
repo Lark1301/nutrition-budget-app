@@ -185,7 +185,7 @@ void main() {
       expect(d.highestDayTotal, 100);
       expect(budgetWeeklyAmountLabelZh(d), contains('日均 60.0µg'));
       expect(budgetWeeklyAmountLabelZh(d), contains('最高日 12月26日'));
-      expect(budgetWeeklyAmountLabelZh(d), contains('覆盖 2/7 天'));
+      expect(budgetWeeklyAmountLabelZh(d), contains('覆盖（有有效值）2/7天'));
       expect(budgetWeeklyBoundLabelZh(d), contains('100µg'));
       expect(budgetWeeklyBoundLabelZh(d), contains('/天'));
       expect(budgetWeeklyBoundLabelZh(d), isNot(contains('700')));
@@ -338,7 +338,7 @@ void main() {
       expect(sugar.total, 32);
       expect(sugar.missingRecords, 1);
       expect(budgetAmountLabelZh(sugar), contains('至少 32.0g'));
-      expect(budgetAmountLabelZh(sugar), contains('另有1项缺数据'));
+      expect(budgetAmountLabelZh(sugar), contains('另有1项组成未知'));
       expect(
         budgetNutrientName(const Locale('zh'), 'addedSugars'),
         '游离糖（已知下界）',

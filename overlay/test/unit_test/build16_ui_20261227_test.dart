@@ -265,7 +265,7 @@ void main() {
           trayCount: 2,
           currentKcal: 150,
         ),
-        '已记 800 + 待记 300（2项） + 本次 150 → 整餐后 1250 kcal',
+        '全天已记 800 + 本餐待加 450（待记 300（2项）+ 本次 150） → 加入后全天合计 1250 kcal',
       );
     });
 
@@ -283,7 +283,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text('已记 800 + 待记 300（2项） + 本次 150 → 整餐后 1250 kcal'),
+        find.text(
+          '全天已记 800 + 本餐待加 450（待记 300（2项）+ 本次 150） → 加入后全天合计 1250 kcal',
+        ),
         findsOneWidget,
       );
       // Day-total tail is the projected 1250, not 950.

@@ -37,28 +37,30 @@ String mealDetailDayTotalText({
     case 'zh':
       final hant = isTraditionalChinese(locale);
       final date = '${targetDay.month}月${targetDay.day}日';
-      final total = hant ? '總計' : '总计';
+      // Astra D-12: the figure is the projected DAY total, not
+      // the meal's — "午餐总计" misread as a meal subtotal.
+      final total = hant ? '加入後全天合計' : '加入后全天合计';
       final head = isToday
-          ? '${hant ? '今日' : '今日'}（$date）·$mealLabel$total'
+          ? '${hant ? '今日' : '今日'}（$date）·$mealLabel·$total'
           : isPast
-          ? '${hant ? '補記' : '补记'}$date·$mealLabel$total'
-          : '$date·$mealLabel$total';
+          ? '${hant ? '補記' : '补记'}$date·$mealLabel·$total'
+          : '$date·$mealLabel·$total';
       return '$head：$consumed / $goal';
     case 'es':
       final date = '${targetDay.day}/${targetDay.month}';
       final head = isToday
-          ? 'Hoy ($date) · $mealLabel total'
+          ? 'Hoy ($date) · $mealLabel · total del día tras añadir'
           : isPast
-          ? 'Registro atrasado $date · $mealLabel total'
-          : '$date · $mealLabel total';
+          ? 'Registro atrasado $date · $mealLabel · total del día tras añadir'
+          : '$date · $mealLabel · total del día tras añadir';
       return '$head: $consumed / $goal';
     case 'en':
       final date = DateFormat.MMMd('en').format(targetDay);
       final head = isToday
-          ? 'Today ($date) · $mealLabel total'
+          ? 'Today ($date) · $mealLabel · day total after adding'
           : isPast
-          ? 'Backfill $date · $mealLabel total'
-          : '$date · $mealLabel total';
+          ? 'Backfill $date · $mealLabel · day total after adding'
+          : '$date · $mealLabel · day total after adding';
       return '$head: $consumed / $goal';
     default:
       final date = DateFormat.MMMd(locale.toLanguageTag()).format(targetDay);
@@ -80,22 +82,30 @@ String mealDetailTrayBreakdownText({
 }) {
   String n(double v) => v.toStringAsFixed(0);
   final projected = loggedKcal + trayKcal + currentKcal;
+  // Meal subtotal still to add (tray + this selection), listed
+  // separately from the projected day total (Astra D-12: the
+  // 2974 figure is the day, not the meal).
+  final mealPending = trayKcal + currentKcal;
   final hant = locale.languageCode == 'zh' && isTraditionalChinese(locale);
   return switch (locale.languageCode) {
     'zh' when hant =>
-      '已記 ${n(loggedKcal)} + 待記 ${n(trayKcal)}（$trayCount項）'
-          ' + 本次 ${n(currentKcal)} → 整餐後 ${n(projected)} kcal',
+      '全天已記 ${n(loggedKcal)} + 本餐待加 ${n(mealPending)}'
+          '（待記 ${n(trayKcal)}（$trayCount項）+ 本次 ${n(currentKcal)}）'
+          ' → 加入後全天合計 ${n(projected)} kcal',
     'zh' =>
-      '已记 ${n(loggedKcal)} + 待记 ${n(trayKcal)}（$trayCount项）'
-          ' + 本次 ${n(currentKcal)} → 整餐后 ${n(projected)} kcal',
+      '全天已记 ${n(loggedKcal)} + 本餐待加 ${n(mealPending)}'
+          '（待记 ${n(trayKcal)}（$trayCount项）+ 本次 ${n(currentKcal)}）'
+          ' → 加入后全天合计 ${n(projected)} kcal',
     'es' =>
-      'Registrado ${n(loggedKcal)} + en espera ${n(trayKcal)} '
-          '($trayCount) + esto ${n(currentKcal)} → '
-          'tras la comida ${n(projected)} kcal',
+      'Día registrado ${n(loggedKcal)} + comida por añadir '
+          '${n(mealPending)} (en espera ${n(trayKcal)} ($trayCount) '
+          '+ esto ${n(currentKcal)}) → total del día tras añadir '
+          '${n(projected)} kcal',
     _ =>
-      'Logged ${n(loggedKcal)} + queued ${n(trayKcal)} '
-          '($trayCount) + this ${n(currentKcal)} → '
-          'after meal ${n(projected)} kcal',
+      'Day logged ${n(loggedKcal)} + meal to add ${n(mealPending)} '
+          '(queued ${n(trayKcal)} ($trayCount) + this '
+          '${n(currentKcal)}) → day total after adding '
+          '${n(projected)} kcal',
   };
 }
 

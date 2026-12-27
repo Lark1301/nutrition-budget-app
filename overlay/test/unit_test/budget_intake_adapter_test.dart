@@ -167,18 +167,18 @@ void main() {
       final saturated = nutrient(levels, 'saturatedFat');
       expect(saturated.upperBudget, closeTo(22.2, 0.1));
       expect(saturated.upperStrength, BudgetStrength.reference);
-      expect(saturated.status, BudgetStatus.ok);
+      expect(saturated.status, BudgetStatus.noRecords);
       expect(budgetBoundLabelZh(saturated), contains('参考上限 22.2g'));
-      expect(budgetBoundLabelZh(saturated), contains('<10%能量'));
+      expect(budgetBoundLabelZh(saturated), contains('≤10%能量'));
       expect(budgetBoundLabelZh(saturated), contains('非硬上限'));
-      expect(budgetStatusLabelZh(saturated), contains('未超参考上限'));
+      expect(budgetStatusLabelZh(saturated), contains('暂无法评估'));
       // Total fat is a 20-35% range: 44.4-77.8g, labelled 区间.
       final fat = nutrient(levels, 'fat');
       expect(fat.lowerBudget, closeTo(44.4, 0.1));
       expect(fat.upperBudget, closeTo(77.8, 0.1));
       expect(budgetBoundLabelZh(fat), contains('区间 44.4g–77.8g'));
       expect(budgetBoundLabelZh(fat), contains('20–35%能量'));
-      expect(budgetStatusLabelZh(fat), '低于区间下限');
+      expect(budgetStatusLabelZh(fat), '当日无记录，暂无法评估');
       // Carbohydrate 45-60%, added sugar <10%, trans <1%.
       expect(nutrient(levels, 'carbohydrates').lowerBudget, closeTo(225, 0.1));
       expect(nutrient(levels, 'carbohydrates').upperBudget, closeTo(300, 0.1));

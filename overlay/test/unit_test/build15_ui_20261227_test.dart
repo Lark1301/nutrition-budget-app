@@ -41,7 +41,7 @@ void main() {
           target: DateTime(2026, 12, 27),
           isToday: true,
         ),
-        '今日（12月27日）·早餐总计：500 / 2000',
+        '今日（12月27日）·早餐·加入后全天合计：500 / 2000',
       );
     });
 
@@ -53,7 +53,7 @@ void main() {
           isToday: false,
           meal: '晚餐',
         ),
-        '补记12月25日·晚餐总计：500 / 2000',
+        '补记12月25日·晚餐·加入后全天合计：500 / 2000',
       );
     });
 
@@ -64,7 +64,7 @@ void main() {
           target: DateTime(2026, 12, 28),
           isToday: false,
         ),
-        '12月28日·早餐总计：500 / 2000',
+        '12月28日·早餐·加入后全天合计：500 / 2000',
       );
     });
 
@@ -76,7 +76,7 @@ void main() {
           isToday: false,
           meal: '晚餐',
         ),
-        '補記12月25日·晚餐總計：500 / 2000',
+        '補記12月25日·晚餐·加入後全天合計：500 / 2000',
       );
     });
 
@@ -88,7 +88,7 @@ void main() {
           isToday: true,
           meal: 'Desayuno',
         ),
-        'Hoy (27/12) · Desayuno total: 500 / 2000',
+        'Hoy (27/12) · Desayuno · total del día tras añadir: 500 / 2000',
       );
       expect(
         _text(
@@ -97,7 +97,7 @@ void main() {
           isToday: false,
           meal: 'Dinner',
         ),
-        'Backfill Dec 25 · Dinner total: 500 / 2000',
+        'Backfill Dec 25 · Dinner · day total after adding: 500 / 2000',
       );
     });
   });

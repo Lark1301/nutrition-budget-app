@@ -25,6 +25,16 @@ import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_det
 import 'package:opennutritracker/features/meal_detail/util/quick_serving_option.dart';
 import 'package:opennutritracker/features/insights/borrowed_logic.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 class MealDetailBottomSheet extends StatefulWidget {
   final MealEntity product;
@@ -319,7 +329,17 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            const Chip(label: Text('份量参考（估算）')),
+                            Chip(
+                              label: Text(
+                                _t(
+                                  context,
+                                  zh: '份量参考（估算）',
+                                  hant: '份量參考（估算）',
+                                  es: 'Porciones de referencia (estimadas)',
+                                  en: 'Portion references (estimated)',
+                                ),
+                              ),
+                            ),
                             for (final ref in portionReferences)
                               Padding(
                                 padding: const EdgeInsets.only(
@@ -348,19 +368,35 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                       ),
                     ),
                     if (_portionEstimated)
-                      const Padding(
-                        padding: EdgeInsets.only(top: Dimens.spacing4),
+                      Padding(
+                        padding: const EdgeInsets.only(top: Dimens.spacing4),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: Text('份量为估算，整条按估算标记，不进实测判定'),
+                          child: Text(
+                            _t(
+                              context,
+                              zh: '份量为估算，整条按估算标记，不进实测判定',
+                              hant: '份量為估算，整條按估算標記，不進實測判定',
+                              es: 'Porción estimada: todo el registro se marca estimado y no entra en el juicio medido',
+                              en: 'Estimated portion: the whole entry is marked estimate and stays out of the measured judgement',
+                            ),
+                          ),
                         ),
                       ),
                     if (_volumeDensityEstimated)
-                      const Padding(
-                        padding: EdgeInsets.only(top: Dimens.spacing4),
+                      Padding(
+                        padding: const EdgeInsets.only(top: Dimens.spacing4),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: Text('按密度≈1估算：1ml≈1g，整条按估算标记'),
+                          child: Text(
+                            _t(
+                              context,
+                              zh: '按密度≈1估算：1ml≈1g，整条按估算标记',
+                              hant: '按密度≈1估算：1ml≈1g，整條按估算標記',
+                              es: 'Estimado con densidad ≈1: 1 ml ≈ 1 g; registro marcado estimado',
+                              en: 'Estimated at density ≈1: 1 ml ≈ 1 g; entry marked estimate',
+                            ),
+                          ),
                         ),
                       ),
                     const SizedBox(height: Dimens.spacing16),
@@ -423,9 +459,14 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                     if (productMissingRequiredInfo) ...[
                       const SizedBox(height: Dimens.spacing12),
                       Text(
-                        '数据库缺少：$missingFieldsText。'
-                        '补齐后即可添加（没有的填 0，水类默认 0），'
-                        '并存为自定义食物，下次扫同一条码优先用这一版。',
+                        _t(
+                          context,
+                          zh: '数据库缺少：$missingFieldsText。补齐后即可添加（没有的填 0，水类默认 0），并存为自定义食物，下次扫同一条码优先用这一版。',
+                          hant:
+                              '資料庫缺少：$missingFieldsText。補齊後即可添加（沒有的填 0，水類預設 0），並存為自訂食物，下次掃同一條碼優先用這一版。',
+                          es: 'Falta en la base de datos: $missingFieldsText. Complétalo para añadir (0 si no hay; agua 0 por defecto); se guarda como alimento propio y se usará al escanear este código.',
+                          en: 'Missing from the database: $missingFieldsText. Fill it in to add (0 when none; water defaults to 0); it is saved as a custom food and reused for this barcode.',
+                        ),
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: Theme.of(context).colorScheme.error,
                         ),
@@ -455,7 +496,15 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                               ),
                             ),
                             icon: const Icon(Icons.edit_note_rounded),
-                            label: const Text('手动补充营养信息（可填 0）'),
+                            label: Text(
+                              _t(
+                                context,
+                                zh: '手动补充营养信息（可填 0）',
+                                hant: '手動補充營養資訊（可填 0）',
+                                es: 'Completar nutrición a mano (0 vale)',
+                                en: 'Fill in nutrition manually (0 allowed)',
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -524,7 +573,13 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${S.of(context).quantityLabel} must be greater than 0',
+            uiText(
+              Localizations.localeOf(context),
+              zh: '${S.of(context).quantityLabel}必须大于 0',
+              hant: '${S.of(context).quantityLabel}必須大於 0',
+              es: '${S.of(context).quantityLabel} debe ser mayor que 0',
+              en: '${S.of(context).quantityLabel} must be greater than 0',
+            ),
           ),
         ),
       );
@@ -536,7 +591,13 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${S.of(context).quantityLabel} seems unrealistically high',
+            uiText(
+              Localizations.localeOf(context),
+              zh: '${S.of(context).quantityLabel}大得不合理，请检查',
+              hant: '${S.of(context).quantityLabel}大得不合理，請檢查',
+              es: '${S.of(context).quantityLabel} parece demasiado alta',
+              en: '${S.of(context).quantityLabel} seems unrealistically high',
+            ),
           ),
         ),
       );
@@ -577,7 +638,7 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       showUndoableSnackBar(
         ScaffoldMessenger.of(context),
         message: S.of(context).logTrayAddedLabel,
-        undoneMessage: '已撤销加入待记',
+        undoneMessage: uiUndoQueuedText(Localizations.localeOf(context)),
         onUndo: () async => logTray.removeAll([trayItem]),
       );
       // Back to the list, past the scanner too when that is how the user
@@ -615,7 +676,10 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     showUndoableSnackBar(
       messenger,
       message: S.of(context).infoAddedIntakeLabel,
-      undoneMessage: '已撤销添加 ${created.meal.name ?? '条目'}',
+      undoneMessage: uiUndoAddText(
+        Localizations.localeOf(context),
+        created.meal.name ?? uiEntryFallback(Localizations.localeOf(context)),
+      ),
       onUndo: () async {
         await locator<CalendarDayBloc>().deleteIntakeItem(
           undoContext,
@@ -673,6 +737,14 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     );
   }
 
+  String _mealLabel(BuildContext context) => switch (widget.intakeTypeEntity) {
+    IntakeTypeEntity.breakfast => S.of(context).breakfastLabel,
+    IntakeTypeEntity.lunch => S.of(context).lunchLabel,
+    IntakeTypeEntity.dinner => S.of(context).dinnerLabel,
+    IntakeTypeEntity.snack => S.of(context).snackLabel,
+    IntakeTypeEntity.supplement => S.of(context).supplementLabel,
+  };
+
   // #212: Show confirmation dialog for duplicate meals
   Future<bool?> _showDuplicateDialog(BuildContext context) {
     return showDialog<bool>(
@@ -680,7 +752,18 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       builder: (BuildContext context) {
         return AlertDialog(
           title: Text(S.of(context).warningLabel),
-          content: Text(S.of(context).duplicateMealDialogContent),
+          // Astra D-11: name the selected date and meal — the
+          // old copy always said "today", wrong on a backfill.
+          content: Text(
+            uiText(
+              Localizations.localeOf(context),
+              zh: '${widget.day.month}月${widget.day.day}日${_mealLabel(context)}已有这项食物，仍要添加吗？',
+              hant:
+                  '${widget.day.month}月${widget.day.day}日${_mealLabel(context)}已有這項食物，仍要添加嗎？',
+              es: 'Este alimento ya está en ${_mealLabel(context)} del ${widget.day.day}/${widget.day.month}. ¿Añadirlo otra vez?',
+              en: 'This food is already in ${_mealLabel(context)} on ${widget.day.day}/${widget.day.month}. Add it again?',
+            ),
+          ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),

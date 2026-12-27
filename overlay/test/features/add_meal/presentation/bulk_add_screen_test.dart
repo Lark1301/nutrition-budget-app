@@ -17,6 +17,7 @@ import 'package:opennutritracker/features/add_meal/domain/usecase/read_meal_text
 import 'package:get_it/get_it.dart';
 import 'package:provider/provider.dart';
 import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
@@ -66,7 +67,7 @@ class _FakeMealDetailBloc extends Fake implements MealDetailBloc {
   _FakeMealDetailBloc({this.failOnSecondWrite = false});
 
   @override
-  Future<void> addIntake(
+  Future<IntakeEntity> addIntake(
     BuildContext context,
     String unit,
     String amountText,
@@ -79,6 +80,14 @@ class _FakeMealDetailBloc extends Fake implements MealDetailBloc {
       throw StateError('write failed');
     }
     writes.add(_Write(unit, amountText, meal.name));
+    return IntakeEntity(
+      id: 'bulk-${writes.length}',
+      unit: unit,
+      amount: double.parse(amountText),
+      type: intakeTypeEntity,
+      meal: meal,
+      dateTime: day,
+    );
   }
 }
 
@@ -95,8 +104,19 @@ class _FakeDiaryBloc extends Fake implements DiaryBloc {
 }
 
 class _FakeCalendarDayBloc extends Fake implements CalendarDayBloc {
+  final deleted = <String>[];
+
   @override
   void add(CalendarDayEvent event) {}
+
+  @override
+  Future<void> deleteIntakeItem(
+    BuildContext context,
+    IntakeEntity intake,
+    DateTime day,
+  ) async {
+    deleted.add(intake.id);
+  }
 }
 
 /// What the real settings screen needs beyond the blocs [_register] already
@@ -186,6 +206,7 @@ final getIt = GetIt.instance;
 
 late _FakeMealDetailBloc _mealDetailBloc;
 late _FakeHomeBloc _homeBloc;
+late _FakeCalendarDayBloc _calendarDayBloc;
 
 /// Registers the graph the screen reaches for through the locator. The
 /// BulkAddBloc is the *real* one over a stubbed search, so the parse ->
@@ -219,7 +240,8 @@ Future<void> _register(
   getIt.registerFactory<MealDetailBloc>(() => _mealDetailBloc);
   getIt.registerFactory<HomeBloc>(() => _homeBloc);
   getIt.registerFactory<DiaryBloc>(() => _FakeDiaryBloc());
-  getIt.registerFactory<CalendarDayBloc>(() => _FakeCalendarDayBloc());
+  _calendarDayBloc = _FakeCalendarDayBloc();
+  getIt.registerFactory<CalendarDayBloc>(() => _calendarDayBloc);
 }
 
 /// Same graph, but the bloc is a singleton over a stubbed photo reader so a
@@ -1616,6 +1638,33 @@ void main() {
     expect(_homeBloc.refreshed, isTrue);
   });
 
+  testWidgets('bulk end to end: submit then undo deletes every created row', (
+    tester,
+  ) async {
+    // BUILD-17 fix batch (Orion: bulk end-to-end). Parse -> review ->
+    // submit writes both rows for the target day; the undo bar then
+    // deletes exactly the created intakes, nothing else.
+    await _register({
+      'toast': [_meal('Toast')],
+      'milk': [_meal('Milk')],
+    });
+    await tester.pumpWidget(_app());
+    await _parse(tester, '100g toast, 200g milk');
+    // Title carries the target date (2026-08-10 in this harness).
+    expect(find.textContaining('10/8'), findsWidgets);
+
+    await tester.tap(_submitButton());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(_mealDetailBloc.writes.length, 2);
+    expect(find.text('Undo'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(_calendarDayBloc.deleted, ['bulk-1', 'bulk-2']);
+  });
+
   testWidgets('converts the amount before writing it', (tester) async {
     // The row shows "4 oz"; the intake must be stored in grams, because
     // IntakeEntity.totalKcal multiplies by a per-gram value and does no
@@ -2783,7 +2832,8 @@ void main() {
       // No second tap on Find foods: the rows are already there, the title
       // says what the screen is for now, and the same button re-reads.
       expect(find.text('Toast'), findsOneWidget);
-      expect(find.text(l10nEn.bulkAddReviewTitle), findsOneWidget);
+      // Title also carries the target date now (BUILD-17 fix).
+      expect(find.textContaining(l10nEn.bulkAddReviewTitle), findsOneWidget);
       expect(find.text(l10nEn.bulkAddUpdateMatchesLabel), findsOneWidget);
       expect(find.text(l10nEn.bulkAddSubmitLabel(1)), findsOneWidget);
     });
@@ -2849,6 +2899,10 @@ void main() {
           find.bySemanticsIdentifier('quick-add-add-to-list'),
           findsNothing,
         );
+        await tester.ensureVisible(
+          find.bySemanticsIdentifier('quick-add-submit'),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.bySemanticsIdentifier('quick-add-submit'));
         await tester.pumpAndSettle();
 

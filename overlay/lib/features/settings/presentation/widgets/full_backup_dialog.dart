@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,15 @@ import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart'
 import 'package:opennutritracker/features/settings/domain/full_backup.dart';
 import 'package:opennutritracker/features/settings/domain/goal_settings_backup.dart';
 import 'package:share_plus/share_plus.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 /// Export/import of ALL local data as one JSON file (records, custom
 /// foods, settings). Web-first: export downloads or copies the JSON,
@@ -142,7 +152,16 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     try {
       await action();
     } catch (e) {
-      if (mounted) setState(() => _status = '失败：$e');
+      if (mounted)
+        setState(
+          () => _status = _t(
+            context,
+            zh: '失败：$e',
+            hant: '失敗：$e',
+            es: 'Error: $e',
+            en: 'Failed: $e',
+          ),
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -160,7 +179,23 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
       bytes: Uint8List.fromList(utf8.encode(json)),
     );
     if (mounted) {
-      setState(() => _status = result == null ? '已取消导出' : '备份文件已保存：$_fileName');
+      setState(
+        () => _status = result == null
+            ? _t(
+                context,
+                zh: '已取消导出',
+                hant: '已取消匯出',
+                es: 'Exportación cancelada',
+                en: 'Export cancelled',
+              )
+            : _t(
+                context,
+                zh: '备份文件已保存：$_fileName',
+                hant: '備份檔案已儲存：$_fileName',
+                es: 'Copia guardada: $_fileName',
+                en: 'Backup saved: $_fileName',
+              ),
+      );
     }
   });
 
@@ -175,7 +210,13 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
             mimeType: 'application/json',
           ),
         ],
-        subject: '守线数据备份',
+        subject: _t(
+          context,
+          zh: '守线数据备份',
+          hant: '守線資料備份',
+          es: 'Copia de datos NutriTier',
+          en: 'NutriTier data backup',
+        ),
       ),
     );
   });
@@ -184,7 +225,15 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     final json = await _ensureExport();
     await Clipboard.setData(ClipboardData(text: json));
     if (mounted) {
-      setState(() => _status = '备份 JSON 已复制，可粘贴保存到备忘录/文件');
+      setState(
+        () => _status = _t(
+          context,
+          zh: '备份 JSON 已复制，可粘贴保存到备忘录/文件',
+          hant: '備份 JSON 已複製，可貼上儲存到備忘錄/檔案',
+          es: 'JSON copiado; pégalo en Notas/Archivos',
+          en: 'Backup JSON copied — paste it into Notes/Files',
+        ),
+      );
     }
   });
 
@@ -197,7 +246,16 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     // readAsBytes works on web (blob) and native (path) alike.
     final bytes = await picked.readAsBytes();
     _pasteController.text = utf8.decode(bytes);
-    if (mounted) setState(() => _status = '已读取文件，请核对后点「导入恢复」');
+    if (mounted)
+      setState(
+        () => _status = _t(
+          context,
+          zh: '已读取文件，请核对后点「导入恢复」',
+          hant: '已讀取檔案，請核對後點「匯入恢復」',
+          es: 'Archivo leído; revísalo y toca Importar',
+          en: 'File read — check it, then tap Import',
+        ),
+      );
   });
 
   Future<void> _import() async {
@@ -211,28 +269,61 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     if (backup.totalRows == 0 &&
         backup.goalSettings == null &&
         backup.preferences == null) {
-      setState(() => _status = '备份里没有可恢复的数据');
+      setState(
+        () => _status = _t(
+          context,
+          zh: '备份里没有可恢复的数据',
+          hant: '備份裡沒有可恢復的資料',
+          es: 'La copia no contiene datos',
+          en: 'This backup has no data to restore',
+        ),
+      );
       return;
     }
     // Confirm before writing anything.
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('确认导入恢复？'),
+        title: Text(
+          _t(
+            context,
+            zh: '确认导入恢复？',
+            hant: '確認匯入恢復？',
+            es: '¿Importar y restaurar?',
+            en: 'Import and restore?',
+          ),
+        ),
         content: Text(
-          '将合并恢复以下数据（按 id 合并，不删除现有数据，'
-          '重复导入不会产生重复记录）：\n\n'
-          '${backup.summaryLines.join('\n')}'
-          '${backup.exportedAt == null ? '' : '\n\n备份时间：${backup.exportedAt}'}',
+          _t(
+                context,
+                zh: '将合并恢复以下数据（按 id 合并，不删除现有数据，重复导入不会产生重复记录）：',
+                hant: '將合併恢復以下資料（按 id 合併，不刪除現有資料，重複匯入不會產生重複記錄）：',
+                es: 'Se restaurará lo siguiente (fusión por id; no borra datos actuales ni duplica al reimportar):',
+                en: 'This will merge-restore the following (by id; existing data is kept and re-importing does not duplicate):',
+              ) +
+              '\n\n${backup.summaryLines.join('\n')}' +
+              (backup.exportedAt == null
+                  ? ''
+                  : '\n\n${_t(context, zh: '备份时间：${backup.exportedAt}', hant: '備份時間：${backup.exportedAt}', es: 'Fecha de la copia: ${backup.exportedAt}', en: 'Backup time: ${backup.exportedAt}')}'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+            child: Text(
+              _t(context, zh: '取消', hant: '取消', es: 'Cancelar', en: 'Cancel'),
+            ),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('确认导入'),
+            child: Text(
+              _t(
+                context,
+                zh: '确认导入',
+                hant: '確認匯入',
+                es: 'Importar',
+                en: 'Import',
+              ),
+            ),
           ),
         ],
       ),
@@ -244,9 +335,13 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
       locator<HomeBloc>().add(const LoadItemsEvent());
       if (mounted) {
         setState(
-          () => _status =
-              '导入完成：${backup.summaryLines.join('、')}。'
-              '如界面未刷新，切换页面或重开 app。',
+          () => _status = _t(
+            context,
+            zh: '导入完成：${backup.summaryLines.join('、')}。如界面未刷新，切换页面或重开 app。',
+            hant: '匯入完成：${backup.summaryLines.join('、')}。如介面未刷新，切換頁面或重開 app。',
+            es: 'Importación completa: ${backup.summaryLines.join(', ')}. Si no se actualiza, cambia de pestaña o reabre la app.',
+            en: 'Import complete: ${backup.summaryLines.join(', ')}. If the screen does not refresh, switch tabs or reopen the app.',
+          ),
         );
       }
     });
@@ -349,7 +444,15 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('导出 / 导入全部数据（JSON 备份）'),
+      title: Text(
+        _t(
+          context,
+          zh: '导出 / 导入全部数据（JSON 备份）',
+          hant: '匯出 / 匯入全部資料（JSON 備份）',
+          es: 'Exportar / importar todo (JSON)',
+          en: 'Export / import all data (JSON backup)',
+        ),
+      ),
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
@@ -357,10 +460,15 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                '导出包含饮食记录、自定义食物、活动、食谱、收藏、体重/饮水记录和设置，'
-                '只生成一个 JSON 文件。换手机或清缓存前先导出保存；'
-                '导入时按 id 合并，不删除现有数据。API 密钥不在备份内。',
+              Text(
+                _t(
+                  context,
+                  zh: '导出包含饮食记录、自定义食物、活动、食谱、收藏、体重/饮水记录和设置，只生成一个 JSON 文件。换手机或清缓存前先导出保存；导入时按 id 合并，不删除现有数据。API 密钥不在备份内。',
+                  hant:
+                      '匯出包含飲食記錄、自訂食物、活動、食譜、收藏、體重/飲水記錄和設定，只產生一個 JSON 檔案。換手機或清快取前先匯出儲存；匯入時按 id 合併，不刪除現有資料。API 金鑰不在備份內。',
+                  es: 'La exportación incluye registros, alimentos propios, actividad, recetas, favoritos, peso/agua y ajustes en un solo JSON. Exporta antes de cambiar de móvil o borrar la caché; la importación fusiona por id y no borra datos. La clave API no va en la copia.',
+                  en: 'Export covers food records, custom foods, activity, recipes, favourites, weight/water and settings in one JSON file. Export before switching phones or clearing cache; import merges by id and deletes nothing. API keys are not in the backup.',
+                ),
               ),
               const SizedBox(height: 12),
               Wrap(
@@ -372,7 +480,15 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
                     child: FilledButton.icon(
                       onPressed: _busy ? null : _download,
                       icon: const Icon(Icons.download_rounded),
-                      label: const Text('导出下载 JSON'),
+                      label: Text(
+                        _t(
+                          context,
+                          zh: '导出下载 JSON',
+                          hant: '匯出下載 JSON',
+                          es: 'Descargar JSON',
+                          en: 'Download JSON',
+                        ),
+                      ),
                     ),
                   ),
                   Semantics(
@@ -380,7 +496,15 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
                     child: OutlinedButton.icon(
                       onPressed: _busy ? null : _share,
                       icon: const Icon(Icons.share_rounded),
-                      label: const Text('分享保存'),
+                      label: Text(
+                        _t(
+                          context,
+                          zh: '分享保存',
+                          hant: '分享儲存',
+                          es: 'Compartir',
+                          en: 'Share',
+                        ),
+                      ),
                     ),
                   ),
                   Semantics(
@@ -388,20 +512,44 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
                     child: OutlinedButton.icon(
                       onPressed: _busy ? null : _copy,
                       icon: const Icon(Icons.copy_rounded),
-                      label: const Text('复制 JSON'),
+                      label: Text(
+                        _t(
+                          context,
+                          zh: '复制 JSON',
+                          hant: '複製 JSON',
+                          es: 'Copiar JSON',
+                          en: 'Copy JSON',
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
               const Divider(height: 32),
-              const Text('导入恢复：选择备份文件，或把备份 JSON 粘贴到下面。'),
+              Text(
+                _t(
+                  context,
+                  zh: '导入恢复：选择备份文件，或把备份 JSON 粘贴到下面。',
+                  hant: '匯入恢復：選擇備份檔案，或把備份 JSON 貼到下面。',
+                  es: 'Importar: elige el archivo o pega el JSON abajo.',
+                  en: 'Import: pick the backup file, or paste the JSON below.',
+                ),
+              ),
               const SizedBox(height: 8),
               Semantics(
                 identifier: 'full-backup-pick-file',
                 child: OutlinedButton.icon(
                   onPressed: _busy ? null : _pickImportFile,
                   icon: const Icon(Icons.folder_open_rounded),
-                  label: const Text('选择备份文件'),
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '选择备份文件',
+                      hant: '選擇備份檔案',
+                      es: 'Elegir archivo',
+                      en: 'Choose backup file',
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -411,9 +559,15 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
                   controller: _pasteController,
                   minLines: 4,
                   maxLines: 8,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     border: OutlineInputBorder(),
-                    hintText: '粘贴备份 JSON…',
+                    hintText: _t(
+                      context,
+                      zh: '粘贴备份 JSON…',
+                      hant: '貼上備份 JSON…',
+                      es: 'Pega el JSON de la copia…',
+                      en: 'Paste backup JSON…',
+                    ),
                   ),
                 ),
               ),
@@ -423,7 +577,15 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
                 child: FilledButton.icon(
                   onPressed: _busy ? null : _import,
                   icon: const Icon(Icons.upload_rounded),
-                  label: const Text('导入恢复（先确认）'),
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '导入恢复（先确认）',
+                      hant: '匯入恢復（先確認）',
+                      es: 'Importar (confirmar antes)',
+                      en: 'Import (confirm first)',
+                    ),
+                  ),
                 ),
               ),
               if (_busy) ...[
@@ -441,7 +603,9 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('关闭'),
+          child: Text(
+            _t(context, zh: '关闭', hant: '關閉', es: 'Cerrar', en: 'Close'),
+          ),
         ),
       ],
     );

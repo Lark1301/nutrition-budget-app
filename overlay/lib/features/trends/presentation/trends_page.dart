@@ -21,6 +21,7 @@ import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.d
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_live_totals.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_calc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 /// Static glass gradient for a stacked-bar segment (audit item 5):
 /// a light stripe left of centre over the identity colour, darker
@@ -235,6 +236,27 @@ class _StreakCard extends StatelessWidget {
                 Text(
                   S.of(context).trendsDayStreakLabel,
                   style: text.bodyMedium?.copyWith(color: palette.textMuted),
+                ),
+                // Say what the number counts, so a streak beside
+                // an unfinished today does not read as a
+                // contradiction (Orion BUILD-17).
+                Text(
+                  uiText(
+                    Localizations.localeOf(context),
+                    zh: onTrackDays.contains(today)
+                        ? '含今日；今日未达标时按截至昨日计，不清零'
+                        : '今日未达标，按截至昨日计，不清零',
+                    hant: onTrackDays.contains(today)
+                        ? '含今日；今日未達標時按截至昨日計，不清零'
+                        : '今日未達標，按截至昨日計，不清零',
+                    es: onTrackDays.contains(today)
+                        ? 'Incluye hoy; si hoy aún no cumple, cuenta hasta ayer'
+                        : 'Hoy aún no cumple; cuenta hasta ayer, no se reinicia',
+                    en: onTrackDays.contains(today)
+                        ? 'Includes today; an unfinished today counts to yesterday'
+                        : 'Today not there yet — counted to yesterday, not reset',
+                  ),
+                  style: text.bodySmall?.copyWith(color: palette.textMuted),
                 ),
               ],
             ),

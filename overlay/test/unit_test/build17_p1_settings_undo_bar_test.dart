@@ -121,8 +121,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('已添加 1 条'), findsOneWidget);
-      expect(find.text('撤销'), findsOneWidget);
-      await tester.tap(find.text('撤销'));
+      // 17批修复: the undo label follows the UI locale; this
+      // MaterialApp has no zh locale, so it reads Undo, not 撤销.
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(undos, 1);

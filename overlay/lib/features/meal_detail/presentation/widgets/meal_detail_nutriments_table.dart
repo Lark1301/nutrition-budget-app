@@ -28,6 +28,12 @@ class MealDetailNutrimentsTable extends StatelessWidget {
   /// micronutrient switch does not gate a supplement's own label.
   final bool isSupplement;
 
+  /// Selected day's plan kcal (same source as the diary header /
+  /// 守线 denominators) for the added-sugars reference denominator:
+  /// free sugars <10% of plan energy / 4 kcal/g. Null = labelled
+  /// 2000 kcal fallback, never silently presented as the plan.
+  final double? planKcal;
+
   const MealDetailNutrimentsTable({
     super.key,
     required this.product,
@@ -36,6 +42,7 @@ class MealDetailNutrimentsTable extends StatelessWidget {
     this.servingUnit,
     this.showMicronutrients = false,
     this.isSupplement = false,
+    this.planKcal,
   });
 
   @override
@@ -134,12 +141,8 @@ class MealDetailNutrimentsTable extends StatelessWidget {
               // sugars dressed as added).
               _getNutrimentsTableRow(
                 '      ${_addedSugarsLabel(context)}',
-                _formatEstimated(
-                  context,
-                  'addedSugars',
-                  n.extraNutrients100?['addedSugars'],
-                  'g',
-                ),
+                '${_formatEstimated(context, 'addedSugars', n.extraNutrients100?['addedSugars'], 'g')}'
+                    ' / ${_addedSugarsDenominatorLabel(context)}',
                 textStyleNormal,
               ),
               if (n.extraNutrients100?['alcohol'] != null)
@@ -491,6 +494,32 @@ class MealDetailNutrimentsTable extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+extension on MealDetailNutrimentsTable {
+  /// Reference denominator for the added-sugars row, same caliber
+  /// as the 守线 free-sugars row: <10% of the selected day's plan
+  /// energy (4 kcal/g), labelled fallback when no plan is known.
+  String _addedSugarsDenominatorLabel(BuildContext context) {
+    final plan = planKcal;
+    final hasPlan = plan != null && plan.isFinite && plan > 0;
+    final basisKcal = hasPlan ? plan : 2000.0;
+    final grams = basisKcal * 0.10 / 4;
+    final gramsText = grams == grams.roundToDouble()
+        ? grams.toStringAsFixed(0)
+        : grams.toStringAsFixed(1);
+    return switch (Localizations.localeOf(context).languageCode) {
+      'zh' =>
+        '参考上限<$gramsText g/天（<10%能量，'
+            '${hasPlan ? '按当日计划${basisKcal.toStringAsFixed(0)} kcal' : '无计划回退2000 kcal参考'}，非硬上限）',
+      'es' =>
+        'límite de referencia <$gramsText g/día (<10% energía, '
+            '${hasPlan ? 'plan del día ${basisKcal.toStringAsFixed(0)} kcal' : 'referencia 2000 kcal sin plan'})',
+      _ =>
+        'reference limit <$gramsText g/day (<10% energy, '
+            '${hasPlan ? 'day plan ${basisKcal.toStringAsFixed(0)} kcal' : '2000 kcal fallback, no plan'})',
+    };
   }
 }
 

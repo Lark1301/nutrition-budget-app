@@ -124,8 +124,10 @@ void main() {
     );
     await tester.pump();
     expect(find.text('累计摄入 · 七级把关'), findsOneWidget);
-    // Empty day still shows full-day bounds (saturated ~22g).
-    expect(find.textContaining('参考上限 22.2g'), findsOneWidget);
+    // 17fix: empty day hides quota/percent, says 暂无法评估
+    // (bounds basis stays in 计算说明 below).
+    expect(find.textContaining('当日无记录，暂无法评估'), findsWidgets);
+    expect(find.textContaining('参考上限 22.2g'), findsNothing);
     // GY 2026-12-26 (audit-20261226-6 §八): TDEE-conversion wording
     // deleted above the bars (collapsed 明细说明/计算说明 not shown).
     expect(find.textContaining('kcal换算'), findsNothing);
@@ -438,10 +440,11 @@ void main() {
       ),
     );
     await tester.pump();
-    // BUILD-17 single caliber: headline is the known free-sugar
-    // floor (0g known, 1 unknown), estimate listed separately in
-    // details/contribution — never summed into the headline.
-    expect(find.textContaining('未知（另有1项缺数据）'), findsWidgets);
+    // BUILD-17 single caliber + 17-fix: headline is the known
+    // free-sugar floor, always numeric (至少0.0g, 1 unknown),
+    // estimate listed separately — never summed into the floor.
+    expect(find.textContaining('至少 0.0g'), findsWidgets);
+    expect(find.textContaining('估算另计'), findsWidgets);
     expect(find.textContaining('39.5g（实测0.0g+估算39.5g）'), findsNothing);
     // Contribution entry: source label + ›, tap area is the name
     // and amount lines; same area collapses again.

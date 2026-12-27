@@ -50,21 +50,32 @@ void main() {
   });
 
   test('M05 known/estimate/missing three columns', () {
-    final r = BudgetEngine.evaluateDay(defaultDailyLevelDefinitions, [
-      rec({'sodium': 1850}, est: {'sodium': 250}),
+    // Known 1850 is the measured column; estimate 250 is a
+    // separate layer (adapter/headline), unknown stays unknown.
+    // Judgement reads known only: not over until known passes.
+    var r = BudgetEngine.evaluateDay(defaultDailyLevelDefinitions, [
+      rec({'sodium': 1850}),
       rec({}),
     ], day);
-    final s = _n(r, 'sodium');
-    expect(s.knownTotal, 1600);
-    expect(s.estimatedTotal, 250);
+    var s = _n(r, 'sodium');
+    expect(s.total, 1850);
     expect(s.missingRecords, 1);
     expect(s.hasUnknown, isTrue);
+    expect(s.status, BudgetStatus.incompleteData);
+    r = BudgetEngine.evaluateDay(defaultDailyLevelDefinitions, [
+      rec({'sodium': 2050}),
+      rec({}),
+    ], day);
+    s = _n(r, 'sodium');
+    expect(s.status, BudgetStatus.over);
   });
 
   test('A04 same denominator E: saturated cap scales with plan E', () {
     final r = BudgetEngine.evaluateDay(
       defaultDailyLevelDefinitions,
-      [rec({'saturatedFat': 25.3})],
+      [
+        rec({'saturatedFat': 25.3}),
+      ],
       day,
       referenceEnergyKcal: 3301,
       referenceEnergyIsPersonal: true,
@@ -100,7 +111,9 @@ void main() {
     for (final (v, over) in [(25.0, false), (25.1, true)]) {
       final r = BudgetEngine.evaluateRolling7Days(
         defaultWeeklyLevelDefinitions,
-        [rec({'zinc': v * 7})],
+        [
+          rec({'zinc': v * 7}),
+        ],
         day,
       );
       // weekly zinc bound is week total; status over only past it

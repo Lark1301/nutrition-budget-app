@@ -12,6 +12,8 @@ import 'package:opennutritracker/features/settings/presentation/widgets/feedback
 import 'package:opennutritracker/core/presentation/widgets/app_banner_version.dart';
 import 'package:opennutritracker/core/presentation/ai_assist_summary.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
+import 'package:opennutritracker/core/styles/accent_colors.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/presentation/widgets/disclaimer_dialog.dart';
 import 'package:opennutritracker/core/domain/usecase/delete_all_user_data_usecase.dart';
@@ -266,6 +268,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // does for every other row of the You tab. It renders the same: a
           // shrink-wrapped, unscrollable list of fixed children *is* a
           // Column, with a viewport in the way.
+          // Settings row inventory (Astra BUILD-17 G-3/G-5):
+          // 37 tiles when both conditional rows show — the
+          // reminder-time tile (only while notifications are on)
+          // and the own-API-key tile (hidden when AI features are
+          // hidden) — of which 6 are switches; the version footer
+          // (the version banner) follows the tiles. In the Astra
+          // demo notifications were off, so 36 tiles showed
+          // (30 buttons + 6 switches) and the 37th row was the
+          // version footer. With notifications on and AI shown,
+          // the 37th tile is 自备 API Key and the footer is 38th.
           final children = <Widget>[
             SettingsCategoryHeader(
               palette: palette,
@@ -475,6 +487,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               palette: palette,
               tiles: [
                 _SettingsSwitchTile(
+                  identifier: 'settings-show-activity',
                   palette: palette,
                   icon: Icons.directions_run_rounded,
                   tint: SettingsRowTints.showActivity(isDark),
@@ -497,6 +510,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
                 _SettingsSwitchTile(
+                  identifier: 'settings-show-meal-macros',
                   palette: palette,
                   icon: Icons.bar_chart_rounded,
                   tint: SettingsRowTints.showMealMacros(isDark),
@@ -519,6 +533,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
                 _SettingsSwitchTile(
+                  identifier: 'settings-show-micronutrients',
                   palette: palette,
                   icon: Icons.science_rounded,
                   tint: SettingsRowTints.showMicronutrients(isDark),
@@ -588,6 +603,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               palette: palette,
               tiles: [
                 SettingsTile(
+                  identifier: 'settings-theme',
                   palette: palette,
                   icon: Icons.brightness_medium_rounded,
                   tint: SettingsRowTints.theme(isDark),
@@ -621,6 +637,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ).pushNamed(NavigationOptions.accentColourRoute),
                 ),
                 SettingsTile(
+                  identifier: 'settings-language',
                   palette: palette,
                   icon: Icons.language_rounded,
                   tint: SettingsRowTints.language(isDark),
@@ -642,6 +659,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               palette: palette,
               tiles: [
                 _SettingsSwitchTile(
+                  identifier: 'settings-notifications',
                   palette: palette,
                   icon: Icons.notifications_rounded,
                   tint: SettingsRowTints.notifications(isDark),
@@ -658,6 +676,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 if (state.notificationsEnabled)
                   SettingsTile(
+                    identifier: 'settings-notification-time',
                     palette: palette,
                     icon: Icons.access_time_rounded,
                     tint: SettingsRowTints.notificationTime(isDark),
@@ -752,8 +771,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.kitchen_rounded,
                   tint: SettingsRowTints.pasteImportFood(isDark),
-                  title: '粘贴导入我的食材',
-                  subtitle: '粘贴文本或JSON（每100g），只存本机',
+                  title: tr4(
+                    '粘贴导入我的食材',
+                    '貼上匯入我的食材',
+                    'Importar alimentos pegando texto',
+                    'Import my foods by pasting',
+                  ),
+                  subtitle: tr4(
+                    '粘贴文本或JSON（每100g），只存本机',
+                    '貼上文字或JSON（每100g），只存本機',
+                    'Pega texto o JSON (por 100 g), solo en el dispositivo',
+                    'Paste text or JSON (per 100 g), on-device only',
+                  ),
                   onTap: () => _showPasteImportDialog(context),
                 ),
                 SettingsTile(
@@ -761,8 +790,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.backup_rounded,
                   tint: SettingsRowTints.fullBackup(isDark),
-                  title: '导出 / 导入全部数据（JSON 备份）',
-                  subtitle: '记录+自定义食物+设置，一个文件；可下载/分享/复制，导入前先确认',
+                  title: tr4(
+                    '导出 / 导入全部数据（JSON 备份）',
+                    '匯出 / 匯入全部資料（JSON 備份）',
+                    'Exportar / importar todo (copia JSON)',
+                    'Export / import all data (JSON backup)',
+                  ),
+                  subtitle: tr4(
+                    '记录+自定义食物+设置，一个文件；可下载/分享/复制，导入前先确认',
+                    '記錄+自定義食物+設定，一個檔案；可下載/分享/複製，匯入前先確認',
+                    'Registros, alimentos y ajustes en un archivo; descargar, compartir o copiar',
+                    'Records, custom foods and settings in one file; download, share or copy',
+                  ),
                   showChevron: true,
                   onTap: () => FullBackupDialog.show(context),
                 ),
@@ -787,6 +826,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () => CompetitorCsvImportDialog.show(context),
                 ),
                 SettingsTile(
+                  identifier: 'settings-export-import',
                   palette: palette,
                   icon: Icons.import_export_rounded,
                   tint: SettingsRowTints.exportImport(isDark),
@@ -799,6 +839,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () => _showExportImportDialog(context),
                 ),
                 SettingsTile(
+                  identifier: 'settings-clear-cache',
                   palette: palette,
                   icon: Icons.cached_rounded,
                   tint: SettingsRowTints.clearCache(isDark),
@@ -836,6 +877,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // GY 2026-12-24: Tip Jar / Support entry removed —
                 // purely free, non-lucrative positioning; no IAP entry.
                 SettingsTile(
+                  identifier: 'settings-privacy',
                   palette: palette,
                   icon: Icons.policy_rounded,
                   tint: SettingsRowTints.privacy(isDark),
@@ -864,6 +906,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 SettingsTile(
+                  identifier: 'settings-disclaimer',
                   palette: palette,
                   icon: Icons.description_rounded,
                   tint: SettingsRowTints.disclaimer(isDark),
@@ -876,6 +919,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () => _showDisclaimerDialog(context),
                 ),
                 SettingsTile(
+                  identifier: 'settings-sources',
                   palette: palette,
                   icon: Icons.menu_book_rounded,
                   tint: SettingsRowTints.sources(isDark),
@@ -933,6 +977,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
                 SettingsTile(
+                  identifier: 'settings-about',
                   palette: palette,
                   icon: Icons.error_outline_rounded,
                   tint: SettingsRowTints.about(isDark),
@@ -948,7 +993,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: Dimens.spacing24),
             const SizedBox(height: Dimens.spacing20),
-            SettingsCategoryHeader(palette: palette, label: '高级（可选，默认不用）'),
+            SettingsCategoryHeader(
+              palette: palette,
+              label: tr4(
+                '高级（可选，默认不用）',
+                '進階（可選，預設不用）',
+                'Avanzado (opcional)',
+                'Advanced (optional, off by default)',
+              ),
+            ),
             SettingsGroup(
               palette: palette,
               tiles: [
@@ -961,10 +1014,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     palette: palette,
                     icon: Icons.key_rounded,
                     tint: SettingsRowTints.aiAssistKey(isDark),
-                    title: '自备 API Key（可选增强）',
+                    title: tr4(
+                      '自备 API Key（可选增强）',
+                      '自備 API Key（可選增強）',
+                      'Tu propia clave API (opcional)',
+                      'Your own API key (optional)',
+                    ),
                     subtitle:
                         _aiAssistSubtitle(context) ??
-                        '默认不用，免费粘贴解析已够用；填写处有一步步教学，费用自担',
+                        tr4(
+                          '默认不用，免费粘贴解析已够用；填写处有一步步教学，费用自担',
+                          '預設不用，免費貼上解析已夠用；填寫處有一步步教學，費用自擔',
+                          'No hace falta: pegar texto gratis basta; coste por tu cuenta',
+                          'Not needed by default; free paste parsing suffices, at your own cost',
+                        ),
                     badge: S.of(context).aiAssistExperimentalLabel,
                     onTap: () => _openAiAssistDialog(context),
                   ),
@@ -1730,20 +1793,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _showPasteImportDialog(BuildContext context) async {
     final controller = TextEditingController();
     final messenger = ScaffoldMessenger.of(context);
+    final locale = Localizations.localeOf(context);
+    String t(String zh, String hant, String es, String en) =>
+        uiText(locale, zh: zh, hant: hant, es: es, en: en);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('粘贴导入我的食材'),
+        title: Text(
+          t(
+            '粘贴导入我的食材',
+            '貼上匯入我的食材',
+            'Importar alimentos pegando texto',
+            'Paste-import my foods',
+          ),
+        ),
         content: SizedBox(
           width: double.maxFinite,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                '每行一种食材（每100g），例如：\n'
-                '示例食材：100 kcal | 蛋白 10g | 碳水 20g | 脂肪 3g | 盐 0.5g\n'
-                '也支持JSON数组。数据只保存在本机。',
+              Text(
+                t(
+                  '每行一种食材（每100g），例如：\n示例食材：100 kcal | 蛋白 10g | 碳水 20g | 脂肪 3g | 盐 0.5g\n也支持JSON数组。数据只保存在本机。',
+                  '每行一種食材（每100g），例如：\n示例食材：100 kcal | 蛋白 10g | 碳水 20g | 脂肪 3g | 鹽 0.5g\n也支援JSON陣列。資料只儲存在本機。',
+                  'Un alimento por línea (por 100 g), p. ej.:\nEjemplo: 100 kcal | proteína 10g | carbos 20g | grasa 3g | sal 0.5g\nTambién acepta un array JSON. Solo se guarda en este dispositivo.',
+                  'One food per line (per 100 g), e.g.:\nExample food: 100 kcal | protein 10g | carbs 20g | fat 3g | salt 0.5g\nA JSON array also works. Stored only on this device.',
+                ),
               ),
               const SizedBox(height: 12),
               Semantics(
@@ -1751,9 +1827,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: TextField(
                   controller: controller,
                   maxLines: 10,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    hintText: '在此粘贴…',
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
+                    hintText: t('在此粘贴…', '在此貼上…', 'Pega aquí…', 'Paste here…'),
                   ),
                 ),
               ),
@@ -1767,7 +1843,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('导入'),
+            child: Text(t('导入', '匯入', 'Importar', 'Import')),
           ),
         ],
       ),
@@ -1779,18 +1855,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
         controller.text,
       );
       final parts = <String>[
-        '新增${result.added}项',
-        if (result.skipped > 0) '${result.skipped}项已存在跳过',
-        if (result.errors.isNotEmpty) '${result.errors.length}行无法识别',
+        t(
+          '新增${result.added}项',
+          '新增${result.added}項',
+          'Añadidos ${result.added}',
+          'Added ${result.added}',
+        ),
+        if (result.skipped > 0)
+          t(
+            '${result.skipped}项已存在跳过',
+            '${result.skipped}項已存在跳過',
+            '${result.skipped} ya existían',
+            '${result.skipped} already existed',
+          ),
+        if (result.errors.isNotEmpty)
+          t(
+            '${result.errors.length}行无法识别',
+            '${result.errors.length}行無法識別',
+            '${result.errors.length} líneas no reconocidas',
+            '${result.errors.length} lines unrecognised',
+          ),
       ];
       messenger.showSnackBar(
         SnackBar(
-          content: Text('导入完成：${parts.join('，')}'),
+          content: Text(
+            t(
+              '导入完成：${parts.join('，')}',
+              '匯入完成：${parts.join('，')}',
+              'Importación completa: ${parts.join(', ')}',
+              'Import complete: ${parts.join(', ')}',
+            ),
+          ),
           duration: const Duration(seconds: 5),
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('导入失败：$e')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              '导入失败：$e',
+              '匯入失敗：$e',
+              'Error al importar: $e',
+              'Import failed: $e',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -1944,10 +2055,28 @@ String _accentSubtitle(
   if (isAndroid && useMaterialYou) {
     return S.of(context).settingsAccentSubtitleMaterialYou;
   }
+  final locale = Localizations.localeOf(context);
   if (accentColor != null) {
-    return S.of(context).settingsAccentSubtitleCustom;
+    // Current colour by name (preset) or hex (custom), never a
+    // bare "自定义" beside an unlabelled swatch.
+    final name = accentPresetName(Color(accentColor), locale);
+    final label = name ?? accentHex(accentColor);
+    return uiText(
+      locale,
+      zh: '当前：$label',
+      hant: '目前：$label',
+      es: 'Actual: $label',
+      en: 'Current: $label',
+    );
   }
-  return S.of(context).settingsAccentSubtitleDefault;
+  final defaultName = accentPresetName(accentPresetColors.first, locale) ?? '';
+  return uiText(
+    locale,
+    zh: '当前：$defaultName',
+    hant: '目前：$defaultName',
+    es: 'Actual: $defaultName',
+    en: 'Current: $defaultName',
+  );
 }
 
 class _AccentTrailingSwatch extends StatelessWidget {

@@ -3,9 +3,12 @@
 // (it needs theme colours) and hands the resulting date set in here.
 
 /// Current and longest run of on-track days within [windowStart]..[today]
-/// (both date-only, inclusive). A day not present in [onTrackDays] — whether
-/// off-track or simply untracked — breaks the run. [current] counts the run
-/// ending at [today]; if today isn't on track it's 0.
+/// (both date-only, inclusive). A past day not present in
+/// [onTrackDays] — whether off-track or simply untracked — breaks
+/// the run. [current] counts the run ending at [today], or at
+/// yesterday when today is not (yet) on track: today is still in
+/// progress, so an unfinished today must not zero a live streak
+/// (Orion BUILD-17: streak 0 beside a run of on-track days).
 ({int current, int longest}) streakStats(
   Set<DateTime> onTrackDays,
   DateTime windowStart,
@@ -31,7 +34,10 @@
   }
 
   var current = 0;
-  for (var i = 0; i <= total; i++) {
+  // Start at today when it is on track, else yesterday (today
+  // pending does not break the streak; a missing yesterday does).
+  final startOffset = onTrackDays.contains(today) ? 0 : 1;
+  for (var i = startOffset; i <= total; i++) {
     final day = DateTime(today.year, today.month, today.day - i);
     if (onTrackDays.contains(day)) {
       current++;

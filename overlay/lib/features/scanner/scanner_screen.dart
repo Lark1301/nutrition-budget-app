@@ -23,6 +23,7 @@ import 'package:opennutritracker/features/recipes/presentation/screens/import_re
 import 'package:opennutritracker/features/scanner/presentation/scanner_bloc.dart';
 import 'package:opennutritracker/features/scanner/util/barcode_check_digit.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 class ScannerScreen extends StatefulWidget {
   const ScannerScreen({super.key});
@@ -34,6 +35,20 @@ class ScannerScreen extends StatefulWidget {
 class _ScannerScreenState extends State<ScannerScreen>
     with WidgetsBindingObserver, ScannerOrientationMixin {
   final log = Logger('ScannerScreen');
+
+  String _t(
+    BuildContext context, {
+    required String zh,
+    required String hant,
+    required String es,
+    required String en,
+  }) => uiText(
+    Localizations.localeOf(context),
+    zh: zh,
+    hant: hant,
+    es: es,
+    en: en,
+  );
 
   String? _scannedBarcode;
   IntakeTypeEntity? _intakeTypeEntity;
@@ -171,14 +186,19 @@ class _ScannerScreenState extends State<ScannerScreen>
                     ErrorDialog(
                       errorText:
                           state.type == ScannerFailedStateType.productNotFound
-                              ? S.of(context).errorProductNotFound
-                              : S.of(context).errorFetchingProductData,
+                          ? S.of(context).errorProductNotFound
+                          : S.of(context).errorFetchingProductData,
                       onRefreshPressed: _onRefreshButtonPressed,
                     ),
                     const SizedBox(height: Dimens.spacing16),
-                    const Text(
-                      '扫码失败或查不到这个产品时，可以改手动输入条码，'
-                      '或拍照粘贴营养标签手动建这个食物。',
+                    Text(
+                      _t(
+                        context,
+                        zh: '扫码失败或查不到这个产品时，可以改手动输入条码，或拍照粘贴营养标签手动建这个食物。',
+                        hant: '掃碼失敗或查不到這個產品時，可以改手動輸入條碼，或拍照粘貼營養標籤手動建這個食物。',
+                        es: 'Si el escaneo falla o el producto no aparece, escribe el código a mano o pega la etiqueta nutricional.',
+                        en: 'If scanning fails or the product is not found, type the barcode or paste the nutrition label instead.',
+                      ),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: Dimens.spacing12),
@@ -195,7 +215,15 @@ class _ScannerScreenState extends State<ScannerScreen>
                           ),
                         ),
                         icon: const Icon(Icons.keyboard_rounded),
-                        label: const Text('手动输入条码'),
+                        label: Text(
+                          _t(
+                            context,
+                            zh: '手动输入条码',
+                            hant: '手動輸入條碼',
+                            es: 'Escribir código',
+                            en: 'Type barcode',
+                          ),
+                        ),
                       ),
                     ),
                     if (!_pickMode) ...[
@@ -210,7 +238,15 @@ class _ScannerScreenState extends State<ScannerScreen>
                             ),
                           ),
                           icon: const Icon(Icons.content_paste_rounded),
-                          label: const Text('拍照粘贴营养标签'),
+                          label: Text(
+                            _t(
+                              context,
+                              zh: '拍照粘贴营养标签',
+                              hant: '拍照粘貼營養標籤',
+                              es: 'Pegar etiqueta nutricional',
+                              en: 'Paste nutrition label',
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -220,7 +256,13 @@ class _ScannerScreenState extends State<ScannerScreen>
             ),
           );
         }
-        return const SizedBox();
+        // Loaded (navigating away in a microtask) or any other
+        // transient state: a spinner, never a blank screen.
+        return Scaffold(
+          backgroundColor: palette.canvas,
+          appBar: AppBar(backgroundColor: palette.canvas),
+          body: const Center(child: CircularProgressIndicator()),
+        );
       },
     );
   }
@@ -268,12 +310,44 @@ class _ScannerScreenState extends State<ScannerScreen>
           Expanded(
             child: MobileScanner(
               controller: _cameraController,
-              errorBuilder: (context, error) => const Center(
+              // Never a silent blank/black rectangle (Orion
+              // BUILD-17): while the camera starts, and when it
+              // cannot start at all, say so and point at the
+              // manual-entry button below.
+              placeholderBuilder: (context) => Center(
                 child: Padding(
-                  padding: EdgeInsets.all(Dimens.spacing24),
+                  padding: const EdgeInsets.all(Dimens.spacing24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: Dimens.spacing16),
+                      Text(
+                        _t(
+                          context,
+                          zh: '正在打开相机…若长时间空白，可能是相机权限未开或此浏览器不支持扫码，请改用下方「手动输入条码」。',
+                          hant:
+                              '正在打開相機…若長時間空白，可能是相機權限未開或此瀏覽器不支援掃碼，請改用下方「手動輸入條碼」。',
+                          es: 'Abriendo la cámara… Si sigue en blanco, revisa el permiso o escribe el código abajo.',
+                          en: 'Opening camera… If it stays blank, camera permission may be off or this browser cannot scan — type the barcode below.',
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              errorBuilder: (context, error) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(Dimens.spacing24),
                   child: Text(
-                    '相机扫码不可用（iOS Safari 扫码受限）。'
-                    '请改用下方「手动输入条码」。',
+                    _t(
+                      context,
+                      zh: '相机扫码不可用（权限未开或 iOS Safari 扫码受限）。请改用下方「手动输入条码」。',
+                      hant: '相機掃碼不可用（權限未開或 iOS Safari 掃碼受限）。請改用下方「手動輸入條碼」。',
+                      es: 'La cámara no está disponible (permiso o Safari). Escribe el código abajo.',
+                      en: 'Camera scanning is unavailable (permission off or iOS Safari limits). Type the barcode below.',
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -320,8 +394,20 @@ class _ScannerScreenState extends State<ScannerScreen>
               children: [
                 Text(
                   _showNoDetectHint
-                      ? '扫码无反应？iOS Safari 扫码受限，请改手动输入条码。'
-                      : '对准条码扫描；扫不出时可手动输入条码。',
+                      ? _t(
+                          context,
+                          zh: '扫码无反应？iOS Safari 扫码受限，请改手动输入条码。',
+                          hant: '掃碼無反應？iOS Safari 掃碼受限，請改手動輸入條碼。',
+                          es: '¿Sin respuesta? Safari limita el escaneo; escribe el código.',
+                          en: 'No response? iOS Safari limits scanning — type the barcode.',
+                        )
+                      : _t(
+                          context,
+                          zh: '对准条码扫描；扫不出时可手动输入条码。',
+                          hant: '對準條碼掃描；掃不出時可手動輸入條碼。',
+                          es: 'Apunta al código; si no lee, escríbelo a mano.',
+                          en: 'Point at the barcode; type it if it will not scan.',
+                        ),
                   textAlign: TextAlign.center,
                   style: _showNoDetectHint
                       ? TextStyle(
@@ -341,7 +427,15 @@ class _ScannerScreenState extends State<ScannerScreen>
                       ),
                     ),
                     icon: const Icon(Icons.keyboard_rounded),
-                    label: const Text('手动输入条码'),
+                    label: Text(
+                      _t(
+                        context,
+                        zh: '手动输入条码',
+                        hant: '手動輸入條碼',
+                        es: 'Escribir código',
+                        en: 'Type barcode',
+                      ),
+                    ),
                     onPressed: () => _showManualEntryDialog(context),
                   ),
                 ),
@@ -361,7 +455,15 @@ class _ScannerScreenState extends State<ScannerScreen>
                         ),
                       ),
                       icon: const Icon(Icons.content_paste_rounded),
-                      label: const Text('拍照粘贴营养标签（AI JSON）'),
+                      label: Text(
+                        _t(
+                          context,
+                          zh: '拍照粘贴营养标签（AI JSON）',
+                          hant: '拍照粘貼營養標籤（AI JSON）',
+                          es: 'Pegar etiqueta (AI JSON)',
+                          en: 'Paste nutrition label (AI JSON)',
+                        ),
+                      ),
                       onPressed: _openPasteLabel,
                     ),
                   ),
@@ -421,7 +523,8 @@ class _ScannerScreenState extends State<ScannerScreen>
             Semantics(
               identifier: 'scanner-manual-entry-submit',
               child: TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop(controller.text.trim()),
                 child: Text(S.of(dialogContext).scannerManualEntrySubmit),
               ),
             ),
@@ -512,16 +615,16 @@ class ScannerScreenArguments {
     IntakeTypeEntity forIntakeType, {
     this.initialBarcode,
     this.logTray,
-  })  : day = forDay,
-        intakeTypeEntity = forIntakeType,
-        pickMode = false;
+  }) : day = forDay,
+       intakeTypeEntity = forIntakeType,
+       pickMode = false;
 
   /// Opens the scanner in "pick" mode: on a successful product load it pops
   /// the resulting [MealEntity] back to the caller instead of routing into
   /// the meal-detail logging screen. Used by the recipe ingredient picker.
   ScannerScreenArguments.pick({this.initialBarcode})
-      : day = null,
-        logTray = null,
-        intakeTypeEntity = null,
-        pickMode = true;
+    : day = null,
+      logTray = null,
+      intakeTypeEntity = null,
+      pickMode = true;
 }

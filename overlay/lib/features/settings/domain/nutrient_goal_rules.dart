@@ -1,0 +1,148 @@
+import 'dart:ui' show Locale;
+
+import 'package:opennutritracker/core/l10n/ui_text.dart';
+
+/// Effective nutrient-goal rules for Settings → Nutrient goals
+/// (Astra BUILD-17 item 4).
+///
+/// The diary/守线 judgement reads the budget engine's rules —
+/// sodium strictly below 2000 mg, saturated fat at most 10% of
+/// the selected day's plan energy, free sugars strictly below
+/// 10% of plan energy (3301 kcal plan → 36.7 g / 82.5 g) — while
+/// the settings screen used to open at unrelated FDA-style
+/// defaults (2300 mg / 20 g / 50 g). A user who opened the screen,
+/// changed one slider and saved could not tell which numbers
+/// were theirs, which were project references, and which would
+/// actually judge the day.
+///
+/// This layer is the one place the settings screen resolves:
+///  * [projectReferenceFor] — the project reference an
+///    un-customised row reads (same rule as the diary);
+///  * [goalRowStatusText] — 个人目标 vs 项目参考·未自定义;
+///  * [goalRowRuleText] — the rule in words, with the sugar
+///    definition spelled out;
+///  * [mergeGoalEdits] — saving writes only edited fields, so
+///    touching one row never overwrites the others with a
+///    displayed default.
+///
+/// Personal overrides stay stored per tracked day exactly as
+/// before; this file changes presentation and save merging, not
+/// storage, and never rewrites history days.
+
+/// Sodium project reference: WHO strictly below 2000 mg/day.
+const double projectSodiumRefMg = 2000;
+
+/// Saturated-fat project reference: at most 10% of plan energy
+/// (9 kcal/g). [planKcal] is the selected day's plan; null or
+/// non-positive falls back to the labelled 2000 kcal reference.
+double projectSaturatedFatRefG(double? planKcal) =>
+    _planOrReference(planKcal) * 0.10 / 9;
+
+/// Free-sugars project reference: strictly below 10% of plan
+/// energy (4 kcal/g).
+double projectFreeSugarsRefG(double? planKcal) =>
+    _planOrReference(planKcal) * 0.10 / 4;
+
+double _planOrReference(double? planKcal) =>
+    (planKcal != null && planKcal.isFinite && planKcal > 0) ? planKcal : 2000;
+
+/// Whether [planKcal] is a real day plan (vs the 2000 kcal
+/// labelled fallback), for wording that must not present the
+/// fallback as the user's plan.
+bool hasRealPlan(double? planKcal) =>
+    planKcal != null && planKcal.isFinite && planKcal > 0;
+
+/// Project reference for a goal-row id, or null when the row's
+/// reference comes from the DRI table / gender defaults instead
+/// (fibre, calcium, iron, potassium, magnesium, vitamins).
+double? projectReferenceFor(String rowId, double? planKcal) => switch (rowId) {
+  'sodium' => projectSodiumRefMg,
+  'saturatedFat' => projectSaturatedFatRefG(planKcal),
+  'sugars' => projectFreeSugarsRefG(planKcal),
+  _ => null,
+};
+
+/// Row status: a stored value is the user's personal goal; no
+/// stored value means the row reads the project reference and
+/// nothing has been customised.
+String goalRowStatusText(Locale locale, {required bool isPersonal}) =>
+    isPersonal
+    ? uiText(
+        locale,
+        zh: '个人目标（已自定义）',
+        hant: '個人目標（已自定義）',
+        es: 'Objetivo personal (personalizado)',
+        en: 'Personal goal (customised)',
+      )
+    : uiText(
+        locale,
+        zh: '项目参考 · 未自定义',
+        hant: '項目參考 · 未自定義',
+        es: 'Referencia del proyecto · sin personalizar',
+        en: 'Project reference · not customised',
+      );
+
+String _fmt(double v) =>
+    v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
+
+/// The effective rule for the three rows whose diary rule differs
+/// from the old settings defaults, in words. Null for other rows
+/// (their existing description stands).
+String? goalRowRuleText(Locale locale, String rowId, double? planKcal) {
+  final planNote = hasRealPlan(planKcal)
+      ? uiText(
+          locale,
+          zh: '按今日计划 ${_fmt(planKcal ?? 2000)} kcal',
+          hant: '按今日計劃 ${_fmt(planKcal ?? 2000)} kcal',
+          es: 'según el plan de hoy (${_fmt(planKcal ?? 2000)} kcal)',
+          en: 'from today\'s ${_fmt(planKcal ?? 2000)} kcal plan',
+        )
+      : uiText(
+          locale,
+          zh: '今日计划未生成时按 2000 kcal 参考换算',
+          hant: '今日計劃未生成時按 2000 kcal 參考換算',
+          es: 'sin plan de hoy, calculado con la referencia de 2000 kcal',
+          en: 'with no plan for today yet, from the 2000 kcal reference',
+        );
+  return switch (rowId) {
+    'sodium' => uiText(
+      locale,
+      zh: '项目参考：钠严格小于 2000 mg/天（WHO），与日记/守线同一规则。设个人目标后以个人目标显示。',
+      hant: '項目參考：鈉嚴格小於 2000 mg/天（WHO），與日記/守線同一規則。設個人目標後以個人目標顯示。',
+      es: 'Referencia: sodio estrictamente menor de 2000 mg/día (OMS), la misma regla del diario. Un objetivo personal lo sustituye en pantalla.',
+      en: 'Project reference: sodium strictly below 2000 mg/day (WHO), the same rule as the diary. A personal goal replaces it on screen.',
+    ),
+    'saturatedFat' => uiText(
+      locale,
+      zh: '项目参考：饱和脂肪 ≤ 计划能量 10%，$planNote ≈ ${_fmt(projectSaturatedFatRefG(planKcal))} g，与日记/守线同一规则。',
+      hant:
+          '項目參考：飽和脂肪 ≤ 計劃能量 10%，$planNote ≈ ${_fmt(projectSaturatedFatRefG(planKcal))} g，與日記/守線同一規則。',
+      es: 'Referencia: grasas saturadas ≤ 10% de la energía del plan, $planNote ≈ ${_fmt(projectSaturatedFatRefG(planKcal))} g, la misma regla del diario.',
+      en: 'Project reference: saturated fat ≤ 10% of plan energy, $planNote ≈ ${_fmt(projectSaturatedFatRefG(planKcal))} g, the same rule as the diary.',
+    ),
+    'sugars' => uiText(
+      locale,
+      zh: '项目参考：游离糖严格小于计划能量 10%，$planNote ≈ ${_fmt(projectFreeSugarsRefG(planKcal))} g。游离糖指添加糖及蜂蜜、糖浆、果汁中的糖，不含完整水果和奶中的天然糖；与日记/守线同一规则。',
+      hant:
+          '項目參考：游離糖嚴格小於計劃能量 10%，$planNote ≈ ${_fmt(projectFreeSugarsRefG(planKcal))} g。游離糖指添加糖及蜂蜜、糖漿、果汁中的糖，不含完整水果和奶中的天然糖；與日記/守線同一規則。',
+      es: 'Referencia: azúcares libres estrictamente menores del 10% de la energía del plan, $planNote ≈ ${_fmt(projectFreeSugarsRefG(planKcal))} g. Azúcares libres = azúcares añadidos y los de miel, jarabes y zumos; no incluye los naturales de fruta entera ni leche. La misma regla del diario.',
+      en: 'Project reference: free sugars strictly below 10% of plan energy, $planNote ≈ ${_fmt(projectFreeSugarsRefG(planKcal))} g. Free sugars are added sugars plus sugars in honey, syrups and juices — not the natural sugars in whole fruit or milk. Same rule as the diary.',
+    ),
+    _ => null,
+  };
+}
+
+/// Merge a save: start from the stored snapshot and apply only
+/// [edited] fields. A field present in [edited] with a null value
+/// is an explicit clear (reset / back to project reference);
+/// fields absent keep their stored value untouched, so editing
+/// one row can never overwrite the others with displayed
+/// defaults.
+Map<String, double?> mergeGoalEdits(
+  Map<String, double?> stored,
+  Map<String, double?> edited,
+) {
+  final merged = Map<String, double?>.of(stored);
+  edited.forEach((key, value) => merged[key] = value);
+  return merged;
+}

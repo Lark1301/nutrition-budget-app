@@ -172,7 +172,7 @@ void main() {
       expect(saturated.upperStrength, BudgetStrength.reference);
       expect(budgetBoundLabelZh(saturated), contains('参考上限'));
       expect(budgetBoundLabelZh(saturated), contains('非硬上限'));
-      expect(budgetStatusLabelZh(saturated), contains('未超参考上限'));
+      expect(budgetStatusLabelZh(saturated), contains('暂无法评估'));
       // Energy row: TDEE +/-10% reference band.
       final energy = nutrient(day, 'energy');
       expect(energy.lowerBudget, closeTo(2398.125 * 0.9, 0.1));
