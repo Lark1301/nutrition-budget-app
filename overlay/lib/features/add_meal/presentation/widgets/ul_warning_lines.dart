@@ -20,7 +20,17 @@ import 'package:opennutritracker/features/settings/domain/soft_reference_toggle.
 /// supplements) for the UL warning. Advisory only: any failure
 /// (unwired locator in tests, store error) yields an empty list
 /// and therefore no warning, never a blocked add flow.
-Future<List<IntakeEntity>> loadUlDayIntakes(DateTime day) async {
+Future<List<IntakeEntity>> loadUlDayIntakes(DateTime day) =>
+    _loadUlIntakes([day]);
+
+/// Logged intakes of the 6 days before [day], for the
+/// weekly-cumulative contaminant preview (A19/M15).
+Future<List<IntakeEntity>> loadUlPriorWeekIntakes(DateTime day) =>
+    _loadUlIntakes([
+      for (var i = 1; i <= 6; i++) DateTime(day.year, day.month, day.day - i),
+    ]);
+
+Future<List<IntakeEntity>> _loadUlIntakes(List<DateTime> days) async {
   if (!locator.isRegistered<GetIntakeUsecase>() ||
       !locator.isRegistered<GetConfigUsecase>()) {
     return const [];
@@ -29,6 +39,7 @@ Future<List<IntakeEntity>> loadUlDayIntakes(DateTime day) async {
     final config = await locator<GetConfigUsecase>().getConfig();
     final getIntake = locator<GetIntakeUsecase>();
     Future<List<IntakeEntity>> byDay(
+      DateTime day,
       Future<List<IntakeEntity>> Function(
         DateTime, {
         int dayStartOffsetHours,
@@ -41,11 +52,13 @@ Future<List<IntakeEntity>> loadUlDayIntakes(DateTime day) async {
       dayStartOffsetMinutes: config.dayStartOffsetMinutes,
     );
     return <IntakeEntity>[
-      ...await byDay(getIntake.getBreakfastIntakeByDay),
-      ...await byDay(getIntake.getLunchIntakeByDay),
-      ...await byDay(getIntake.getDinnerIntakeByDay),
-      ...await byDay(getIntake.getSnackIntakeByDay),
-      ...await byDay(getIntake.getSupplementIntakeByDay),
+      for (final day in days) ...[
+        ...await byDay(day, getIntake.getBreakfastIntakeByDay),
+        ...await byDay(day, getIntake.getLunchIntakeByDay),
+        ...await byDay(day, getIntake.getDinnerIntakeByDay),
+        ...await byDay(day, getIntake.getSnackIntakeByDay),
+        ...await byDay(day, getIntake.getSupplementIntakeByDay),
+      ],
     ];
   } catch (_) {
     return const [];
@@ -131,6 +144,7 @@ class UlWarningLines extends StatefulWidget {
 
 class _UlWarningLinesState extends State<UlWarningLines> {
   List<IntakeEntity>? _dayIntakes;
+  List<IntakeEntity> _priorWeekIntakes = const [];
   bool? _targetIsToday;
 
   /// Day [_dayIntakes] actually belongs to. Build renders nothing
@@ -222,6 +236,9 @@ class _UlWarningLinesState extends State<UlWarningLines> {
     if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _dayIntakes = intakes;
+      // Reset until this day's prior week lands; a previous
+      // day's week must never mix into this day's preview.
+      _priorWeekIntakes = const [];
       _intakesDay = day;
       _targetIsToday = isToday;
       _planKcal = plan;
@@ -229,6 +246,13 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       _sex = sex;
       _ageYears = age;
       _weightKg = weight;
+    });
+    // Prior week loads beside, never blocking the day warning
+    // (A19/M15); generation-guarded like the day load.
+    loadUlPriorWeekIntakes(day).then((prior) {
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _priorWeekIntakes = prior);
+      }
     });
   }
 
@@ -248,6 +272,7 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       todayIntakes: intakes,
       candidates: widget.candidates,
       queuedIntakes: widget.queuedIntakes,
+      priorWeekIntakes: _priorWeekIntakes,
       day: widget.day,
       targetIsToday: _targetIsToday,
       planKcal: _planKcal,

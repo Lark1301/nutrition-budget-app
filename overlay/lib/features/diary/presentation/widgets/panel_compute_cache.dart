@@ -41,12 +41,12 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 /// cache key, so old-basis results can never be served under a
 /// new basis. A unit test asserts the three stay in sync.
 ///
-/// `.fix9` (audit-20261227-17 residual item 6): the batch is
+/// `.fix10` (audit-20261227-17 residual item 6): the batch is
 /// still 17, the suffix distinguishes the residual-fix build.
 /// Cache-key impact is one in-memory miss per panel — the memo
 /// is panel-State only, nothing persisted is keyed by this tag,
 /// so no stored data is invalidated or migrated.
-const String panelComputeBuildTag = '20261227-17.fix9';
+const String panelComputeBuildTag = '20261227-17.fix10';
 
 /// Two-lane content fingerprint. Two independent hash lanes make
 /// an accidental collision (which would serve stale numbers)

@@ -31,9 +31,17 @@ import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient
 /// line built on them would fire on foods that may contain none.
 /// Queued tray items ([queuedIntakes]) count into the day total,
 /// so the second helping warns before the tray is logged, not
-/// after. Weekly-table caps are checked as daily averages
-/// (upper / 7) against the target day's total, so
-/// selenium/iodine/vitamin A spikes warn on the day they happen.
+/// after. Weekly-table caps that are daily rules scaled x7 are
+/// checked as daily averages (upper / 7) against the target
+/// day's total, so selenium/iodine/vitamin A spikes warn on the
+/// day they happen. Weekly-CUMULATIVE contaminant caps
+/// (methylmercury/cadmium TWI, A19/M15) are NOT divided by 7:
+/// the preview sums the rolling 7 days ending on the target day
+/// (priorWeekIntakes + target day + queued + candidate) against
+/// the full weekly reference — 85µg already logged + 8µg
+/// candidate crosses the 91µg/week line (70kg), while a lone
+/// 14µg portion in an empty week does not warn merely for
+/// passing the 13µg/day average.
 ///
 /// BUILD-17 (salmon false alarm): percent-of-energy caps resolve
 /// against the SELECTED DAY's plan ([planKcal], the diary header
@@ -115,6 +123,12 @@ class UlWarning {
   /// as an IOM soft reference, never an EFSA hard limit.
   final bool softReference;
 
+  /// Weekly-cumulative contaminant cap (A19/M15): [todayTotal]
+  /// is the rolling-7-day total before this portion and
+  /// [upperDaily] the full weekly reference, so wording says
+  /// 近7天累计/周参考， never 当日/全天.
+  final bool weeklyCumulative;
+
   const UlWarning({
     required this.nutrientId,
     required this.state,
@@ -127,6 +141,7 @@ class UlWarning {
     required this.candidateAmount,
     this.strictBound = false,
     this.softReference = false,
+    this.weeklyCumulative = false,
   });
 
   bool get alreadyOver => state == UlWarningState.over;
@@ -163,31 +178,49 @@ class UlWarning {
       final niacinNote = niacinFormAssumed
           ? (hant ? '（未分型，待核）' : '（未分型，待核）')
           : '';
+      final refWord = weeklyCumulative
+          ? (hant ? '周參考' : '周参考')
+          : (hant ? '當日參考' : '当日参考');
       final relation = atLine
           ? (strictBound
                 ? (hant
-                      ? '恰達當日參考 $cap $unit，不滿足嚴格上限（須低於 $cap $unit）'
-                      : '恰达当日参考 $cap $unit，不满足严格上限（须低于 $cap $unit）')
+                      ? '恰達$refWord $cap $unit，不滿足嚴格上限（須低於 $cap $unit）'
+                      : '恰达$refWord $cap $unit，不满足严格上限（须低于 $cap $unit）')
                 : (hant
-                      ? '恰達當日參考 $cap $unit，未高於參考'
-                      : '恰达当日参考 $cap $unit，未高于参考'))
+                      ? '恰達$refWord $cap $unit，未高於參考'
+                      : '恰达$refWord $cap $unit，未高于参考'))
           : aboveLine
-          ? (hant ? '高於當日參考 $cap $unit' : '高于当日参考 $cap $unit')
-          : (hant ? '當日參考 $cap $unit' : '当日参考 $cap $unit');
-      final head = switch (state) {
-        UlWarningState.over =>
-          hant
-              ? '$name$dayWord已過量：加入這份後全天約 $after $unit，$relation'
-              : '$name$dayWord已过量：加入这份后全天约 $after $unit，$relation',
-        UlWarningState.near =>
-          hant
-              ? '$name$dayWord已接近上限：全天已記約 $before $unit，加入這份後約 $after $unit，$relation'
-              : '$name$dayWord已接近上限：全天已记约 $before $unit，加入这份后约 $after $unit，$relation',
-        UlWarningState.crosses =>
-          hant
-              ? '加入這份後，全天$name約 $after $unit，$relation'
-              : '加入这份后，全天$name约 $after $unit，$relation',
-      };
+          ? (hant ? '高於$refWord $cap $unit' : '高于$refWord $cap $unit')
+          : '$refWord $cap $unit';
+      final head = weeklyCumulative
+          ? switch (state) {
+              UlWarningState.over =>
+                hant
+                    ? '$name近7天累計已過量：加入這份後約 $after $unit，$relation'
+                    : '$name近7天累计已过量：加入这份后约 $after $unit，$relation',
+              UlWarningState.near =>
+                hant
+                    ? '$name近7天累計已接近周上限：已記約 $before $unit，加入這份後約 $after $unit，$relation'
+                    : '$name近7天累计已接近周上限：已记约 $before $unit，加入这份后约 $after $unit，$relation',
+              UlWarningState.crosses =>
+                hant
+                    ? '加入這份後，近7天累計$name約 $after $unit，$relation'
+                    : '加入这份后，近7天累计$name约 $after $unit，$relation',
+            }
+          : switch (state) {
+              UlWarningState.over =>
+                hant
+                    ? '$name$dayWord已過量：加入這份後全天約 $after $unit，$relation'
+                    : '$name$dayWord已过量：加入这份后全天约 $after $unit，$relation',
+              UlWarningState.near =>
+                hant
+                    ? '$name$dayWord已接近上限：全天已記約 $before $unit，加入這份後約 $after $unit，$relation'
+                    : '$name$dayWord已接近上限：全天已记约 $before $unit，加入这份后约 $after $unit，$relation',
+              UlWarningState.crosses =>
+                hant
+                    ? '加入這份後，全天$name約 $after $unit，$relation'
+                    : '加入这份后，全天$name约 $after $unit，$relation',
+            };
       final softNote = softReference
           ? (hant ? '（軟參考：IOM 19+歲，非EFSA硬上限）' : '（软参考：IOM 19+岁，非EFSA硬上限）')
           : '';
@@ -199,21 +232,31 @@ class UlWarning {
       final niacinNote = niacinFormAssumed
           ? ' (forma no especificada; contado como ácido nicotínico)'
           : '';
+      final refKind = weeklyCumulative ? 'semanal ' : '';
       final relation = atLine
           ? (strictBound
-                ? 'justo en la referencia de $cap $unit, sin cumplir el límite estricto (debe quedar por debajo de $cap $unit)'
-                : 'justo en la referencia de $cap $unit, sin superarla')
+                ? 'justo en la referencia ${refKind}de $cap $unit, sin cumplir el límite estricto (debe quedar por debajo de $cap $unit)'
+                : 'justo en la referencia ${refKind}de $cap $unit, sin superarla')
           : aboveLine
-          ? 'sobre la referencia de $cap $unit'
-          : 'referencia $cap $unit';
-      final head = switch (state) {
-        UlWarningState.over =>
-          '$name ya supera el límite de $dayWord: con esta porción el día suma unos $after $unit, $relation',
-        UlWarningState.near =>
-          '$name está cerca del límite de $dayWord: el día lleva unos $before $unit y con esta porción unos $after $unit ($relation)',
-        UlWarningState.crosses =>
-          'Con esta porción, el día suma unos $after $unit de $name, $relation',
-      };
+          ? 'sobre la referencia ${refKind}de $cap $unit'
+          : 'referencia ${refKind}$cap $unit';
+      final head = weeklyCumulative
+          ? switch (state) {
+              UlWarningState.over =>
+                '$name ya supera el límite semanal: con esta porción los últimos 7 días suman unos $after $unit, $relation',
+              UlWarningState.near =>
+                '$name está cerca del límite semanal: los últimos 7 días llevan unos $before $unit y con esta porción unos $after $unit ($relation)',
+              UlWarningState.crosses =>
+                'Con esta porción, los últimos 7 días suman unos $after $unit de $name, $relation',
+            }
+          : switch (state) {
+              UlWarningState.over =>
+                '$name ya supera el límite de $dayWord: con esta porción el día suma unos $after $unit, $relation',
+              UlWarningState.near =>
+                '$name está cerca del límite de $dayWord: el día lleva unos $before $unit y con esta porción unos $after $unit ($relation)',
+              UlWarningState.crosses =>
+                'Con esta porción, el día suma unos $after $unit de $name, $relation',
+            };
       final softNote = softReference
           ? ' (referencia blanda IOM 19+ años, no límite duro EFSA)'
           : '';
@@ -224,21 +267,31 @@ class UlWarning {
     final niacinNote = niacinFormAssumed
         ? ' (form unspecified; counted as nicotinic acid)'
         : '';
+    final refKind = weeklyCumulative ? 'weekly ' : '';
     final relation = atLine
         ? (strictBound
-              ? 'exactly at the $cap $unit reference, which does not satisfy the strict limit (must stay below $cap $unit)'
-              : 'exactly at the $cap $unit reference, not above it')
+              ? 'exactly at the $cap $unit ${refKind}reference, which does not satisfy the strict limit (must stay below $cap $unit)'
+              : 'exactly at the $cap $unit ${refKind}reference, not above it')
         : aboveLine
-        ? 'above the $cap $unit reference'
-        : 'reference $cap $unit';
-    final head = switch (state) {
-      UlWarningState.over =>
-        '$name is already over $dayWord limit: with this portion the day totals about $after $unit, $relation',
-      UlWarningState.near =>
-        '$name is close to $dayWord limit: the day is at about $before $unit, and about $after $unit with this portion ($relation)',
-      UlWarningState.crosses =>
-        'Adding this portion brings the day to about $after $unit of $name, $relation',
-    };
+        ? 'above the $cap $unit ${refKind}reference'
+        : '${refKind}reference $cap $unit';
+    final head = weeklyCumulative
+        ? switch (state) {
+            UlWarningState.over =>
+              '$name is already over the weekly limit: with this portion the last 7 days total about $after $unit, $relation',
+            UlWarningState.near =>
+              '$name is close to the weekly limit: the last 7 days are at about $before $unit, and about $after $unit with this portion ($relation)',
+            UlWarningState.crosses =>
+              'Adding this portion brings the last 7 days to about $after $unit of $name, $relation',
+          }
+        : switch (state) {
+            UlWarningState.over =>
+              '$name is already over $dayWord limit: with this portion the day totals about $after $unit, $relation',
+            UlWarningState.near =>
+              '$name is close to $dayWord limit: the day is at about $before $unit, and about $after $unit with this portion ($relation)',
+            UlWarningState.crosses =>
+              'Adding this portion brings the day to about $after $unit of $name, $relation',
+          };
     final softNote = softReference
         ? ' (soft reference: IOM age 19+, not an EFSA hard limit)'
         : '';
@@ -306,6 +359,11 @@ List<UlWarning> ulWarningsForCandidates({
   required List<IntakeEntity> todayIntakes,
   required List<UlCandidate> candidates,
   List<IntakeEntity> queuedIntakes = const [],
+
+  /// Logged intakes of the 6 days before the target day, for
+  /// weekly-cumulative contaminant caps only (A19/M15). Daily
+  /// caps never read these.
+  List<IntakeEntity> priorWeekIntakes = const [],
   DateTime? day,
   bool? targetIsToday,
 
@@ -360,7 +418,11 @@ List<UlWarning> ulWarningsForCandidates({
   // declared estimates in today's + queued entries, queued
   // measured amounts, and assumed nicotinic acid. Returns
   // (amount, estimateInvolved, niacinAssumed).
-  (double, bool, bool) extraDayTotal(String nutrientId, SourceScope scope) {
+  (double, bool, bool) extraDayTotal(
+    String nutrientId,
+    SourceScope scope, {
+    bool includePriorWeek = false,
+  }) {
     var total = 0.0;
     var estimate = false;
     var niacin = false;
@@ -389,6 +451,13 @@ List<UlWarning> ulWarningsForCandidates({
     }
     for (final intake in queuedIntakes) {
       addIntake(intake, queued: true);
+    }
+    if (includePriorWeek) {
+      // Prior days' measured amounts join via measuredDayTotal;
+      // only their declared estimates ride here, like today's.
+      for (final intake in priorWeekIntakes) {
+        addIntake(intake, queued: false);
+      }
     }
     return (total, estimate, niacin);
   }
@@ -438,6 +507,7 @@ List<UlWarning> ulWarningsForCandidates({
     required double upperDaily,
     BudgetComparator comparator = BudgetComparator.lte,
     bool softReference = false,
+    bool weeklyCumulative = false,
   }) {
     if (_excludedIds.contains(nutrientId)) return;
     if (upperDaily <= 0 || !upperDaily.isFinite) return;
@@ -446,7 +516,11 @@ List<UlWarning> ulWarningsForCandidates({
       scope,
     );
     if (amount <= 0) return;
-    final (extra, dayEstimate, dayNiacin) = extraDayTotal(nutrientId, scope);
+    final (extra, dayEstimate, dayNiacin) = extraDayTotal(
+      nutrientId,
+      scope,
+      includePriorWeek: weeklyCumulative,
+    );
     final dayTotal = measuredDayTotal + extra;
     // Strict bounds (sodium / free sugars <): reaching the line
     // is already over; <= bounds (saturated fat) cross only past it.
@@ -476,6 +550,7 @@ List<UlWarning> ulWarningsForCandidates({
       candidateAmount: amount,
       strictBound: strict,
       softReference: softReference,
+      weeklyCumulative: weeklyCumulative,
     );
     // Order-independent dedup (P0-02): whichever bound/scope is
     // considered first, the surviving warning is the most severe
@@ -528,12 +603,16 @@ List<UlWarning> ulWarningsForCandidates({
     }
   }
 
-  // Weekly table: daily-average cap vs the target day's total.
-  // Nutrients already checked on the daily table (sodium, free
-  // sugars, saturated fat, nitrite, ...) are not re-warned from
-  // the weekly row; weekly-only caps (vitamin D/A, selenium, ...)
-  // and weekly-cumulative contaminants use upper / 7 as the
-  // daily-average line for the target day.
+  // Weekly table. Nutrients already checked on the daily table
+  // (sodium, free sugars, saturated fat, nitrite, ...) are not
+  // re-warned from the weekly row. Weekly-only daily-rule caps
+  // scaled x7 (vitamin D/A, selenium, ...) use upper / 7 as the
+  // daily-average line for the target day. Weekly-cumulative
+  // contaminant caps (methylmercury/cadmium TWI) instead sum
+  // the rolling 7 days against the FULL weekly upper (A19/M15):
+  // dividing by 7 both missed 85+8=93>91µg/week crossings when
+  // the 85µg sat on prior days and false-alarmed a lone 14µg
+  // portion against the 13µg/day average.
   final dailyChecked = <String>{
     for (final level in daily)
       for (final r in level.nutrients)
@@ -568,6 +647,12 @@ List<UlWarning> ulWarningsForCandidates({
         if (!_scopeIncludes(r.scope, record.source)) continue;
         measuredTotal += record.amounts[r.nutrientId] ?? 0;
       }
+      if (r.weeklyCumulative) {
+        for (final record in budgetRecordsFromIntakes(priorWeekIntakes)) {
+          if (!_scopeIncludes(r.scope, record.source)) continue;
+          measuredTotal += record.amounts[r.nutrientId] ?? 0;
+        }
+      }
       // Queued measured amounts join via extraDayTotal; the
       // queuedRecords list only documents that split.
       assert(queuedRecords.length == queuedIntakes.length);
@@ -576,10 +661,15 @@ List<UlWarning> ulWarningsForCandidates({
         scope: r.scope,
         measuredDayTotal: measuredTotal,
         // Daily-rule rows (nitrite ADI) already carry the daily
-        // amount; never divide them by 7 (M16).
-        upperDaily: r.dailyRuleInWeekly ? r.upperBudget! : r.upperBudget! / 7,
+        // amount; never divide them by 7 (M16). Weekly-cumulative
+        // rows carry the weekly amount against the 7-day sum;
+        // never divide those by 7 either (A19/M15).
+        upperDaily: (r.dailyRuleInWeekly || r.weeklyCumulative)
+            ? r.upperBudget!
+            : r.upperBudget! / 7,
         comparator: r.upperComparator,
         softReference: r.softReference,
+        weeklyCumulative: r.weeklyCumulative,
       );
     }
   }
@@ -604,6 +694,7 @@ List<UlWarning> ulWarningsForCandidate({
   required double candidateGrams,
   required bool candidateIsSupplement,
   List<IntakeEntity> queuedIntakes = const [],
+  List<IntakeEntity> priorWeekIntakes = const [],
   DateTime? day,
   bool? targetIsToday,
   double? planKcal,
@@ -622,6 +713,7 @@ List<UlWarning> ulWarningsForCandidate({
     ),
   ],
   queuedIntakes: queuedIntakes,
+  priorWeekIntakes: priorWeekIntakes,
   day: day,
   targetIsToday: targetIsToday,
   planKcal: planKcal,
