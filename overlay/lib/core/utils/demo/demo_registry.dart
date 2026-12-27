@@ -4,6 +4,7 @@ import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
+import 'package:opennutritracker/core/data/dbo/intake_type_dbo.dart';
 import 'package:opennutritracker/core/domain/entity/config_entity.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/demo_data_signal.dart';
@@ -328,70 +329,158 @@ Future<void> clearRegisteredDemoRows(
 /// than blanket-deleting rows that may include real additions
 /// or an imported library.
 
-/// Legacy demo fingerprint (17修复循环): name -> (kcal, carbs,
-/// fat, protein) per 100g hand-written demo constants.
-const _legacyDemoFoods = <String, (double, double, double, double)>{
-  'Oatmeal': (150, 27, 3, 5),
-  'Brown rice': (123, 26, 1, 3),
-  'Wholegrain bread': (265, 49, 3.5, 9),
-  'Chicken breast': (165, 0, 3.6, 31),
-  'Greek yogurt': (59, 3.6, 0.4, 10),
-  'Salmon fillet': (208, 0, 13, 20),
-  'Olive oil': (884, 0, 100, 0),
-  'Almonds': (579, 22, 50, 21),
-  'Banana': (89, 23, 0.3, 1.1),
-  'Apple': (52, 14, 0.2, 0.3),
-  'Broccoli': (35, 7, 0.4, 2.4),
+/// Legacy demo fingerprint (17修复循环, fix13): name ->
+/// (kcal, carbs, fat, protein) per 100g hand-written demo
+/// constants, plus the meal slots buildDailyIntakes can put
+/// each food in.
+const _legacyDemoFoods =
+    <String, ((double, double, double, double), Set<IntakeTypeDBO>)>{
+  'Oatmeal': ((150, 27, 3, 5), {IntakeTypeDBO.breakfast, IntakeTypeDBO.dinner}),
+  'Brown rice': (
+    (123, 26, 1, 3),
+    {IntakeTypeDBO.breakfast, IntakeTypeDBO.dinner},
+  ),
+  'Wholegrain bread': (
+    (265, 49, 3.5, 9),
+    {IntakeTypeDBO.breakfast, IntakeTypeDBO.dinner},
+  ),
+  'Chicken breast': ((165, 0, 3.6, 31), {IntakeTypeDBO.lunch}),
+  'Greek yogurt': ((59, 3.6, 0.4, 10), {IntakeTypeDBO.lunch}),
+  'Salmon fillet': ((208, 0, 13, 20), {IntakeTypeDBO.lunch}),
+  'Olive oil': ((884, 0, 100, 0), {IntakeTypeDBO.dinner}),
+  'Almonds': ((579, 22, 50, 21), {IntakeTypeDBO.snack}),
+  'Banana': ((89, 23, 0.3, 1.1), {IntakeTypeDBO.snack}),
+  'Apple': ((52, 14, 0.2, 0.3), {IntakeTypeDBO.snack}),
+  'Broccoli': ((35, 7, 0.4, 2.4), {IntakeTypeDBO.dinner}),
 };
 
-/// Identify legacy (pre-registry) demo intake rows by group
-/// fingerprint: exact name+macro tuple, seed time pattern
-/// (8/13/16/19h, minute<45, second=0), one dominant meal code
-/// per food, group gate >=50 rows / >=10 days / >=8 foods.
-/// Below gate returns null (flag-only, never guess-delete).
+/// Demo activity pool codes (demo_content.dart demoActivityPool).
+const _legacyDemoActivityCodes = {'12150', '01015', '03015'};
+
+/// Identify legacy (pre-registry) demo rows by group fingerprint.
+///
+/// fix12 required the seed clock hours (8/13/16/19) verbatim and
+/// one dominant meal code per food (>=80%), and only ran while
+/// the demo flag was still on. Workers legacy data survived the
+/// first real record because any of these can differ in the
+/// wild: the flag was already cleared by an earlier first
+/// record, the rows are read in another timezone than they were
+/// seeded in (cloud vs device browser shifts every hour), or
+/// the profile was seeded more than once (each seed mints new
+/// meal codes, so no code reaches 80%). The fingerprint now
+/// rests on what cannot drift: exact name+macro tuple, the
+/// meal slot the seeder puts the food in, and the seed time
+/// pattern minute<45 / second=0 (jitteredTime) — a real record
+/// logged at a wall-clock second of exactly 0, in the demo
+/// slot, with the demo constants, repeated across >=50 rows /
+/// >=10 days / >=8 foods, is not a plausible real library.
+/// Rows whose meal code spans <4 distinct days are dropped
+/// (one-off real copies); multiple seed codes per food are all
+/// kept. Below the group gate returns null (flag-only, never
+/// guess-delete).
+///
+/// Demo activities/water are included so tracked-day rows can
+/// actually be removed (calendar dots): activity = pool code,
+/// integer duration 25-64, seed time pattern, exactly one hour
+/// before that day's demo dinner hour (timezone-proof), no
+/// external id / user kcal. Water = 200-600ml in 100ml steps,
+/// seed time pattern, hour offset {0,3,7,10,13} from that
+/// day's demo breakfast hour, and only on days with >=2 such
+/// rows (the seeder writes 2-4/day). Weight/fasting rows are
+/// not guessed at.
 DemoRegistry? identifyLegacyDemoRegistry(HiveDBProvider db, String profileId) {
-  final matched = <({String id, String name, String? code, DateTime at})>[];
+  bool seedTime(DateTime at) => at.minute < 45 && at.second == 0;
+  String dayKey(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  final matched =
+      <({String id, String name, String? code, DateTime at, IntakeTypeDBO type})>[];
   for (final dbo in db.intakeBox.values) {
     final fp = _legacyDemoFoods[dbo.meal.name];
-    if (fp == null) continue;
+    if (fp == null || !fp.$2.contains(dbo.type)) continue;
     final n = dbo.meal.nutriments;
     bool eq(double? v, double e) => v != null && (v - e).abs() < 1e-9;
-    if (!eq(n.energyKcal100, fp.$1) ||
-        !eq(n.carbohydrates100, fp.$2) ||
-        !eq(n.fat100, fp.$3) ||
-        !eq(n.proteins100, fp.$4)) {
+    if (!eq(n.energyKcal100, fp.$1.$1) ||
+        !eq(n.carbohydrates100, fp.$1.$2) ||
+        !eq(n.fat100, fp.$1.$3) ||
+        !eq(n.proteins100, fp.$1.$4)) {
       continue;
     }
-    final at = dbo.dateTime;
-    if (!{8, 13, 16, 19}.contains(at.hour) ||
-        at.minute >= 45 ||
-        at.second != 0) {
+    if (!seedTime(dbo.dateTime)) continue;
+    matched.add((
+      id: dbo.id,
+      name: dbo.meal.name!,
+      code: dbo.meal.code,
+      at: dbo.dateTime,
+      type: dbo.type,
+    ));
+  }
+
+  // Keep only meal codes that recur across >=4 distinct days:
+  // every seed's code does; a real one-off copy does not.
+  final codeDays = <String, Set<String>>{};
+  for (final m in matched) {
+    codeDays.putIfAbsent('${m.name}|${m.code}', () => {}).add(dayKey(m.at));
+  }
+  final kept = [
+    for (final m in matched)
+      if ((codeDays['${m.name}|${m.code}']?.length ?? 0) >= 4) m,
+  ];
+  final days = {for (final m in kept) dayKey(m.at)};
+  final foods = {for (final m in kept) m.name};
+  if (kept.length < 50 || days.length < 10 || foods.length < 8) return null;
+
+  // Per-day demo breakfast/dinner hour anchors (timezone-proof
+  // relative offsets for activity/water identification).
+  final breakfastHour = <String, int>{};
+  final dinnerHour = <String, int>{};
+  for (final m in kept) {
+    if (m.type == IntakeTypeDBO.breakfast) {
+      breakfastHour[dayKey(m.at)] = m.at.hour;
+    }
+    if (m.type == IntakeTypeDBO.dinner) dinnerHour[dayKey(m.at)] = m.at.hour;
+  }
+
+  final activityIds = <String>[];
+  for (final dbo in db.userActivityBox.values) {
+    if (!_legacyDemoActivityCodes.contains(dbo.physicalActivityDBO.code)) {
       continue;
     }
-    matched.add((id: dbo.id, name: dbo.meal.name!, code: dbo.meal.code, at: at));
-  }
-  if (matched.length < 50) return null;
-  final days = {for (final m in matched) '${m.at.year}-${m.at.month}-${m.at.day}'};
-  final foods = {for (final m in matched) m.name};
-  if (days.length < 10 || foods.length < 8) return null;
-  // Dominant code per food; rows with other codes are real copies.
-  final keep = <String>[];
-  for (final food in foods) {
-    final rows = matched.where((m) => m.name == food).toList();
-    final byCode = <String?, int>{};
-    for (final r in rows) {
-      byCode[r.code] = (byCode[r.code] ?? 0) + 1;
+    if (dbo.externalId != null || dbo.userKcal != null) continue;
+    if (dbo.duration != dbo.duration.roundToDouble() ||
+        dbo.duration < 25 ||
+        dbo.duration > 64) {
+      continue;
     }
-    final dominant = byCode.entries.reduce((a, b) => a.value >= b.value ? a : b);
-    if (dominant.value < rows.length * 0.8) return null;
-    keep.addAll(rows.where((r) => r.code == dominant.key).map((r) => r.id));
+    if (!seedTime(dbo.date)) continue;
+    final dinner = dinnerHour[dayKey(dbo.date)];
+    if (dinner == null || dbo.date.hour != (dinner - 1) % 24) continue;
+    activityIds.add(dbo.id);
   }
-  String key(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  final waterByDay = <String, List<String>>{};
+  for (final dbo in db.waterIntakeBox.values) {
+    final amount = dbo.amountMl;
+    if (amount < 200 || amount > 600 || amount % 100 != 0) continue;
+    if (!seedTime(dbo.dateTime)) continue;
+    final breakfast = breakfastHour[dayKey(dbo.dateTime)];
+    if (breakfast == null) continue;
+    if (!{0, 3, 7, 10, 13}.contains((dbo.dateTime.hour - breakfast) % 24)) {
+      continue;
+    }
+    waterByDay.putIfAbsent(dayKey(dbo.dateTime), () => []).add(dbo.id);
+  }
+  final waterIds = [
+    for (final ids in waterByDay.values)
+      if (ids.length >= 2) ...ids,
+  ];
+
   return DemoRegistry(
     profileId: profileId,
-    intakeIds: keep,
-    trackedDayKeys: {for (final m in matched) key(m.at)}.toList(),
+    intakeIds: [for (final m in kept) m.id],
+    activityIds: activityIds,
+    waterIds: waterIds,
+    trackedDayKeys: days.toList(),
   );
 }
 
@@ -401,25 +490,40 @@ Future<bool> clearDemoOnFirstRealRecord({
   required Future<bool> Function() readIsDemoData,
   required Future<void> Function(bool) writeIsDemoData,
   required Future<void> Function(DemoRegistry registry) restoreProfile,
+
+  /// The active profile still carries the demo persona
+  /// ('Alex Demo'). Legacy rows whose first real record already
+  /// cleared the flag (fix12 and earlier) are otherwise never
+  /// re-examined; the persona plus the strict group fingerprint
+  /// is the safe re-entry. A renamed profile is the user's and
+  /// is never touched.
+  bool isDemoPersona = false,
 }) async {
-  if (!await readIsDemoData()) return false;
+  final isDemo = await readIsDemoData();
+  if (!isDemo && !isDemoPersona) return false;
+  var clearedAny = false;
   final registry = await readDemoRegistry(profileId);
   if (registry != null && registry.profileId == profileId) {
     await clearRegisteredDemoRows(db, registry);
     await restoreProfile(registry);
-  } else {
-    final legacy = identifyLegacyDemoRegistry(db, profileId);
-    if (legacy != null) {
-      await clearRegisteredDemoRows(db, legacy);
-      _log.info('Cleared legacy demo rows by fingerprint for $profileId');
-    } else {
-      _log.warning(
-        'Demo flag set without a registry for $profileId; '
-        'fingerprint gate not met, clearing the flag only',
-      );
-    }
+    clearedAny = true;
   }
-  await writeIsDemoData(false);
+  // Legacy rows can coexist with a registry (seeded before it
+  // existed, then reseeded): identify whatever sample rows
+  // remain after the registered clear.
+  final legacy = identifyLegacyDemoRegistry(db, profileId);
+  if (legacy != null) {
+    await clearRegisteredDemoRows(db, legacy);
+    _log.info('Cleared legacy demo rows by fingerprint for $profileId');
+    clearedAny = true;
+  } else if (!clearedAny) {
+    _log.warning(
+      'Demo data without a registry for $profileId; '
+      'fingerprint gate not met, clearing the flag only',
+    );
+  }
+  if (!isDemo && !clearedAny) return false;
+  if (isDemo) await writeIsDemoData(false);
   DemoDataSignal.notifyCleared();
   return true;
 }

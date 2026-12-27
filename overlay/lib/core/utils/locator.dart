@@ -164,6 +164,8 @@ Future<void> _clearDemoOnFirstRealRecord() async {
     readIsDemoData: () async =>
         (await locator<GetConfigUsecase>().getConfig()).isDemoData,
     writeIsDemoData: locator<AddConfigUsecase>().setConfigIsDemoData,
+    isDemoPersona:
+        locator<GetProfilesUsecase>().getActiveProfile()?.name == 'Alex Demo',
     restoreProfile: (registry) async {
       final active = locator<GetProfilesUsecase>().getActiveProfile();
       if (active == null || active.name != 'Alex Demo') return;
