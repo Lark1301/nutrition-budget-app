@@ -738,13 +738,19 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               ),
             ),
           ),
-          if (headline.showBar)
-            NutrientGlassBar(
+          // Empty glass slot kept for unknown/no-record/no-bound
+          // rows (GY 2026-12-27): no fill, no percent; estimate
+          // striped bars unchanged when showBar.
+          NutrientGlassBar(
               nutrientId: r.nutrientId,
-              measuredFraction: bound == null
+              measuredFraction: !headline.showBar
+                  ? 0
+                  : bound == null
                   ? noBoundReferenceFraction(r.nutrientId, r.total)
                   : headline.measuredFraction,
-              estimateFraction: bound == null
+              estimateFraction: !headline.showBar
+                  ? 0
+                  : bound == null
                   ? (est == null
                         ? 0
                         : noBoundReferenceFraction(
