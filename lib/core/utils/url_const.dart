@@ -1,0 +1,55 @@
+class URLConst {
+  static const paCompendium2011URL = "https://pacompendium.com/";
+  static const privacyPolicyURLEn =
+      "https://lark1301.github.io/nutrition-budget-app/privacy.html";
+  static const privacyPolicyURLDe =
+      "https://lark1301.github.io/nutrition-budget-app/privacy.html";
+
+  /// The privacy policy to open for [languageCode], English by default.
+  ///
+  /// NutriTier publishes one bilingual (zh/en) policy document; every
+  /// locale opens it. This overrides the upstream OpenNutriTracker policy
+  /// links so the in-app policy matches the store declarations.
+  static String privacyPolicyFor(String languageCode) =>
+      languageCode == 'de' ? privacyPolicyURLDe : privacyPolicyURLEn;
+
+  /// The current privacy-policy revision, compared against
+  /// `ConfigEntity.policyNoticeRevisionSeen` to decide whether a user still
+  /// needs the one-time change notice. Bump only for a material change
+  /// (new recipient, new data category), not for wording fixes.
+  static const policyRevision = 1;
+
+  // Citations for the in-app medical/health calculations. Surfaced on the
+  // Sources & References screen (see `sources_screen.dart`) so that users
+  // can verify each number we show against its peer-reviewed source.
+  static const sourceEnergyIomDriURL =
+      "https://nap.nationalacademies.org/catalog/10490";
+  // Per-nutrient reference intakes shown on the diary's daily nutrient
+  // panel (fibre, iron, calcium, vitamins, etc.) come from this Summary
+  // Report, which covers the broader DRI tables — distinct from the
+  // energy-specific 2005 catalogue cited above.
+  static const sourceNutrientReferenceIomURL =
+      "https://www.nationalacademies.org/our-work/summary-report-of-the-dietary-reference-intakes";
+  static const sourceBmiWhoURL =
+      "https://www.who.int/data/gho/data/themes/topics/topic-details/GHO/body-mass-index";
+  static const sourceMacrosWhoTrs916URL =
+      "https://iris.who.int/handle/10665/42665";
+  static const sourceActivityCompendium2024URL =
+      "https://pubmed.ncbi.nlm.nih.gov/38242596/";
+  static const sourceInclusiveDesignLinsenmeyer2021URL =
+      "https://doi.org/10.1186/s12937-021-00662-z";
+  static const sourceTransMetabolismWiik2018URL =
+      "https://pmc.ncbi.nlm.nih.gov/articles/PMC6046513/";
+  static const sourceTransNutritionLinsenmeyer2020URL =
+      "https://link.springer.com/article/10.1186/s12937-020-00590-4";
+  static const sourceEnergyCompensationCareau2021URL =
+      "https://pubmed.ncbi.nlm.nih.gov/34453886/";
+  static const sourceBodyCompositionBorrud2010URL =
+      "https://www.cdc.gov/nchs/data/series/sr_11/sr11_250.pdf";
+
+  // Wiki page documenting every in-app calculation in full — linked from
+  // the calorie-goal transparency screen for people who want the complete
+  // derivation including sources.
+  static const wikiCalculationsURL =
+      "https://github.com/simonoppowa/OpenNutriTracker/wiki/Calculations";
+}

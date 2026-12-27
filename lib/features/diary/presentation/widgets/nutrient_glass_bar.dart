@@ -1,0 +1,287 @@
+import 'package:flutter/material.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
+
+/// Glass identity bar (GY 2026-12-25/26): 12dp high, static
+/// vertical gradient + a soft highlight over the top third of the
+/// measured segment only. The estimate segment stays matte with a
+/// sparse diagonal hatch and no highlight, so measured (glossy) vs
+/// estimate (matte) reads as a texture difference, not just hue.
+/// Status never recolours the fill, the border, or the 100% budget
+/// tick (GY 2026-12-26: the coloured number is signal enough) —
+/// this widget takes no state at all, so the frame cannot change
+/// colour. No seven-level ticks here; the graded scale lives in
+/// the 1-7 level panel.
+class NutrientGlassBar extends StatelessWidget {
+  /// Measured fraction of the bound (may exceed 1; clamped).
+  final double measuredFraction;
+
+  /// Estimate fraction appended after the measured segment.
+  final double estimateFraction;
+
+  final String nutrientId;
+  final VoidCallback? onTap;
+
+  const NutrientGlassBar({
+    super.key,
+    required this.measuredFraction,
+    this.estimateFraction = 0,
+    required this.nutrientId,
+    this.onTap,
+  });
+
+  static const double height = 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final identity = nutrientIdentityColor(nutrientId, brightness);
+    final track = theme.colorScheme.surfaceContainerHighest;
+    final estimateColor = brightness == Brightness.dark
+        ? NutrientStateColors.estimateDark
+        : NutrientStateColors.estimateLight;
+
+    final bar = LayoutBuilder(
+      builder: (context, constraints) {
+        // Border eats into the track; fractions use the inner width
+        // or a full bar overflows the Row by the border width. The
+        // border is always the neutral outline, whatever the state.
+        const borderWidth = 0.5;
+        final width = constraints.maxWidth - borderWidth * 2;
+        final measuredW = measuredFraction.clamp(0.0, 1.0) * width;
+        final combinedW =
+            (measuredFraction + estimateFraction).clamp(0.0, 1.0) * width;
+        final estimateW = (combinedW - measuredW).clamp(0.0, width);
+        return Container(
+          height: height,
+          decoration: BoxDecoration(
+            color: track,
+            borderRadius: BorderRadius.circular(height / 2),
+            border: Border.all(
+              color: theme.colorScheme.outlineVariant,
+              width: borderWidth,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(height / 2),
+            child: Stack(
+              children: [
+                Row(
+                  children: [
+                    if (measuredW > 0)
+                      Container(
+                        width: measuredW,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color.lerp(identity, Colors.white, 0.28)!,
+                              identity,
+                              Color.lerp(identity, Colors.black, 0.14)!,
+                            ],
+                            stops: const [0, 0.45, 1],
+                          ),
+                        ),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: Container(
+                            height: height / 3,
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
+                        ),
+                      ),
+                    if (estimateW > 0)
+                      SizedBox(
+                        width: estimateW,
+                        child: CustomPaint(
+                          painter: _MatteHatchPainter(estimateColor),
+                          size: Size(estimateW, height),
+                        ),
+                      ),
+                  ],
+                ),
+                // 100% budget line: a neutral tick at the right end
+                // of the track, same colour in every state.
+                Positioned(
+                  right: 1,
+                  top: 1,
+                  bottom: 1,
+                  child: Container(
+                    width: 2,
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.45,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (onTap == null) return bar;
+    return Semantics(
+      identifier: 'nutrient-bar-$nutrientId',
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(height / 2),
+        child: bar,
+      ),
+    );
+  }
+}
+
+/// Sparse matte hatch for the estimate segment: wide spacing so it
+/// reads as "different kind of number" at 12dp height, no gloss.
+class _MatteHatchPainter extends CustomPainter {
+  final Color color;
+  const _MatteHatchPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = color.withValues(alpha: 0.18),
+    );
+    final stripe = Paint()
+      ..color = color.withValues(alpha: 0.75)
+      ..strokeWidth = 1.5;
+    for (var x = -size.height; x < size.width; x += 9) {
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x + size.height, 0),
+        stripe,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MatteHatchPainter old) => old.color != color;
+}
+
+/// Amount fraction + percentage on their own line under the
+/// nutrient name (GY 2026-12-26): the fraction (e.g.
+/// `2,379 / 2,000 mg`) in muted text, the percentage bold in the
+/// state colour — the only place status colour shows. Nothing
+/// truncates: a long fraction wraps in full instead of
+/// ellipsising (the one-line layout hid bound text behind …).
+/// Right-aligned under the name (GY 2026-12-26).
+/// No per-row 含估算 label: the panel legend already explains
+/// the matte hatch means estimate.
+class NutrientAmountLine extends StatelessWidget {
+  final String amountText;
+
+  /// Optional muted qualifier before the percentage, e.g. 占上限.
+  final String? percentLabel;
+  final String? percentValue;
+  final NutrientAlarmState state;
+
+  const NutrientAmountLine({
+    super.key,
+    required this.amountText,
+    this.percentLabel,
+    this.percentValue,
+    required this.state,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final percentColor =
+        nutrientStateNumberColor(state, theme.brightness) ??
+        theme.colorScheme.onSurface;
+    // Right-edge estimate-label clipping (BUILD-12 batch C): the
+    // old Wrap sized itself to its children, so a long
+    // measured+estimate amount at large text scales could push
+    // the percentage flush against (or past) the card edge,
+    // where the card's rounded clip ate its right glyphs. Now
+    // the percentage is a fixed trailing child that can never be
+    // pushed out, the amount is Flexible and wraps inside the
+    // remaining width (never ellipsised), and the whole line
+    // keeps an 8dp right inset inside the card padding.
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Text(
+              amountText,
+              textAlign: TextAlign.right,
+              softWrap: true,
+              overflow: TextOverflow.visible,
+              style: TextStyle(color: muted),
+            ),
+          ),
+          if (percentValue != null) ...[
+            const SizedBox(width: 8),
+            Text.rich(
+              TextSpan(
+                children: [
+                  if (percentLabel != null)
+                    TextSpan(
+                      text: percentLabel,
+                      style: TextStyle(color: muted),
+                    ),
+                  TextSpan(
+                    text: percentValue,
+                    style: TextStyle(
+                      color: percentColor,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.right,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Dashed vertical guide for parent/child nutrient rows.
+class DashedGuide extends StatelessWidget {
+  final double height;
+  const DashedGuide({super.key, this.height = 18});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(1, height),
+      painter: _DashedLinePainter(
+        Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+      ),
+    );
+  }
+}
+
+class _DashedLinePainter extends CustomPainter {
+  final Color color;
+  const _DashedLinePainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    for (var y = 0.0; y < size.height; y += 6) {
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(0, (y + 3).clamp(0, size.height)),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedLinePainter old) => old.color != color;
+}
