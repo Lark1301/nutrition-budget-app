@@ -10,6 +10,7 @@ import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/domain/entity/water_intake_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_tracked_day_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/add_user_activity_usercase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_water_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/delete_water_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_water_intake_usecase.dart';
@@ -475,6 +476,37 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     add(
       const LoadItemsEvent(),
     ); // #208: Reload home page to remove activity indicator
+  }
+
+  /// Undo half of [deleteUserActivityItem] (BUILD-14 P1-B),
+  /// mirroring its goal debit. Not a real record for demo-flag
+  /// purposes.
+  Future<void> restoreUserActivityItem(
+    UserActivityEntity activityEntity,
+  ) async {
+    final dateTime = await withTrackedDayLockOnProfile(() async {
+      final dateTime = await _currentLogicalDay();
+      await locator<AddUserActivityUsecase>().addUserActivity(
+        activityEntity,
+        countsAsRealRecord: false,
+      );
+      await _addTrackedDayUseCase.increaseDayCalorieGoal(
+        dateTime,
+        activityEntity.burnedKcal,
+      );
+      await _addTrackedDayUseCase.increaseDayMacroGoals(
+        dateTime,
+        carbsAmount: MacroCalc.getTotalCarbsGoal(activityEntity.burnedKcal),
+        fatAmount: MacroCalc.getTotalFatsGoal(activityEntity.burnedKcal),
+        proteinAmount: MacroCalc.getTotalProteinsGoal(
+          activityEntity.burnedKcal,
+        ),
+      );
+      return dateTime;
+    });
+    if (dateTime == null) return;
+    _updateDiaryPage(dateTime);
+    add(const LoadItemsEvent());
   }
 
   Future<void> updateUserActivityItem(

@@ -3,10 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:logging/logging.dart';
-import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
-import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
-import 'package:opennutritracker/features/add_meal/util/ul_warning.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
 import 'package:opennutritracker/core/presentation/widgets/meal_value_unit_text.dart';
 import 'package:opennutritracker/core/presentation/widgets/image_full_screen.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -61,10 +59,6 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
   late bool _usesImperialUnits;
   LogTray? _logTray;
   bool _showMicronutrients = false;
-  // Today's intakes for the add-time UL warning (BUILD-13),
-  // loaded once per day; null = not loaded yet (no warning).
-  List<IntakeEntity>? _todayIntakes;
-  DateTime? _todayIntakesDay;
   // #1126: preloaded from `ConfigEntity.defaultToRawFoodUnits`. False keeps
   // the pre-existing "serving wins whenever one exists" default; true
   // steers `_applyInitialSelection` to grams/oz (or ml/fl oz) instead.
@@ -168,44 +162,10 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     }
 
     _mealDetailBloc.add(LoadDailyTotalsEvent(_day));
-    _loadTodayIntakesForUlWarning();
 
     _applyInitialSelection();
 
     super.didChangeDependencies();
-  }
-
-  Future<void> _loadTodayIntakesForUlWarning() async {
-    if (_todayIntakesDay == _day && _todayIntakes != null) return;
-    _todayIntakesDay = _day;
-    try {
-      final config = await locator<GetConfigUsecase>().getConfig();
-      final getIntake = locator<GetIntakeUsecase>();
-      Future<List<IntakeEntity>> byDay(
-        Future<List<IntakeEntity>> Function(
-          DateTime, {
-          int dayStartOffsetHours,
-          int dayStartOffsetMinutes,
-        })
-        fetch,
-      ) => fetch(
-        _day,
-        dayStartOffsetHours: config.dayStartOffsetHours,
-        dayStartOffsetMinutes: config.dayStartOffsetMinutes,
-      );
-      final intakes = <IntakeEntity>[
-        ...await byDay(getIntake.getBreakfastIntakeByDay),
-        ...await byDay(getIntake.getLunchIntakeByDay),
-        ...await byDay(getIntake.getDinnerIntakeByDay),
-        ...await byDay(getIntake.getSnackIntakeByDay),
-        ...await byDay(getIntake.getSupplementIntakeByDay),
-      ];
-      if (!mounted) return;
-      setState(() => _todayIntakes = intakes);
-    } catch (_) {
-      // Warning is advisory; a load failure shows nothing rather
-      // than blocking the add flow.
-    }
   }
 
   /// Pick the default unit and quantity from the meal's shape. Serving-based
@@ -444,32 +404,31 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                   ),
                 ),
               ),
-            // Add-time UL warning (BUILD-13): red reminder only,
-            // never blocks adding. Measured judgement; estimated
-            // candidate content labelled 估算含.
-            if (_todayIntakes != null)
-              for (final warning in ulWarningsForCandidate(
-                todayIntakes: _todayIntakes!,
-                candidate: meal,
-                candidateGrams: double.tryParse(totalQuantity) ?? 0,
-                candidateIsSupplement:
-                    intakeTypeEntity == IntakeTypeEntity.supplement,
+            // Add-time UL warning (BUILD-13/14): red reminder
+            // only, never blocks adding. Shared UlWarningLines
+            // loads the target day, counts declared estimates
+            // and queued tray items, and words the day as
+            // 今日/该日 by the selected target day.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: UlWarningLines(
                 day: _day,
-              ))
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text(
-                    warning.text(
-                      Localizations.localeOf(context),
-                      isSupplement:
-                          intakeTypeEntity == IntakeTypeEntity.supplement,
-                    ),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                      fontWeight: FontWeight.w700,
-                    ),
+                candidates: [
+                  (
+                    meal: meal,
+                    grams: double.tryParse(totalQuantity) ?? 0,
+                    isSupplement:
+                        intakeTypeEntity == IntakeTypeEntity.supplement,
                   ),
+                ],
+                queuedIntakes: ulQueuedIntakesFromTray(
+                  _logTray,
+                  type: intakeTypeEntity,
+                  day: _day,
                 ),
+                isSupplement: intakeTypeEntity == IntakeTypeEntity.supplement,
+              ),
+            ),
             Center(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(80),

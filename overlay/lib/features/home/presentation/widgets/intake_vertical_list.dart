@@ -23,6 +23,7 @@ import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/core/utils/vertical_list_popup_menu_selections.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
+import 'package:opennutritracker/features/budget_levels/budget_day_sync.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_sort_type.dart';
@@ -45,6 +46,16 @@ class IntakeVerticalList extends StatefulWidget {
   final bool showMealMacros;
   final Function(IntakeEntity intake, TrackedDayEntity? trackedDayEntity)
   onDeleteIntakeCallback;
+
+  /// Whole-section delete as ONE action (BUILD-14 P1-B): when
+  /// provided, "delete all" hands the whole list over at once
+  /// so the caller shows a single undo bar restoring every
+  /// entry, instead of per-entry bars replacing each other.
+  final Function(
+    List<IntakeEntity> intakes,
+    TrackedDayEntity? trackedDayEntity,
+  )?
+  onDeleteAllIntakesCallback;
   final Function(BuildContext, IntakeEntity)? onItemLongPressedCallback;
   final Function(bool)? onItemDragCallback;
 
@@ -95,6 +106,7 @@ class IntakeVerticalList extends StatefulWidget {
     required this.usesImperialUnits,
     this.showMealMacros = true,
     required this.onDeleteIntakeCallback,
+    this.onDeleteAllIntakesCallback,
     this.onItemLongPressedCallback,
     this.onItemDragCallback,
     this.onEntryPointerDown,
@@ -369,8 +381,14 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                                             const DeleteAllDialog(),
                                       );
                                   if (shouldDeleteIntakes != null) {
-                                    for (IntakeEntity intake in intakes) {
-                                      onDeleteIntake(intake, trackedDay);
+                                    final onDeleteAll =
+                                        widget.onDeleteAllIntakesCallback;
+                                    if (onDeleteAll != null) {
+                                      onDeleteAll(List.of(intakes), trackedDay);
+                                    } else {
+                                      for (IntakeEntity intake in intakes) {
+                                        onDeleteIntake(intake, trackedDay);
+                                      }
                                     }
                                     break;
                                   }
@@ -389,7 +407,11 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                                       arguments: ImportMealScannerArguments(
                                         widget.addMealType.getIntakeType(),
                                         widget.addMealType,
-                                        widget.day,
+                                        // Noon (BUILD-14): midnight of
+                                        // the selected day rolls into
+                                        // the previous logical day
+                                        // under a day-start offset.
+                                        noonOfDay(widget.day),
                                       ),
                                     );
                                   }
@@ -406,7 +428,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                                       context,
                                       widget.addMealType.getIntakeType(),
                                       widget.addMealType,
-                                      widget.day,
+                                      noonOfDay(widget.day),
                                     ).importPayload(payload);
                                     if (imported && context.mounted) {
                                       ScaffoldMessenger.of(
@@ -689,7 +711,11 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     Navigator.pushNamed(
       context,
       NavigationOptions.addMealRoute,
-      arguments: AddMealScreenArguments(widget.addMealType, widget.day),
+      // Noon of the selected day (BUILD-14), see noonOfDay.
+      arguments: AddMealScreenArguments(
+        widget.addMealType,
+        noonOfDay(widget.day),
+      ),
     );
   }
 

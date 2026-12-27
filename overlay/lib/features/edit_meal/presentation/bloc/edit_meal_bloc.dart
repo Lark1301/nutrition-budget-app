@@ -307,6 +307,24 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
             : null;
       }
     }
+    // Folate parent field shows the DFE TOTAL (food part +
+    // 1.7 x synthetic); storage keeps the food part and the
+    // adapter re-adds the synthetic part (BUILD-14). Deduct a
+    // typed total back to the food part, mirroring
+    // readNutrientControllers, or editing a supplement judged
+    // its synthetic folate twice. Untouched fields keep the
+    // stored food part as-is.
+    final parentFolateTyped =
+        nutrientTexts?['folateDFE']?.toDoubleOrNull() != null;
+    if (parentFolateTyped && catalogValues['folateDFE'] != null) {
+      final synthetic = catalogValues['folicAcidSynthetic'] ?? 0;
+      if (synthetic > 0) {
+        catalogValues['folateDFE'] = folateFoodPartFromDfeTotal(
+          catalogValues['folateDFE']!,
+          synthetic,
+        );
+      }
+    }
     // Sodium is canonical; a freshly typed sodium invalidates the
     // inherited salt display value (recomputed in the mapping).
     if (sodiumText?.toDoubleOrNull() != null &&

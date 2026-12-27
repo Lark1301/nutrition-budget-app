@@ -38,6 +38,8 @@ import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.d
 import 'package:opennutritracker/features/settings/domain/custom_food_text_import.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/export_import_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/full_backup_dialog.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/features/settings/presentation/widgets/competitor_csv_import_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/import_custom_food_data_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/food_sources_screen.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/health_sync_screen.dart';
@@ -224,6 +226,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final isEs = localeCode == 'es';
           String tr(String zh, String es, String en) =>
               isZh ? zh : (isEs ? es : en);
+          final isHant = isTraditionalChinese(Localizations.localeOf(context));
+          String tr4(String zh, String hant, String es, String en) =>
+              isHant ? hant : tr(zh, es, en);
           final error = Theme.of(context).colorScheme.error;
           // Built once, then wrapped in one of two shapes — because the
           // embedded form is not a scrollable and should not pretend to be.
@@ -619,6 +624,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: '记录+自定义食物+设置，一个文件；可下载/分享/复制，导入前先确认',
                   showChevron: true,
                   onTap: () => FullBackupDialog.show(context),
+                ),
+                SettingsTile(
+                  identifier: 'settings-competitor-import',
+                  palette: palette,
+                  icon: Icons.move_to_inbox_rounded,
+                  title: tr4(
+                    '导入 Cronometer / MyFitnessPal 数据',
+                    '匯入 Cronometer / MyFitnessPal 資料',
+                    'Importar datos de Cronometer / MyFitnessPal',
+                    'Import Cronometer / MyFitnessPal data',
+                  ),
+                  subtitle: tr4(
+                    'servings.csv / Nutrition Summary CSV，预览确认后合并导入记录',
+                    'servings.csv / Nutrition Summary CSV，預覽確認後合併匯入記錄',
+                    'servings.csv / CSV Nutrition Summary, con vista previa antes de fusionar',
+                    'servings.csv / Nutrition Summary CSV, previewed before merging',
+                  ),
+                  showChevron: true,
+                  onTap: () => CompetitorCsvImportDialog.show(context),
                 ),
                 SettingsTile(
                   palette: palette,

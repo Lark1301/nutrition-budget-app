@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/entity/user_bmi_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 
 /// 「我的」页配色定版 (GY 2026-12-26 23:42, build12):
@@ -135,8 +136,13 @@ class ProfileRowTint {
   const ProfileRowTint(this.icon, this.background);
 }
 
-/// The five tinted rows of the finalised table; every other row uses
-/// [neutral] slate so colour stays reserved as the table intends.
+/// Row icon tints. The first five are the finalised build12 table;
+/// the lower-half rows (weight history … recipes, plus the calorie
+/// taper switch) were added in BUILD-14 P1-A so the whole page reads
+/// consistently. Hues are kept apart from the upper five and from
+/// the BMI warning orange/red: teal / indigo / cyan / plum / olive /
+/// lavender / cocoa / wine. Every icon/background pair clears 3:1
+/// contrast in both themes (asserted in profile_row_tints_test).
 abstract final class ProfileRowTints {
   static ProfileRowTint activity(bool dark) => dark
       ? const ProfileRowTint(Color(0xFF8FCBA2), Color(0xFF1D2F25))
@@ -154,7 +160,64 @@ abstract final class ProfileRowTints {
       ? const ProfileRowTint(Color(0xFFD9BD6A), Color(0xFF302A18))
       : const ProfileRowTint(Color(0xFF6F5200), Color(0xFFF6F0DC));
 
+  // ---- Lower half (BUILD-14 P1-A) ----
+
+  /// 体重历史 — teal (activity is green, weight is blue).
+  static ProfileRowTint weightHistory(bool dark) => dark
+      ? const ProfileRowTint(Color(0xFFA8E6E1), Color(0xFF1B3735))
+      : const ProfileRowTint(Color(0xFF1B7E76), Color(0xFFE5F5F4));
+
+  /// 断食 — indigo (goal is violet, weight is blue).
+  static ProfileRowTint fasting(bool dark) => dark
+      ? const ProfileRowTint(Color(0xFFADA8E6), Color(0xFF1D1B37))
+      : const ProfileRowTint(Color(0xFF4636B8), Color(0xFFE7E5F6));
+
+  /// 饮水 — cyan (brighter and greener than the weight row's blue).
+  static ProfileRowTint water(bool dark) => dark
+      ? const ProfileRowTint(Color(0xFFA8D9E6), Color(0xFF1B3137))
+      : const ProfileRowTint(Color(0xFF0A7C86), Color(0xFFE4F2F7));
+
+  /// 身高 — plum.
+  static ProfileRowTint height(bool dark) => dark
+      ? const ProfileRowTint(Color(0xFFE6A8D1), Color(0xFF371B2E))
+      : const ProfileRowTint(Color(0xFF7E1B5D), Color(0xFFF5E5F0));
+
+  /// 年龄 — olive (target weight is gold, activity is green).
+  static ProfileRowTint age(bool dark) => dark
+      ? const ProfileRowTint(Color(0xFFCCE6A8), Color(0xFF2B371B))
+      : const ProfileRowTint(Color(0xFF4F7517), Color(0xFFEEF5E5));
+
+  /// 性别 — lavender chip; the icon itself keeps the gender colour
+  /// (see [genderIconColor]), so this pair's icon colour is only a
+  /// fallback for a plain icon.
+  static ProfileRowTint gender(bool dark) => dark
+      ? const ProfileRowTint(Color(0xFFC39BD3), Color(0xFF262033))
+      : const ProfileRowTint(Color(0xFF8E44AD), Color(0xFFF1EAF7));
+
+  /// 食谱 — cocoa (warm brown, kept clear of the warning orange/red).
+  static ProfileRowTint recipes(bool dark) => dark
+      ? const ProfileRowTint(Color(0xFFE6C2A8), Color(0xFF37261B))
+      : const ProfileRowTint(Color(0xFF7E441B), Color(0xFFF5ECE5));
+
+  /// 热量递减开关 — muted wine.
+  static ProfileRowTint calorieTaper(bool dark) => dark
+      ? const ProfileRowTint(Color(0xFFE6A8AD), Color(0xFF371B1D))
+      : const ProfileRowTint(Color(0xFF8C2B3A), Color(0xFFF7E8EA));
+
   /// Slate neutral for rows the table does not tint (same pair as the
   /// weekly-rate row, which is itself the slate row).
   static ProfileRowTint neutral(bool dark) => weeklyRate(dark);
+}
+
+/// Gender icon colour on the [ProfileRowTints.gender] chip. Dark mode
+/// keeps the original pastel gender colours (they clear 3:1 on the
+/// deep lavender chip); on the pale light chip the pastels would sit
+/// at ~1.5:1, so light mode uses a deeper shade of the same hue.
+Color genderIconColor(UserGenderEntity gender, bool dark) {
+  if (dark) return gender.getColor();
+  return switch (gender) {
+    UserGenderEntity.male => const Color(0xFF14749E),
+    UserGenderEntity.female => const Color(0xFFC2436B),
+    UserGenderEntity.nonBinary => const Color(0xFF8E44AD),
+  };
 }

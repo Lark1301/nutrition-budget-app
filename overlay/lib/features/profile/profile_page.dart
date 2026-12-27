@@ -232,6 +232,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   identifier: 'profile-calorie-taper',
                   palette: palette,
                   icon: Icons.trending_down_rounded,
+                  tint: ProfileRowTints.calorieTaper(isDark),
                   title: S.of(context).settingsCaloriesTaperLabel,
                   subtitle: S.of(context).settingsCaloriesTaperDescription,
                   value: user.caloriesTaperEnabled,
@@ -241,6 +242,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 identifier: 'profile-weight-history',
                 palette: palette,
                 icon: Icons.show_chart_rounded,
+                tint: ProfileRowTints.weightHistory(isDark),
                 title: S.of(context).profileWeightHistoryTitle,
                 showChevron: true,
                 onTap: () => Navigator.of(
@@ -251,6 +253,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 identifier: 'profile-fasting-entry',
                 palette: palette,
                 icon: Icons.timer_rounded,
+                tint: ProfileRowTints.fasting(isDark),
                 title: S.of(context).profileFastingEntry,
                 showChevron: true,
                 onTap: () => Navigator.of(
@@ -272,6 +275,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 identifier: 'profile-water-goal',
                 palette: palette,
                 icon: Icons.water_drop_rounded,
+                tint: ProfileRowTints.water(isDark),
                 title: S.of(context).settingsWaterGoalLabel,
                 subtitle: usesImperialFoodUnits
                     ? '${UnitCalc.mlToFlOz(effectiveWaterGoalMl.toDouble()).round()} ${S.of(context).flOzUnit}'
@@ -291,6 +295,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 identifier: 'profile-height',
                 palette: palette,
                 icon: Icons.height_rounded,
+                tint: ProfileRowTints.height(isDark),
                 title: S.of(context).heightLabel,
                 subtitle: formatHeight(
                   user.heightCM,
@@ -307,6 +312,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 identifier: 'profile-age',
                 palette: palette,
                 icon: Icons.cake_rounded,
+                tint: ProfileRowTints.age(isDark),
                 title: S.of(context).ageLabel,
                 subtitle: S.of(context).yearsLabel(user.age),
                 onTap: () {
@@ -316,7 +322,13 @@ class _ProfilePageState extends State<ProfilePage> {
               _ProfileTile(
                 identifier: 'profile-gender',
                 palette: palette,
-                iconWidget: user.gender.getIcon(),
+                // Gender-coloured icon on the lavender chip; light
+                // mode deepens the pastel so it clears 3:1.
+                iconWidget: user.gender.getIcon(
+                  size: 22,
+                  color: genderIconColor(user.gender, isDark),
+                ),
+                tint: ProfileRowTints.gender(isDark),
                 title: S.of(context).genderLabel,
                 subtitle: user.gender.getName(context),
                 onTap: () {
@@ -348,6 +360,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 identifier: 'profile-recipes',
                 palette: palette,
                 icon: Icons.menu_book_rounded,
+                tint: ProfileRowTints.recipes(isDark),
                 title: S.of(context).recipesLabel,
                 showChevron: true,
                 onTap: () => Navigator.of(
@@ -759,6 +772,7 @@ class _ProfileSwitchTile extends StatelessWidget {
   final String identifier;
   final AppPalette palette;
   final IconData icon;
+  final ProfileRowTint? tint;
   final String title;
   final String subtitle;
   final bool value;
@@ -768,6 +782,7 @@ class _ProfileSwitchTile extends StatelessWidget {
     required this.identifier,
     required this.palette,
     required this.icon,
+    this.tint,
     required this.title,
     required this.subtitle,
     required this.value,
@@ -780,7 +795,7 @@ class _ProfileSwitchTile extends StatelessWidget {
     return Semantics(
       identifier: identifier,
       child: SwitchListTile(
-        secondary: _IconChip(palette: palette, icon: icon),
+        secondary: _IconChip(palette: palette, icon: icon, tint: tint),
         title: Text(
           title,
           style: text.titleMedium?.copyWith(

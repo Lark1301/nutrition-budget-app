@@ -168,8 +168,9 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
     String amountText,
     IntakeTypeEntity type,
     MealEntity meal,
-    DateTime day,
-  ) async {
+    DateTime day, {
+    bool countsAsRealRecord = true,
+  }) async {
     final quantity = double.parse(amountText.replaceAll(',', '.'));
 
     final intakeEntity = IntakeEntity(
@@ -196,7 +197,10 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
     // caller's retry starts from where the first attempt did instead of
     // logging the food a second time.
     await withTrackedDayLockOnProfile(() async {
-      await _addIntakeUseCase.addIntake(intakeEntity);
+      await _addIntakeUseCase.addIntake(
+        intakeEntity,
+        countsAsRealRecord: countsAsRealRecord,
+      );
       TrackedDayEntity? before;
       try {
         await _updateTrackedDay(

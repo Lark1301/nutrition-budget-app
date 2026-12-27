@@ -32,12 +32,15 @@ class MealDetailNutrimentsTable extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     final textStyleNormal =
-        Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.textStrong) ??
-            const TextStyle();
-    final textStyleBold = Theme.of(context)
-            .textTheme
-            .bodyMedium
-            ?.copyWith(fontWeight: FontWeight.w700, color: palette.textMuted) ??
+        Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: palette.textStrong) ??
+        const TextStyle();
+    final textStyleBold =
+        Theme.of(context).textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: palette.textMuted,
+        ) ??
         const TextStyle();
 
     final headerText = usesImperialUnits && servingQuantity != null
@@ -52,7 +55,9 @@ class MealDetailNutrimentsTable extends StatelessWidget {
       children: [
         Text(
           S.of(context).nutritionInfoLabel,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: Dimens.spacing16),
         AppCard(
@@ -64,62 +69,89 @@ class MealDetailNutrimentsTable extends StatelessWidget {
           child: Table(
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
             border: TableBorder(
-              horizontalInside: BorderSide(color: palette.border, width: Dimens.hairline),
+              horizontalInside: BorderSide(
+                color: palette.border,
+                width: Dimens.hairline,
+              ),
             ),
             children: <TableRow>[
-            _getNutrimentsTableRow("", headerText, textStyleBold),
-            _getNutrimentsTableRow(
-              S.of(context).energyLabel,
-              n.energyKcal100 == null
-                  ? missingNutrientPlaceholder
-                  : EnergyDisplay.formatBothKcalKj(
-                      _adjustValueForServing(n.energyKcal100!.toDouble())),
-              textStyleNormal,
-            ),
-            _getNutrimentsTableRow(
-              S.of(context).fatLabel,
-              _formatValue(n.fat100, 'g'),
-              textStyleNormal,
-            ),
-            _getNutrimentsTableRow(
-              '   ${S.of(context).saturatedFatLabel}',
-              _formatValue(n.saturatedFat100, 'g'),
-              textStyleNormal,
-            ),
-            _getNutrimentsTableRow(
-              S.of(context).carbohydrateLabel,
-              _formatValue(n.carbohydrates100, 'g'),
-              textStyleNormal,
-            ),
-            _getNutrimentsTableRow(
-              '    ${S.of(context).sugarLabel}',
-              _formatValue(n.sugars100, 'g'),
-              textStyleNormal,
-            ),
-            // Added sugars (BUILD-13): extra slot, shown as its own
-            // row under total sugars; absent stays — (never total
-            // sugars dressed as added).
-            _getNutrimentsTableRow(
-              '      ${_addedSugarsLabel(context)}',
-              _formatValue(n.extraNutrients100?['addedSugars'], 'g'),
-              textStyleNormal,
-            ),
-            if (n.extraNutrients100?['alcohol'] != null)
+              _getNutrimentsTableRow("", headerText, textStyleBold),
               _getNutrimentsTableRow(
-                _alcoholLabel(context),
-                _formatValue(n.extraNutrients100!['alcohol'], 'g'),
+                S.of(context).energyLabel,
+                n.energyKcal100 == null
+                    ? missingNutrientPlaceholder
+                    : EnergyDisplay.formatBothKcalKj(
+                            _adjustValueForServing(n.energyKcal100!.toDouble()),
+                          ) +
+                          (n.isEstimated('energy')
+                              ? ' (${_estimateLabel(context)})'
+                              : ''),
                 textStyleNormal,
               ),
-            _getNutrimentsTableRow(
-              S.of(context).fiberLabel,
-              _formatValue(n.fiber100, 'g'),
-              textStyleNormal,
-            ),
-            _getNutrimentsTableRow(
-              S.of(context).proteinLabel,
-              _formatValue(n.proteins100, 'g'),
-              textStyleNormal,
-            ),
+              _getNutrimentsTableRow(
+                S.of(context).fatLabel,
+                _formatEstimated(context, 'fat', n.fat100, 'g'),
+                textStyleNormal,
+              ),
+              _getNutrimentsTableRow(
+                '   ${S.of(context).saturatedFatLabel}',
+                _formatEstimated(
+                  context,
+                  'saturatedFat',
+                  n.saturatedFat100,
+                  'g',
+                ),
+                textStyleNormal,
+              ),
+              _getNutrimentsTableRow(
+                S.of(context).carbohydrateLabel,
+                _formatEstimated(
+                  context,
+                  'carbohydrates',
+                  n.carbohydrates100,
+                  'g',
+                ),
+                textStyleNormal,
+              ),
+              _getNutrimentsTableRow(
+                '    ${S.of(context).sugarLabel}',
+                _formatEstimated(context, 'sugars', n.sugars100, 'g'),
+                textStyleNormal,
+              ),
+              // Added sugars (BUILD-13): extra slot, shown as its own
+              // row under total sugars; absent stays — (never total
+              // sugars dressed as added).
+              _getNutrimentsTableRow(
+                '      ${_addedSugarsLabel(context)}',
+                _formatEstimated(
+                  context,
+                  'addedSugars',
+                  n.extraNutrients100?['addedSugars'],
+                  'g',
+                ),
+                textStyleNormal,
+              ),
+              if (n.extraNutrients100?['alcohol'] != null)
+                _getNutrimentsTableRow(
+                  _alcoholLabel(context),
+                  _formatEstimated(
+                    context,
+                    'alcohol',
+                    n.extraNutrients100!['alcohol'],
+                    'g',
+                  ),
+                  textStyleNormal,
+                ),
+              _getNutrimentsTableRow(
+                S.of(context).fiberLabel,
+                _formatEstimated(context, 'fibre', n.fiber100, 'g'),
+                textStyleNormal,
+              ),
+              _getNutrimentsTableRow(
+                S.of(context).proteinLabel,
+                _formatEstimated(context, 'protein', n.proteins100, 'g'),
+                textStyleNormal,
+              ),
             ],
           ),
         ),
@@ -133,10 +165,9 @@ class MealDetailNutrimentsTable extends StatelessWidget {
               tilePadding: EdgeInsets.zero,
               title: Text(
                 S.of(context).micronutrientsLabel,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
               initiallyExpanded: hasMicroData,
               children: [
@@ -149,115 +180,151 @@ class MealDetailNutrimentsTable extends StatelessWidget {
                   child: Table(
                     defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                     border: TableBorder(
-                      horizontalInside:
-                          BorderSide(color: palette.border, width: Dimens.hairline),
+                      horizontalInside: BorderSide(
+                        color: palette.border,
+                        width: Dimens.hairline,
+                      ),
                     ),
                     children: [
-                    // Extended lipid profile
-                    _microRow(
-                      '   ${S.of(context).monounsaturatedFatLabel}',
-                      n.monounsaturatedFat100,
-                      'g',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      '   ${S.of(context).polyunsaturatedFatLabel}',
-                      n.polyunsaturatedFat100,
-                      'g',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      '   ${S.of(context).transFatLabel}',
-                      n.transFat100,
-                      'g',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).cholesterolLabel,
-                      n.cholesterol100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    // Minerals
-                    _microRow(
-                      S.of(context).sodiumLabel,
-                      n.sodium100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).potassiumLabel,
-                      n.potassium100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).magnesiumLabel,
-                      n.magnesium100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).calciumLabel,
-                      n.calcium100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).ironLabel,
-                      n.iron100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).zincLabel,
-                      n.zinc100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).phosphorusLabel,
-                      n.phosphorus100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    // Vitamins
-                    _microRow(
-                      S.of(context).vitaminALabel,
-                      n.vitaminA100,
-                      'µg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).vitaminCLabel,
-                      n.vitaminC100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).vitaminDLabel,
-                      n.vitaminD100,
-                      'µg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).vitaminB6Label,
-                      n.vitaminB6100,
-                      'mg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).vitaminB12Label,
-                      n.vitaminB12100,
-                      'µg',
-                      textStyleNormal,
-                    ),
-                    _microRow(
-                      S.of(context).niacinLabel,
-                      n.niacin100,
-                      'mg',
-                      textStyleNormal,
-                    ),
+                      // Extended lipid profile
+                      _microRow(
+                        context,
+                        'monounsaturatedFat',
+                        '   ${S.of(context).monounsaturatedFatLabel}',
+                        n.monounsaturatedFat100,
+                        'g',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'polyunsaturatedFat',
+                        '   ${S.of(context).polyunsaturatedFatLabel}',
+                        n.polyunsaturatedFat100,
+                        'g',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'transFat',
+                        '   ${S.of(context).transFatLabel}',
+                        n.transFat100,
+                        'g',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'cholesterol',
+                        S.of(context).cholesterolLabel,
+                        n.cholesterol100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      // Minerals
+                      _microRow(
+                        context,
+                        'sodium',
+                        S.of(context).sodiumLabel,
+                        n.sodium100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'potassium',
+                        S.of(context).potassiumLabel,
+                        n.potassium100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'magnesium',
+                        S.of(context).magnesiumLabel,
+                        n.magnesium100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'calcium',
+                        S.of(context).calciumLabel,
+                        n.calcium100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'iron',
+                        S.of(context).ironLabel,
+                        n.iron100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'zinc',
+                        S.of(context).zincLabel,
+                        n.zinc100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'phosphorus',
+                        S.of(context).phosphorusLabel,
+                        n.phosphorus100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      // Vitamins
+                      _microRow(
+                        context,
+                        'vitaminAPreformed',
+                        S.of(context).vitaminALabel,
+                        n.vitaminA100,
+                        'µg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'vitaminC',
+                        S.of(context).vitaminCLabel,
+                        n.vitaminC100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'vitaminD',
+                        S.of(context).vitaminDLabel,
+                        n.vitaminD100,
+                        'µg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'vitaminB6',
+                        S.of(context).vitaminB6Label,
+                        n.vitaminB6100,
+                        'mg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'vitaminB12',
+                        S.of(context).vitaminB12Label,
+                        n.vitaminB12100,
+                        'µg',
+                        textStyleNormal,
+                      ),
+                      _microRow(
+                        context,
+                        'niacinNE',
+                        S.of(context).niacinLabel,
+                        n.niacin100,
+                        'mg',
+                        textStyleNormal,
+                      ),
                     ],
                   ),
                 ),
@@ -283,7 +350,31 @@ class MealDetailNutrimentsTable extends StatelessWidget {
     return '${adjusted.roundToPrecision(2)}$unit';
   }
 
+  /// Value with the estimate marker when this nutrient's stored
+  /// value is a declared estimate (BUILD-14 P1-B: saturated fat
+  /// and every other estimated row must say so in the detail
+  /// table, not read as a label measurement).
+  String _formatEstimated(
+    BuildContext context,
+    String nutrientId,
+    double? valuePer100,
+    String unit,
+  ) {
+    final base = _formatValue(valuePer100, unit);
+    if (valuePer100 == null ||
+        !(product.nutriments.isEstimated(nutrientId) ||
+            (nutrientId == 'vitaminAPreformed' &&
+                product.nutriments.isEstimated('vitaminA')) ||
+            (nutrientId == 'niacinNE' &&
+                product.nutriments.isEstimated('niacin')))) {
+      return base;
+    }
+    return '$base (${_estimateLabel(context)})';
+  }
+
   TableRow _microRow(
+    BuildContext context,
+    String nutrientId,
     String label,
     double? valuePer100,
     String unit,
@@ -291,7 +382,7 @@ class MealDetailNutrimentsTable extends StatelessWidget {
   ) {
     return _getNutrimentsTableRow(
       label,
-      _formatValue(valuePer100, unit),
+      _formatEstimated(context, nutrientId, valuePer100, unit),
       textStyle,
     );
   }
@@ -320,7 +411,6 @@ class MealDetailNutrimentsTable extends StatelessWidget {
   }
 }
 
-
 String _addedSugarsLabel(BuildContext context) =>
     switch (Localizations.localeOf(context).languageCode) {
       'zh' => '添加糖',
@@ -333,4 +423,11 @@ String _alcoholLabel(BuildContext context) =>
       'zh' => '酒精',
       'es' => 'Alcohol',
       _ => 'Alcohol',
+    };
+
+String _estimateLabel(BuildContext context) =>
+    switch (Localizations.localeOf(context).languageCode) {
+      'zh' => '估算',
+      'es' => 'estimado',
+      _ => 'estimate',
     };
