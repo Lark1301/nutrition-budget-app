@@ -167,23 +167,14 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   );
   if (sodiumMg != null && sodiumMg.isFinite) amounts['sodium'] = sodiumMg;
 
-  // Source marking (GY scheme 2026-12-20): text entry marks source
-  // in the name — 【补剂】/【强化】 prefix or supplement keywords.
-  // Default food. Barcode/search category preselection is next stage.
-  final label = mealLabel;
-  // Entries logged in the diary's supplement section count 100%
-  // supplement-side by type, so the visible name stays clean (no
-  // 【补剂】 marker needed); name markers remain for meal-type entries.
-  final source =
-      intake.type.name == 'supplement' ||
-          label.contains('【补剂】') ||
-          label.contains('补充剂') ||
-          label.toLowerCase().contains('supplement')
-      ? IntakeSource.supplement
-      : label.contains('【强化】')
-      ? IntakeSource.fortifiedFood
-      : IntakeSource.food;
-  return IntakeRecord(date: intake.dateTime, amounts: amounts, source: source);
+  // Source marking: single rule in [intakeSourceOf] so measured
+  // records, measured/estimate details and the niacin assessment
+  // can never disagree on fortified vs supplement vs food.
+  return IntakeRecord(
+    date: intake.dateTime,
+    amounts: amounts,
+    source: intakeSourceOf(intake),
+  );
 }
 
 List<IntakeRecord> budgetRecordsFromIntakes(List<IntakeEntity> intakes) => [
@@ -467,16 +458,25 @@ class BudgetEstimate {
   const BudgetEstimate(this.total, this.records, [this.details = const []]);
 }
 
-/// Which source an intake counts as (same rule as
-/// [budgetRecordFromIntake]).
+/// Which source an intake counts as. GY scheme 2026-12-20: text
+/// entry marks source in the name — 【补剂】/补充剂/supplement for
+/// supplements, 【强化】 for fortified foods; default food.
+/// Entries logged in the diary's supplement section count 100%
+/// supplement-side by type, so the visible name stays clean.
+/// BUILD-15: a plain 强化/fortified in the name or brand also
+/// counts as fortified (e.g. 强化谷物 logged without the bracket
+/// marker used to fall through to plain food and escape the
+/// magnesium / niacin / synthetic-folate supplement+fortified
+/// caps). Supplement markers still win over fortified markers.
 IntakeSource intakeSourceOf(IntakeEntity intake) {
   final label = '${intake.meal.name ?? ''} ${intake.meal.brands ?? ''}';
+  final lower = label.toLowerCase();
   return intake.type.name == 'supplement' ||
           label.contains('【补剂】') ||
           label.contains('补充剂') ||
-          label.toLowerCase().contains('supplement')
+          lower.contains('supplement')
       ? IntakeSource.supplement
-      : label.contains('【强化】')
+      : label.contains('强化') || lower.contains('fortified')
       ? IntakeSource.fortifiedFood
       : IntakeSource.food;
 }
@@ -649,7 +649,7 @@ double _addedSugarRatio(String name) {
   if (has([
     '可乐',
     '汽水',
-    '果汁',
+    '果汁','橙汁','苹果汁','葡萄汁','西柚汁','柠檬汁',
     '饮料',
     '糖果',
     '巧克力',
@@ -1157,7 +1157,7 @@ double beverageWaterRatio(String name) {
   if (has(['酸奶', 'yogurt', 'yoghurt'])) return 0.85;
   if (has(['豆浆', 'soy milk', 'soymilk'])) return 0.94;
   if (has(['椰奶', 'coconut milk', '燕麦奶', 'oat milk'])) return 0.90;
-  if (has(['果汁', 'juice', 'zumo'])) return 0.88;
+  if (has(['果汁','橙汁','苹果汁','葡萄汁','西柚汁','柠檬汁', 'juice', 'zumo'])) return 0.88;
   if (has(['可乐', '汽水', 'cola', 'soda', '雪碧', 'sprite'])) return 0.90;
   if (has(['运动饮料', 'sports drink'])) return 0.94;
   if (has(['啤酒', 'beer', 'cerveza'])) return 0.93;
@@ -1842,12 +1842,21 @@ Map<String, double> _specificFoodMicroEstimates(String name) {
   return vitC == null ? const {} : {'vitaminC': vitC};
 }
 
+/// Explanatory note only (BUILD-15): research GY cited puts D2
+/// potency around 0.5-0.6 (about 0.55) of D3, but no total in
+/// this adapter is weighted by it any more — judgement and every
+/// displayed sum are the EFSA-equal D2+D3+unspecified total.
+/// The 0.55 figure survives only in this explanation text.
+const String vitaminD2PotencyNoteZh =
+    '研究提示维生素D2效力约为D3的0.5–0.6倍（约0.55），仅作说明；'
+    '判定与合计按EFSA等值D2+D3计算，不做0.55折算。';
+
 /// Split vitamin D / K2 totals over [intakes] for panel display.
 /// D2/D3 come from extraNutrients100; legacy vitaminD100 is the
-/// unspecified-form remainder. Judgement uses EFSA-equal sum
-/// (adapter amounts['vitaminD']); [potencyEstimateUg] discounts
-/// D2 by 0.55 (midpoint of the 0.5-0.6 research range GY cited)
-/// for the estimate row ONLY and never affects the verdict.
+/// unspecified-form remainder. Judgement and display both use
+/// the EFSA-equal sum (adapter amounts['vitaminD'] /
+/// [VitaminSplitTotals.dTotalEfsaUg]); see
+/// [vitaminD2PotencyNoteZh] for why no 0.55 weighting is applied.
 class VitaminSplitTotals {
   final double d2Ug;
   final double d3Ug;
@@ -1860,7 +1869,13 @@ class VitaminSplitTotals {
     required this.k2Ug,
   });
   double get dTotalEfsaUg => d2Ug + d3Ug + dUnspecifiedUg;
-  double get potencyEstimateUg => d2Ug * 0.55 + d3Ug + dUnspecifiedUg;
+
+  /// Deprecated alias kept so existing panel code compiles until
+  /// it drops the old 效力估算 row: BUILD-15 removed the
+  /// 0.55-weighted total, so this is now exactly the EFSA-equal
+  /// total, never a discounted figure.
+  @Deprecated('Use dTotalEfsaUg; 0.55 weighting removed in BUILD-15')
+  double get potencyEstimateUg => dTotalEfsaUg;
   bool get hasAny => dTotalEfsaUg > 0 || k2Ug > 0;
 }
 
@@ -1884,6 +1899,237 @@ VitaminSplitTotals vitaminSplitTotals(List<IntakeEntity> intakes) {
     d3Ug: d3,
     dUnspecifiedUg: unspecified,
     k2Ug: k2,
+  );
+}
+
+/// --- Niacin form assessment (BUILD-15) ------------------------------
+/// Unspecified niacin NE is NEVER conservatively counted as
+/// nicotinic acid any more. The old warning layer assumed the
+/// risky form for supplement/fortified NE-only entries, which
+/// fired a 10 mg nicotinic-acid alarm on ordinary nicotinamide
+/// multivitamins. New rule, implemented here at adapter level so
+/// every warning/panel consumer shares it:
+///  * NE with no (or only partial) nicotinamide/nicotinic-acid
+///    split is reported as 待核 (form to check) and triggers no
+///    cap warning by itself, however large it is;
+///  * a warning is raised only for an explicitly declared form
+///    over its own cap: nicotinic acid > 10 mg, nicotinamide
+///    > 900 mg (strictly over, supplement+fortified scope, the
+///    same scope as the engine's level-5 niacin caps).
+/// Declared-estimate values count toward their explicit form but
+/// set [NiacinFormAssessment.estimateInvolved]; an estimated NE
+/// still only lands in the 待核 bucket. Adapter functions never
+/// mutate the intake or its estimated-nutrient marks.
+class NiacinFormAssessment {
+  /// Explicitly declared nicotinic acid, mg (supplement+fortified).
+  final double nicotinicAcidMg;
+
+  /// Explicitly declared nicotinamide, mg (supplement+fortified).
+  final double nicotinamideMg;
+
+  /// NE not accounted for by an explicit split, mg: 待核 only.
+  final double unspecifiedNeMg;
+
+  /// Records contributing unspecified NE.
+  final int unspecifiedRecords;
+
+  /// A declared estimate participates in any figure above.
+  final bool estimateInvolved;
+
+  const NiacinFormAssessment({
+    required this.nicotinicAcidMg,
+    required this.nicotinamideMg,
+    required this.unspecifiedNeMg,
+    required this.unspecifiedRecords,
+    required this.estimateInvolved,
+  });
+
+  static const double nicotinicAcidCapMg = 10;
+  static const double nicotinamideCapMg = 900;
+
+  bool get nicotinicAcidOverCap => nicotinicAcidMg > nicotinicAcidCapMg;
+  bool get nicotinamideOverCap => nicotinamideMg > nicotinamideCapMg;
+
+  /// True only for an explicitly declared form over its cap.
+  /// Unspecified NE alone never warns.
+  bool get hasCapWarning => nicotinicAcidOverCap || nicotinamideOverCap;
+
+  bool get needsFormCheck => unspecifiedNeMg > 0;
+
+  /// One-line Chinese summary; empty when there is nothing to say.
+  String get labelZh {
+    final parts = <String>[
+      if (nicotinicAcidOverCap)
+        '明确烟酸 ${_fmtBudgetNum(nicotinicAcidMg)}mg 已超10mg上限',
+      if (nicotinamideOverCap)
+        '明确烟酰胺 ${_fmtBudgetNum(nicotinamideMg)}mg 已超900mg上限',
+      if (needsFormCheck)
+        '烟酸形式待核：未分型NE ${_fmtBudgetNum(unspecifiedNeMg)}mg'
+            '（不按烟酸保守计、不触发上限警告，请核对是烟酸还是烟酰胺）',
+    ];
+    return parts.join('；');
+  }
+}
+
+NiacinFormAssessment niacinFormAssessmentFromIntakes(
+  List<IntakeEntity> intakes,
+) {
+  var nicotinic = 0.0;
+  var nicotinamide = 0.0;
+  var unspecified = 0.0;
+  var unspecifiedRecords = 0;
+  var estimateInvolved = false;
+  for (final i in intakes) {
+    // Caps count supplement + fortified only (engine level 5);
+    // ordinary food niacin never enters either cap or 待核.
+    if (intakeSourceOf(i) == IntakeSource.food) continue;
+    final factor = i.amount / 100.0;
+    if (!factor.isFinite || factor <= 0) continue;
+    final n = i.meal.nutriments;
+    final extra = n.extraNutrients100 ?? const <String, double>{};
+    double amountOf(String id, double? per100) {
+      if (per100 == null || !per100.isFinite || per100 <= 0) return 0;
+      if (n.isEstimated(id)) estimateInvolved = true;
+      return per100 * factor;
+    }
+
+    final acid = amountOf('nicotinicAcid', extra['nicotinicAcid']);
+    final amide = amountOf('nicotinamide', extra['nicotinamide']);
+    nicotinic += acid;
+    nicotinamide += amide;
+    final ne = amountOf('niacinNE', n.niacin100);
+    // Whatever NE the explicit split does not account for stays
+    // unspecified: 待核, never assumed to be nicotinic acid.
+    final rest = ne - acid - amide;
+    if (rest > 0) {
+      unspecified += rest;
+      unspecifiedRecords++;
+    }
+  }
+  return NiacinFormAssessment(
+    nicotinicAcidMg: nicotinic,
+    nicotinamideMg: nicotinamide,
+    unspecifiedNeMg: unspecified,
+    unspecifiedRecords: unspecifiedRecords,
+    estimateInvolved: estimateInvolved,
+  );
+}
+
+/// --- Free-sugars known lower bound (BUILD-15) -----------------------
+/// WHO free sugars = added sugars + sugars naturally present in
+/// honey, syrups, fruit juices and juice concentrates. The
+/// adapter's addedSugars figure is a ratio estimate; this is the
+/// complementary hard floor that needs no ratio guessing:
+///  * an explicitly reported addedSugars value counts in full
+///    (added is a subset of free);
+///  * for the explicit categories 果汁 / 蜂蜜 / 糖浆 (juice /
+///    honey / syrup, incl. concentrates), ALL reported total
+///    sugars are free sugars by definition, so they count in
+///    full — no 0.95 ratio;
+///  * both on one record: max(), never the sum (no double count);
+///  * declared-estimate sugars/added values are not "known", so
+///    they contribute 0 to the floor and the record counts as
+///    unknown instead;
+///  * every other record whose free-sugar amount is not fully
+///    determined counts in [FreeSugarsLowerBound.unknownRecords]
+///    (total sugars present but category/addition unknown, or no
+///    sugar data at all), so the label can honestly read
+///    至少Xg，另有N项未知. A record with reported total sugars
+///    of exactly 0 is fully known and not counted unknown.
+class FreeSugarsLowerBound {
+  /// Known free sugars, grams: the true total is at least this.
+  final double knownGrams;
+
+  /// Records that may add more free sugars on top of [knownGrams].
+  final int unknownRecords;
+
+  /// Records that contributed to [knownGrams].
+  final int knownRecords;
+
+  const FreeSugarsLowerBound({
+    required this.knownGrams,
+    required this.unknownRecords,
+    required this.knownRecords,
+  });
+
+  String get labelZh =>
+      '游离糖至少 ${_fmtRawNum(knownGrams)}g'
+      '${unknownRecords > 0 ? '，另有$unknownRecords项未知（实际可能更高）' : ''}';
+}
+
+/// Categories whose intrinsic sugars are free sugars by the WHO
+/// definition. Deliberately only the explicit ones; soda/candy
+/// etc. still flow through the addedSugars ratio estimate and
+/// count as unknown here unless addedSugars is reported.
+bool _isExplicitFreeSugarCategory(String name) {
+  final n = name.toLowerCase();
+  return [
+    '果汁','橙汁','苹果汁','葡萄汁','西柚汁','柠檬汁',
+    'juice',
+    'zumo',
+    '蜂蜜',
+    'honey',
+    'miel',
+    '糖浆',
+    'syrup',
+    'jarabe',
+    '浓缩果汁',
+    'juice concentrate',
+  ].any(n.contains);
+}
+
+FreeSugarsLowerBound freeSugarsLowerBoundFromIntakes(
+  List<IntakeEntity> intakes,
+) {
+  var known = 0.0;
+  var unknownRecords = 0;
+  var knownRecords = 0;
+  for (final i in intakes) {
+    final factor = i.amount / 100.0;
+    if (!factor.isFinite || factor <= 0) continue;
+    final n = i.meal.nutriments;
+    final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}';
+    final explicitCategory = _isExplicitFreeSugarCategory(name);
+    // Declared estimates are not known values: they cannot raise
+    // a hard floor (and the estimate mark is left untouched).
+    final addedPer100 = n.isEstimated('addedSugars')
+        ? null
+        : n.extraNutrients100?['addedSugars'];
+    final sugarsPer100 = n.isEstimated('sugars') ? null : n.sugars100;
+    final added = (addedPer100 != null && addedPer100.isFinite)
+        ? addedPer100 * factor
+        : null;
+    final totalSugars = (sugarsPer100 != null && sugarsPer100.isFinite)
+        ? sugarsPer100 * factor
+        : null;
+
+    var contribution = 0.0;
+    var fullyKnown = false;
+    if (explicitCategory && totalSugars != null) {
+      // All sugars in juice/honey/syrup are free; an added value
+      // on the same record is a subset, so take the max.
+      contribution = totalSugars > (added ?? 0) ? totalSugars : added!;
+      fullyKnown = true;
+    } else if (added != null && !explicitCategory) {
+      contribution = added;
+      fullyKnown = true;
+    } else if (totalSugars != null && totalSugars == 0 && added == null) {
+      fullyKnown = true;
+    } else if (added != null) {
+      // Explicit category, added reported but total sugars
+      // unknown: floor rises by the added part, rest unknown.
+      contribution = added;
+    }
+    if (contribution > 0) {
+      known += contribution;
+      knownRecords++;
+    }
+    if (!fullyKnown) unknownRecords++;
+  }
+  return FreeSugarsLowerBound(
+    knownGrams: known,
+    unknownRecords: unknownRecords,
+    knownRecords: knownRecords,
   );
 }
 

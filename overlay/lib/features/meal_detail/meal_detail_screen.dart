@@ -59,6 +59,11 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
   late bool _usesImperialUnits;
   LogTray? _logTray;
   bool _showMicronutrients = false;
+  // BUILD-15: logical-today verdict for the target day (day-start
+  // offset aware), so the day-total header can say 今日（M月D日）
+  // vs 补记M月D日. Null until resolved; the header then falls
+  // back to a calendar comparison.
+  bool? _targetIsToday;
   // #1126: preloaded from `ConfigEntity.defaultToRawFoodUnits`. False keeps
   // the pre-existing "serving wins whenever one exists" default; true
   // steers `_applyInitialSelection` to grams/oz (or ml/fl oz) instead.
@@ -154,6 +159,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
       _usesImperialUnits = args.usesImperialUnits;
       _logTray = args.logTray;
       _argumentsRead = true;
+      ulTargetIsToday(_day).then((isToday) {
+        if (mounted) setState(() => _targetIsToday = isToday);
+      });
 
       // Thin OFF search results get hydrated to the full product record
       // (serving fields + micronutrients) once, in the background; the
@@ -351,6 +359,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
               dayKcalConsumed: dayKcalConsumed,
               dayKcalGoal: dayKcalGoal,
               currentSelectionKcal: totalKcal,
+              targetDay: _day,
+              intakeType: intakeTypeEntity,
+              targetIsToday: _targetIsToday,
             ),
           ),
           flexibleSpace: FlexibleSpaceBar(
@@ -602,6 +613,8 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                     servingQuantity: meal.servingQuantity,
                     servingUnit: meal.servingUnit,
                     showMicronutrients: _showMicronutrients,
+                    isSupplement:
+                        intakeTypeEntity == IntakeTypeEntity.supplement,
                   ),
                   const SizedBox(height: 32.0),
                   MealInfoButton(

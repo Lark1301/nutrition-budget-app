@@ -2849,11 +2849,11 @@ class SCs extends S {
   String get settingsShowMicronutrientsLabel => 'Zobrazit mikroživiny';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Zobrazit funkce AI';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Fotografie jídla a pomoc AI. Při vypnutí se modelu AI nic neposílá.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2950,7 +2950,7 @@ class SCs extends S {
   String get shareCodeLabel => 'Sdílet kód';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Sdílet potravinu';
 
   @override
   String get shareMealLabel => 'Sdílet jídlo';

@@ -2856,11 +2856,11 @@ class SSk extends S {
   String get settingsShowMicronutrientsLabel => 'Zobraziť mikroživiny';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Zobraziť funkcie AI';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Fotografia jedla a pomoc AI. Pri vypnutí sa modelu AI nič neposiela.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2957,7 +2957,7 @@ class SSk extends S {
   String get shareCodeLabel => 'Zdieľať kód';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Zdieľať potravinu';
 
   @override
   String get shareMealLabel => 'Zdieľať jedlo';

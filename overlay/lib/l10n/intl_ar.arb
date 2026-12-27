@@ -150,5 +150,8 @@
   "buttonStartLabel": "ابدأ",
   "buttonYesLabel": "نعم",
   "calciumLabel": "الكالسيوم",
-  "calculationsMacronutrientsDistributionLabel": "توزيع المغذيات الكبرى"
+  "calculationsMacronutrientsDistributionLabel": "توزيع المغذيات الكبرى",
+  "settingsShowAiFeaturesLabel": "إظهار ميزات الذكاء الاصطناعي",
+  "settingsShowAiFeaturesSubtitle": "صورة الوجبة ومساعدة الذكاء الاصطناعي. عند الإيقاف لا يُرسل شيء إلى نموذج ذكاء اصطناعي.",
+  "shareFoodLabel": "مشاركة الطعام"
 }

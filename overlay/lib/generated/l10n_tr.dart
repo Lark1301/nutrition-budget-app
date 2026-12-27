@@ -2817,11 +2817,11 @@ class STr extends S {
   String get settingsShowMicronutrientsLabel => 'Mikro besinleri göster';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Yapay zekâ özelliklerini göster';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Yemek fotoğrafı ve yapay zekâ yardımı. Kapalıyken yapay zekâ modeline hiçbir şey gönderilmez.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2918,7 +2918,7 @@ class STr extends S {
   String get shareCodeLabel => 'Kodu paylaş';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Yiyeceği paylaş';
 
   @override
   String get shareMealLabel => 'Share meal';

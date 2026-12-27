@@ -2839,11 +2839,11 @@ class SNl extends S {
   String get settingsShowMicronutrientsLabel => 'Show Micronutrients';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'AI-functies tonen';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Maaltijdfoto en AI-hulp. Uitgeschakeld wordt er niets naar een AI-model gestuurd.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2940,7 +2940,7 @@ class SNl extends S {
   String get shareCodeLabel => 'Share code';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Voedsel delen';
 
   @override
   String get shareMealLabel => 'Share meal';

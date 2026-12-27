@@ -2863,11 +2863,11 @@ class SFr extends S {
   String get settingsShowMicronutrientsLabel => 'Afficher les micronutriments';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Afficher les fonctions d\'IA';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Photo de repas et assistance IA. Désactivé, rien n\'est envoyé à un modèle d\'IA.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
@@ -2964,7 +2964,7 @@ class SFr extends S {
   String get shareCodeLabel => 'Code de partage';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Partager un aliment';
 
   @override
   String get shareMealLabel => 'Partager un repas';

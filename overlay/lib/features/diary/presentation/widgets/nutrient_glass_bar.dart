@@ -13,10 +13,12 @@ import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_ba
 /// the 1-7 level panel.
 /// Display scale for no-bound rows (BUILD-13): alcohol has no
 /// safe amount and cholesterol no EFSA cap, so a full-width bar
-/// for any nonzero amount read as "at the limit". The bar now
-/// scales against a labelled REFERENCE amount (alcohol 20g,
-/// cholesterol 300mg — display references only, never limits;
-/// the row text says so), clamped at full width.
+/// for any nonzero amount read as "at the limit". The bar scales
+/// against a REFERENCE amount (alcohol 20g, cholesterol 300mg —
+/// display references only, never limits), clamped at full
+/// width. BUILD-15 removed the alcohol 20g reference wording
+/// from the row text; only cholesterol still labels its
+/// reference.
 double noBoundReferenceFraction(String nutrientId, double total) {
   final reference = switch (nutrientId) {
     'alcohol' => 20.0,
@@ -27,8 +29,11 @@ double noBoundReferenceFraction(String nutrientId, double total) {
   return (total / reference).clamp(0.0, 1.0);
 }
 
+/// Row-text reference wording. Alcohol's 20g reference line was
+/// removed in BUILD-15 (the bar still scales against it; the row
+/// no longer prints it). Cholesterol keeps its labelled 300mg
+/// reference.
 String? noBoundReferenceLabelZh(String nutrientId) => switch (nutrientId) {
-  'alcohol' => '无安全量，条长参照20g（非上限）',
   'cholesterol' => '无官方上限，条长参照300mg（非上限）',
   _ => null,
 };

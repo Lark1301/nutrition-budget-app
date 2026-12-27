@@ -202,7 +202,7 @@ Sodio (Na)... …10.07
         'DeepSeek',
         '豆包',
         'ChatGPT',
-        'Muse',
+        'Luces',
       ]),
     );
   });
