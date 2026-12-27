@@ -4,13 +4,13 @@
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="营养预算：按 1-7 级方法累加营养摄入的公益记录工具">
+  <meta name="description" content="营养守线：按 1-7 级守线方法累加营养摄入的公益记录工具">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="营养预算">
+  <meta name="apple-mobile-web-app-title" content="营养守线">
   <link rel="apple-touch-icon" href="icons/Icon-512.png">
   <link rel="icon" type="image/png" href="favicon.png"/>
-  <title>营养预算</title>
+  <title>营养守线</title>
   <link rel="manifest" href="manifest.json">
   <style>
     #loading{font-family:-apple-system,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#333;padding:24px;box-sizing:border-box;text-align:center}
@@ -37,7 +37,7 @@
       </svg>
       <div id="pct">0%</div>
     </div>
-    <div id="stage">营养预算加载中…</div>
+    <div id="stage">营养守线加载中…</div>
     <div id="stay">请停留在本页面等待加载完成，切到后台或锁屏会暂停下载。</div>
     <div id="diag"></div>
     <div id="ver"></div>
@@ -52,7 +52,7 @@
       var started = false;
       // 每次发版改这个版本号：bootstrap 带版本参数绕过 HTTP/SW 旧缓存，
       // 页面底部显示版本，GY 截图即可确认拿到的是哪一版。
-      var BUILD = '20261226-12';
+      var BUILD = '20261227-13';
       var tPage = Date.now();
       window.__nbStage = 'index';
       document.getElementById('ver').textContent = '版本 ' + BUILD;
