@@ -166,7 +166,7 @@ Sodio (Na)... …10.07
   });
 
   group('toNutriments merge', () {
-    test('parsed wins, base kept, salt/sodium cross-filled', () {
+    test('parsed wins, base kept, printed salt not cross-filled', () {
       const base = MealNutrimentsEntity(
         energyKcal100: null,
         carbohydrates100: null,
@@ -183,7 +183,10 @@ Sodio (Na)... …10.07
       final merged = parsed.toNutriments(base: base);
       expect(merged.energyKcal100, 65);
       expect(merged.calcium100, 120);
-      expect(merged.sodium100, closeTo(52, 0.1));
+      // P1-01: only the printed salt is stored; sodium is derived at
+      // counting/display time, never synthesized into the record.
+      expect(merged.salt100, 0.13);
+      expect(merged.sodium100, isNull);
     });
   });
 

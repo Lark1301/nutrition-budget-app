@@ -221,7 +221,11 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     final productMissingRequiredInfo = _hasRequiredProductInfoMissing();
     final logTray = widget.logTray;
     final addsToList = _addsToList;
-    final canSubmit = !productMissingRequiredInfo && !_submitting;
+    // P0-05: unknown macros are logged as unknown (null), never
+    // forced to an explicit 0 to unlock adding. The warning below
+    // still names what is missing and offers supplementing;
+    // totals count known values and the panel marks the unknown.
+    final canSubmit = !_submitting;
     final missingFieldsText = _missingRequiredProductInfo().join('、');
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
@@ -230,9 +234,10 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       // typing. Uses the food's own serving when it has one and 100 g
       // for solids. Computed once so the collection-if below can drop
       // the row entirely when nothing applies (no orphan SizedBox).
-      final quickOptions = productMissingRequiredInfo
-          ? const <QuickServingOption>[]
-          : quickServingOptionsFor(widget.product, S.of(context).gramUnit);
+      final quickOptions = quickServingOptionsFor(
+        widget.product,
+        S.of(context).gramUnit,
+      );
       final unitOptions = _unitOptions(context);
       return Container(
         decoration: BoxDecoration(
@@ -257,7 +262,6 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                       children: [
                         Expanded(
                           child: TextFormField(
-                            enabled: !productMissingRequiredInfo,
                             controller: widget.quantityTextController,
                             focusNode: _quantityFocusNode,
                             onTap: _selectAllQuantityText,
@@ -461,11 +465,11 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                       Text(
                         _t(
                           context,
-                          zh: '数据库缺少：$missingFieldsText。补齐后即可添加（没有的填 0，水类默认 0），并存为自定义食物，下次扫同一条码优先用这一版。',
+                          zh: '数据库缺少：$missingFieldsText。这些项按未知添加（不按 0 算，合计只算已知）；也可先手动补充（标签没写的留空，确为 0 才填 0），补充后存为自定义食物，下次扫同一条码优先用这一版。',
                           hant:
-                              '資料庫缺少：$missingFieldsText。補齊後即可添加（沒有的填 0，水類預設 0），並存為自訂食物，下次掃同一條碼優先用這一版。',
-                          es: 'Falta en la base de datos: $missingFieldsText. Complétalo para añadir (0 si no hay; agua 0 por defecto); se guarda como alimento propio y se usará al escanear este código.',
-                          en: 'Missing from the database: $missingFieldsText. Fill it in to add (0 when none; water defaults to 0); it is saved as a custom food and reused for this barcode.',
+                              '資料庫缺少：$missingFieldsText。這些項按未知添加（不按 0 算，合計只算已知）；也可先手動補充（標籤沒寫的留空，確為 0 才填 0），補充後存為自訂食物，下次掃同一條碼優先用這一版。',
+                          es: 'Falta en la base de datos: $missingFieldsText. Se añade como desconocido (no como 0; los totales cuentan lo conocido), o complétalo a mano (vacío = desconocido, 0 solo si es cero) y se guardará como alimento propio para este código.',
+                          en: 'Missing from the database: $missingFieldsText. It will be added as unknown (not 0; totals count known values), or fill it in first (blank = unknown, 0 only when truly zero) to save a custom version for this barcode.',
                         ),
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: Theme.of(context).colorScheme.error,
@@ -499,10 +503,10 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                             label: Text(
                               _t(
                                 context,
-                                zh: '手动补充营养信息（可填 0）',
-                                hant: '手動補充營養資訊（可填 0）',
-                                es: 'Completar nutrición a mano (0 vale)',
-                                en: 'Fill in nutrition manually (0 allowed)',
+                                zh: '手动补充营养信息（留空=未知）',
+                                hant: '手動補充營養資訊（留空=未知）',
+                                es: 'Completar nutrición a mano (vacío = desconocido)',
+                                en: 'Fill in nutrition manually (blank = unknown)',
                               ),
                             ),
                           ),

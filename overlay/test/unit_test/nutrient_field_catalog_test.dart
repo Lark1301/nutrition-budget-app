@@ -41,7 +41,9 @@ void main() {
       expect(entity.energyKcal100, 100);
       expect(entity.proteins100, 10);
       expect(entity.sodium100, 400);
-      expect(entity.salt100, 1); // cross-filled display conversion
+      // P1-01: the printed label value is kept as-is; salt is derived
+      // for display/counting only, never synthesized into storage.
+      expect(entity.salt100, isNull);
       expect(entity.extraNutrients100, {
         'vitaminK2': 200.0,
         'vitaminD3': 50.0,

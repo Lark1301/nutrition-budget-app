@@ -32,6 +32,21 @@ import 'package:opennutritracker/core/l10n/ui_text.dart';
 /// Sodium project reference: WHO strictly below 2000 mg/day.
 const double projectSodiumRefMg = 2000;
 
+/// Fibre effective reference (P1-03): EFSA adult AI 25 g/day —
+/// the same single judging denominator as the diary/守线 fibre
+/// row. The old settings default (IOM age/sex table, 30 g
+/// fallback) disagreed with the panel; a personal goal such as
+/// 30/38 g is reference-only, never a second denominator.
+const double projectFibreRefG = 25;
+
+/// Calcium effective reference (P1-03): EFSA adult PRI
+/// 950 mg/day, the diary/守线 floor; from age 65 the definition
+/// table takes the IOM older-adult RDA 1200 mg/day instead, so
+/// the settings row follows the same age split. A personal goal
+/// such as 1000 mg is reference-only.
+double projectCalciumRefMg(int? ageYears) =>
+    (ageYears != null && ageYears >= 65) ? 1200 : 950;
+
 /// Saturated-fat project reference: at most 10% of plan energy
 /// (9 kcal/g). [planKcal] is the selected day's plan; null or
 /// non-positive falls back to the labelled 2000 kcal reference.
@@ -54,13 +69,18 @@ bool hasRealPlan(double? planKcal) =>
 
 /// Project reference for a goal-row id, or null when the row's
 /// reference comes from the DRI table / gender defaults instead
-/// (fibre, calcium, iron, potassium, magnesium, vitamins).
-double? projectReferenceFor(String rowId, double? planKcal) => switch (rowId) {
-  'sodium' => projectSodiumRefMg,
-  'saturatedFat' => projectSaturatedFatRefG(planKcal),
-  'sugars' => projectFreeSugarsRefG(planKcal),
-  _ => null,
-};
+/// (iron, potassium, magnesium, vitamins). Fibre and calcium
+/// joined the unified effective references in P1-03; calcium
+/// needs [ageYears] for the 65+ IOM split.
+double? projectReferenceFor(String rowId, double? planKcal, {int? ageYears}) =>
+    switch (rowId) {
+      'sodium' => projectSodiumRefMg,
+      'saturatedFat' => projectSaturatedFatRefG(planKcal),
+      'sugars' => projectFreeSugarsRefG(planKcal),
+      'fibre' => projectFibreRefG,
+      'calcium' => projectCalciumRefMg(ageYears),
+      _ => null,
+    };
 
 /// Row status: a stored value is the user's personal goal; no
 /// stored value means the row reads the project reference and
@@ -88,7 +108,12 @@ String _fmt(double v) =>
 /// The effective rule for the three rows whose diary rule differs
 /// from the old settings defaults, in words. Null for other rows
 /// (their existing description stands).
-String? goalRowRuleText(Locale locale, String rowId, double? planKcal) {
+String? goalRowRuleText(
+  Locale locale,
+  String rowId,
+  double? planKcal, {
+  int? ageYears,
+}) {
   final planNote = hasRealPlan(planKcal)
       ? uiText(
           locale,
@@ -127,6 +152,28 @@ String? goalRowRuleText(Locale locale, String rowId, double? planKcal) {
           '項目參考：游離糖嚴格小於計劃能量 10%，$planNote ≈ ${_fmt(projectFreeSugarsRefG(planKcal))} g。游離糖指添加糖及蜂蜜、糖漿、果汁中的糖，不含完整水果和奶中的天然糖；與日記/守線同一規則。',
       es: 'Referencia: azúcares libres estrictamente menores del 10% de la energía del plan, $planNote ≈ ${_fmt(projectFreeSugarsRefG(planKcal))} g. Azúcares libres = azúcares añadidos y los de miel, jarabes y zumos; no incluye los naturales de fruta entera ni leche. La misma regla del diario.',
       en: 'Project reference: free sugars strictly below 10% of plan energy, $planNote ≈ ${_fmt(projectFreeSugarsRefG(planKcal))} g. Free sugars are added sugars plus sugars in honey, syrups and juices — not the natural sugars in whole fruit or milk. Same rule as the diary.',
+    ),
+    'fibre' => uiText(
+      locale,
+      zh: '生效参考：膳食纤维 EFSA成人AI 25 g/天，与日记/守线同一判定母。个人目标如30/38 g只作参考显示，不双判定。',
+      hant: '生效參考：膳食纖維 EFSA成人AI 25 g/天，與日記/守線同一判定母。個人目標如30/38 g只作參考顯示，不雙判定。',
+      es: 'Referencia vigente: fibra IA EFSA adultos 25 g/día, el mismo denominador del diario. Un objetivo personal (30/38 g) es solo referencia, sin doble juicio.',
+      en: 'Effective reference: fibre EFSA adult AI 25 g/day, the same denominator as the diary. A personal goal such as 30/38 g is reference-only, never a second judgement.',
+    ),
+    'calcium' => uiText(
+      locale,
+      zh: (ageYears != null && ageYears >= 65)
+          ? '生效参考：钙 IOM老年人RDA 1200 mg/天（65岁以上；EFSA成人PRI 950 mg/天），与日记/守线同一判定母。个人目标如1000 mg只作参考显示，不双判定。'
+          : '生效参考：钙 EFSA成人PRI 950 mg/天（65岁以上取IOM老年人RDA 1200 mg/天），与日记/守线同一判定母。个人目标如1000 mg只作参考显示，不双判定。',
+      hant: (ageYears != null && ageYears >= 65)
+          ? '生效參考：鈣 IOM老年人RDA 1200 mg/天（65歲以上；EFSA成人PRI 950 mg/天），與日記/守線同一判定母。個人目標如1000 mg只作參考顯示，不雙判定。'
+          : '生效參考：鈣 EFSA成人PRI 950 mg/天（65歲以上取IOM老年人RDA 1200 mg/天），與日記/守線同一判定母。個人目標如1000 mg只作參考顯示，不雙判定。',
+      es: (ageYears != null && ageYears >= 65)
+          ? 'Referencia vigente: calcio RDA IOM mayores 1200 mg/día (65+; PRI EFSA adultos 950 mg/día), el mismo denominador del diario. Un objetivo personal (1000 mg) es solo referencia.'
+          : 'Referencia vigente: calcio PRI EFSA adultos 950 mg/día (desde los 65, RDA IOM 1200 mg/día), el mismo denominador del diario. Un objetivo personal (1000 mg) es solo referencia.',
+      en: (ageYears != null && ageYears >= 65)
+          ? 'Effective reference: calcium IOM older-adult RDA 1200 mg/day (age 65+; EFSA adult PRI 950 mg/day), the same denominator as the diary. A personal goal such as 1000 mg is reference-only.'
+          : 'Effective reference: calcium EFSA adult PRI 950 mg/day (IOM older-adult RDA 1200 mg/day from 65), the same denominator as the diary. A personal goal such as 1000 mg is reference-only.',
     ),
     _ => null,
   };

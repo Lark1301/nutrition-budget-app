@@ -147,13 +147,17 @@ class _NutrientGoalsScreenState extends State<NutrientGoalsScreen> {
     super.dispose();
   }
 
-  /// The fibre reference the Diary panel uses when no goal is set: the
-  /// IOM value for the user's age and gender, 30 g without a profile.
-  double _fibreDefaultForUser() => DailyNutrientPanel.defaultReferenceFor(
-    NutrientPanelKeys.fiber,
-    _user,
-    DailyNutrientPanel.defaultFibreRefG,
-  );
+  /// The fibre reference when no goal is set (P1-03): the EFSA
+  /// adult AI 25 g/day the diary/守线 row judges by — unified,
+  /// no longer the IOM age/sex table (30 g fallback) that made
+  /// settings and the panel disagree. A stored personal goal
+  /// still displays as the user's own reference.
+  double _fibreDefaultForUser() => projectFibreRefG;
+
+  /// Calcium effective reference (P1-03): EFSA adult PRI
+  /// 950 mg/day, IOM older-adult RDA 1200 mg/day from 65 — the
+  /// same floor the diary/守线 row judges by, not 1000 mg.
+  double _calciumDefaultForUser() => projectCalciumRefMg(_user?.age);
 
   /// Iron RDA splits female 18 / male 8 (mg). 14 mg is the
   /// gender-neutral midpoint we pick for non-binary / unknown,
@@ -244,8 +248,9 @@ class _NutrientGoalsScreenState extends State<NutrientGoalsScreen> {
       _sugars ?? projectFreeSugarsRefG(_planKcal),
     );
     _sodiumController.text = (_sodium ?? projectSodiumRefMg).round().toString();
-    _calciumController.text =
-        (_calcium ?? DailyNutrientPanel.defaultCalciumRefMg).round().toString();
+    _calciumController.text = (_calcium ?? _calciumDefaultForUser())
+        .round()
+        .toString();
     _ironController.text = _formatGoal(_iron ?? _ironDefaultForGender());
     _potassiumController.text =
         (_potassium ?? DailyNutrientPanel.defaultPotassiumRefMg)
@@ -458,7 +463,13 @@ class _NutrientGoalsScreenState extends State<NutrientGoalsScreen> {
                     Localizations.localeOf(context),
                     isPersonal: _fibre != null,
                   ),
-                  description: s.settingsFibreGoalDescription,
+                  description:
+                      goalRowRuleText(
+                        Localizations.localeOf(context),
+                        'fibre',
+                        _planKcal,
+                      ) ??
+                      s.settingsFibreGoalDescription,
                   value: _fibre ?? _fibreDefaultForUser(),
                   min: _fibreMin,
                   max: _fibreMax,
@@ -589,8 +600,15 @@ class _NutrientGoalsScreenState extends State<NutrientGoalsScreen> {
                     Localizations.localeOf(context),
                     isPersonal: _calcium != null,
                   ),
-                  description: s.settingsCalciumGoalDescription,
-                  value: _calcium ?? DailyNutrientPanel.defaultCalciumRefMg,
+                  description:
+                      goalRowRuleText(
+                        Localizations.localeOf(context),
+                        'calcium',
+                        _planKcal,
+                        ageYears: _user?.age,
+                      ) ??
+                      s.settingsCalciumGoalDescription,
+                  value: _calcium ?? _calciumDefaultForUser(),
                   min: _calciumMin,
                   max: _calciumMax,
                   divisions: _calciumDivisions,

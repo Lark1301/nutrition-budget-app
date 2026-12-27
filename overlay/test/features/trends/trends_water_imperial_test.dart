@@ -114,8 +114,10 @@ void main() {
   ) async {
     await _pump(tester, imperial: true);
 
-    // 7-day average 200 ml = 6.8 fl oz, goal 2000 ml = 67.6 fl oz.
-    expect(find.text(l10nEn.waterChipLabelFlOz(7, 68)), findsOneWidget);
+    // Average over logged days only (BUILD-17 residual 4: empty
+    // days are not zero-drinking days): 1400 ml = 47.3 fl oz,
+    // goal 2000 ml = 67.6 fl oz.
+    expect(find.text(l10nEn.waterChipLabelFlOz(47, 68)), findsOneWidget);
 
     final chart = _waterChart(tester, UnitCalc.mlToFlOz(_todayMl.toDouble()));
     expect(
@@ -129,7 +131,7 @@ void main() {
   ) async {
     await _pump(tester, imperial: false);
 
-    expect(find.text(l10nEn.waterChipLabel(200, _goalMl)), findsOneWidget);
+    expect(find.text(l10nEn.waterChipLabel(_todayMl, _goalMl)), findsOneWidget);
 
     final chart = _waterChart(tester, _todayMl.toDouble());
     expect(chart.data.extraLinesData.horizontalLines.single.y, _goalMl);

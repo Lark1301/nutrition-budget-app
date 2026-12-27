@@ -10,7 +10,12 @@ class AppConst {
   /// report names the exact web/native batch, not just the store
   /// version. Mirror of `web/index.html` `var BUILD` and
   /// `panelComputeBuildTag`; bump all three together per release.
-  static const buildTag = "20261227-17";
+  /// The batch stays 20261227-17; the `.fix9` suffix only marks
+  /// the in-batch residual-fix build so feedback/verification can
+  /// tell it apart from the first 17 build (audit-20261227-17
+  /// residual item 6). Display/cache stamp only — no version,
+  /// storage or record-format change rides on it.
+  static const buildTag = "20261227-17.fix9";
   static const platformNameAndroid = "Android";
   static const platformNameIOS = "iOS";
   static const reportErrorEmail = "zgy2544@gmail.com";

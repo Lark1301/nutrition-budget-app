@@ -23,8 +23,14 @@ class TrendsLoaded extends TrendsState {
   final List<WeightLogEntity> weight; // full weight history, windowed in the UI
   final BodyWeightUnit bodyWeightUnit;
   final double? targetWeightKg; // user's #119 target, for the chart reference
-  final Map<DateTime, int> waterByDay; // ml logged per calendar day
+  // Drinking-source water ml per logical day (quick-water entries
+  // + meal liquids at water-content ratio, food moisture excluded)
+  // — the diary chip's numerator, not total water.
+  final Map<DateTime, int> waterByDay;
   final int waterGoalMl;
+  // Whether waterGoalMl is the user's stored override rather than
+  // the EFSA-derived drinking seed (goal-source caption).
+  final bool waterGoalIsCustom;
   // #1306: water amounts follow the food unit preference (ml / fl oz).
   final bool usesImperialFoodUnits;
   // Per-day macro/alcohol energy composition (kcal) for the stacked
@@ -43,6 +49,7 @@ class TrendsLoaded extends TrendsState {
     required this.targetWeightKg,
     required this.waterByDay,
     required this.waterGoalMl,
+    this.waterGoalIsCustom = false,
     this.usesImperialFoodUnits = false,
     this.energyCompositionByDay = const {},
   });
@@ -58,6 +65,7 @@ class TrendsLoaded extends TrendsState {
         targetWeightKg,
         waterByDay,
         waterGoalMl,
+        waterGoalIsCustom,
         usesImperialFoodUnits,
         energyCompositionByDay,
       ];
