@@ -258,6 +258,7 @@ const Map<String, String> budgetNutrientNamesZh = {
   'manganese': '锰',
   'molybdenum': '钼',
   'phosphorus': '磷',
+  'phosphatesAdditives': '磷酸盐添加剂（尚未评估）',
   'cholesterol': '胆固醇',
   'caffeine': '咖啡因',
   'alcohol': '酒精',

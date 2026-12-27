@@ -905,7 +905,12 @@ class _BudgetRowState extends State<_BudgetRow> {
     final info = nutrientInfoFor(r.nutrientId);
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final locale = Localizations.localeOf(context);
-    final name = budgetNutrientName(locale, r.nutrientId);
+    // T1 row is the phosphate-additive ADI exposure rule, not
+    // phosphorus the nutrient (adequacy is T4 phosphorus-ai).
+    final name = budgetNutrientName(
+      locale,
+      r.ruleKey.startsWith('phosphates-adi@') ? 'phosphatesAdditives' : r.nutrientId,
+    );
     // Single headline source (Astra N04/E-5/M16): amount, percent
     // and bar fractions come from the same group of numbers;
     // known is the main caliber, estimate-inclusive is a labelled
