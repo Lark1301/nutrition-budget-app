@@ -49,6 +49,16 @@ import 'package:opennutritracker/features/meal_detail/util/hydrate_off_meal.dart
 import 'package:opennutritracker/features/scanner/scanner_screen.dart';
 import 'package:opennutritracker/features/scanner/util/barcode_check_digit.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 class AddMealScreen extends StatefulWidget {
   const AddMealScreen({super.key});
@@ -177,7 +187,14 @@ class _AddMealScreenState extends State<AddMealScreen> {
       // search bar + tab bar, which otherwise overflows (issue #165 testing).
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
-        title: Text(_mealType.getTypeName(context)),
+        // Target date always in the title (Orion BUILD-17): a
+        // backfill add must never read as today.
+        title: Text(
+          '${_mealType.getTypeName(context)} · '
+          '${uiTargetDayLabel(Localizations.localeOf(context), day: _day)}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           Semantics(
             identifier: 'add-meal-quick-add',
@@ -1034,20 +1051,49 @@ class _AddMealScreenState extends State<AddMealScreen> {
       final proceed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('这条没有营养数据'),
+          title: Text(
+            _t(
+              dialogContext,
+              zh: '这条没有营养数据',
+              hant: '這條沒有營養資料',
+              es: 'Sin datos nutricionales',
+              en: 'No nutrition data',
+            ),
+          ),
           content: Text(
-            '「${meal.name ?? ''}」能量和三大营养素全是 0，'
-            '直接添加会记成 0。建议改选本地食物库的完整条目，'
-            '或打开后手动补全。仍要添加吗？',
+            _t(
+              dialogContext,
+              zh: '「${meal.name ?? ''}」能量和三大营养素全是 0，直接添加会记成 0。建议改选本地食物库的完整条目，或打开后手动补全。仍要添加吗？',
+              hant:
+                  '「${meal.name ?? ''}」能量和三大營養素全是 0，直接添加會記成 0。建議改選本地食物庫的完整條目，或打開後手動補全。仍要添加嗎？',
+              es: '«${meal.name ?? ''}» tiene energía y macros a 0; se registraría como 0. Elige una entrada completa o complétala a mano. ¿Añadir igualmente?',
+              en: '"${meal.name ?? ''}" has zero energy and macros and would log as 0. Pick a complete library entry or fill it in manually. Add anyway?',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
+              child: Text(
+                _t(
+                  dialogContext,
+                  zh: '取消',
+                  hant: '取消',
+                  es: 'Cancelar',
+                  en: 'Cancel',
+                ),
+              ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('仍要添加'),
+              child: Text(
+                _t(
+                  dialogContext,
+                  zh: '仍要添加',
+                  hant: '仍要添加',
+                  es: 'Añadir igualmente',
+                  en: 'Add anyway',
+                ),
+              ),
             ),
           ],
         ),
@@ -1183,7 +1229,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
     showUndoableSnackBar(
       messenger,
       message: S.of(context).infoAddedIntakeLabel,
-      undoneMessage: '已撤销添加 ${created.length} 条',
+      undoneMessage: uiUndoAddText(
+        Localizations.localeOf(context),
+        '${created.length}',
+      ),
       onUndo: () async {
         for (final intake in created) {
           await locator<CalendarDayBloc>().deleteIntakeItem(

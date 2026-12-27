@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -351,6 +352,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               child: Stack(
                 children: [
                   DragTarget<IntakeEntity>(
+                    hitTestBehavior: HitTestBehavior.opaque,
                     onAcceptWithDetails: (data) {
                       _confirmDelete(context, data.data);
                     },
@@ -502,13 +504,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _homeBloc.add(const LoadItemsEvent());
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    var undoStarted = false;
     showUndoSnackBar(
       messenger,
-      message: '已删除 ${intake.meal.name ?? '条目'}',
+      message: uiDeletedText(
+        Localizations.localeOf(context),
+        intake.meal.name ?? uiEntryFallback(Localizations.localeOf(context)),
+      ),
       onUndo: () async {
-        if (undoStarted) return;
-        undoStarted = true;
         await locator<MealDetailBloc>().addIntake(
           context,
           intake.unit,
@@ -521,7 +523,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _homeBloc.add(const LoadItemsEvent());
         messenger.hideCurrentSnackBar();
         messenger.showSnackBar(
-          buildRestoredSnackBar('已恢复 ${intake.meal.name ?? '条目'}'),
+          buildRestoredSnackBar(
+            uiRestoredText(
+              Localizations.localeOf(context),
+              intake.meal.name ??
+                  uiEntryFallback(Localizations.localeOf(context)),
+            ),
+          ),
         );
       },
     );
@@ -545,13 +553,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _homeBloc.add(const LoadItemsEvent());
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    var undoStarted = false;
     showUndoSnackBar(
       messenger,
-      message: '已删除整餐 ${intakes.length} 条',
+      message: uiDeletedMealText(
+        Localizations.localeOf(context),
+        intakes.length,
+      ),
       onUndo: () async {
-        if (undoStarted) return;
-        undoStarted = true;
         for (final intake in intakes) {
           await locator<MealDetailBloc>().addIntake(
             context,
@@ -566,7 +574,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _homeBloc.add(const LoadItemsEvent());
         messenger.hideCurrentSnackBar();
         messenger.showSnackBar(
-          buildRestoredSnackBar('已恢复整餐 ${intakes.length} 条'),
+          buildRestoredSnackBar(
+            uiRestoredMealText(Localizations.localeOf(context), intakes.length),
+          ),
         );
       },
     );
@@ -580,17 +590,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final name = activity.physicalActivityEntity.getName(context);
-    var undoStarted = false;
     showUndoSnackBar(
       messenger,
-      message: '已删除 $name',
+      message: uiDeletedText(Localizations.localeOf(context), name),
       onUndo: () async {
-        if (undoStarted) return;
-        undoStarted = true;
         await _homeBloc.restoreUserActivityItem(activity);
         _homeBloc.add(const LoadItemsEvent());
         messenger.hideCurrentSnackBar();
-        messenger.showSnackBar(buildRestoredSnackBar('已恢复 $name'));
+        messenger.showSnackBar(
+          buildRestoredSnackBar(
+            uiRestoredText(Localizations.localeOf(context), name),
+          ),
+        );
       },
     );
   }

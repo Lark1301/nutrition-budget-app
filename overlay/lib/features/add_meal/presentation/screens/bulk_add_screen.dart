@@ -1,4 +1,5 @@
 import 'package:opennutritracker/core/presentation/main_tab_request.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -376,9 +377,10 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
         title: BlocBuilder<BulkAddBloc, BulkAddState>(
           bloc: _bloc,
           builder: (context, state) => Text(
-            state is BulkAddLoadedState && state.rows.isNotEmpty
-                ? S.of(context).bulkAddReviewTitle
-                : S.of(context).bulkAddTitle,
+            '${state is BulkAddLoadedState && state.rows.isNotEmpty ? S.of(context).bulkAddReviewTitle : S.of(context).bulkAddTitle}'
+            ' · ${uiTargetDayLabel(Localizations.localeOf(context), day: _args.day)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
         actions: [
@@ -1911,7 +1913,10 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
       showUndoableSnackBar(
         ScaffoldMessenger.of(context),
         message: S.of(context).logTrayAddedLabel,
-        undoneMessage: '已撤销加入待记 ${trayItems.length} 条',
+        undoneMessage: uiUndoQueuedText(
+          Localizations.localeOf(context),
+          trayItems.length,
+        ),
         onUndo: () async => logTray.removeAll(trayItems),
       );
       Navigator.of(
@@ -1968,7 +1973,10 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
     showUndoableSnackBar(
       messenger,
       message: S.of(context).infoAddedIntakeLabel,
-      undoneMessage: '已撤销添加 ${created.length} 条',
+      undoneMessage: uiUndoAddText(
+        Localizations.localeOf(context),
+        '${created.length}',
+      ),
       onUndo: () async {
         for (final intake in created) {
           await locator<CalendarDayBloc>().deleteIntakeItem(

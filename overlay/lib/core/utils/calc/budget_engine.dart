@@ -116,7 +116,7 @@ enum BudgetStrength {
   safeLevel,
 
   /// Reference value, not a limit (WHO added-sugar reference,
-  /// saturated-fat <10% energy, energy AR range).
+  /// saturated-fat ≤10% energy, energy AR range).
   reference,
 
   /// Soft limit from a non-EFSA source or a "considered safe" figure
@@ -196,6 +196,28 @@ enum BudgetStatus {
   /// input: percent-of-energy bounds use the full window's
   /// reference energy, not recorded intake.)
   incompleteData,
+
+  /// No records at all in the window: exposure is not zero, it is
+  /// simply not recorded — "暂无法评估", no percent, no quota.
+  noRecords,
+
+  /// Records exist in the window but none in this row's source
+  /// scope (e.g. a supplement-only row on a food-only day):
+  /// not applicable here, distinct from unknown and from zero.
+  notApplicable,
+}
+
+/// Presentation data state for one row (BUILD-17 fix, Astra E-5):
+/// no-record / not-applicable / unknown / partial-known /
+/// explicit-zero / known are mutually exclusive and must never
+/// collapse into each other (blank week is not zero exposure).
+enum BudgetDataState {
+  noRecords,
+  notApplicable,
+  unknown,
+  partialKnown,
+  explicitZero,
+  known,
 }
 
 /// One bound (floor or ceiling) of a nutrient budget.
@@ -238,6 +260,7 @@ class NutrientBudget {
     this.purpose,
     this.deferred = false,
     this.weeklyCumulative = false,
+    this.dailyRuleInWeekly = false,
   }) : assert(
          upper == null || upperLimitKind == UpperLimitKind.bounded,
          'an entry with a numeric upper bound is bounded by definition',
@@ -295,6 +318,13 @@ class NutrientBudget {
   /// highest day + coverage (BUILD-17, Astra A20/M16): unrecorded
   /// days never dilute the average and unknown never reads 0%.
   final bool weeklyCumulative;
+
+  /// Weekly-table row whose bound is a PER-DAY rule (nitrite ADI
+  /// 0.07mg/kg/day): the bound amount is the daily amount, never
+  /// multiplied by 7, and the row is judged by its highest day
+  /// against that daily reference (Astra M16). One rule generates
+  /// coefficient, unit, absolute amount and prompt in both tables.
+  final bool dailyRuleInWeekly;
   String get ruleKey => '${ruleId ?? nutrientId}@v$ruleVersion';
 
   bool get hasBound => lower != null || upper != null;
@@ -384,6 +414,12 @@ class NutrientResult {
     this.validDays = 0,
     this.highestDayTotal,
     this.highestDay,
+    this.dailyRuleInWeekly = false,
+    this.inScopeRecordCount = -1,
+    this.windowRecordCount = -1,
+    this.knownRecordCount = -1,
+    this.recordedDays = 0,
+    this.perDayTotals = const {},
   });
 
   final String nutrientId;
@@ -400,7 +436,7 @@ class NutrientResult {
   final BudgetStrength? upperStrength;
 
   /// Basis and raw (unconverted) amount of each bound, so the UI can
-  /// label e.g. a saturated-fat cap as "<10%能量参考上限" and a
+  /// label e.g. a saturated-fat cap as "≤10%能量参考上限" and a
   /// total-fat range as "区间20–35%能量" instead of presenting the
   /// converted grams as a bare hard limit. Null when no bound.
   final BudgetBasis? lowerBasis;
@@ -455,13 +491,53 @@ class NutrientResult {
   final double? highestDayTotal;
   final DateTime? highestDay;
 
+  /// Bound is a per-day rule shown in the weekly table (nitrite).
+  final bool dailyRuleInWeekly;
+
+  /// Records in the window inside this row's source scope, records
+  /// in the window overall, and in-scope records that report this
+  /// nutrient. -1 = not supplied (hand-built results in tests);
+  /// the engine always supplies real counts.
+  final int inScopeRecordCount;
+  final int windowRecordCount;
+  final int knownRecordCount;
+
+  /// Days with at least one in-scope record (reported or not).
+  /// Distinct from [validDays] (days with a reported value):
+  /// coverage labels must say which one they mean.
+  final int recordedDays;
+
+  /// Known in-scope total per calendar day (explicit-zero days
+  /// included, unknown days absent).
+  final Map<DateTime, double> perDayTotals;
+
+  /// Mutually exclusive presentation state (see [BudgetDataState]).
+  BudgetDataState get dataState {
+    if (windowRecordCount >= 0) {
+      if (windowRecordCount == 0) return BudgetDataState.noRecords;
+      if (inScopeRecordCount == 0) return BudgetDataState.notApplicable;
+      if (knownRecordCount == 0) return BudgetDataState.unknown;
+    } else if (total == 0 && missingRecords > 0 && estimatedTotal == 0) {
+      return BudgetDataState.unknown;
+    }
+    if (total == 0 && missingRecords == 0) {
+      return BudgetDataState.explicitZero;
+    }
+    if (missingRecords > 0) return BudgetDataState.partialKnown;
+    return BudgetDataState.known;
+  }
+
+  bool get isNoRecords => dataState == BudgetDataState.noRecords;
+  bool get isNotApplicable => dataState == BudgetDataState.notApplicable;
+
   /// Valid-day average (total / validDays); null when no valid
   /// day — unknown, never a fabricated 0 average.
   double? get dailyAverage => validDays == 0 ? null : total / validDays;
 
-  /// True when nothing is known: zero total purely from missing
-  /// records. Percent must hide, never show 0% (Astra A10).
-  bool get isUnknown => total == 0 && missingRecords > 0 && estimatedTotal == 0;
+  /// True when records exist but nothing is known about this
+  /// nutrient. Percent must hide, never show 0% (Astra A10).
+  /// No-record and not-applicable are separate states, not unknown.
+  bool get isUnknown => dataState == BudgetDataState.unknown;
 
   double get knownTotal => total - estimatedTotal;
   bool get hasUnknown => missingRecords > 0;
@@ -533,6 +609,8 @@ class LevelResult {
       BudgetStatus.lowerIsBetter,
       BudgetStatus.notSet,
       BudgetStatus.noUpperLimitSafe,
+      BudgetStatus.noRecords,
+      BudgetStatus.notApplicable,
       BudgetStatus.ok,
     ];
     for (final s in severity) {
@@ -650,7 +728,7 @@ abstract final class BudgetEngine {
   /// whole window. Labelled reference, not a personal target: the
   /// energy row itself carries EFSA's reference-body AR range
   /// 2220-2560 kcal, and GY's text works with the same order of
-  /// magnitude (saturated fat <10% energy "约20g", added sugar
+  /// magnitude (saturated fat ≤10% energy "约20g", added sugar
   /// <10% "1800 kcal约45g", linoleic acid 4% "约8g"). 2000 kcal
   /// gives saturated-fat reference cap 22.2 g, total-fat range
   /// 44-78 g, carbohydrate range 225-300 g. This is the FALLBACK
@@ -841,13 +919,19 @@ abstract final class BudgetEngine {
     var total = 0.0;
     var estimated = 0.0;
     var missing = 0;
+    var inScopeRecords = 0;
+    var knownRecords = 0;
+    final recordedDaySet = <DateTime>{};
     final perDay = <DateTime, double>{};
     for (final r in inWindow) {
       if (!_inScope(nb.scope, r.source)) continue;
+      inScopeRecords++;
+      recordedDaySet.add(DateTime(r.date.year, r.date.month, r.date.day));
       final v = r.amounts[nb.nutrientId];
       if (v == null) {
         missing++;
       } else {
+        knownRecords++;
         total += v;
         estimated += r.estimatedAmounts[nb.nutrientId] ?? 0;
         final day = DateTime(r.date.year, r.date.month, r.date.day);
@@ -867,17 +951,22 @@ abstract final class BudgetEngine {
       }
     }
 
+    // A per-day rule shown in the weekly table (nitrite ADI)
+    // resolves against ONE day, never the 7-day window (M16).
+    final boundWindowEnergyKcal = nb.dailyRuleInWeekly
+        ? windowReferenceEnergyKcal / windowDays
+        : windowReferenceEnergyKcal;
     final lower = _resolve(
       nb.lower,
       nb,
       bodyWeightKg: bodyWeightKg,
-      windowReferenceEnergyKcal: windowReferenceEnergyKcal,
+      windowReferenceEnergyKcal: boundWindowEnergyKcal,
     );
     final upper = _resolve(
       nb.upper,
       nb,
       bodyWeightKg: bodyWeightKg,
-      windowReferenceEnergyKcal: windowReferenceEnergyKcal,
+      windowReferenceEnergyKcal: boundWindowEnergyKcal,
     );
     // Reference point resolution never blocks a verdict: without
     // body weight the entry still reports lowerIsBetter, just with
@@ -896,10 +985,24 @@ abstract final class BudgetEngine {
 
     final BudgetStatus status;
     final strict = nb.upper?.comparator == BudgetComparator.lt;
-    if (upper != null && (strict ? total >= upper : total > upper)) {
+    // Daily-rule rows judge the highest day against the daily
+    // reference; every other row judges the window total (weekly
+    // rows: the week total against the week bound, so a partial
+    // known total already past the bound is a proven excess).
+    final judgedTotal = nb.dailyRuleInWeekly ? (highestDayTotal ?? 0) : total;
+    if (upper != null &&
+        (strict ? judgedTotal >= upper : judgedTotal > upper) &&
+        // A strict bound at exactly 0 with no known record is not
+        // an excess; judgedTotal>0 or a known record must exist.
+        (judgedTotal > 0 || knownRecords > 0)) {
       // A proven excess stays "over" even if other records are
       // missing: missing data can only make the true total higher.
       status = BudgetStatus.over;
+    } else if (inWindow.isEmpty) {
+      // Blank window: not zero exposure, simply unrecorded.
+      status = BudgetStatus.noRecords;
+    } else if (inScopeRecords == 0) {
+      status = BudgetStatus.notApplicable;
     } else if (unresolvable) {
       status = BudgetStatus.incompleteData;
     } else if (windowDays > 1 &&
@@ -918,7 +1021,7 @@ abstract final class BudgetEngine {
       status = BudgetStatus.incompleteData;
     } else if (upper != null &&
         upper > 0 &&
-        total >= upper * warningThreshold) {
+        judgedTotal >= upper * warningThreshold) {
       status = BudgetStatus.warning;
     } else if (lower != null && !nb.pureUpperLimit && total < lower) {
       // A floor still applies to no-upper-limit-safe entries: "no
@@ -967,6 +1070,12 @@ abstract final class BudgetEngine {
       validDays: perDay.length,
       highestDayTotal: highestDayTotal,
       highestDay: highestDay,
+      dailyRuleInWeekly: nb.dailyRuleInWeekly,
+      inScopeRecordCount: inScopeRecords,
+      windowRecordCount: inWindow.length,
+      knownRecordCount: knownRecords,
+      recordedDays: recordedDaySet.length,
+      perDayTotals: Map.unmodifiable(perDay),
     );
   }
 }
@@ -977,6 +1086,13 @@ abstract final class BudgetEngine {
 // daily table = per day; weekly table = per week total (source daily
 // average x 7). Bounds the source does not set stay null.
 // ---------------------------------------------------------------------------
+
+/// EFSA 2017 nitrite ADI: 0.07 mg nitrite ion / kg body weight /
+/// DAY. Single rule source for both tables (Astra M16): daily and
+/// weekly rows generate coefficient, unit, absolute amount and
+/// prompt from this one constant; the weekly row never shows a
+/// 7x coefficient beside an unmultiplied amount.
+const double nitriteAdiMgPerKgDay = 0.07;
 
 /// Daily table: checked every day, accumulate per day, stop at cap.
 const List<LevelDefinition> defaultDailyLevelDefinitions = [
@@ -1005,9 +1121,12 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'nitrite',
         // EFSA 2017 ADI 0.07mg亚硝酸根/kg/天：按日判定（BUILD-17），
         // 周表只列有效日均/最高日，不按周总量放宽。
-        upper: BudgetBound(0.07, basis: BudgetBasis.perKgBodyWeight),
+        upper: BudgetBound(
+          nitriteAdiMgPerKgDay,
+          basis: BudgetBasis.perKgBodyWeight,
+        ),
         pureUpperLimit: true,
-        note: '亚硝酸盐（以亚硝酸根计）按日核对；EFSA 2017 ADI 0.07mg/kg/天',
+        note: '亚硝酸盐（以亚硝酸根计）按日核对；EFSA 2017 ADI 0.07mg/kg体重/日',
       ),
     ],
   ),
@@ -1093,7 +1212,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'saturatedFat',
-        // 参考<10%能量（原文约20g；引擎按全天参考2000 kcal换算约22g），参考值非硬上限。
+        // 参考≤10%能量（原文约20g；引擎按全天参考2000 kcal换算约22g），参考值非硬上限。
         upper: BudgetBound(
           10,
           basis: BudgetBasis.percentOfEnergy,
@@ -1102,7 +1221,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         pureUpperLimit: true,
         kcalPerGram: 9,
         note:
-            '参考上限<10%能量（按所选日计划换算，无计划回退维持消耗，资料缺失回退2000 kcal约22g），非硬上限，越低越好；与总脂肪区间分开看，各食物按总量累计',
+            '参考上限≤10%能量（按所选日计划换算，无计划回退维持消耗，资料缺失回退2000 kcal约22g；恰达10%不算超），非硬上限，越低越好；与总脂肪区间分开看，各食物按总量累计',
       ),
       NutrientBudget(
         nutrientId: 'transFat',
@@ -1111,6 +1230,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
           1,
           basis: BudgetBasis.percentOfEnergy,
           strength: BudgetStrength.reference,
+          comparator: BudgetComparator.lt,
         ),
         pureUpperLimit: true,
         kcalPerGram: 9,
@@ -1286,7 +1406,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         upper: BudgetBound(35, basis: BudgetBasis.percentOfEnergy),
         kcalPerGram: 9,
         note:
-            '总脂肪区间20–35%能量（按所选日计划换算，无计划回退维持消耗，资料缺失回退2000 kcal约44–78g）；区间不是上限，饱和脂肪另按<10%能量参考上限看',
+            '总脂肪区间20–35%能量（按所选日计划换算，无计划回退维持消耗，资料缺失回退2000 kcal约44–78g）；区间不是上限，饱和脂肪另按≤10%能量参考上限看',
       ),
       NutrientBudget(
         nutrientId: 'fibre',
@@ -1453,21 +1573,28 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
       ),
       NutrientBudget(
         nutrientId: 'nitrite',
-        // EFSA 2017 ADI 0.07mg亚硝酸根/kg/天 -> 周总量0.49mg/kg/周。
-        upper: BudgetBound(0.49, basis: BudgetBasis.perKgBodyWeight),
+        // Same daily rule as the daily table (M16): coefficient
+        // stays 0.07mg/kg/day in the weekly table, the absolute
+        // amount is the daily reference (70kg -> 4.9mg/day), and
+        // the highest day is judged against it. Never 0.49.
+        upper: BudgetBound(
+          nitriteAdiMgPerKgDay,
+          basis: BudgetBasis.perKgBodyWeight,
+        ),
         pureUpperLimit: true,
-        note: '亚硝酸盐按日口径：周表列有效日均/最高日对0.07mg/kg/天（EFSA 2017 ADI），不按周总量放宽；日表逐日判定',
+        dailyRuleInWeekly: true,
+        note:
+            '亚硝酸盐（以亚硝酸根计）按日口径：EFSA 2017 ADI 0.07mg/kg体重/日；周表列有效日均与最高日，最高日高于当日参考即提示（不作单日中毒判断），不按周总量放宽',
       ),
       NutrientBudget(
         nutrientId: 'sulfite',
-        // JECFA ADI 0.7mg SO2当量/kg/天 -> 4.9mg/kg/周；EFSA 2022已撤销临时ADI，故标参考。
-        upper: BudgetBound(
-          4.9,
-          basis: BudgetBasis.perKgBodyWeight,
-          strength: BudgetStrength.reference,
-        ),
+        // EFSA 2022 withdrew the temporary group ADI: no numeric
+        // quota and no progress bar in the main view (M16), only
+        // the source note. Lower-is-better accumulation only.
+        upperLimitKind: UpperLimitKind.lowerIsBetter,
         pureUpperLimit: true,
-        note: '亚硫酸盐（以SO2当量计）；JECFA ADI 0.7mg/kg/天，EFSA 2022撤销临时ADI，参考值非硬上限',
+        note:
+            '亚硫酸盐（以SO2当量计）：EFSA 2022撤回临时组ADI，主视图不设数值额度、不画进度条；来源：EFSA食品添加剂再评估（2022，ADI撤回/MOE评估），哮喘/亚硫酸盐敏感者看标签过敏原标注',
       ),
     ],
   ),
@@ -1629,6 +1756,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
           1,
           basis: BudgetBasis.percentOfEnergy,
           strength: BudgetStrength.reference,
+          comparator: BudgetComparator.lt,
         ),
         pureUpperLimit: true,
         kcalPerGram: 9,
@@ -2102,6 +2230,7 @@ List<LevelDefinition> budgetDefinitionsFor({
                 purpose: nb.purpose,
                 deferred: nb.deferred,
                 weeklyCumulative: nb.weeklyCumulative,
+                dailyRuleInWeekly: nb.dailyRuleInWeekly,
                 note: [
                   if (nb.note != null && nb.note!.isNotEmpty) nb.note!,
                   '性别/年龄定义：${p.source}',

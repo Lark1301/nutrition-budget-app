@@ -368,6 +368,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             purpose: nb.purpose,
             deferred: nb.deferred,
             weeklyCumulative: nb.weeklyCumulative,
+            dailyRuleInWeekly: nb.dailyRuleInWeekly,
           );
         }
       }
@@ -597,7 +598,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                   Text(
                     budgetPanelText(
                       locale,
-                      '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计（估算哑光斜纹段，判定只看实测）；柱色为营养素身份色，超标看数字颜色；点行名/柱看食物贡献；分级判定见下方1到7级守线。',
+                      '参考量EFSA PRI/AI；各来源合计，主行已知口径、次行含估算口径（估算哑光斜纹段，判定只看实测，金额与百分比同组数）；无记录显暂无法评估、成分未知显未知、明确为0显0；柱色为营养素身份色，超标看数字颜色；点行名/柱看食物贡献；分级判定见下方1到7级守线。',
                       'Referencias EFSA PRI/AI; alimentos+suplementos, medido+estimado (estimación en segmento mate rayado, el juicio solo mira lo medido); el color de la barra es la identidad del nutriente, el exceso se ve en el color del número; toca el nombre o la barra para ver la contribución; el juicio por niveles está en Límites 1-7.',
                       'EFSA PRI/AI references; food+supplements, measured+estimate combined (estimate is the matte hatched segment, judgement reads measured only); bar colour is the nutrient identity, excess shows in the number colour; tap a row name or bar for food contribution; tiered judgement is under Limits 1-7.',
                       hant:
@@ -667,30 +668,24 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     final est = computed.estimates[r.nutrientId];
     final locale = Localizations.localeOf(context);
     final name = budgetNutrientName(locale, r.nutrientId);
-    // Free sugars: headline is the known floor only; the ratio
-    // estimate is listed separately, never summed in (BUILD-17).
-    final headlineTotal = r.nutrientId == 'addedSugars'
-        ? r.total
-        : r.total + (est?.total ?? 0);
-    final combined = headlineTotal;
+    // Same headline source as the 守线 panel (Astra C-12/E-5/N04):
+    // known main caliber + labelled estimate-inclusive secondary,
+    // amount/percent/bar from one group of numbers, scope stated
+    // on the row. Free sugars: known floor main, estimate listed
+    // separately inside the headline, never summed into the floor.
     final bound = r.upperBudget ?? r.lowerBudget;
-    final weeklyDaily = _weekly && !r.weeklyCumulative;
-    final scale = (weeklyDaily && r.validDays > 0) ? 7 / r.validDays : 1.0;
-    // No-bound items (alcohol/cholesterol) scale against a
-    // labelled display reference, not full width (BUILD-13).
-    final fraction = r.isUnknown
-        ? 0.0
-        : bound == null || bound == 0
-        ? noBoundReferenceFraction(r.nutrientId, combined)
-        : combined / bound * scale;
-    final measuredFraction = r.isUnknown
-        ? 0.0
-        : bound == null || bound == 0
-        ? noBoundReferenceFraction(r.nutrientId, r.total)
-        : r.total / bound * scale;
-    final state = nutrientAlarmState(r, combinedTotal: combined);
-    String fmt(double v) =>
-        v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+    final headline = budgetHeadlineZh(
+      r,
+      weekly: _weekly,
+      estimate: est,
+      percentLabelBase: budgetPercentLabel(locale, r),
+    );
+    final combinedForAlarm = r.dailyRuleInWeekly
+        ? (r.highestDayTotal ?? 0)
+        : (_weekly && !r.weeklyCumulative && bound != null)
+        ? (headline.measuredFraction + headline.estimateFraction) * bound
+        : r.total + (est?.total ?? 0);
+    final state = nutrientAlarmState(r, combinedTotal: combinedForAlarm);
     final info = nutrientInfoFor(r.nutrientId);
     final showInfo = _showInfo.contains(r.nutrientId);
     final showContribution = _showContribution.contains(r.nutrientId);
@@ -705,8 +700,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           // this panel's scope) is the entry — name line + amount
           // line (占比/上限 text) form one tap area, › hints it,
           // and the same area expands/collapses the ranking in
-          // place. Amount and percent already share the combined
-          // measured+estimate total here. The bar tap keeps
+          // place. The bar tap keeps
           // opening the same ranking as a sheet.
           Semantics(
             identifier: 'daily-row-contribution-${r.nutrientId}',
@@ -735,67 +729,54 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     ],
                   ),
                   NutrientAmountLine(
-                    amountText: _weekly
-                        ? '${budgetWeeklyAmountLabelZh(r)}'
-                              '${budgetWeeklyBoundLabelZh(r).isEmpty ? '' : ' / ${budgetWeeklyBoundLabelZh(r)}'}'
-                        : r.nutrientId == 'energy' &&
-                              r.lowerBudget != null &&
-                              r.lowerBudget == r.upperBudget
-                        ? '已记 ${fmt(r.total)} · 计划 ${fmt(r.lowerBudget!)} · '
-                              '${r.lowerBudget! - r.total >= 0 ? '还差 ${fmt(r.lowerBudget! - r.total)}' : '超出 ${fmt(r.total - r.lowerBudget!)}'} kcal'
-                        : '${budgetAmountLabelZh(r)}'
-                              '${budgetBoundLabelZh(r).isEmpty ? '' : ' / ${budgetBoundLabelZh(r)}'}'
-                              '${r.deferred ? ' · 尚未评估' : ''}',
-                    percentLabel: bound != null && !r.isUnknown
-                        ? budgetPercentLabel(locale, r)
-                        : null,
-                    percentValue: bound != null && !r.isUnknown
-                        ? '${(fraction * 100).toStringAsFixed(0)}%'
-                        : null,
+                    amountText: headline.amountText,
+                    percentLabel: headline.percentLabel,
+                    percentValue: headline.percentValue,
                     state: state,
                   ),
                 ],
               ),
             ),
           ),
-          NutrientGlassBar(
-            nutrientId: r.nutrientId,
-            measuredFraction: measuredFraction,
-            estimateFraction:
-                r.nutrientId == 'addedSugars' && bound != null && bound > 0
-                ? (est?.total ?? 0) / bound * scale
-                : fraction - measuredFraction,
-            onTap: () => showNutrientContributionSheet(
-              context,
+          if (headline.showBar)
+            NutrientGlassBar(
               nutrientId: r.nutrientId,
-              // Computed on tap only, then memoised per nutrient
-              // in the cached window result.
-              measured: computed.measuredDetailsFor(r.nutrientId),
-              estimate: est,
-              windowLabel: _weekly
-                  ? budgetPanelText(
-                      locale,
-                      '近7天',
-                      'últimos 7 días',
-                      'last 7 days',
-                      hant: '近7天',
-                    )
-                  : budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日'),
+              measuredFraction: bound == null
+                  ? noBoundReferenceFraction(r.nutrientId, r.total)
+                  : headline.measuredFraction,
+              estimateFraction: bound == null
+                  ? (est == null
+                        ? 0
+                        : noBoundReferenceFraction(
+                                r.nutrientId,
+                                r.total + est.total,
+                              ) -
+                              noBoundReferenceFraction(r.nutrientId, r.total))
+                  : headline.estimateFraction,
+              onTap: () => showNutrientContributionSheet(
+                context,
+                nutrientId: r.nutrientId,
+                // Computed on tap only, then memoised per nutrient
+                // in the cached window result.
+                measured: computed.measuredDetailsFor(r.nutrientId),
+                estimate: est,
+                windowLabel: _weekly
+                    ? budgetPanelText(
+                        locale,
+                        '近7天',
+                        'últimos 7 días',
+                        'last 7 days',
+                        hant: '近7天',
+                      )
+                    : budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日'),
+              ),
             ),
-          ),
           if (showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,
               scopeLabel: budgetScopeLabel(locale, SourceScope.allSources),
               measured: computed.measuredDetailsFor(r.nutrientId),
               estimate: est,
-            ),
-          if (r.nutrientId == 'addedSugars' && (est?.total ?? 0) > 0)
-            Text(
-              '估算另计 ${fmt(est!.total)}g（类别比例估算，非已确认游离糖，不混入下界）',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
             ),
           // Parent/child display hierarchy (values only, dashed
           // guide, no bars; aggregation untouched).

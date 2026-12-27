@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
@@ -28,6 +29,15 @@ import 'package:opennutritracker/features/home/presentation/widgets/intake_verti
 import 'package:opennutritracker/features/home/presentation/widgets/quick_water_widget.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 class DayInfoWidget extends StatefulWidget {
   final DateTime selectedDay;
@@ -668,7 +678,15 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                       ? null
                       : () => _copyYesterdayMeal(type, current),
                   icon: const Icon(Icons.content_copy_rounded, size: 16),
-                  label: const Text('复制昨日此餐'),
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '复制昨日此餐',
+                      hant: '複製昨日此餐',
+                      es: 'Copiar esta comida de ayer',
+                      en: 'Copy yesterday’s meal',
+                    ),
+                  ),
                 ),
               ),
               Semantics(
@@ -678,7 +696,15 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                       ? null
                       : () => _copyYesterdayItems(type, current),
                   icon: const Icon(Icons.checklist_rounded, size: 16),
-                  label: const Text('选昨日条目复制'),
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '选昨日条目复制',
+                      hant: '選昨日條目複製',
+                      es: 'Elegir registros de ayer',
+                      en: 'Pick yesterday’s entries',
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -711,9 +737,19 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
     final yesterday = await _yesterdayIntakes(type);
     if (!mounted) return;
     if (yesterday.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('昨天这一餐没有记录')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _t(
+              context,
+              zh: '昨天这一餐没有记录',
+              hant: '昨天這一餐沒有記錄',
+              es: 'Ayer esta comida no tuvo registros',
+              en: 'No entries in this meal yesterday',
+            ),
+          ),
+        ),
+      );
       return;
     }
     await _confirmAndCopy(yesterday, type, current);
@@ -726,9 +762,19 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
     final yesterday = await _yesterdayIntakes(type);
     if (!mounted) return;
     if (yesterday.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('昨天这一餐没有记录')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _t(
+              context,
+              zh: '昨天这一餐没有记录',
+              hant: '昨天這一餐沒有記錄',
+              es: 'Ayer esta comida no tuvo registros',
+              en: 'No entries in this meal yesterday',
+            ),
+          ),
+        ),
+      );
       return;
     }
     final selected = await showDialog<List<IntakeEntity>>(
@@ -737,7 +783,15 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
         final checked = List.filled(yesterday.length, true);
         return StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('选昨日条目复制'),
+            title: Text(
+              _t(
+                context,
+                zh: '选昨日条目复制',
+                hant: '選昨日條目複製',
+                es: 'Elegir registros de ayer',
+                en: 'Pick yesterday’s entries',
+              ),
+            ),
             content: SizedBox(
               width: double.maxFinite,
               child: ListView.builder(
@@ -749,7 +803,16 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     value: checked[index],
                     onChanged: (v) =>
                         setDialogState(() => checked[index] = v ?? false),
-                    title: Text(item.meal.name ?? '（未命名食物）'),
+                    title: Text(
+                      item.meal.name ??
+                          _t(
+                            context,
+                            zh: '（未命名食物）',
+                            hant: '（未命名食物）',
+                            es: '(alimento sin nombre)',
+                            en: '(unnamed food)',
+                          ),
+                    ),
                     subtitle: Text(
                       intakeAmountLabel(
                         amount: item.amount,
@@ -766,14 +829,30 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('取消'),
+                child: Text(
+                  _t(
+                    context,
+                    zh: '取消',
+                    hant: '取消',
+                    es: 'Cancelar',
+                    en: 'Cancel',
+                  ),
+                ),
               ),
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop([
                   for (var i = 0; i < yesterday.length; i++)
                     if (checked[i]) yesterday[i],
                 ]),
-                child: const Text('复制所选'),
+                child: Text(
+                  _t(
+                    context,
+                    zh: '复制所选',
+                    hant: '複製所選',
+                    es: 'Copiar seleccionados',
+                    en: 'Copy selected',
+                  ),
+                ),
               ),
             ],
           ),
@@ -798,23 +877,55 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
       final choice = await showDialog<String>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('这一餐已有记录'),
+          title: Text(
+            _t(
+              context,
+              zh: '这一餐已有记录',
+              hant: '這一餐已有記錄',
+              es: 'Esta comida ya tiene registros',
+              en: 'This meal already has entries',
+            ),
+          ),
           content: Text(
-            '要复制 ${items.length} 条过来。合并是追加在现有记录后面；'
-            '覆盖是先删掉现有 ${current.length} 条再复制。',
+            _t(
+              dialogContext,
+              zh: '要复制 ${items.length} 条过来。合并是追加在现有记录后面；覆盖是先删掉现有 ${current.length} 条再复制。',
+              hant:
+                  '要複製 ${items.length} 條過來。合併是追加在現有記錄後面；覆蓋是先刪掉現有 ${current.length} 條再複製。',
+              es: 'Se copiarán ${items.length} registros. Combinar añade a lo existente; reemplazar borra primero los ${current.length} actuales.',
+              en: 'Copying ${items.length} entries. Merge appends after existing entries; replace deletes the current ${current.length} first.',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
+              child: Text(
+                _t(context, zh: '取消', hant: '取消', es: 'Cancelar', en: 'Cancel'),
+              ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop('overwrite'),
-              child: const Text('覆盖'),
+              child: Text(
+                _t(
+                  context,
+                  zh: '覆盖',
+                  hant: '覆蓋',
+                  es: 'Reemplazar',
+                  en: 'Replace',
+                ),
+              ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop('merge'),
-              child: const Text('合并追加'),
+              child: Text(
+                _t(
+                  context,
+                  zh: '合并追加',
+                  hant: '合併追加',
+                  es: 'Añadir a lo existente',
+                  en: 'Merge (append)',
+                ),
+              ),
             ),
           ],
         ),
@@ -860,8 +971,20 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
         final overwritten = overwrite ? List.of(current) : <IntakeEntity>[];
         showUndoableSnackBar(
           ScaffoldMessenger.of(context),
-          message: '已复制 ${items.length} 条到这一餐',
-          undoneMessage: '已撤销复制 ${created.length} 条',
+          message: _t(
+            context,
+            zh: '已复制 ${items.length} 条到这一餐',
+            hant: '已複製 ${items.length} 條到這一餐',
+            es: 'Copiados ${items.length} registros a esta comida',
+            en: 'Copied ${items.length} entries into this meal',
+          ),
+          undoneMessage: _t(
+            context,
+            zh: '已撤销复制 ${created.length} 条',
+            hant: '已撤銷複製 ${created.length} 條',
+            es: 'Copia deshecha (${created.length})',
+            en: 'Copy undone (${created.length} entries)',
+          ),
           onUndo: () async {
             for (final intake in created) {
               await locator<CalendarDayBloc>().deleteIntakeItem(

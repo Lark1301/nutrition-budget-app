@@ -106,66 +106,78 @@ class UlWarning {
 
   bool get alreadyOver => state == UlWarningState.over;
 
+  /// Whole-day wording (Astra D-12, BUILD-17 fix): the old line
+  /// ended in the fragment "该食物含请注意！" with no numbers.
+  /// Every state now states the day total after adding this
+  /// portion and the day's reference, e.g. 加入这份后，全天饱和
+  /// 脂肪约 37.7 g，高于当日参考 36.7 g. Estimate involvement and
+  /// the niacin-form caveat stay labelled.
   String text(Locale locale, {required bool isSupplement}) {
     final name = budgetNutrientName(locale, nutrientId);
+    final unit = NutrientUnits.canonical[nutrientId] ?? '';
+    String fmt(double v) => v == v.roundToDouble() && v.abs() >= 100
+        ? v.round().toString()
+        : v.toStringAsFixed(1);
+    final after = fmt(todayTotal + candidateAmount);
+    final before = fmt(todayTotal);
+    final cap = fmt(upperDaily);
     if (locale.languageCode == 'zh') {
       final hant = isTraditionalChinese(locale);
       final dayWord = targetIsToday ? '今日' : (hant ? '該日' : '该日');
-      final stateText = switch (state) {
-        UlWarningState.over => hant ? '已過量' : '已过量',
-        UlWarningState.near => hant ? '已接近攝入上限' : '已接近摄入上限',
-        UlWarningState.crosses => hant ? '加本份將超攝入上限' : '加本份将超摄入上限',
-      };
-      final kind = isSupplement ? (hant ? '補劑' : '补剂') : '食物';
-      final that = hant ? '該' : '该';
-      final contains = candidateEstimated ? '估算含' : '含';
-      final estimateNote = estimateInvolved && !candidateEstimated
-          ? (hant ? '（含估算）' : '（含估算）')
-          : '';
+      final estimateNote = !estimateInvolved
+          ? ''
+          : candidateEstimated
+          ? (hant ? '（估算含）' : '（估算含）')
+          : (hant ? '（含估算）' : '（含估算）');
       final niacinNote = niacinFormAssumed
           ? (hant ? '（未分型，待核）' : '（未分型，待核）')
           : '';
-      final care = hant ? '請注意' : '请注意';
-      return '$name$dayWord$stateText$estimateNote，$that$kind$contains'
-          '$niacinNote$care！';
+      final head = switch (state) {
+        UlWarningState.over =>
+          hant
+              ? '$name$dayWord已過量：加入這份後全天約 $after $unit，高於當日參考 $cap $unit'
+              : '$name$dayWord已过量：加入这份后全天约 $after $unit，高于当日参考 $cap $unit',
+        UlWarningState.near =>
+          hant
+              ? '$name$dayWord已接近上限：全天已記約 $before $unit，加入這份後約 $after $unit，當日參考 $cap $unit'
+              : '$name$dayWord已接近上限：全天已记约 $before $unit，加入这份后约 $after $unit，当日参考 $cap $unit',
+        UlWarningState.crosses =>
+          hant
+              ? '加入這份後，全天$name約 $after $unit，高於當日參考 $cap $unit'
+              : '加入这份后，全天$name约 $after $unit，高于当日参考 $cap $unit',
+      };
+      return '$head$estimateNote$niacinNote。';
     }
     if (locale.languageCode == 'es') {
       final dayWord = targetIsToday ? 'hoy' : 'ese día';
-      final stateText = switch (state) {
-        UlWarningState.over => 'ya supera $dayWord el límite',
-        UlWarningState.near => 'está $dayWord cerca del límite',
-        UlWarningState.crosses =>
-          'superará $dayWord el límite con esta porción',
-      };
-      final kind = isSupplement ? 'suplemento' : 'alimento';
-      final contains = candidateEstimated ? 'contiene (estimado)' : 'contiene';
-      final estimateNote = estimateInvolved && !candidateEstimated
-          ? ' (incluye estimaciones)'
-          : '';
+      final estimateNote = estimateInvolved ? ' (incluye estimaciones)' : '';
       final niacinNote = niacinFormAssumed
           ? ' (forma no especificada; contado como ácido nicotínico)'
           : '';
-      return '$name $stateText$estimateNote; este $kind lo $contains'
-          '$niacinNote. ¡Atención!';
+      final head = switch (state) {
+        UlWarningState.over =>
+          '$name ya supera el límite de $dayWord: con esta porción el día suma unos $after $unit, sobre la referencia de $cap $unit',
+        UlWarningState.near =>
+          '$name está cerca del límite de $dayWord: el día lleva unos $before $unit y con esta porción unos $after $unit (referencia $cap $unit)',
+        UlWarningState.crosses =>
+          'Con esta porción, el día suma unos $after $unit de $name, sobre la referencia de $cap $unit',
+      };
+      return '$head$estimateNote$niacinNote.';
     }
     final dayWord = targetIsToday ? "today's" : "that day's";
-    final stateText = switch (state) {
-      UlWarningState.over => 'is already over $dayWord limit',
-      UlWarningState.near => 'is close to $dayWord limit',
-      UlWarningState.crosses => 'will exceed $dayWord limit with this portion',
-    };
-    final kind = isSupplement ? 'supplement' : 'food';
-    final contains = candidateEstimated
-        ? 'contains it (estimated)'
-        : 'contains it';
-    final estimateNote = estimateInvolved && !candidateEstimated
-        ? ' (includes estimates)'
-        : '';
+    final estimateNote = estimateInvolved ? ' (includes estimates)' : '';
     final niacinNote = niacinFormAssumed
         ? ' (form unspecified; counted as nicotinic acid)'
         : '';
-    return '$name $stateText$estimateNote; this $kind $contains'
-        '$niacinNote. Please note!';
+    final head = switch (state) {
+      UlWarningState.over =>
+        '$name is already over $dayWord limit: with this portion the day totals about $after $unit, above the $cap $unit reference',
+      UlWarningState.near =>
+        '$name is close to $dayWord limit: the day is at about $before $unit, and about $after $unit with this portion (reference $cap $unit)',
+      UlWarningState.crosses =>
+        'Adding this portion brings the day to about $after $unit of $name, above the $cap $unit reference',
+    };
+    return '$head$estimateNote$niacinNote.';
   }
 }
 
@@ -472,7 +484,9 @@ List<UlWarning> ulWarningsForCandidates({
         nutrientId: r.nutrientId,
         scope: r.scope,
         measuredDayTotal: measuredTotal,
-        upperDaily: r.upperBudget! / 7,
+        // Daily-rule rows (nitrite ADI) already carry the daily
+        // amount; never divide them by 7 (M16).
+        upperDaily: r.dailyRuleInWeekly ? r.upperBudget! : r.upperBudget! / 7,
         comparator: r.upperComparator,
       );
     }

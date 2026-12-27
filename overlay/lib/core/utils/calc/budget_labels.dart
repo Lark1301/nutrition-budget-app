@@ -272,6 +272,17 @@ String budgetScopeLabel(Locale locale, SourceScope scope) {
 
 /// Percent-of-bound qualifier shown before the percentage.
 String budgetPercentLabel(Locale locale, NutrientResult r) {
+  // Energy plan line: percent is of the selected day's plan,
+  // the same denominator as every percent-of-energy bound.
+  if (r.nutrientId == 'energy' &&
+      r.lowerBudget != null &&
+      r.lowerBudget == r.upperBudget) {
+    return switch (locale.languageCode) {
+      'zh' => isTraditionalChinese(locale) ? '占計劃' : '占计划',
+      'es' => 'del plan',
+      _ => 'of plan',
+    };
+  }
   final kind = r.upperBudget == null
       ? 'target'
       : (r.lowerBudget != null && !r.pureUpperLimit)
@@ -364,6 +375,9 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
       BudgetStatus.lowerIsBetter =>
         r.exposureTier == null ? '越低越好' : '越低越好 · 提示檔位${r.exposureTier}/4',
       BudgetStatus.incompleteData => '資料不完整',
+      BudgetStatus.noRecords =>
+        r.windowDays > 1 ? '近7天無記錄，暫無法評估' : '當日無記錄，暫無法評估',
+      BudgetStatus.notApplicable => '不適用（本窗口無此來源記錄）',
     };
   }
   if (locale.languageCode == 'es') {
@@ -391,6 +405,11 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
             ? 'Cuanto menos, mejor'
             : 'Cuanto menos, mejor · nivel ${r.exposureTier}/4',
       BudgetStatus.incompleteData => 'Datos incompletos',
+      BudgetStatus.noRecords =>
+        r.windowDays > 1
+            ? 'Sin registros en 7 días, no evaluable'
+            : 'Sin registros hoy, no evaluable',
+      BudgetStatus.notApplicable => 'No aplica (sin registros de esta fuente)',
     };
   }
   return switch (r.status) {
@@ -417,6 +436,12 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
           ? 'Lower is better'
           : 'Lower is better · tier ${r.exposureTier}/4',
     BudgetStatus.incompleteData => 'Incomplete data',
+    BudgetStatus.noRecords =>
+      r.windowDays > 1
+          ? 'No records in 7 days, cannot assess'
+          : 'No records today, cannot assess',
+    BudgetStatus.notApplicable =>
+      'Not applicable (no records from this source)',
   };
 }
 

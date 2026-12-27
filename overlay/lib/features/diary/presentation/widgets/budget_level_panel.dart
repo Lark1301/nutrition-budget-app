@@ -619,18 +619,19 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                             _weekly
                                 ? _panelText(
                                     locale,
-                                    '滚动7天：日界限项按有效日均显示并列最高日与覆盖（未记录日不拉低均值，未知不显示0%）；甲基汞/镉按周累计核对；覆盖不足7/7时完整周判定待定。食物端与补剂端分开累计。',
+                                    '滚动7天：日界限项按有效日均显示并列最高日与覆盖（覆盖=有有效值天数/7，明确为0算有效值，未记录日不拉低均值）；甲基汞/镉等按周累计，亚硝酸盐按日参考看最高日，亚硫酸盐无数值额度。主行已知口径、次行含估算口径，平均/最高/覆盖/百分比同组数；近7天无记录显暂无法评估，有记录成分未知显未知，明确为0显0。食物端与补剂端分开累计。',
                                     '7 días móviles: los límites diarios se muestran como media de días válidos con día máximo y cobertura (los días sin registro no bajan la media; lo desconocido no es 0%); metilmercurio/cadmio se acumulan por semana; con cobertura menor de 7/7 el juicio semanal queda pendiente.',
                                     'Rolling 7 days: daily-bound rows show the valid-day average with highest day and coverage (unrecorded days never dilute the average; unknown is never 0%); methylmercury/cadmium accumulate weekly; below 7/7 coverage the full-week verdict is pending.',
                                     hant:
-                                        '滾動7天：日界限項按有效日均顯示並列最高日與覆蓋（未記錄日不拉低均值，未知不顯示0%）；甲基汞/鎘按週累計核對；覆蓋不足7/7時完整週判定待定。食物端與補劑端分開累計。',
+                                        '滾動7天：日界限項按有效日均顯示並列最高日與覆蓋（覆蓋=有有效值天數/7，明確為0算有效值，未記錄日不拉低均值）；甲基汞/鎘等按週累計，亞硝酸鹽按日參考看最高日，亞硫酸鹽無數值額度。主行已知口徑、次行含估算口徑，平均/最高/覆蓋/百分比同組數；近7天無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0。食物端與補劑端分開累計。',
                                   )
                                 : _panelText(
                                     locale,
-                                    '按全天累计，到上限即止；纯上限项不用凑足。',
+                                    '按全天累计，到上限即止；纯上限项不用凑足。主行已知口径、次行含估算口径，金额与百分比同组数；当日无记录显暂无法评估，有记录成分未知显未知，明确为0显0，无此来源记录显不适用。',
                                     'Acumulado de todo el día, hasta el límite; los límites puros no hay que completarlos.',
                                     'Whole-day totals, up to the limit; pure upper limits never need to be reached.',
-                                    hant: '按全天累計，到上限即止；純上限項不用湊足。',
+                                    hant:
+                                        '按全天累計，到上限即止；純上限項不用湊足。主行已知口徑、次行含估算口徑，金額與百分比同組數；當日無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0，無此來源記錄顯不適用。',
                                   ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -894,27 +895,6 @@ class _BudgetRowState extends State<_BudgetRow> {
   String _fmt(double v) =>
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
-  /// Combined measured+estimate percentage against the same bound the
-  /// measured percentage uses (upper if present, else lower target).
-  /// Display only: status judgement stays on measured values.
-  String _combinedPercentText(
-    Locale locale,
-    NutrientResult r,
-    double combined,
-  ) {
-    final bound = r.upperBudget ?? r.lowerBudget;
-    if (bound == null || bound <= 0) return '';
-    final label = budgetPercentLabel(locale, r);
-    final total = budgetPanelText(
-      locale,
-      '合计',
-      'total',
-      'combined',
-      hant: '合計',
-    );
-    return ' · $total $label ${(combined / bound * 100).toStringAsFixed(0)}%';
-  }
-
   @override
   Widget build(BuildContext context) {
     final r = result;
@@ -926,90 +906,36 @@ class _BudgetRowState extends State<_BudgetRow> {
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final locale = Localizations.localeOf(context);
     final name = budgetNutrientName(locale, r.nutrientId);
-    final rawFraction = r.isUnknown
-        ? 0.0
-        : (widget.weekly && !r.weeklyCumulative && r.validDays > 0)
-        ? ((r.fractionOfUpperLimit ?? r.fractionOfLowerTarget) == null
-              ? null
-              : (r.fractionOfUpperLimit ?? r.fractionOfLowerTarget)! *
-                    7 /
-                    r.validDays)
-        : (r.fractionOfUpperLimit ?? r.fractionOfLowerTarget);
-    // No-bound items (alcohol/cholesterol) scale against a
-    // labelled display reference, not full width (BUILD-13).
-    final fraction =
-        rawFraction ??
-        noBoundReferenceFraction(
-          r.nutrientId,
-          r.total + (estimate?.total ?? 0),
-        );
-    final weeklyDaily = widget.weekly && !r.weeklyCumulative;
-    final boundLabel = widget.weekly
-        ? budgetWeeklyBoundLabelZh(r)
-        : budgetBoundLabelZh(r);
-    // Headline percentage counts measured + estimate when an estimate
-    // exists; no per-row estimate label (the legend explains the
-    // matte hatch), and status judgement stays on measured.
-    // BUILD-17 exceptions: free sugars headline is the known floor
-    // only (estimate listed separately, single caliber), and an
-    // unknown total never shows 0%.
+    // Single headline source (Astra N04/E-5/M16): amount, percent
+    // and bar fractions come from the same group of numbers;
+    // known is the main caliber, estimate-inclusive is a labelled
+    // secondary caliber. No-record / not-applicable / unknown
+    // rows show no percent and no bar; sulfite has no quota/bar.
     final bound = r.upperBudget ?? r.lowerBudget;
-    final estimateTotalForHeadline = r.nutrientId == 'addedSugars'
-        ? 0.0
-        : (estimate?.total ?? 0);
-    final displayFraction = r.isUnknown || bound == null || bound <= 0
-        ? null
-        : weeklyDaily
-        ? (r.validDays == 0
-              ? null
-              : ((r.total + estimateTotalForHeadline) / r.validDays) /
-                    (bound / 7))
-        : (r.total + estimateTotalForHeadline) / bound;
-    final percentLabel = displayFraction == null
-        ? null
-        : budgetPercentLabel(locale, r);
-    final percentValue = displayFraction == null
-        ? null
-        : '${(displayFraction * 100).toStringAsFixed(0)}%';
-    final budgetText = boundLabel.isEmpty ? '' : ' / $boundLabel';
-    // Amount and headline percent share one source (GY
-    // 2026-12-26 bug: 添加糖 measured 0.0g beside a combined 79%).
-    // With an estimate present the headline amount is the
-    // measured+estimate combined total the percent uses, with the
-    // measured/estimate split spelled out; judgement stays on
-    // measured (明细说明 keeps the full breakdown).
-    final estimateTotal = estimate?.total ?? 0;
-    final referenceLabel = bound == null
+    final headline = budgetHeadlineZh(
+      r,
+      weekly: widget.weekly,
+      estimate: estimate,
+      percentLabelBase: budgetPercentLabel(locale, r),
+    );
+    final referenceLabel = bound == null && headline.showBar
         ? noBoundReferenceLabelZh(r.nutrientId)
         : null;
-    final String amountTextBase;
-    if (widget.weekly) {
-      amountTextBase = '${budgetWeeklyAmountLabelZh(r)}$budgetText';
-    } else if (r.nutrientId == 'energy' &&
-        r.lowerBudget != null &&
-        r.lowerBudget == r.upperBudget) {
-      // T7 plan line (Astra): 已记 / 计划 / 还差, same plan as the
-      // diary header and every percent-of-energy denominator.
-      final plan = r.lowerBudget!;
-      final diff = plan - r.total;
-      amountTextBase =
-          '已记 ${_fmt(r.total)} · 计划 ${_fmt(plan)} · '
-          '${diff >= 0 ? '还差 ${_fmt(diff)}' : '超出 ${_fmt(-diff)}'} kcal';
-    } else if (estimateTotal > 0 && r.nutrientId != 'addedSugars') {
-      amountTextBase =
-          '${budgetAmountLabelForValueZh(r.nutrientId, r.total + estimateTotal)}'
-          '（实测${_fmt(r.total)}$unit+估算${_fmt(estimateTotal)}$unit）'
-          '$budgetText';
-    } else {
-      amountTextBase = '${budgetAmountLabelZh(r)}$budgetText';
-    }
     final amountText = referenceLabel == null
-        ? amountTextBase
-        : '$amountTextBase（$referenceLabel）';
-    final state = nutrientAlarmState(
-      r,
-      combinedTotal: r.total + (estimate?.total ?? 0),
-    );
+        ? headline.amountText
+        : '${headline.amountText}（$referenceLabel）';
+    final percentLabel = headline.percentLabel;
+    final percentValue = headline.percentValue;
+    // Alarm estimate-over check on the same caliber as the bound:
+    // weekly daily-derived rows compare the combined valid-day
+    // average scaled to the week bound; daily-rule rows compare
+    // the highest day, never the week sum.
+    final combinedForAlarm = r.dailyRuleInWeekly
+        ? (r.highestDayTotal ?? 0)
+        : (widget.weekly && !r.weeklyCumulative && bound != null)
+        ? (headline.measuredFraction + headline.estimateFraction) * bound
+        : r.total + (estimate?.total ?? 0);
+    final state = nutrientAlarmState(r, combinedTotal: combinedForAlarm);
     final numberColor = nutrientStateNumberColor(
       state,
       Theme.of(context).brightness,
@@ -1049,8 +975,7 @@ class _BudgetRowState extends State<_BudgetRow> {
                       children: [
                         Flexible(
                           child: Text(
-                            '$name（${budgetScopeLabel(locale, r.scope)}）'
-                            '${r.deferred && !name.contains('尚未') && !name.contains('尚未評估') && !name.contains('not yet') && !name.contains('sin evaluar') ? ' · ${budgetStatusLabel(locale, r)}' : ''}',
+                            '$name（${budgetScopeLabel(locale, r.scope)}）',
                             softWrap: true,
                             overflow: TextOverflow.visible,
                           ),
@@ -1077,30 +1002,29 @@ class _BudgetRowState extends State<_BudgetRow> {
               ),
             ),
           ),
-          NutrientGlassBar(
-            nutrientId: r.nutrientId,
-            measuredFraction: fraction,
-            estimateFraction: estimate == null
-                ? 0
-                : (r.upperBudget ?? r.lowerBudget) != null
-                ? estimate!.total /
-                      (r.upperBudget ?? r.lowerBudget!) *
-                      ((widget.weekly && !r.weeklyCumulative && r.validDays > 0)
-                          ? 7 / r.validDays
-                          : 1)
-                : noBoundReferenceFraction(
-                        r.nutrientId,
-                        r.total + estimate!.total,
-                      ) -
-                      noBoundReferenceFraction(r.nutrientId, r.total),
-            // Measured detail loads on tap only (lazy, memoised).
-            onTap: () => showNutrientContributionSheet(
-              context,
+          if (headline.showBar)
+            NutrientGlassBar(
               nutrientId: r.nutrientId,
-              measured: _measured,
-              estimate: estimate,
+              measuredFraction: bound == null
+                  ? noBoundReferenceFraction(r.nutrientId, r.total)
+                  : headline.measuredFraction,
+              estimateFraction: bound == null
+                  ? (estimate == null
+                        ? 0
+                        : noBoundReferenceFraction(
+                                r.nutrientId,
+                                r.total + estimate!.total,
+                              ) -
+                              noBoundReferenceFraction(r.nutrientId, r.total))
+                  : headline.estimateFraction,
+              // Measured detail loads on tap only (lazy, memoised).
+              onTap: () => showNutrientContributionSheet(
+                context,
+                nutrientId: r.nutrientId,
+                measured: _measured,
+                estimate: estimate,
+              ),
             ),
-          ),
           if (_showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,
@@ -1198,14 +1122,9 @@ class _BudgetRowState extends State<_BudgetRow> {
                   child: Text(
                     (r.nutrientId == 'water'
                             ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
-                                  '（${estimate!.records}条固体食物按含水比例估算，非实测）；'
-                                  '实测+估算合计 ${((r.total + estimate!.total) / 1000).toStringAsFixed(2)}L'
-                                  '${_combinedPercentText(locale, r, r.total + estimate!.total)}'
+                                  '（${estimate!.records}条固体食物按含水比例估算，非实测；含估算口径见上方次行）'
                             : '估算另计 ${_fmt(estimate!.total)}$unit'
-                                  '（${estimate!.records}条按具体食物/类别典型值估算，非实测）；'
-                                  '实测 ${_fmt(r.total)}+估算 ${_fmt(estimate!.total)}'
-                                  '=合计 ${_fmt(r.total + estimate!.total)}$unit'
-                                  '${_combinedPercentText(locale, r, r.total + estimate!.total)}') +
+                                  '（${estimate!.records}条按具体食物/类别典型值估算，非实测；含估算口径见上方次行）') +
                         (_showEstimateSources ? ' ▾收起来源' : ' ▸点按查看估算来源'),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1294,10 +1213,11 @@ class _BudgetRowState extends State<_BudgetRow> {
                             (missing.isNotEmpty
                                 ? _panelText(
                                         locale,
-                                        ' · ${missing.length}条记录缺此项',
+                                        ' · ${missing.length}条记录缺此项且无估算覆盖',
                                         ' · ${missing.length} registros sin este dato',
                                         ' · ${missing.length} records missing this',
-                                        hant: ' · ${missing.length}條記錄缺此項',
+                                        hant:
+                                            ' · ${missing.length}條記錄缺此項且無估算覆蓋',
                                       ) +
                                       (_showMissing
                                           ? _panelText(

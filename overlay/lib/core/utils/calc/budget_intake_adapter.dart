@@ -336,6 +336,9 @@ String budgetStatusLabelZh(NutrientResult r) => r.deferred
         BudgetStatus.lowerIsBetter =>
           r.exposureTier == null ? '越低越好' : '越低越好 · 提示档位${r.exposureTier}/4',
         BudgetStatus.incompleteData => '数据不完整',
+        BudgetStatus.noRecords =>
+          r.windowDays > 1 ? '近7天无记录，暂无法评估' : '当日无记录，暂无法评估',
+        BudgetStatus.notApplicable => '不适用（本窗口无此来源记录）',
       };
 
 /// --- Amount / bound display labels -----------------------------------
@@ -345,16 +348,54 @@ String budgetStatusLabelZh(NutrientResult r) => r.deferred
 /// Energy is shown as kcal/kJ only. Sodium is canonical; salt
 /// (sodium x 2.5) is a display conversion, never accumulated twice.
 /// Water is stored in mL but shown in L.
-String _fmtBudgetNum(double v) =>
-    v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+String _fmtBudgetNum(double v) => v >= 100 && v == v.roundToDouble()
+    ? v.toStringAsFixed(0)
+    : v.toStringAsFixed(1);
+
+/// Percent text with boundary-honest rounding (M01): 99.98% must
+/// not read 100% beside a strict bound, and a small nonzero share
+/// must not read 0%. Judgement always uses raw precision.
+String budgetPercentText(double fraction) {
+  final pct = fraction * 100;
+  if (pct > 0 && pct < 0.5) return '<1%';
+  if ((pct >= 99 && pct < 100) || (pct > 100 && pct <= 101)) {
+    return '${pct.toStringAsFixed(2)}%';
+  }
+  return '${pct.toStringAsFixed(0)}%';
+}
+
+/// Energy plan line with unified display rounding (Astra C-5):
+/// displayed 已记/计划 are rounded first and 还差/超出 is their
+/// difference (3301-2720=581, never 580 from raw subtraction);
+/// 约 marks that the raw values carried decimals. Judgement
+/// still uses raw precision.
+String energyPlanLineZh(double totalKcal, double planKcal) {
+  final shownTotal = totalKcal.round();
+  final shownPlan = planKcal.round();
+  final diff = shownPlan - shownTotal;
+  final approx = (totalKcal != shownTotal || planKcal != shownPlan) ? '约' : '';
+  return '已记 $shownTotal · 计划 $shownPlan · '
+      '${diff >= 0 ? '还差 $approx$diff' : '超出 $approx${-diff}'} kcal';
+}
+
+String _missingNoteZh(NutrientResult r) => r.missingRecords <= 0
+    ? ''
+    : r.nutrientId == 'addedSugars'
+    ? '（另有${r.missingRecords}项组成未知，实际可能更高）'
+    : '（另有${r.missingRecords}项未报此项）';
+
+String _noRecordsLabelZh(NutrientResult r) =>
+    r.windowDays > 1 ? '近7天无记录，暂无法评估' : '当日无记录，暂无法评估';
+
+String _notApplicableLabelZh(NutrientResult r) =>
+    '不适用（本窗口无${budgetScopeLabelZh(r.scope)}记录）';
 
 String _fmtRawNum(double v) =>
     v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
 
 /// [value] in the nutrient's canonical unit, formatted with unit.
 String _withUnit(String nutrientId, double value) => switch (nutrientId) {
-  'energy' =>
-    '${_fmtBudgetNum(value)} kcal（${_fmtBudgetNum(value * 4.184)} kJ）',
+  'energy' => '${_fmtBudgetNum(value)} kcal（${(value * 4.184).round()} kJ）',
   'sodium' =>
     '${_fmtBudgetNum(value)}mg（≈盐${_fmtBudgetNum(SaltSodium.saltGFromSodiumMg(value))}g）',
   'water' => '${(value / 1000).toStringAsFixed(2)}L',
@@ -363,11 +404,20 @@ String _withUnit(String nutrientId, double value) => switch (nutrientId) {
 
 /// Accumulated total with unit, e.g. `800mg（≈盐2.0g）`,
 /// `400 kcal（1674 kJ）`, `20.0g`.
-String budgetAmountLabelZh(NutrientResult r) => r.isUnknown
-    ? '未知（另有${r.missingRecords}项缺数据）'
-    : '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
-          '${_withUnit(r.nutrientId, r.total)}'
-          '${r.missingRecords > 0 ? '（另有${r.missingRecords}项缺数据）' : ''}';
+String budgetAmountLabelZh(NutrientResult r) => switch (r.dataState) {
+  BudgetDataState.noRecords => _noRecordsLabelZh(r),
+  BudgetDataState.notApplicable => _notApplicableLabelZh(r),
+  // Free-sugar lower bound always shows its number, even 0g.
+  BudgetDataState.unknown =>
+    r.nutrientId == 'addedSugars'
+        ? '至少 ${_withUnit(r.nutrientId, 0)}${_missingNoteZh(r)}'
+        : '未知${_missingNoteZh(r)}',
+  BudgetDataState.partialKnown =>
+    '已知至少 ${_withUnit(r.nutrientId, r.total)}${_missingNoteZh(r)}',
+  BudgetDataState.explicitZero || BudgetDataState.known =>
+    '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
+        '${_withUnit(r.nutrientId, r.total)}',
+};
 
 /// Weekly row amount (BUILD-17): daily-derived rows read
 /// 有效日均 X · 最高日 Y（M月D日）· 覆盖 N/7天 against the DAILY
@@ -375,26 +425,35 @@ String budgetAmountLabelZh(NutrientResult r) => r.isUnknown
 /// week total. Unknown (no valid day / all missing) never shows
 /// a 0 average or 0%.
 String budgetWeeklyAmountLabelZh(NutrientResult r) {
+  if (r.isNoRecords) return _noRecordsLabelZh(r);
+  if (r.isNotApplicable) return _notApplicableLabelZh(r);
+  // 覆盖 = days with a reported value (explicit zero counts),
+  // not recorded days and not complete days; say so on the row.
+  final coverage = '覆盖（有有效值）${r.validDays}/7天';
   if (r.weeklyCumulative) {
-    return '${budgetAmountLabelZh(r)}（周累计 · 覆盖 ${r.validDays}/7 天）';
+    return '${budgetAmountLabelZh(r)}（周累计 · $coverage）';
   }
   final avg = r.dailyAverage;
   if (avg == null || r.isUnknown) {
-    return '未知（另有${r.missingRecords}项缺数据 · 覆盖 ${r.validDays}/7 天）';
+    return r.nutrientId == 'addedSugars'
+        ? '至少 ${_withUnit(r.nutrientId, 0)}（周下界${_missingNoteZh(r)} · $coverage）'
+        : '未知${_missingNoteZh(r)} · $coverage';
   }
   final highest = r.highestDayTotal;
   final day = r.highestDay;
   return '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
       '日均 ${_withUnit(r.nutrientId, avg)}'
       '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${_withUnit(r.nutrientId, highest)}' : ''}'
-      ' · 覆盖 ${r.validDays}/7 天'
-      '${r.missingRecords > 0 ? '（另有${r.missingRecords}项缺数据）' : ''}';
+      ' · $coverage'
+      '${_missingNoteZh(r)}';
 }
 
 /// Weekly bound label on the daily caliber: weekly bound / 7,
 /// comparator preserved (sodium stays strict <2000mg/天）.
 String budgetWeeklyBoundLabelZh(NutrientResult r) {
-  if (r.weeklyCumulative) return budgetBoundLabelZh(r);
+  if (r.weeklyCumulative || r.dailyRuleInWeekly) {
+    return budgetBoundLabelZh(r);
+  }
   final daily = NutrientResult(
     nutrientId: r.nutrientId,
     total: r.dailyAverage ?? 0,
@@ -421,9 +480,9 @@ String budgetWeeklyBoundLabelZh(NutrientResult r) {
     ruleKey: r.ruleKey,
     deferred: r.deferred,
     upperComparator: r.upperComparator,
+    windowDays: 1,
   );
-  if (daily.lowerBudget != null &&
-      daily.lowerBudget == daily.upperBudget) {
+  if (daily.lowerBudget != null && daily.lowerBudget == daily.upperBudget) {
     final kind = r.nutrientId == 'energy' ? '计划' : '界限';
     return '$kind ${_withUnit(r.nutrientId, daily.lowerBudget!)}/天';
   }
@@ -446,20 +505,18 @@ String budgetAmountLabelForValueZh(String nutrientId, double value) =>
 /// row's 明细说明 note (budget_engine notes, e.g. 按个人TDEE换算，
 /// 资料缺失回退2000 kcal) and in the panel's folded 计算说明
 /// ([personalEnergyBasisLabelZh]), so no basis information is lost.
-String _basisSuffix(
-  NutrientResult r,
-  BudgetBasis? basis,
-  double? raw,
-) => switch (basis) {
-  BudgetBasis.percentOfEnergy when raw != null => '（${_fmtRawNum(raw)}%能量）',
-  BudgetBasis.perMegajoule when raw != null => '（${_fmtRawNum(raw)}mg/MJ）',
-  BudgetBasis.perKgBodyWeight when raw != null =>
-    '（${_fmtRawNum(raw)}${NutrientUnits.canonical[r.nutrientId] ?? ''}/kg体重）',
-  _ => '',
-};
+String _basisSuffix(NutrientResult r, BudgetBasis? basis, double? raw) =>
+    switch (basis) {
+      BudgetBasis.percentOfEnergy when raw != null => '（${_fmtRawNum(raw)}%能量）',
+      BudgetBasis.perMegajoule when raw != null => '（${_fmtRawNum(raw)}mg/MJ）',
+      BudgetBasis.perKgBodyWeight when raw != null =>
+        '（${_fmtRawNum(raw)}${NutrientUnits.canonical[r.nutrientId] ?? ''}/kg体重'
+            '${r.weeklyCumulative ? '/周' : '/日'}）',
+      _ => '',
+    };
 
 /// Bound label, e.g. total fat `区间 44.4g–77.8g（20–35%能量）`,
-/// saturated fat `参考上限 22.2g（<10%能量，非硬上限）`,
+/// saturated fat `参考上限 22.2g（≤10%能量，非硬上限）`,
 /// sodium `上限 2000mg（≈盐5.0g）`. Empty when no numeric bound.
 /// No TDEE-conversion wording here (above the bar); see
 /// [_basisSuffix] for where that explanation is kept.
@@ -490,7 +547,7 @@ String budgetBoundLabelZh(NutrientResult r) {
       BudgetStrength.safeLevel => '安全水平 $amount$suffix（非硬上限）',
       BudgetStrength.reference =>
         '参考上限 $amount'
-            '${r.upperBasis == BudgetBasis.percentOfEnergy && r.upperRawAmount != null ? '（<${_fmtRawNum(r.upperRawAmount!)}%能量，非硬上限）' : '$suffix（非硬上限）'}',
+            '${r.upperBasis == BudgetBasis.percentOfEnergy && r.upperRawAmount != null ? '（${r.upperComparator == BudgetComparator.lt ? '<' : '≤'}${_fmtRawNum(r.upperRawAmount!)}%能量，非硬上限）' : '$suffix（非硬上限）'}',
       BudgetStrength.softLimit => '软上限 $amount$suffix（非EFSA硬上限）',
       null =>
         r.upperComparator == BudgetComparator.lt
@@ -503,6 +560,212 @@ String budgetBoundLabelZh(NutrientResult r) {
         '${_basisSuffix(r, r.lowerBasis, r.lowerRawAmount)}';
   }
   return '';
+}
+
+/// One row's headline: amount text, percent and bar fractions all
+/// derived from the SAME group of numbers (Astra N04/E-7).
+/// Known is the main caliber; estimate-inclusive is a labelled
+/// secondary caliber with its own average / highest day /
+/// coverage / percent — the two never mix in one figure.
+/// No-record, not-applicable and unknown rows carry no percent
+/// and no bar; explicit zero shows 0 with 0%.
+class BudgetHeadline {
+  final String amountText;
+  final String? percentLabel;
+  final String? percentValue;
+  final double measuredFraction;
+  final double estimateFraction;
+  final bool showBar;
+  const BudgetHeadline({
+    required this.amountText,
+    this.percentLabel,
+    this.percentValue,
+    this.measuredFraction = 0,
+    this.estimateFraction = 0,
+    this.showBar = true,
+  });
+}
+
+BudgetHeadline budgetHeadlineZh(
+  NutrientResult r, {
+  required bool weekly,
+  BudgetEstimate? estimate,
+  required String percentLabelBase,
+}) {
+  final state = r.dataState;
+  if (state == BudgetDataState.noRecords) {
+    return BudgetHeadline(amountText: _noRecordsLabelZh(r), showBar: false);
+  }
+  if (state == BudgetDataState.notApplicable) {
+    return BudgetHeadline(amountText: _notApplicableLabelZh(r), showBar: false);
+  }
+  final bound = r.upperBudget ?? r.lowerBudget;
+  final dailyBound = (weekly && !r.weeklyCumulative && !r.dailyRuleInWeekly)
+      ? (bound == null ? null : bound / 7)
+      : bound;
+  final boundLabel = weekly
+      ? budgetWeeklyBoundLabelZh(r)
+      : budgetBoundLabelZh(r);
+  final boundSuffix = boundLabel.isEmpty ? '' : ' / $boundLabel';
+  final deferredSuffix = r.deferred ? ' · 尚未评估' : '';
+  final estimateTotal = estimate?.total ?? 0;
+  final estimatePerDay = estimate?.perDayTotals ?? const <DateTime, double>{};
+
+  // Combined (known+estimate) per-day totals and their coverage:
+  // days with a known value OR an estimate (N04 fixed input:
+  // known 0/100 + estimate-only 80 -> known mean 50 over 2 days,
+  // combined mean 60 over 3 days).
+  final combinedPerDay = <DateTime, double>{...r.perDayTotals};
+  estimatePerDay.forEach((day, v) {
+    combinedPerDay[day] = (combinedPerDay[day] ?? 0) + v;
+  });
+  final unionDays = combinedPerDay.length;
+  DateTime? combinedHighestDay;
+  double? combinedHighest;
+  final combinedDays = combinedPerDay.keys.toList()..sort();
+  for (final day in combinedDays) {
+    final v = combinedPerDay[day]!;
+    if (combinedHighest == null || v > combinedHighest) {
+      combinedHighest = v;
+      combinedHighestDay = day;
+    }
+  }
+
+  // Numerator for a caliber total/average/highest, by row kind.
+  double numerator({required bool combined}) {
+    if (r.dailyRuleInWeekly) {
+      return combined ? (combinedHighest ?? 0) : (r.highestDayTotal ?? 0);
+    }
+    if (!weekly || r.weeklyCumulative) {
+      return combined ? r.total + estimateTotal : r.total;
+    }
+    if (combined) {
+      return unionDays == 0 ? 0 : (r.total + estimateTotal) / unionDays;
+    }
+    return r.dailyAverage ?? 0;
+  }
+
+  String secondaryText() {
+    if (estimateTotal <= 0) return '';
+    if (r.nutrientId == 'addedSugars') {
+      return '；估算另计${weekly ? '周合计' : ''}'
+          '${_withUnit(r.nutrientId, estimateTotal)}'
+          '（类别比例估算，非已确认游离糖，不混入下界）';
+    }
+    final combined = numerator(combined: true);
+    final pct = (dailyBound == null || dailyBound <= 0)
+        ? ''
+        : '，$percentLabelBase${budgetPercentText(combined / dailyBound)}';
+    if (!weekly) {
+      return '；含估算约${_withUnit(r.nutrientId, combined)}$pct';
+    }
+    if (r.weeklyCumulative) {
+      return '；含估算约${_withUnit(r.nutrientId, combined)}'
+          '（周累计 · 覆盖（有有效值或估算）$unionDays/7天）$pct';
+    }
+    final highest = combinedHighest;
+    final day = combinedHighestDay;
+    return '；含估算日均约${_withUnit(r.nutrientId, combined)}'
+        '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${_withUnit(r.nutrientId, highest)}' : ''}'
+        ' · 覆盖（有有效值或估算）$unionDays/7天$pct';
+  }
+
+  if (state == BudgetDataState.unknown) {
+    final main = weekly ? budgetWeeklyAmountLabelZh(r) : budgetAmountLabelZh(r);
+    final amount =
+        '$main$boundSuffix$deferredSuffix${secondaryText()}'
+        '${r.nutrientId == 'sulfite' && bound == null ? '；无数值额度（EFSA撤回临时ADI）' : ''}';
+    // Unknown measured + estimate: the only percent is the
+    // estimate-inclusive one, labelled as such (copper case).
+    if (estimateTotal > 0 &&
+        r.nutrientId != 'addedSugars' &&
+        dailyBound != null &&
+        dailyBound > 0) {
+      final combined = numerator(combined: true);
+      return BudgetHeadline(
+        amountText: amount,
+        percentLabel: '含估算$percentLabelBase',
+        percentValue: budgetPercentText(combined / dailyBound),
+        estimateFraction: combined / dailyBound,
+      );
+    }
+    return BudgetHeadline(amountText: amount, showBar: false);
+  }
+
+  // Known / partial-known / explicit-zero.
+  final isEnergyPlan =
+      r.nutrientId == 'energy' &&
+      r.lowerBudget != null &&
+      r.lowerBudget == r.upperBudget;
+  var main = isEnergyPlan
+      ? (weekly
+            ? '日均${energyPlanLineZh(r.dailyAverage ?? 0, r.lowerBudget! / 7)}'
+                  '${r.highestDayTotal != null && r.highestDay != null ? ' · 最高日 ${r.highestDay!.month}月${r.highestDay!.day}日 ${_fmtBudgetNum(r.highestDayTotal!)} kcal' : ''}'
+                  ' · 覆盖（有有效值）${r.validDays}/7天'
+            : energyPlanLineZh(r.total, r.lowerBudget!))
+      : weekly
+      ? budgetWeeklyAmountLabelZh(r)
+      : budgetAmountLabelZh(r);
+  final hasSecondary = estimateTotal > 0 && r.nutrientId != 'addedSugars';
+  if (hasSecondary && !isEnergyPlan) {
+    // Main caliber is explicitly the known one (water: 已知0.90L).
+    if (weekly && !r.weeklyCumulative) {
+      main = main.replaceFirst('日均', '已知日均');
+      if (!main.contains('已知日均')) main = '已知$main';
+    } else if (state == BudgetDataState.known ||
+        state == BudgetDataState.explicitZero) {
+      main = '已知$main';
+    }
+  }
+  var amount = isEnergyPlan
+      ? '$main${secondaryText()}'
+      : '$main$boundSuffix$deferredSuffix${secondaryText()}';
+  if (r.nutrientId == 'nitrite' &&
+      bound != null &&
+      numerator(combined: false) > bound) {
+    amount += weekly ? '；最高日高于当日参考' : '；高于当日参考';
+  }
+  if (r.nutrientId == 'sulfite' && bound == null) {
+    // Withdrawn ADI: no numeric quota, no percent, no bar (M16);
+    // the source note stays in 明细说明 / official info.
+    return BudgetHeadline(
+      amountText: '$amount；无数值额度（EFSA撤回临时ADI）',
+      showBar: false,
+    );
+  }
+  if (dailyBound == null || dailyBound <= 0) {
+    // Only alcohol/cholesterol scale against a labelled display
+    // reference; other no-bound rows (deferred phosphorus/copper/
+    // DHA, chloride, ...) get no bar rather than a full-width one.
+    return BudgetHeadline(
+      amountText: amount,
+      showBar: r.nutrientId == 'alcohol' || r.nutrientId == 'cholesterol',
+    );
+  }
+  final knownNumerator = numerator(combined: false);
+  final combinedNumerator = numerator(combined: true);
+  final percentLabel = isEnergyPlan
+      ? '占计划'
+      : r.dailyRuleInWeekly
+      ? '最高日占当日参考'
+      : state == BudgetDataState.partialKnown
+      ? '${hasSecondary ? '已知至少' : '至少'}$percentLabelBase'
+      : hasSecondary
+      ? '已知$percentLabelBase'
+      : (weekly && r.validDays < 7)
+      ? (r.weeklyCumulative ? '已知至少$percentLabelBase' : '有效日均$percentLabelBase')
+      : percentLabelBase;
+  return BudgetHeadline(
+    amountText: amount,
+    percentLabel: percentLabel,
+    percentValue: budgetPercentText(knownNumerator / dailyBound),
+    measuredFraction: knownNumerator / dailyBound,
+    estimateFraction: estimateTotal > 0
+        ? ((combinedNumerator - knownNumerator) / dailyBound)
+              .clamp(0.0, double.infinity)
+              .toDouble()
+        : 0,
+  );
 }
 
 /// Panel sentence for the personal-energy basis, with formula and
@@ -533,7 +796,7 @@ String personalEnergyBasisLabelZh(
       '（Mifflin-St Jeor 1990：$formula，BMR约${e.bmrKcal.toStringAsFixed(0)} kcal；'
       '活动系数×${e.activity.factor}「${e.activity.labelZh}」档，'
       'IOM 2005 PAL分档代表值，与资料中的活动量档位一致）；'
-      '能量百分比项（总脂肪20–35%、饱和脂肪<10%等）按此TDEE换算，'
+      '能量百分比项（总脂肪20–35%、饱和脂肪≤10%等）按此TDEE换算，'
       '参考值非硬上限。';
 }
 
@@ -573,6 +836,11 @@ class BudgetEstimateDetail {
 
   /// Estimated amount for this record, canonical unit.
   final double value;
+
+  /// Calendar day of the record, for weekly dual-caliber averages
+  /// (known days vs known-or-estimate days, N04). Null only for
+  /// hand-built details.
+  final DateTime? day;
   const BudgetEstimateDetail({
     required this.foodName,
     required this.amountLabel,
@@ -580,6 +848,7 @@ class BudgetEstimateDetail {
     required this.basisLabel,
     required this.value,
     this.matchedEntry,
+    this.day,
   });
 }
 
@@ -590,6 +859,19 @@ class BudgetEstimate {
   /// Per-record breakdown, largest first; sums to [total].
   final List<BudgetEstimateDetail> details;
   const BudgetEstimate(this.total, this.records, [this.details = const []]);
+
+  /// Estimate total per calendar day (details without a day are
+  /// skipped; engine/adapter details always carry one).
+  Map<DateTime, double> get perDayTotals {
+    final out = <DateTime, double>{};
+    for (final d in details) {
+      final day = d.day;
+      if (day == null) continue;
+      final key = DateTime(day.year, day.month, day.day);
+      out[key] = (out[key] ?? 0) + d.value;
+    }
+    return out;
+  }
 }
 
 /// Which source an intake counts as. GY scheme 2026-12-20: text
@@ -705,6 +987,7 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
         sourceLabel: '标签实测',
         basisLabel: basis,
         value: value,
+        day: i.dateTime,
       ),
     );
   }
@@ -919,6 +1202,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
         basisLabel: basisLabel,
         value: v,
         matchedEntry: matchedEntry,
+        day: intake.dateTime,
       ),
     );
   }

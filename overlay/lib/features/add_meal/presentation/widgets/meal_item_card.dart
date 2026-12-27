@@ -1,4 +1,5 @@
 import 'package:auto_size_text/auto_size_text.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -22,6 +23,15 @@ import 'package:opennutritracker/features/add_meal/util/local_food_library_searc
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 class MealItemCard extends StatelessWidget {
   final DateTime day;
@@ -173,18 +183,38 @@ class MealItemCard extends StatelessWidget {
                   },
                   itemBuilder: (context) => [
                     if (deleteState == _OwnMealDeleteState.snapshotOnly)
-                      const PopupMenuItem<String>(
+                      PopupMenuItem<String>(
                         value: 'snapshot-only',
                         enabled: false,
-                        child: Text('仅历史/收藏快照，无模板可删'),
+                        child: Text(
+                          _t(
+                            context,
+                            zh: '仅历史/收藏快照，无模板可删',
+                            hant: '僅歷史/收藏快照，無模板可刪',
+                            es: 'Solo copia en historial/favoritos',
+                            en: 'History/favourite snapshot only — no template to delete',
+                          ),
+                        ),
                       )
                     else
                       PopupMenuItem<String>(
                         value: 'delete',
                         child: Text(
                           deleteState == _OwnMealDeleteState.deletableRecipe
-                              ? '删除食谱'
-                              : '删除我的条目',
+                              ? _t(
+                                  context,
+                                  zh: '删除食谱',
+                                  hant: '刪除食譜',
+                                  es: 'Eliminar receta',
+                                  en: 'Delete recipe',
+                                )
+                              : _t(
+                                  context,
+                                  zh: '删除我的条目',
+                                  hant: '刪除我的條目',
+                                  es: 'Eliminar mi alimento',
+                                  en: 'Delete my entry',
+                                ),
                         ),
                       ),
                   ],
@@ -224,26 +254,67 @@ class MealItemCard extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(isRecipe ? '删除食谱？' : '删除我的条目？'),
+        title: Text(
+          isRecipe
+              ? _t(
+                  dialogContext,
+                  zh: '删除食谱？',
+                  hant: '刪除食譜？',
+                  es: '¿Eliminar receta?',
+                  en: 'Delete recipe?',
+                )
+              : _t(
+                  dialogContext,
+                  zh: '删除我的条目？',
+                  hant: '刪除我的條目？',
+                  es: '¿Eliminar mi alimento?',
+                  en: 'Delete my entry?',
+                ),
+        ),
         content: Text(
           isRecipe
-              ? '「${mealEntity.name ?? ''}」食谱本体将删除。'
-                    '日记里已记录的条目不受影响；'
-                    '若已收藏，收藏中会保留最后快照。'
-              : '「${mealEntity.name ?? ''}」将从我的食物库删除模板。'
-                    '日记里已记录的条目不受影响；'
-                    '若曾记录或收藏，搜索/最近/收藏中仍可能以快照出现，'
-                    '快照无模板可删。',
+              ? _t(
+                  dialogContext,
+                  zh: '「${mealEntity.name ?? ''}」食谱本体将删除。日记里已记录的条目不受影响；若已收藏，收藏中会保留最后快照。',
+                  hant:
+                      '「${mealEntity.name ?? ''}」食譜本體將刪除。日記裡已記錄的條目不受影響；若已收藏，收藏中會保留最後快照。',
+                  es: 'Se eliminará la receta «${mealEntity.name ?? ''}». Los registros del diario no cambian; el favorito conserva su copia.',
+                  en: 'The recipe "${mealEntity.name ?? ''}" will be deleted. Diary entries are unaffected; a favourite keeps its last snapshot.',
+                )
+              : _t(
+                  dialogContext,
+                  zh: '「${mealEntity.name ?? ''}」将从我的食物库删除模板。日记里已记录的条目不受影响；若曾记录或收藏，搜索/最近/收藏中仍可能以快照出现，快照无模板可删。',
+                  hant:
+                      '「${mealEntity.name ?? ''}」將從我的食物庫刪除模板。日記裡已記錄的條目不受影響；若曾記錄或收藏，搜尋/最近/收藏中仍可能以快照出現，快照無模板可刪。',
+                  es: 'Se eliminará la plantilla de «${mealEntity.name ?? ''}». Los registros del diario no cambian; puede seguir apareciendo como copia.',
+                  en: 'The template for "${mealEntity.name ?? ''}" will be deleted. Diary entries are unaffected; it may still appear as a snapshot.',
+                ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
+            child: Text(
+              _t(
+                dialogContext,
+                zh: '取消',
+                hant: '取消',
+                es: 'Cancelar',
+                en: 'Cancel',
+              ),
+            ),
           ),
           FilledButton(
             key: const Key('own-meal-delete-confirm'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
+            child: Text(
+              _t(
+                dialogContext,
+                zh: '删除',
+                hant: '刪除',
+                es: 'Eliminar',
+                en: 'Delete',
+              ),
+            ),
           ),
         ],
       ),
@@ -270,16 +341,37 @@ class MealItemCard extends StatelessWidget {
     return showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('无模板可删'),
+        title: Text(
+          _t(
+            dialogContext,
+            zh: '无模板可删',
+            hant: '無模板可刪',
+            es: 'Sin plantilla que eliminar',
+            en: 'No template to delete',
+          ),
+        ),
         content: Text(
-          '「${mealEntity.name ?? ''}」只剩日记/收藏里的快照，'
-          '我的食物库里没有它的模板，所以没有可删的模板。'
-          '日记记录不会被删除；收藏可在星标处取消。',
+          _t(
+            dialogContext,
+            zh: '「${mealEntity.name ?? ''}」只剩日记/收藏里的快照，我的食物库里没有它的模板，所以没有可删的模板。日记记录不会被删除；收藏可在星标处取消。',
+            hant:
+                '「${mealEntity.name ?? ''}」只剩日記/收藏裡的快照，我的食物庫裡沒有它的模板，所以沒有可刪的模板。日記記錄不會被刪除；收藏可在星標處取消。',
+            es: '«${mealEntity.name ?? ''}» solo existe como copia en el diario/favoritos; no hay plantilla que eliminar.',
+            en: '"${mealEntity.name ?? ''}" only exists as a diary/favourite snapshot; there is no template to delete.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('知道了'),
+            child: Text(
+              _t(
+                dialogContext,
+                zh: '知道了',
+                hant: '知道了',
+                es: 'Entendido',
+                en: 'Got it',
+              ),
+            ),
           ),
         ],
       ),
@@ -342,7 +434,7 @@ class MealItemCard extends StatelessWidget {
         children: [
           _labelChip(
             context,
-            '我的',
+            _t(context, zh: '我的', hant: '我的', es: 'Mío', en: 'Mine'),
             background: accent,
             foreground: Theme.of(context).colorScheme.onPrimary,
           ),
@@ -382,7 +474,13 @@ class MealItemCard extends StatelessWidget {
     final emptyWarning = mealHasNoNutritionData(mealEntity)
         ? _labelChip(
             context,
-            '无营养数据（全0）',
+            _t(
+              context,
+              zh: '无营养数据（全0）',
+              hant: '無營養資料（全0）',
+              es: 'Sin datos nutricionales (todo 0)',
+              en: 'No nutrition data (all zero)',
+            ),
             background: Theme.of(context).colorScheme.errorContainer,
             foreground: Theme.of(context).colorScheme.onErrorContainer,
           )
@@ -395,7 +493,15 @@ class MealItemCard extends StatelessWidget {
         ? null
         : _labelChip(
             context,
-            origin,
+            origin == '我的'
+                ? _t(context, zh: '我的', hant: '我的', es: 'Mío', en: 'Mine')
+                : _t(
+                    context,
+                    zh: '食物库',
+                    hant: '食物庫',
+                    es: 'Base de alimentos',
+                    en: 'Food library',
+                  ),
             background: origin == '我的'
                 ? accent
                 : palette.textMuted.withValues(alpha: 0.12),

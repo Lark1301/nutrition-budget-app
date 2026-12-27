@@ -633,6 +633,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                     showMicronutrients: _showMicronutrients,
                     isSupplement:
                         intakeTypeEntity == IntakeTypeEntity.supplement,
+                    // Same selected-day plan source as the diary
+                    // header (TrackedDay.calorieGoal via bloc).
+                    planKcal: dayKcalGoal > 0 ? dayKcalGoal : null,
                   ),
                   const SizedBox(height: 32.0),
                   MealInfoButton(

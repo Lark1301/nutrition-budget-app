@@ -1,4 +1,5 @@
 import 'package:opennutritracker/core/presentation/main_tab_request.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
@@ -28,6 +29,15 @@ import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart'
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 class QuickAddBottomSheet extends StatefulWidget {
   final IntakeTypeEntity intakeType;
@@ -229,7 +239,10 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       showUndoableSnackBar(
         scaffoldMessenger,
         message: addedMessage,
-        undoneMessage: '已撤销添加 ${intake.meal.name ?? '条目'}',
+        undoneMessage: uiUndoAddText(
+          Localizations.localeOf(context),
+          intake.meal.name ?? uiEntryFallback(Localizations.localeOf(context)),
+        ),
         onUndo: () async {
           await locator<CalendarDayBloc>().deleteIntakeItem(
             undoContext,
@@ -493,7 +506,15 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
                 ),
               ],
             ),
-            const Text('全部营养素（分组折叠，与1–7级守线对齐，K1/K2、D2/D3分开）'),
+            Text(
+              _t(
+                context,
+                zh: '全部营养素（分组折叠，与1–7级守线对齐，K1/K2、D2/D3分开）',
+                hant: '全部營養素（分組摺疊，與1–7級守線對齊，K1/K2、D2/D3分開）',
+                es: 'Todos los nutrientes (grupos plegables, niveles 1–7)',
+                en: 'All nutrients (grouped, aligned with tiers 1–7)',
+              ),
+            ),
             NutrientGroupsForm(
               controllers: _nutrientControllers,
               excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},

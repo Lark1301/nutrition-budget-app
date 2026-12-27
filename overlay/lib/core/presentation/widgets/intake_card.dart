@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -174,7 +175,15 @@ class IntakeCard extends StatelessWidget {
                             onTap: onDelete,
                             child: Semantics(
                               identifier: 'intake-delete-food',
-                              child: const Text('Delete 删除'),
+                              child: Text(
+                                uiText(
+                                  Localizations.localeOf(context),
+                                  zh: '删除',
+                                  hant: '刪除',
+                                  es: 'Eliminar',
+                                  en: 'Delete',
+                                ),
+                              ),
                             ),
                           ),
                         if (onEdit != null)
@@ -182,7 +191,15 @@ class IntakeCard extends StatelessWidget {
                             onTap: onEdit,
                             child: Semantics(
                               identifier: 'intake-edit-food',
-                              child: const Text('Edit 编辑食物'),
+                              child: Text(
+                                uiText(
+                                  Localizations.localeOf(context),
+                                  zh: '编辑食物',
+                                  hant: '編輯食物',
+                                  es: 'Editar alimento',
+                                  en: 'Edit food',
+                                ),
+                              ),
                             ),
                           ),
                       ],

@@ -1,9 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 /// Controllers for every catalog field, keyed by nutrientId. Screens
 /// own the map (create via [createNutrientControllers], dispose via
@@ -279,8 +290,13 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
         Padding(
           padding: const EdgeInsets.only(bottom: Dimens.spacing8),
           child: Text(
-            '标签没写、靠估算填的数值，点该行右侧「估算」标记：'
-            '估算值不算实测、不参与判定，单独另计。',
+            _t(
+              context,
+              zh: '标签没写、靠估算填的数值，点该行右侧「估算」标记：估算值不算实测、不参与判定，单独另计。',
+              hant: '標籤沒寫、靠估算填的數值，點該行右側「估算」標記：估算值不算實測、不參與判定，單獨另計。',
+              es: 'Para valores no impresos en la etiqueta y estimados, marca «estimado» a la derecha: no cuentan como medidos ni entran en el juicio.',
+              en: 'For values not on the label that you estimate, tap the Estimate mark on the right: estimates are not measured values and never enter the judgement.',
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
@@ -448,7 +464,10 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                 ),
                 onChanged: (_) => _onFieldChanged(def.id),
                 decoration: InputDecoration(
-                  labelText: def.labelZh,
+                  labelText: budgetNutrientName(
+                    Localizations.localeOf(context),
+                    def.id,
+                  ),
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
                   suffixIcon: selectableUnitsFor(def.unit).isEmpty
@@ -482,7 +501,13 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                         ),
                         _units[def.id] ?? def.unit,
                       )
-                      ? '超过100g/100g，不可能值，数据异常'
+                      ? _t(
+                          context,
+                          zh: '超过100g/100g，不可能值，数据异常',
+                          hant: '超過100g/100g，不可能值，資料異常',
+                          es: 'Más de 100 g/100 g: imposible, dato erróneo',
+                          en: 'Over 100 g/100 g — impossible value',
+                        )
                       : null,
                   helperText: helperText,
                   // Filled style: with an outline border the floated
@@ -512,7 +537,15 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
           Semantics(
             identifier: 'nutrient-estimated-toggle-${def.id}',
             child: FilterChip(
-              label: const Text('估算'),
+              label: Text(
+                _t(
+                  context,
+                  zh: '估算',
+                  hant: '估算',
+                  es: 'Estimado',
+                  en: 'Estimate',
+                ),
+              ),
               selected: _estimatedIds.contains(def.id),
               onSelected: (selected) => _toggleEstimated(def.id, selected),
             ),
@@ -546,13 +579,56 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
       tilePadding: EdgeInsets.zero,
       initiallyExpanded: group == NutrientFieldGroup.macro,
       title: Text(
-        group.labelZh,
+        switch (group) {
+          NutrientFieldGroup.macro => _t(
+            context,
+            zh: '宏量与能量',
+            hant: '宏量與能量',
+            es: 'Macros y energía',
+            en: 'Macros & energy',
+          ),
+          NutrientFieldGroup.mineral => _t(
+            context,
+            zh: '矿物质',
+            hant: '礦物質',
+            es: 'Minerales',
+            en: 'Minerals',
+          ),
+          NutrientFieldGroup.vitamin => _t(
+            context,
+            zh: '维生素',
+            hant: '維生素',
+            es: 'Vitaminas',
+            en: 'Vitamins',
+          ),
+          NutrientFieldGroup.other => _t(
+            context,
+            zh: '其他（咖啡因/酒精/污染物等）',
+            hant: '其他（咖啡因/酒精/污染物等）',
+            es: 'Otros (cafeína/alcohol/contaminantes)',
+            en: 'Other (caffeine/alcohol/contaminants)',
+          ),
+        },
         style: Theme.of(
           context,
         ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
       ),
       subtitle: Text(
-        filled == 0 ? '共 ${defs.length} 项，未填' : '已填 $filled / ${defs.length} 项',
+        filled == 0
+            ? _t(
+                context,
+                zh: '共 ${defs.length} 项，未填',
+                hant: '共 ${defs.length} 項，未填',
+                es: '${defs.length} campos, sin rellenar',
+                en: '${defs.length} fields, none filled',
+              )
+            : _t(
+                context,
+                zh: '已填 $filled / ${defs.length} 项',
+                hant: '已填 $filled / ${defs.length} 項',
+                es: 'Rellenados $filled / ${defs.length}',
+                en: 'Filled $filled / ${defs.length}',
+              ),
         style: Theme.of(context).textTheme.bodySmall,
       ),
       children: [
@@ -565,12 +641,37 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                 initiallyExpanded: false,
                 title: Text(
                   def.id == 'vitaminAPreformed'
-                      ? '子项（类胡萝卜素，单独计不汇总）'
+                      ? _t(
+                          context,
+                          zh: '子项（类胡萝卜素，单独计不汇总）',
+                          hant: '子項（類胡蘿蔔素，單獨計不彙總）',
+                          es: 'Subcampo (carotenoides, aparte)',
+                          en: 'Sub-field (carotenoids, counted separately)',
+                        )
                       : def.id == 'salt'
-                      ? '子项（钠，自动换算，判定看钠，只算一次）'
+                      ? _t(
+                          context,
+                          zh: '子项（钠，自动换算，判定看钠，只算一次）',
+                          hant: '子項（鈉，自動換算，判定看鈉，只算一次）',
+                          es: 'Subcampo (sodio, conversión automática, cuenta una vez)',
+                          en: 'Sub-field (sodium, auto-converted, counted once)',
+                        )
                       : def.id == 'folateDFE'
-                      ? '子项（合成叶酸，父项=食物叶酸+合成×1.7，只算一次；旧记录若总量与合成并存曾双计，编辑时核对）'
-                      : '子项（默认折叠，父项自动汇总，只算一次）',
+                      ? _t(
+                          context,
+                          zh: '子项（合成叶酸，父项=食物叶酸+合成×1.7，只算一次；旧记录若总量与合成并存曾双计，编辑时核对）',
+                          hant:
+                              '子項（合成葉酸，父項=食物葉酸+合成×1.7，只算一次；舊記錄若總量與合成並存曾雙計，編輯時核對）',
+                          es: 'Subcampo (ácido fólico sintético; total = folato + sintético×1.7, una vez)',
+                          en: 'Sub-field (synthetic folic acid; total = food folate + synthetic×1.7, counted once)',
+                        )
+                      : _t(
+                          context,
+                          zh: '子项（默认折叠，父项自动汇总，只算一次）',
+                          hant: '子項（預設摺疊，父項自動彙總，只算一次）',
+                          es: 'Subcampos (plegados; el padre suma, cuenta una vez)',
+                          en: 'Sub-fields (folded; parent totals them, counted once)',
+                        ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 children: [

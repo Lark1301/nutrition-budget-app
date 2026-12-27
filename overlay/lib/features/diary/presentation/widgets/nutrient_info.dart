@@ -66,7 +66,7 @@ const Map<String, NutrientInfo> nutrientInfoById = {
     headline: '非必需脂肪；应尽可能低，护血脂',
     function: '饱和脂肪酸可由身体合成，饮食中并非必需。EFSA认为在营养充足饮食中应尽可能低。',
     deficiency: '官方未设需要量：EFSA明确其非饮食必需，无缺乏表述。',
-    excess: '摄入与血LDL胆固醇升高呈剂量关系；EFSA未设UL，WHO建议低于总能量10%。',
+    excess: '摄入与血LDL胆固醇升高呈剂量关系；EFSA未设UL，WHO建议不超过总能量10%（≤10%，恰达不算超）。',
     sources: '黄油、肥肉、奶酪、椰子油、棕榈油',
     caution: '常与加工肉、糕点同时出现',
     reference: 'EFSA DRV / WHO',

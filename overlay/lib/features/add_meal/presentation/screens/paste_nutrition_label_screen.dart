@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
@@ -742,7 +743,12 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       backgroundColor: palette.canvas,
       appBar: AppBar(
         backgroundColor: palette.canvas,
-        title: Text(_isSupplement ? '补充营养信息' : '拍照粘贴营养标签'),
+        title: Text(
+          '${uiText(Localizations.localeOf(context), zh: _isSupplement ? '补充营养信息' : '拍照粘贴营养标签', hant: _isSupplement ? '補充營養資訊' : '拍照貼上營養標籤', es: _isSupplement ? 'Completar nutrición' : 'Etiqueta nutricional (foto/pegar)', en: _isSupplement ? 'Fill in nutrition' : 'Nutrition label (photo/paste)')}'
+          '${widget.day == null ? '' : ' · ${uiTargetDayLabel(Localizations.localeOf(context), day: widget.day!)}'}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(Dimens.spacing16),
