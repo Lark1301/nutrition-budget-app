@@ -294,7 +294,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('营养预算 · 1–7级'), findsOneWidget);
+      expect(find.text('Intake · 7 Priority Tiers'), findsOneWidget);
       expect(find.textContaining('钠（各来源合计）'), findsOneWidget);
       // Collapsed: measured detail lines are not built yet.
       expect(find.textContaining('条标签实测'), findsNothing);

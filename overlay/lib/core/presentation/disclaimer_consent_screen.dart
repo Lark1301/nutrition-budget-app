@@ -120,25 +120,25 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
         ? const [
             (
               '不是医疗建议',
-              '本应用只做营养记录与预算参考，不提供诊断、治疗或用药建议。'
+              '本应用只做营养记录与摄入参考，不提供诊断、治疗或用药建议。'
                   '有疾病、孕期、哺乳期或正在服药时，请先咨询医生或注册营养师。',
             ),
             (
               '数字有估算成分',
               '食物数据来自公开数据库与标签；没有官方参考值的营养素会留空，'
-                  '推算值会单独标注为「估算」，不与实测混算。预算数字是参考范围，'
+                  '推算值会单独标注为「估算」，不与实测混算。守线数字是参考范围，'
                   '不是必须精确达成的处方。',
             ),
             (
               '记录由你负责',
-              '请核对自己录入的食物、份量与补剂；录错或漏记会影响预算判定。'
+              '请核对自己录入的食物、份量与补剂；录错或漏记会影响守线判定。'
                   '数据只存在本机，没有账号，换手机前请先在设置里导出备份。',
             ),
           ]
         : const [
             (
               'Not medical advice',
-              'This app records nutrition and shows budget references only. '
+              'This app records nutrition and shows intake-limit references only. '
                   'It does not diagnose, treat, or advise on medication. '
                   'If you have a medical condition, are pregnant or '
                   'breastfeeding, or take medication, consult a doctor or '
@@ -149,13 +149,13 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
               'Food data comes from public databases and labels. Nutrients '
                   'without an official reference value are left blank, and '
                   'derived values are labelled as estimates, never mixed '
-                  'into measured totals. Budgets are reference ranges, not '
+                  'into measured totals. Limits are reference ranges, not '
                   'prescriptions.',
             ),
             (
               'Your records, your responsibility',
               'Please check the foods, portions, and supplements you log; '
-                  'errors change the budget verdicts. Data lives only on '
+                  'errors change the limit verdicts. Data lives only on '
                   'this device with no account — export a backup in '
                   'Settings before changing phones.',
             ),

@@ -410,7 +410,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.bar_chart_rounded,
                   title: S.of(context).settingsShowMealMacros,
                   subtitle: isZh
-                      ? '关闭后：日记每餐标题下不再显示碳水/蛋白/脂肪小计，总量与预算不变。'
+                      ? '关闭后：日记每餐标题下不再显示碳水/蛋白/脂肪小计，总量与守线不变。'
                       : 'Off: per-meal carb/protein/fat subtotals are hidden '
                             'in Diary; totals and budgets are unchanged.',
                   value: state.showMealMacros,
@@ -430,7 +430,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.science_rounded,
                   title: S.of(context).settingsShowMicronutrientsLabel,
                   subtitle: isZh
-                      ? '关闭后：食物详情不再展开微量营养素表；预算面板的判定照常计算。'
+                      ? '关闭后：食物详情不再展开微量营养素表；守线面板的判定照常计算。'
                       : 'Off: the micronutrient table is hidden on food pages; '
                             'budget verdicts are still calculated.',
                   value: state.showMicronutrients,
@@ -700,7 +700,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.tips_and_updates_rounded,
                   title: isZh ? '重播新手引导' : 'Replay starter guide',
                   subtitle: isZh
-                      ? '三步浮泡：加食物 / 预算条 / 补剂，可跳过'
+                      ? '三步浮泡：加食物 / 守线条 / 补剂，可跳过'
                       : 'Three bubbles: add food / budget bars / supplements',
                   onTap: () {
                     Navigator.of(context).popUntil((r) => r.isFirst);

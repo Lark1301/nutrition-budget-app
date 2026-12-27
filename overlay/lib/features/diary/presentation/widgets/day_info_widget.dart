@@ -309,8 +309,8 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                           // neither number is wrong.
                           Text(
                             Localizations.localeOf(context).languageCode == 'zh'
-                                ? '上方为个人目标口径（IOM TDEE＋体重目标/活动调整，蛋白按能量占比）；预算页明细为 EFSA 参考口径（蛋白 0.83–1.66 g/kg），两处数字不同是口径不同。'
-                                : 'Above: personal-goal caliber (IOM TDEE + weight-goal/activity adjustment; protein as energy share). Budget-page detail uses EFSA reference bounds (protein 0.83–1.66 g/kg) — different caliber, not an error.',
+                                ? '上方为个人目标口径（IOM TDEE＋体重目标/活动调整，蛋白按能量占比）；守线页明细为 EFSA 参考口径（蛋白 0.83–1.66 g/kg），两处数字不同是口径不同。'
+                                : 'Above: personal-goal caliber (IOM TDEE + weight-goal/activity adjustment; protein as energy share). Limits-page detail uses EFSA reference bounds (protein 0.83–1.66 g/kg) — different caliber, not an error.',
                             style: textTheme.bodySmall?.copyWith(
                               color: Theme.of(
                                 context,

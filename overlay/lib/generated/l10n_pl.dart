@@ -242,7 +242,7 @@ class SPl extends S {
 
   @override
   String get appDescription =>
-      'OpenNutriTracker to darmowy tracker kalorii i składników odżywczych o otwartym kodzie źródłowym, który szanuje Twoją prywatność.';
+      'NutriTier to darmowy tracker kalorii i składników odżywczych o otwartym kodzie źródłowym, który szanuje Twoją prywatność.';
 
   @override
   String get appLicenseLabel => 'Licencja GPL-3.0';
@@ -683,7 +683,7 @@ class SPl extends S {
 
   @override
   String get disclaimerText =>
-      'OpenNutriTracker nie jest aplikacją medyczną. Wszystkie dostarczone dane nie są zweryfikowane i należy ich używać z ostrożnością. Prosimy o prowadzenie zdrowego stylu życia i skonsultowanie się z profesjonalistą w przypadku jakichkolwiek problemów. Używanie podczas choroby, ciąży lub karmienia piersią nie jest zalecane. Recenzowane źródła dla każdego obliczenia znajdziesz po dotknięciu ikony informacji na ekranie głównym lub w Profilu.';
+      'NutriTier nie jest aplikacją medyczną. Wszystkie dostarczone dane nie są zweryfikowane i należy ich używać z ostrożnością. Prosimy o prowadzenie zdrowego stylu życia i skonsultowanie się z profesjonalistą w przypadku jakichkolwiek problemów. Używanie podczas choroby, ciąży lub karmienia piersią nie jest zalecane. Recenzowane źródła dla każdego obliczenia znajdziesz po dotknięciu ikony informacji na ekranie głównym lub w Profilu.';
 
   @override
   String get downloadSampleCsvAction => 'Przykładowe posiłki (csv)';
@@ -773,7 +773,7 @@ class SPl extends S {
 
   @override
   String get exportImportErrorUnreadableLabel =>
-      'Nie udało się odczytać wybranego pliku. Wybierz kopię zapasową .zip wyeksportowaną przez OpenNutriTracker.';
+      'Nie udało się odczytać wybranego pliku. Wybierz kopię zapasową .zip wyeksportowaną przez NutriTier.';
 
   @override
   String get exportImportErrorWriteFailedLabel =>
@@ -892,7 +892,7 @@ class SPl extends S {
 
   @override
   String get trendsEnergyCompositionNote =>
-      'Converted from grams: protein/carbs 4, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.';
+      'Converted from grams: protein/net carbs 4, fiber 2, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.';
 
   @override
   String get trendsDaysOnTrack => 'dni zgodnie z planem w tym tygodniu';
@@ -1316,7 +1316,7 @@ class SPl extends S {
       'Codzienne przypomnienie o zapisaniu posiłków';
 
   @override
-  String get notificationsDailyReminderTitle => 'OpenNutriTracker';
+  String get notificationsDailyReminderTitle => 'NutriTier';
 
   @override
   String get notificationsPermissionDeniedSnack =>
@@ -3027,7 +3027,7 @@ class SPl extends S {
 
   @override
   String get sourcesNonBinaryDescription =>
-      'Badania nad wydatkiem energetycznym historycznie korzystały wyłącznie z binarnych kategorii płci, dlatego nie istnieje jeden zwalidowany wzór TDEE dla osób niebinarnych. OpenNutriTracker oferuje więc w Ustawienia → Obliczenia wybór między uśrednioną referencją, referencją typową dla estrogenu oraz referencją typową dla testosteronu. Jeśli dokładna wartość jest dla ciebie naprawdę istotna, skonsultuj się z lekarzem znającym twój profil hormonalny.';
+      'Badania nad wydatkiem energetycznym historycznie korzystały wyłącznie z binarnych kategorii płci, dlatego nie istnieje jeden zwalidowany wzór TDEE dla osób niebinarnych. NutriTier oferuje więc w Ustawienia → Obliczenia wybór między uśrednioną referencją, referencją typową dla estrogenu oraz referencją typową dla testosteronu. Jeśli dokładna wartość jest dla ciebie naprawdę istotna, skonsultuj się z lekarzem znającym twój profil hormonalny.';
 
   @override
   String get sourcesNutrientReferenceTitle =>
@@ -3046,7 +3046,7 @@ class SPl extends S {
 
   @override
   String get sourcesScreenIntro =>
-      'OpenNutriTracker stosuje dla każdego obliczenia uznane, recenzowane metody. Poniższe odnośniki prowadzą do oryginalnych źródeł, dzięki czemu możesz samodzielnie zweryfikować dowolną wartość.';
+      'NutriTier stosuje dla każdego obliczenia uznane, recenzowane metody. Poniższe odnośniki prowadzą do oryginalnych źródeł, dzięki czemu możesz samodzielnie zweryfikować dowolną wartość.';
 
   @override
   String get sugarLabel => 'cukier';
@@ -3494,7 +3494,7 @@ class SPl extends S {
 
   @override
   String get aiAssistDisclosureCommon =>
-      'Twój dziennik i twój profil nigdy nie są wysyłane. Wartości odżywcze zawsze pochodzą z baz danych produktów, nigdy od modelu. Klucz jest przechowywany tylko na tym urządzeniu: OpenNutriTracker nigdy go nie widzi i nie płaci za jego użycie.';
+      'Twój dziennik i twój profil nigdy nie są wysyłane. Wartości odżywcze zawsze pochodzą z baz danych produktów, nigdy od modelu. Klucz jest przechowywany tylko na tym urządzeniu: NutriTier nigdy go nie widzi i nie płaci za jego użycie.';
 
   @override
   String get aiAssistDisclosureAnthropic =>
@@ -3698,7 +3698,7 @@ class SPl extends S {
 
   @override
   String get bulkAddPhotoDisclosureCommon =>
-      'OpenNutriTracker nie zachowuje własnej kopii, a zdjęcie nigdy nie trafia do Twoich eksportów.';
+      'NutriTier nie zachowuje własnej kopii, a zdjęcie nigdy nie trafia do Twoich eksportów.';
 
   @override
   String get bulkAddPhotoDisclosureAnthropic =>
@@ -3853,7 +3853,7 @@ class SPl extends S {
 
   @override
   String healthSyncPermissionDeniedLabel(String platform) {
-    return 'Nie przyznano dostępu do $platform. Zezwól aplikacji OpenNutriTracker na odczyt treningów, aby je zaimportować.';
+    return 'Nie przyznano dostępu do $platform. Zezwól aplikacji NutriTier na odczyt treningów, aby je zaimportować.';
   }
 
   @override
@@ -3863,12 +3863,12 @@ class SPl extends S {
 
   @override
   String healthSyncDisclosureBody(String platform) {
-    return 'OpenNutriTracker odczyta twoje zakończone treningi z $platform — ich rodzaj, kiedy się odbyły, jak długo trwały i podawaną energię.\n\nTreningi trafiają do dziennika jako aktywności, które możesz edytować lub usunąć, a podawana energia zwiększa cel kaloryczny tego dnia o wybraną przez ciebie część.';
+    return 'NutriTier odczyta twoje zakończone treningi z $platform — ich rodzaj, kiedy się odbyły, jak długo trwały i podawaną energię.\n\nTreningi trafiają do dziennika jako aktywności, które możesz edytować lub usunąć, a podawana energia zwiększa cel kaloryczny tego dnia o wybraną przez ciebie część.';
   }
 
   @override
   String healthSyncDisclosureBodyFatAddendum(String platform) {
-    return 'OpenNutriTracker odczyta też ostatnio zapisany poziom tkanki tłuszczowej z $platform. Odczyt tkanki tłuszczowej służy do zaproponowania tej części.';
+    return 'NutriTier odczyta też ostatnio zapisany poziom tkanki tłuszczowej z $platform. Odczyt tkanki tłuszczowej służy do zaproponowania tej części.';
   }
 
   @override
@@ -3891,14 +3891,14 @@ class SPl extends S {
       'Zaimportowane treningi są zaliczane z mniejszą energią, niż raportuje urządzenie. Ludzie kompensują wysiłek, spalając mniej kalorii przez resztę dnia — średnio około 28%, a przy wyższej zawartości tkanki tłuszczowej więcej. Sugerowana wartość pochodzi z tych badań i możesz ją zmienić w Ustawieniach → Synchronizacja zdrowia. Sama energia pochodzi z aplikacji lub urządzenia, które zarejestrowało trening, i nie jest obliczana wzorem MET w aplikacji.';
 
   @override
-  String get settingsSupportLabel => 'Support OpenNutriTracker';
+  String get settingsSupportLabel => 'Support NutriTier';
 
   @override
   String get settingsSupportSubtitle => 'Tip, translate, code, rate';
 
   @override
   String get supportHeader =>
-      'OpenNutriTracker is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.';
+      'NutriTier is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.';
 
   @override
   String get supportGroupSpreadWord => 'Spread the word';
@@ -3913,8 +3913,7 @@ class SPl extends S {
   String get supportRateTitle => 'Rate the app';
 
   @override
-  String get supportRateSubtitle =>
-      'A rating helps others find OpenNutriTracker.';
+  String get supportRateSubtitle => 'A rating helps others find NutriTier.';
 
   @override
   String get supportShareTitle => 'Share with a friend';
@@ -3971,7 +3970,7 @@ class SPl extends S {
 
   @override
   String supportTipThanksBody(String tipName, String price) {
-    return 'Your $tipName ($price) helps keep OpenNutriTracker free.';
+    return 'Your $tipName ($price) helps keep NutriTier free.';
   }
 
   @override

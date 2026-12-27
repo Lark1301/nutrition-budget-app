@@ -101,7 +101,7 @@ Future<void> _bootstrapApp() async {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SelectableText('营养预算启动失败，请截图发给 Muse：\n\n$error'),
+                  SelectableText('应用启动失败，请截图发给 Muse：\n\n$error'),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _bootstrapApp,
@@ -210,7 +210,7 @@ Future<void> _bootstrapApp() async {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SelectableText('营养预算启动失败，请截图发给 Muse：\n\n$error'),
+                  SelectableText('应用启动失败，请截图发给 Muse：\n\n$error'),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _bootstrapApp,
@@ -276,20 +276,20 @@ void runAppWithChangeNotifiers(
         create: (_) => EnergyUnitProvider(usesKilojoules: savedUsesKilojoules),
       ),
     ],
-    child: OpenNutriTrackerApp(userInitialized: userInitialized),
+    child: NutriTierApp(userInitialized: userInitialized),
   ),
 );
 
-class OpenNutriTrackerApp extends StatefulWidget {
+class NutriTierApp extends StatefulWidget {
   final bool userInitialized;
 
-  const OpenNutriTrackerApp({super.key, required this.userInitialized});
+  const NutriTierApp({super.key, required this.userInitialized});
 
   @override
-  State<OpenNutriTrackerApp> createState() => _OpenNutriTrackerAppState();
+  State<NutriTierApp> createState() => _NutriTierAppState();
 }
 
-class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
+class _NutriTierAppState extends State<NutriTierApp>
     with WidgetsBindingObserver {
   @override
   void initState() {
@@ -304,7 +304,7 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
   }
 
   /// Android delivers this when someone changes the app's language from
-  /// Settings -> Apps -> OpenNutriTracker -> Language while the app is alive.
+  /// Settings -> Apps -> NutriTier -> Language while the app is alive.
   /// `MaterialApp.locale` is pinned to our own saved choice, so without
   /// adopting the new value here that picker would appear to do nothing.
   @override

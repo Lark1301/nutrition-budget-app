@@ -263,7 +263,7 @@ String budgetStatusLabelZh(NutrientResult r) => switch (r.status) {
         ? '未超参考上限（越低越好）'
         : (r.lowerBudget != null && r.upperBudget != null && !r.pureUpperLimit)
         ? '在区间内'
-        : '在预算内',
+        : '未超线',
   BudgetStatus.warning =>
     r.upperStrength == BudgetStrength.official ? '接近上限' : '接近参考上限',
   BudgetStatus.over =>

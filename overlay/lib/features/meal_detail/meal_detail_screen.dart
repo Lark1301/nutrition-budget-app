@@ -195,8 +195,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
           _initialUnit = isEggPiece
               ? UnitDropdownItem.piece.toString()
               : UnitDropdownItem.serving.toString();
-        } else if (meal.isLiquid ||
-            isLiquidFoodName(meal.name, meal.brands)) {
+        } else if (meal.isLiquid || isLiquidFoodName(meal.name, meal.brands)) {
           // Gram-based liquids default to ml (audit item six), the
           // same unit home/diary/contribution show for the record.
           _initialUnit = _usesImperialUnits
@@ -476,10 +475,20 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                               double.parse(totalQuantity) /
                               100,
                     fatG: meal.nutriments.fat100 == null ? null : totalFat,
+                    // Alcohol lives in extraNutrients100['alcohol']
+                    // (g/100, canonical slot — same source as the
+                    // trends stack, BUILD-12).
+                    alcoholG:
+                        meal.nutriments.extraNutrients100?['alcohol'] == null
+                        ? null
+                        : meal.nutriments.extraNutrients100!['alcohol']! *
+                              double.parse(totalQuantity) /
+                              100,
                     proteinLabel: S.of(context).proteinLabel,
                     carbsLabel: S.of(context).carbsLabel,
                     fiberLabel: S.of(context).fiberLabel,
                     fatLabel: S.of(context).fatLabel,
+                    alcoholLabel: S.of(context).alcoholLabel,
                   ),
                   const SizedBox(height: Dimens.spacing16),
                   Row(

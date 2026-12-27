@@ -497,10 +497,12 @@ void main() {
       // GY 2026-12-26: fraction + percentage right-aligned.
       expect(amountText.textAlign, TextAlign.right);
       expect(rich.textAlign, TextAlign.right);
+      // BUILD-12 batch C: 8dp right inset so the percent can
+      // never clip against the card edge.
       expect(
         tester.getTopRight(percent).dx,
         closeTo(
-          tester.view.physicalSize.width / tester.view.devicePixelRatio,
+          tester.view.physicalSize.width / tester.view.devicePixelRatio - 8,
           1,
         ),
       );

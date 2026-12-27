@@ -333,7 +333,7 @@ abstract class S {
   /// No description provided for @appDescription.
   ///
   /// In en, this message translates to:
-  /// **'OpenNutriTracker is a free and open-source calorie and nutrient tracker that respects your privacy.'**
+  /// **'NutriTier is a free and open-source calorie and nutrient tracker that respects your privacy.'**
   String get appDescription;
 
   /// No description provided for @appLicenseLabel.
@@ -345,7 +345,7 @@ abstract class S {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'OpenNutriTracker'**
+  /// **'NutriTier'**
   String get appTitle;
 
   /// No description provided for @appVersionName.
@@ -1105,7 +1105,7 @@ abstract class S {
   /// No description provided for @disclaimerText.
   ///
   /// In en, this message translates to:
-  /// **'OpenNutriTracker is not a medical application. All data provided is not validated and should be used with caution. Please maintain a healthy lifestyle and consult a professional if you have any problems. Use during illness, pregnancy or lactation is not recommended. For the peer-reviewed sources behind each calculation, tap the info icon on the Home or Profile screen.'**
+  /// **'NutriTier is not a medical application. All data provided is not validated and should be used with caution. Please maintain a healthy lifestyle and consult a professional if you have any problems. Use during illness, pregnancy or lactation is not recommended. For the peer-reviewed sources behind each calculation, tap the info icon on the Home or Profile screen.'**
   String get disclaimerText;
 
   /// No description provided for @downloadSampleCsvAction.
@@ -1273,7 +1273,7 @@ abstract class S {
   /// No description provided for @exportImportErrorUnreadableLabel.
   ///
   /// In en, this message translates to:
-  /// **'The selected file could not be read. Choose the .zip backup that OpenNutriTracker exported.'**
+  /// **'The selected file could not be read. Choose the .zip backup that NutriTier exported.'**
   String get exportImportErrorUnreadableLabel;
 
   /// No description provided for @exportImportErrorWriteFailedLabel.
@@ -1501,7 +1501,7 @@ abstract class S {
   /// No description provided for @trendsEnergyCompositionNote.
   ///
   /// In en, this message translates to:
-  /// **'Converted from grams: protein/carbs 4, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.'**
+  /// **'Converted from grams: protein/net carbs 4, fiber 2, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.'**
   String get trendsEnergyCompositionNote;
 
   /// No description provided for @trendsDaysOnTrack.
@@ -2269,7 +2269,7 @@ abstract class S {
   /// No description provided for @notificationsDailyReminderTitle.
   ///
   /// In en, this message translates to:
-  /// **'OpenNutriTracker'**
+  /// **'NutriTier'**
   String get notificationsDailyReminderTitle;
 
   /// No description provided for @notificationsPermissionDeniedSnack.
@@ -5431,7 +5431,7 @@ abstract class S {
   /// No description provided for @sourcesNonBinaryDescription.
   ///
   /// In en, this message translates to:
-  /// **'Energy-expenditure research has historically used binary sex categories, so there is no single validated TDEE formula for non-binary people. OpenNutriTracker therefore lets you choose between an averaged reference, an estrogen-typical reference, or a testosterone-typical reference under Settings → Calculations. If an accurate number genuinely matters for your care, please speak to a clinician familiar with your hormone status.'**
+  /// **'Energy-expenditure research has historically used binary sex categories, so there is no single validated TDEE formula for non-binary people. NutriTier therefore lets you choose between an averaged reference, an estrogen-typical reference, or a testosterone-typical reference under Settings → Calculations. If an accurate number genuinely matters for your care, please speak to a clinician familiar with your hormone status.'**
   String get sourcesNonBinaryDescription;
 
   /// No description provided for @sourcesNutrientReferenceTitle.
@@ -5461,7 +5461,7 @@ abstract class S {
   /// No description provided for @sourcesScreenIntro.
   ///
   /// In en, this message translates to:
-  /// **'OpenNutriTracker uses well-established, peer-reviewed methodologies for every calculation it shows. The citations below link to the original sources so you can verify any number yourself.'**
+  /// **'NutriTier uses well-established, peer-reviewed methodologies for every calculation it shows. The citations below link to the original sources so you can verify any number yourself.'**
   String get sourcesScreenIntro;
 
   /// No description provided for @sugarLabel.
@@ -6247,7 +6247,7 @@ abstract class S {
   /// No description provided for @aiAssistDisclosureCommon.
   ///
   /// In en, this message translates to:
-  /// **'Your diary and your profile are never sent. Nutrition values always come from the food databases, never from the model. The key is stored on this device only: OpenNutriTracker never sees it and does not pay for its use.'**
+  /// **'Your diary and your profile are never sent. Nutrition values always come from the food databases, never from the model. The key is stored on this device only: NutriTier never sees it and does not pay for its use.'**
   String get aiAssistDisclosureCommon;
 
   /// No description provided for @aiAssistDisclosureAnthropic.
@@ -6553,7 +6553,7 @@ abstract class S {
   /// No description provided for @bulkAddPhotoDisclosureCommon.
   ///
   /// In en, this message translates to:
-  /// **'OpenNutriTracker keeps no copy of its own, and it is never included in your exports.'**
+  /// **'NutriTier keeps no copy of its own, and it is never included in your exports.'**
   String get bulkAddPhotoDisclosureCommon;
 
   /// No description provided for @bulkAddPhotoDisclosureAnthropic.
@@ -6769,7 +6769,7 @@ abstract class S {
   /// No description provided for @healthSyncPermissionDeniedLabel.
   ///
   /// In en, this message translates to:
-  /// **'{platform} access was not granted. Allow OpenNutriTracker to read workouts to import them.'**
+  /// **'{platform} access was not granted. Allow NutriTier to read workouts to import them.'**
   String healthSyncPermissionDeniedLabel(String platform);
 
   /// No description provided for @healthSyncDisclosureTitle.
@@ -6781,13 +6781,13 @@ abstract class S {
   /// No description provided for @healthSyncDisclosureBody.
   ///
   /// In en, this message translates to:
-  /// **'OpenNutriTracker will read your finished workouts from {platform} — their type, when they happened, how long they lasted and the energy they report.\n\nWorkouts are filed in your diary as activities you can edit or delete, and the energy they report raises that day\'s calorie goal by a share you choose.'**
+  /// **'NutriTier will read your finished workouts from {platform} — their type, when they happened, how long they lasted and the energy they report.\n\nWorkouts are filed in your diary as activities you can edit or delete, and the energy they report raises that day\'s calorie goal by a share you choose.'**
   String healthSyncDisclosureBody(String platform);
 
   /// No description provided for @healthSyncDisclosureBodyFatAddendum.
   ///
   /// In en, this message translates to:
-  /// **'OpenNutriTracker will also read the most recent body fat percentage that {platform} holds. The body fat reading is used to suggest what that share should be.'**
+  /// **'NutriTier will also read the most recent body fat percentage that {platform} holds. The body fat reading is used to suggest what that share should be.'**
   String healthSyncDisclosureBodyFatAddendum(String platform);
 
   /// No description provided for @healthSyncDisclosureFooter.
@@ -6823,7 +6823,7 @@ abstract class S {
   /// No description provided for @settingsSupportLabel.
   ///
   /// In en, this message translates to:
-  /// **'Support OpenNutriTracker'**
+  /// **'Support NutriTier'**
   String get settingsSupportLabel;
 
   /// No description provided for @settingsSupportSubtitle.
@@ -6835,7 +6835,7 @@ abstract class S {
   /// No description provided for @supportHeader.
   ///
   /// In en, this message translates to:
-  /// **'OpenNutriTracker is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.'**
+  /// **'NutriTier is free, ad-free and open source, built by volunteers. If it helps you, here are a few ways to help it back.'**
   String get supportHeader;
 
   /// No description provided for @supportGroupSpreadWord.
@@ -6865,7 +6865,7 @@ abstract class S {
   /// No description provided for @supportRateSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'A rating helps others find OpenNutriTracker.'**
+  /// **'A rating helps others find NutriTier.'**
   String get supportRateSubtitle;
 
   /// No description provided for @supportShareTitle.
@@ -6967,7 +6967,7 @@ abstract class S {
   /// No description provided for @supportTipThanksBody.
   ///
   /// In en, this message translates to:
-  /// **'Your {tipName} ({price}) helps keep OpenNutriTracker free.'**
+  /// **'Your {tipName} ({price}) helps keep NutriTier free.'**
   String supportTipThanksBody(String tipName, String price);
 
   /// No description provided for @supportTipLeft.

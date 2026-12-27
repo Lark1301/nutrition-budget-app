@@ -11,7 +11,7 @@ import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:opennutritracker/core/presentation/widgets/add_item_bottom_sheet.dart';
 import 'package:opennutritracker/core/presentation/widgets/demo_mode_banner.dart';
-import 'package:opennutritracker/core/styles/app_palette.dart';
+import 'package:opennutritracker/features/profile/profile_colors.dart';
 import 'package:opennutritracker/core/utils/health_rationale_service.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/meal_type_suggester.dart';
@@ -24,6 +24,28 @@ import 'package:opennutritracker/core/presentation/widgets/main_appbar.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_page.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+
+/// Bottom-bar / app-bar label for the 1-7 budget page, by locale
+/// (BUILD-12 rename, GY final): Simplified Chinese 守线，
+/// Traditional Chinese （繁體， script Hant or TW/HK/MO region)
+/// 守線， Spanish Límites, everything else Limits. No l10n key exists for
+/// this label yet (the panel's own strings are still hard-coded
+/// phase-1B Chinese), so it branches here like the bubble guide.
+/// Note: the shipped locale list currently offers a single bare
+/// `zh` (see shipped_locales.dart), so the Hant branch only
+/// fires for a system locale that reaches this widget with its
+/// script/region intact — the separate Simplified/Traditional
+/// picker option is audited, not yet shipped.
+String budgetTabLabel(Locale locale) {
+  if (locale.languageCode == 'zh') {
+    final traditional =
+        locale.scriptCode == 'Hant' ||
+        const {'TW', 'HK', 'MO'}.contains(locale.countryCode);
+    return traditional ? '守線' : '守线';
+  }
+  if (locale.languageCode == 'es') return 'Límites';
+  return 'Limits';
+}
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -200,13 +222,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
   }
 
-  /// No l10n key for the budget page yet (the panel's own strings are
-  /// still hard-coded phase-1B Chinese); keep the tab label in the
-  /// same two languages the guide uses until the arb catches up.
-  /// GY 2026-12-26: the bottom-bar item is 「预算」/Budget (was
-  /// 「七级」/Levels); the 1-7 structure words stay inside the page.
-  String get _budgetLabel =>
-      Localizations.localeOf(context).languageCode == 'zh' ? '预算' : 'Budget';
+  /// GY final rename (BUILD-12): the bottom-bar item is
+  /// 「守线」/Limits (繁體 守線 / Spanish Límites); the 1-7
+  /// structure words stay inside the page. See [budgetTabLabel].
+  String get _budgetLabel => budgetTabLabel(Localizations.localeOf(context));
 
   @override
   void didChangeDependencies() {
@@ -230,7 +249,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final palette = isDark ? AppPalette.dark : AppPalette.light;
     return Stack(
       children: [
         Scaffold(
@@ -252,13 +270,17 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               key: BubbleGuideAnchors.addFab,
               onPressed: () => _onFabPressed(context),
               tooltip: S.of(context).addLabel,
+              // Add button is NutriTier Sky (build12 profile table),
+              // fixed colours, not the user accent.
+              backgroundColor: ProfileColors.addBackground(isDark),
+              foregroundColor: ProfileColors.addSymbol(isDark),
               child: const Icon(Icons.add, size: 30),
             ),
           ),
           floatingActionButtonLocation:
               FloatingActionButtonLocation.centerDocked,
           bottomNavigationBar: BottomAppBar(
-            color: palette.surface,
+            color: ProfileColors.card(isDark),
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             height: 78,
@@ -275,7 +297,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   label: _budgetLabel,
                   index: _levelsPageIndex,
                   selectedIndex: _selectedPageIndex,
-                  palette: palette,
                   onTap: _setPage,
                 ),
                 _NavItem(
@@ -287,7 +308,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   label: S.of(context).diaryLabel,
                   index: _mergedPageIndex,
                   selectedIndex: _selectedPageIndex,
-                  palette: palette,
                   onTap: _setPage,
                 ),
                 const SizedBox(width: 64), // notch gap for the centre Add FAB
@@ -298,7 +318,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   label: S.of(context).trendsLabel,
                   index: _trendsPageIndex,
                   selectedIndex: _selectedPageIndex,
-                  palette: palette,
                   onTap: _setPage,
                 ),
                 _NavItem(
@@ -308,7 +327,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   label: S.of(context).youLabel,
                   index: _youPageIndex,
                   selectedIndex: _selectedPageIndex,
-                  palette: palette,
                   onTap: _setPage,
                 ),
               ],
@@ -369,7 +387,6 @@ class _NavItem extends StatelessWidget {
   final String label;
   final int index;
   final int selectedIndex;
-  final AppPalette palette;
   final void Function(int) onTap;
 
   const _NavItem({
@@ -380,16 +397,18 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.index,
     required this.selectedIndex,
-    required this.palette,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final selected = index == selectedIndex;
+    // Bottom bar slate (build12): selected slate, unselected the
+    // subtitle colour — fixed, not the user accent.
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final color = selected
-        ? Theme.of(context).colorScheme.primary
-        : palette.textMuted;
+        ? ProfileColors.navSelected(dark)
+        : ProfileColors.subtitle(dark);
     return Expanded(
       key: anchorKey,
       child: Semantics(

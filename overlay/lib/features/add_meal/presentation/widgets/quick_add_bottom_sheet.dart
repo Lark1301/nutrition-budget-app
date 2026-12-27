@@ -437,7 +437,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
                 ),
               ],
             ),
-            const Text('全部营养素（分组折叠，与1–7级预算对齐，K1/K2、D2/D3分开）'),
+            const Text('全部营养素（分组折叠，与1–7级守线对齐，K1/K2、D2/D3分开）'),
             NutrientGroupsForm(
               controllers: _nutrientControllers,
               excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},

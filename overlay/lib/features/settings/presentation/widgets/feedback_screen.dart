@@ -88,13 +88,13 @@ const feedbackFaqs = <FaqEntry>[
         'label values count as measured.',
   ),
   FaqEntry(
-    '预算数字是怎么来的？为什么和别处不一样？',
-    '预算按 EFSA 参考值优先，没有 EFSA 值的用 IOM / WHO / DRI，'
+    '守线数字是怎么来的？为什么和别处不一样？',
+    '守线按 EFSA 参考值优先，没有 EFSA 值的用 IOM / WHO / DRI，'
         '每行都标注来源；还会按你的年龄、性别、体重和活动量换算。'
         '没有官方参考值的营养素只显示量、不给判定，相关位置会留空——'
         '这是口径说明，不是功能宣传。点任意一行可看计算说明。',
-    'Where do the budget numbers come from?',
-    'Budgets use EFSA reference values first, then IOM / WHO / DRI, '
+    'Where do the limit numbers come from?',
+    'Limits use EFSA reference values first, then IOM / WHO / DRI, '
         'with the source labelled on each row, adjusted for your age, '
         'sex, weight, and activity. Nutrients without an official '
         'reference show an amount only, with no verdict, and those '
@@ -103,12 +103,12 @@ const feedbackFaqs = <FaqEntry>[
   ),
   FaqEntry(
     '没记录的日子（空日）在报告里算不算？',
-    '趋势图里空日显示为空柱、不按 0 摄入画点。周预算按整周算：'
+    '趋势图里空日显示为空柱、不按 0 摄入画点。周守线按整周算：'
         '空日没有记录就按 0 计入周总量，分母仍是整周——'
         '所以漏记会让周判定偏低，补记后会自动重算。',
     'Do empty (unlogged) days count in reports?',
     'In trend charts an empty day is a blank bar, not a zero point. '
-        'Weekly budgets cover the full week: an unlogged day adds 0 to '
+        'Weekly limits cover the full week: an unlogged day adds 0 to '
         'the weekly total while the denominator stays a full week, so '
         'missed logging lowers the weekly verdict until you backfill.',
   ),
