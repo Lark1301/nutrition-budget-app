@@ -11,6 +11,8 @@ import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dar
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
+import 'package:opennutritracker/core/utils/demo/demo_registry.dart';
+import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/util/ul_warning.dart';
@@ -51,7 +53,7 @@ Future<List<IntakeEntity>> _loadUlIntakes(List<DateTime> days) async {
       dayStartOffsetHours: config.dayStartOffsetHours,
       dayStartOffsetMinutes: config.dayStartOffsetMinutes,
     );
-    return <IntakeEntity>[
+    final loaded = <IntakeEntity>[
       for (final day in days) ...[
         ...await byDay(day, getIntake.getBreakfastIntakeByDay),
         ...await byDay(day, getIntake.getLunchIntakeByDay),
@@ -60,6 +62,25 @@ Future<List<IntakeEntity>> _loadUlIntakes(List<DateTime> days) async {
         ...await byDay(day, getIntake.getSupplementIntakeByDay),
       ],
     ];
+    // Demo preview isolation (17残项): registered sample rows
+    // never mix into an add-time preview/warning total — the
+    // first real record clears them, so counting demo 2720kcal
+    // (or its sodium) toward the candidate's projected total
+    // (2870) misstates the real day. Real rows logged during
+    // the demo are not in the registry and still count.
+    if (locator.isRegistered<HiveDBProvider>()) {
+      final registry = await readDemoRegistry(
+        locator<HiveDBProvider>().activeProfileId,
+      );
+      final demoIds = registry?.intakeIds.toSet() ?? const <String>{};
+      if (demoIds.isNotEmpty) {
+        return [
+          for (final intake in loaded)
+            if (!demoIds.contains(intake.id)) intake,
+        ];
+      }
+    }
+    return loaded;
   } catch (_) {
     return const [];
   }

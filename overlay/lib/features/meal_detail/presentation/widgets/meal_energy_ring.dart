@@ -24,6 +24,10 @@ import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_
 /// the nutrient panel, so glossy here always means measured.
 class MealEnergyRing extends StatelessWidget {
   final double totalKcal;
+
+  /// False when the food's energy is unknown: the centre shows
+  /// the missing placeholder, never a misleading 0 kcal.
+  final bool energyKnown;
   final double? proteinG;
   final double? carbsG;
   final double? fiberG;
@@ -43,6 +47,7 @@ class MealEnergyRing extends StatelessWidget {
   const MealEnergyRing({
     super.key,
     required this.totalKcal,
+    this.energyKnown = true,
     required this.proteinG,
     required this.carbsG,
     required this.fiberG,
@@ -92,7 +97,9 @@ class MealEnergyRing extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    totalKcal.round().toString(),
+                    energyKnown
+                        ? totalKcal.round().toString()
+                        : missingNutrientPlaceholder,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -147,7 +154,7 @@ class MealEnergyRing extends StatelessWidget {
                         s.$2 == null
                             ? '${s.$1} $missingNutrientPlaceholder'
                             : '${s.$1} ${s.$2!.roundToPrecision(1)} g'
-                                  ' · ${(s.$2! * s.$3 / totalEnergy * 100).round()}%',
+                                  ' · ${_shareLabel(s.$2! * s.$3 / totalEnergy * 100)}',
                       ),
                     ],
                   ),
@@ -173,6 +180,11 @@ class MealEnergyRing extends StatelessWidget {
     );
   }
 }
+
+/// Share label: a present macro under 0.5% is '<1%', never '0%'
+/// (0% reads as absent); an explicit zero stays '0%'.
+String _shareLabel(double pct) =>
+    pct > 0 && pct < 0.5 ? '<1%' : '${pct.round()}%';
 
 class _RingPainter extends CustomPainter {
   final List<(String, double?, double, Color)> segments;

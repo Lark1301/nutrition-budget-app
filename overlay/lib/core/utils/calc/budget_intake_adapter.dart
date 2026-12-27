@@ -599,7 +599,15 @@ String budgetBoundLabelZh(NutrientResult r) {
         : '区间 $range';
   }
   if (upper != null) {
-    final amount = _withUnit(r.nutrientId, upper);
+    // Sodium bound: the salt twin carries the same comparator,
+    // not an approximation of the line — strict <2000mg is
+    // <盐5.0g, never ≈盐5.0g (equality misread, 17残项). The
+    // accumulated-amount label keeps ≈ for the conversion.
+    final amount = r.nutrientId == 'sodium'
+        ? '${_fmtBudgetNum(upper)}mg'
+              '（${r.upperComparator == BudgetComparator.lt ? '<' : '≤'}'
+              '盐${_fmtBudgetNum(SaltSodium.saltGFromSodiumMg(upper))}g）'
+        : _withUnit(r.nutrientId, upper);
     // Niacin-form UL (17残项9): a bare "占上限524%" reads as total
     // niacin over a general cap. State the denominator inline:
     // supplement+fortified nicotinic-acid form only; ordinary-food

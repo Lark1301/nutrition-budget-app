@@ -289,7 +289,7 @@ void main() {
       ]);
       final sodium = nutrient(levels, 'sodium');
       expect(budgetAmountLabelZh(sodium), '800mg（≈盐2.0g）');
-      expect(budgetBoundLabelZh(sodium), '上限 <2000mg（≈盐5.0g）（严格小于）');
+      expect(budgetBoundLabelZh(sodium), '上限 <2000mg（<盐5.0g）（严格小于）');
       final energy = nutrient(levels, 'energy');
       expect(budgetAmountLabelZh(energy), '400 kcal（1674 kJ）');
       expect(budgetBoundLabelZh(energy), contains('kcal'));

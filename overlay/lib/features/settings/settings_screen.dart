@@ -983,9 +983,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tint: SettingsRowTints.about(isDark),
                   title: S.of(context).settingAboutLabel,
                   subtitle: tr(
-                    '当前版本 ${state.versionNumber}',
-                    'Versión actual ${state.versionNumber}',
-                    'Current version ${state.versionNumber}',
+                    '当前版本 ${state.versionNumber} · BUILD ${AppConst.buildTag}',
+                    'Versión actual ${state.versionNumber} · BUILD ${AppConst.buildTag}',
+                    'Current version ${state.versionNumber} · BUILD ${AppConst.buildTag}',
                   ),
                   onTap: () => _showAboutDialog(context),
                 ),

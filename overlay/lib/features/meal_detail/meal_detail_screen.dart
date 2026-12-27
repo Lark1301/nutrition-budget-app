@@ -68,6 +68,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
   // the pre-existing "serving wins whenever one exists" default; true
   // steers `_applyInitialSelection` to grams/oz (or ml/fl oz) instead.
   bool _defaultToRawFoodUnits = false;
+  bool _isDemoData = false;
 
   String _initialUnit = "";
   String _initialQuantity = "";
@@ -126,6 +127,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     setState(() {
       _showMicronutrients = config.showMicronutrients;
       _defaultToRawFoodUnits = config.defaultToRawFoodUnits;
+      _isDemoData = config.isDemoData;
     });
     // #1126: the config read is async, so `_applyInitialSelection` may have
     // already run with the fallback default of "prefer serving". Re-pick
@@ -367,6 +369,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                     targetDay: _day,
                     intakeType: intakeTypeEntity,
                     targetIsToday: _targetIsToday,
+                    demoMode: _isDemoData,
                   )
                 : ListenableBuilder(
                     listenable: _logTray!,
@@ -379,6 +382,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                       targetDay: _day,
                       intakeType: intakeTypeEntity,
                       targetIsToday: _targetIsToday,
+                      demoMode: _isDemoData,
                     ),
                   ),
           ),
@@ -518,6 +522,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                   const SizedBox(height: Dimens.spacing16),
                   MealEnergyRing(
                     totalKcal: totalKcal,
+                    energyKnown: meal.nutriments.energyKcal100 != null,
                     proteinG: meal.nutriments.proteins100 == null
                         ? null
                         : totalProtein,

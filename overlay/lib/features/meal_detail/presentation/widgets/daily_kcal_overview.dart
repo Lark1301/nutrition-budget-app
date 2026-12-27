@@ -79,6 +79,7 @@ String mealDetailTrayBreakdownText({
   required double trayKcal,
   required int trayCount,
   required double currentKcal,
+  bool demoMode = false,
 }) {
   String n(double v) => v.toStringAsFixed(0);
   final projected = loggedKcal + trayKcal + currentKcal;
@@ -87,6 +88,24 @@ String mealDetailTrayBreakdownText({
   // 2974 figure is the day, not the meal).
   final mealPending = trayKcal + currentKcal;
   final hant = locale.languageCode == 'zh' && isTraditionalChinese(locale);
+  if (demoMode) {
+    // Sample logged total must not read as the real day: the
+    // first real record clears the demo (P0-01).
+    return switch (locale.languageCode) {
+      'zh' when hant =>
+        '示例已記 ${n(loggedKcal)} + 本次 ${n(currentKcal)}'
+            ' → 示例合計 ${n(projected)} kcal（加入真實記錄後示例清除，不計入真實合計）',
+      'zh' =>
+        '示例已记 ${n(loggedKcal)} + 本次 ${n(currentKcal)}'
+            ' → 示例合计 ${n(projected)} kcal（加入真实记录后示例清除，不计入真实合计）',
+      'es' =>
+        'Ejemplo registrado ${n(loggedKcal)} + esto ${n(currentKcal)}'
+            ' → total de ejemplo ${n(projected)} kcal (el ejemplo se borra al registrar de verdad)',
+      _ =>
+        'Sample logged ${n(loggedKcal)} + this ${n(currentKcal)}'
+            ' → sample total ${n(projected)} kcal (sample clears on first real record)',
+    };
+  }
   return switch (locale.languageCode) {
     'zh' when hant =>
       '全天已記 ${n(loggedKcal)} + 本餐待加 ${n(mealPending)}'
@@ -128,6 +147,10 @@ class DailyKcalOverview extends StatelessWidget {
   /// aware). Null falls back to a plain calendar comparison.
   final bool? targetIsToday;
 
+  /// Demo/sample mode: the logged total is sample data and is
+  /// labelled as such, never as the real day total.
+  final bool demoMode;
+
   const DailyKcalOverview({
     super.key,
     required this.dayKcalConsumed,
@@ -138,6 +161,7 @@ class DailyKcalOverview extends StatelessWidget {
     this.targetDay,
     this.intakeType,
     this.targetIsToday,
+    this.demoMode = false,
   });
 
   String _mealLabel(BuildContext context) => switch (intakeType) {
@@ -173,7 +197,7 @@ class DailyKcalOverview extends StatelessWidget {
         .of(context)
         .mealDetailDayTotalLabel(consumedText, goalText);
     final now = DateTime.now();
-    final dayTotalText = targetDay == null
+    var dayTotalText = targetDay == null
         ? dayTotalLabel
         : mealDetailDayTotalText(
             locale: Localizations.localeOf(context),
@@ -189,6 +213,14 @@ class DailyKcalOverview extends StatelessWidget {
             goal: goalText,
             dayTotalLabel: dayTotalLabel,
           );
+    if (demoMode) {
+      final locale = Localizations.localeOf(context);
+      dayTotalText += switch (locale.languageCode) {
+        'zh' => '（示例数据）',
+        'es' => ' (datos de ejemplo)',
+        _ => ' (sample data)',
+      };
+    }
 
     return Container(
       color: palette.surface,
@@ -252,6 +284,7 @@ class DailyKcalOverview extends StatelessWidget {
                   trayKcal: trayKcal,
                   trayCount: trayCount,
                   currentKcal: currentSelectionKcal,
+                  demoMode: demoMode,
                 ),
                 maxLines: 1,
                 style: textTheme.labelSmall?.copyWith(color: palette.textMuted),
