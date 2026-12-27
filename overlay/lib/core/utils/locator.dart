@@ -30,6 +30,7 @@ import 'package:opennutritracker/core/data/repository/user_repository.dart';
 import 'package:opennutritracker/core/data/repository/water_intake_repository.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
 import 'package:opennutritracker/core/domain/usecase/add_config_usecase.dart';
+import 'package:opennutritracker/core/utils/demo_data_signal.dart';
 import 'package:opennutritracker/core/domain/usecase/add_custom_activity_template_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_tracked_day_usecase.dart';
@@ -506,7 +507,14 @@ Future<void> initLocator() async {
     () => GetIntakeUsecase(locator(), locator()),
   );
   locator.registerLazySingleton<AddIntakeUsecase>(
-    () => AddIntakeUsecase(locator()),
+    () => AddIntakeUsecase(
+      locator(),
+      onRealRecord: () => clearDemoDataFlag(
+        readIsDemoData: () async =>
+            (await locator<GetConfigUsecase>().getConfig()).isDemoData,
+        writeIsDemoData: locator<AddConfigUsecase>().setConfigIsDemoData,
+      ),
+    ),
   );
   locator.registerLazySingleton<DeleteIntakeUsecase>(
     () => DeleteIntakeUsecase(locator()),
@@ -518,7 +526,14 @@ Future<void> initLocator() async {
     () => GetUserActivityUsecase(locator()),
   );
   locator.registerLazySingleton<AddUserActivityUsecase>(
-    () => AddUserActivityUsecase(locator()),
+    () => AddUserActivityUsecase(
+      locator(),
+      onRealRecord: () => clearDemoDataFlag(
+        readIsDemoData: () async =>
+            (await locator<GetConfigUsecase>().getConfig()).isDemoData,
+        writeIsDemoData: locator<AddConfigUsecase>().setConfigIsDemoData,
+      ),
+    ),
   );
   locator.registerLazySingleton<LogUserActivityUsecase>(
     () => LogUserActivityUsecase(locator(), locator(), locator(), locator()),

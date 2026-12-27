@@ -13,6 +13,27 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 /// left blank stays unknown, never zero.
 enum NutrientFieldGroup { macro, mineral, vitamin, other }
 
+/// Folate DFE arithmetic (BUILD-14 double-count guard).
+/// Storage keeps `folateDFE` as the FOOD folate part only; the
+/// budget adapter synthesises the judged total as
+/// food + 1.7 x synthetic folic acid. Labels, however, print
+/// the TOTAL ("680 µg DFE (400 µg folic acid)"), and the form's
+/// parent field shows that total — so every entry path that
+/// receives a total alongside the synthetic part must deduct
+/// before storing, or the synthetic part is counted twice
+/// (680 stored as food + 1.7x400 again = 1360 judged).
+double folateDfeTotal(double foodPart, double synthetic) =>
+    foodPart + 1.7 * synthetic;
+
+/// Food part implied by a printed DFE [total] and its synthetic
+/// folic-acid part, floored at 0 (a total smaller than
+/// 1.7 x synthetic cannot contain it; the excess is label
+/// rounding / a different basis, never negative food folate).
+double folateFoodPartFromDfeTotal(double total, double synthetic) {
+  final food = total - 1.7 * synthetic;
+  return food > 0 ? food : 0;
+}
+
 extension NutrientFieldGroupLabel on NutrientFieldGroup {
   String get labelZh => switch (this) {
     NutrientFieldGroup.macro => '宏量与能量',
@@ -140,7 +161,7 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('biotin', '生物素（维生素B7）', 'µg', NutrientFieldGroup.vitamin),
   NutrientFieldDef(
     'folateDFE',
-    '食物叶酸 (DFE，合成另填自动×1.7)',
+    '叶酸总量 (DFE，含合成×1.7，子项填合成)',
     'µg DFE',
     NutrientFieldGroup.vitamin,
   ),

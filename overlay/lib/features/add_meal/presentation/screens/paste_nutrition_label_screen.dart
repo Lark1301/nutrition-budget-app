@@ -15,6 +15,7 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/bloc/edit_meal_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
@@ -189,6 +190,17 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     for (final id in _gramMacroFieldLabels.keys) {
       _fields[id]?.addListener(_refreshPlausibility);
     }
+    // Live UL warning lines above the save button (BUILD-14):
+    // any nutrient/portion edit can move the candidate across
+    // a cap, so the parent rebuilds with the form.
+    for (final controller in _fields.values) {
+      controller.addListener(_refreshUlWarning);
+    }
+    _portionController.addListener(_refreshUlWarning);
+  }
+
+  void _refreshUlWarning() {
+    if (mounted) setState(() {});
   }
 
   void _refreshPlausibility() {
@@ -910,6 +922,33 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               ),
           ],
           const SizedBox(height: Dimens.spacing16),
+          // UL reminder before saving (BUILD-14): candidate is
+          // the confirmed portion, else one tablet (per-dose
+          // values are stored x100, so 1 g-equivalent = 1
+          // tablet), else 100 g/ml. Queued tray items count.
+          // Saving stays enabled; meal detail re-warns with
+          // the final quantity.
+          if (!widget.fillOnly &&
+              widget.day != null &&
+              widget.intakeTypeEntity != null)
+            UlWarningLines(
+              day: widget.day!,
+              candidates: [
+                (
+                  meal: _buildMeal(),
+                  grams: _number(_portionController) ?? (_perDose ? 1 : 100),
+                  isSupplement:
+                      widget.intakeTypeEntity == IntakeTypeEntity.supplement,
+                ),
+              ],
+              queuedIntakes: ulQueuedIntakesFromTray(
+                widget.logTray,
+                type: widget.intakeTypeEntity!,
+                day: widget.day!,
+              ),
+              isSupplement:
+                  widget.intakeTypeEntity == IntakeTypeEntity.supplement,
+            ),
           Semantics(
             identifier: 'paste-label-save',
             child: FilledButton.icon(

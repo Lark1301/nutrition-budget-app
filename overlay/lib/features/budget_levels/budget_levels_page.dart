@@ -171,7 +171,9 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
               bottom: Dimens.spacing8,
             ),
             child: Text(
-              DateFormat.yMMMMEEEEd().format(_day ?? DateTime.now()),
+              DateFormat.yMMMMEEEEd(
+                Localizations.localeOf(context).toLanguageTag(),
+              ).format(_day ?? DateTime.now()),
               style: Theme.of(
                 context,
               ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
@@ -379,10 +381,7 @@ class BudgetEducationGuide extends StatelessWidget {
               '維A：肝臟。硒：巴西堅果。碘：海帶海藻。',
             ],
           ),
-          (
-            '不容易超（普通食物，不考慮補劑）',
-            ['鈣、鎂、鐵、鋅、銅、磷、維E、B6、菸鹼酸、天然葉酸。'],
-          ),
+          ('不容易超（普通食物，不考慮補劑）', ['鈣、鎂、鐵、鋅、銅、磷、維E、B6、菸鹼酸、天然葉酸。']),
           (
             '補劑疊加警告',
             [
@@ -400,9 +399,7 @@ class BudgetEducationGuide extends StatelessWidget {
           ),
           (
             '先管1、2級',
-            [
-              '不用把幾十項全記下來。先管1級和2級：鈉、添加糖、飽和脂肪、維A、硒——普通人最容易超的，超了也不是靠多吃別的能抵消的。',
-            ],
+            ['不用把幾十項全記下來。先管1級和2級：鈉、添加糖、飽和脂肪、維A、硒——普通人最容易超的，超了也不是靠多吃別的能抵消的。'],
           ),
           (
             '便宜又不捆綁的組合',
@@ -414,10 +411,7 @@ class BudgetEducationGuide extends StatelessWidget {
               '好處理的原則：能生吃的生吃，能一鍋出的別分三鍋。堅持不下去的方案等於沒有。',
             ],
           ),
-          (
-            '冰箱清單（貼冰箱上就夠了）',
-            ['鹽少放，糖少喝，油換著吃，肝臟一週別超一次，巴西堅果一天別超一顆。'],
-          ),
+          ('冰箱清單（貼冰箱上就夠了）', ['鹽少放，糖少喝，油換著吃，肝臟一週別超一次，巴西堅果一天別超一顆。']),
         ],
       ),
       'zh' => (
@@ -439,10 +433,7 @@ class BudgetEducationGuide extends StatelessWidget {
               '维A：肝脏。硒：巴西坚果。碘：海带海藻。',
             ],
           ),
-          (
-            '不容易超（普通食物，不考虑补剂）',
-            ['钙、镁、铁、锌、铜、磷、维E、B6、烟酸、天然叶酸。'],
-          ),
+          ('不容易超（普通食物，不考虑补剂）', ['钙、镁、铁、锌、铜、磷、维E、B6、烟酸、天然叶酸。']),
           (
             '补剂叠加警告',
             [
@@ -460,9 +451,7 @@ class BudgetEducationGuide extends StatelessWidget {
           ),
           (
             '先管1、2级',
-            [
-              '不用把几十项全记下来。先管1级和2级：钠、添加糖、饱和脂肪、维A、硒——普通人最容易超的，超了也不是靠多吃别的能抵消的。',
-            ],
+            ['不用把几十项全记下来。先管1级和2级：钠、添加糖、饱和脂肪、维A、硒——普通人最容易超的，超了也不是靠多吃别的能抵消的。'],
           ),
           (
             '便宜又不捆绑的组合',
@@ -474,10 +463,7 @@ class BudgetEducationGuide extends StatelessWidget {
               '好处理的原则：能生吃的生吃，能一锅出的别分三锅。坚持不下去的方案等于没有。',
             ],
           ),
-          (
-            '冰箱清单（贴冰箱上就够了）',
-            ['盐少放，糖少喝，油换着吃，肝脏一周别超一次，巴西坚果一天别超一颗。'],
-          ),
+          ('冰箱清单（贴冰箱上就够了）', ['盐少放，糖少喝，油换着吃，肝脏一周别超一次，巴西坚果一天别超一颗。']),
         ],
       ),
       'es' => (

@@ -55,6 +55,15 @@ Map<String, double?> _displayValues(MealNutrimentsEntity n) {
     values['vitaminD'] = dParts.fold<double>(0, (sum, v) => sum + (v ?? 0));
   }
   values['vitaminAPreformed'] ??= n.extraNutrients100?['vitaminAPreformed'];
+  // Folate parent shows the DFE TOTAL (food part + 1.7 x
+  // synthetic), like labels print it; storage keeps the food
+  // part only and readNutrientControllers deducts back
+  // (BUILD-14 double-count guard).
+  final folateFood = values['folateDFE'];
+  final folateSynthetic = values['folicAcidSynthetic'];
+  if (folateFood != null || folateSynthetic != null) {
+    values['folateDFE'] = folateDfeTotal(folateFood ?? 0, folateSynthetic ?? 0);
+  }
   return values;
 }
 
@@ -128,6 +137,20 @@ Map<String, double?> readNutrientControllers(
         ? total
         : null;
   }
+  // Folate parent is the DFE total; storage is the food part
+  // (BUILD-14). Deduct 1.7 x synthetic so the adapter's
+  // synthesis does not count the synthetic part twice. Only
+  // when both fields were supplied: a lone parent value with
+  // no synthetic part is already the food part (= total).
+  final folateSynthetic = values['folicAcidSynthetic'];
+  if (folateSynthetic != null &&
+      folateSynthetic > 0 &&
+      values['folateDFE'] != null) {
+    values['folateDFE'] = folateFoodPartFromDfeTotal(
+      values['folateDFE']!,
+      folateSynthetic,
+    );
+  }
   return values;
 }
 
@@ -137,6 +160,8 @@ Map<String, double?> readNutrientControllers(
 /// unspecified remainder only, adapter adds the split);
 /// niacinNE = tryptophan part + nicotinamide + nicotinic acid;
 /// sodium <-> salt is a unit conversion (sodium canonical);
+/// folateDFE parent is the DFE total = food part + 1.7 x
+/// synthetic folic acid (storage keeps the food part);
 /// vitamin A preformed/carotenoids are grouped only (different
 /// units, never summed).
 const nutrientParentChildren = <String, List<String>>{
@@ -146,6 +171,7 @@ const nutrientParentChildren = <String, List<String>>{
   'vitaminAPreformed': ['carotenoids'],
   'vitaminD': ['vitaminD2', 'vitaminD3'],
   'niacinNE': ['nicotinamide', 'nicotinicAcid'],
+  'folateDFE': ['folicAcidSynthetic'],
 };
 
 final nutrientChildParent = <String, String>{
@@ -297,6 +323,14 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   // Unspecified remainders captured so parent = remainder + children.
   double _dRest = 0;
   double _niacinRest = 0;
+  // Food-folate part behind the DFE-total parent field.
+  double _folateRest = 0;
+  // The user typed the DFE total themselves (label order:
+  // total first, synthetic part second). While set, editing
+  // the synthetic part keeps the typed total and re-derives
+  // the food part, instead of stacking 1.7x on top of a total
+  // that already contains it.
+  bool _folateTotalTyped = false;
   bool _restsCaptured = false;
 
   void _captureRests() {
@@ -316,9 +350,17 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     _niacinRest = nTotal == null
         ? 0
         : (nSplit > 0 ? (nTotal - nSplit).clamp(0, double.infinity) : nTotal);
+    final folateTotal = _val('folateDFE');
+    final folateSynthetic = _val('folicAcidSynthetic') ?? 0;
+    _folateRest = folateTotal == null
+        ? 0
+        : folateSynthetic > 0
+        ? folateFoodPartFromDfeTotal(folateTotal, folateSynthetic)
+        : folateTotal;
     _restsCaptured = true;
     _syncParent('vitaminD');
     _syncParent('niacinNE');
+    _syncParent('folateDFE');
   }
 
   void _syncParent(String parent) {
@@ -332,6 +374,12 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
           (_val('nicotinamide') ?? 0) +
           (_val('nicotinicAcid') ?? 0);
       _writeVal('niacinNE', total > 0 ? total : null);
+    } else if (parent == 'folateDFE') {
+      final total = folateDfeTotal(
+        _folateRest,
+        _val('folicAcidSynthetic') ?? 0,
+      );
+      _writeVal('folateDFE', total > 0 ? total : null);
     }
   }
 
@@ -353,6 +401,22 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
         _niacinRest = ((_val('niacinNE') ?? 0) - split).clamp(
           0,
           double.infinity,
+        );
+      case 'folicAcidSynthetic':
+        final typedTotal = _val('folateDFE');
+        final synthetic = _val('folicAcidSynthetic') ?? 0;
+        if (_folateTotalTyped &&
+            typedTotal != null &&
+            typedTotal >= 1.7 * synthetic) {
+          _folateRest = folateFoodPartFromDfeTotal(typedTotal, synthetic);
+        } else {
+          _syncParent('folateDFE');
+        }
+      case 'folateDFE':
+        _folateTotalTyped = true;
+        _folateRest = folateFoodPartFromDfeTotal(
+          _val('folateDFE') ?? 0,
+          _val('folicAcidSynthetic') ?? 0,
         );
       case 'sodium':
         final v = _val('sodium');
@@ -504,6 +568,8 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                       ? '子项（类胡萝卜素，单独计不汇总）'
                       : def.id == 'salt'
                       ? '子项（钠，自动换算，判定看钠，只算一次）'
+                      : def.id == 'folateDFE'
+                      ? '子项（合成叶酸，父项=食物叶酸+合成×1.7，只算一次；旧记录若总量与合成并存曾双计，编辑时核对）'
                       : '子项（默认折叠，父项自动汇总，只算一次）',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),

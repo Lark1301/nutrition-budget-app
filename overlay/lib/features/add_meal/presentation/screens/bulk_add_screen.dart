@@ -27,6 +27,7 @@ import 'package:opennutritracker/features/add_meal/util/meal_text_parser.dart';
 import 'package:opennutritracker/features/add_meal/presentation/voice/voice_input_button.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/own_server_wait_indicator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
@@ -1518,57 +1519,99 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
       top: false,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Semantics(
-          identifier: 'bulk-add-submit',
-          child: FilledButton(
-            onPressed: count == 0 || _submitting
-                ? null
-                : () => _onSubmitPressed(state),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(54),
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              shape: const StadiumBorder(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // UL reminder before the batch is submitted
+            // (BUILD-14): all loggable rows together are the
+            // candidate, queued tray items count into the day
+            // total. Red lines only; submit stays enabled.
+            UlWarningLines(
+              day: _args.day,
+              candidates: [
+                for (final row in state.loggableRows)
+                  if (row.meal != null &&
+                      (double.tryParse(row.amountText.replaceAll(',', '.')) ??
+                              0) >
+                          0)
+                    (
+                      meal: row.meal!,
+                      grams: convertQuantityToBaseUnit(
+                        double.parse(row.amountText.replaceAll(',', '.')),
+                        row.effectiveUnit,
+                        row.meal!,
+                      ),
+                      isSupplement:
+                          _args.intakeTypeEntity == IntakeTypeEntity.supplement,
+                    ),
+              ],
+              queuedIntakes: ulQueuedIntakesFromTray(
+                _args.logTray,
+                type: _args.intakeTypeEntity,
+                day: _args.day,
+              ),
+              isSupplement:
+                  _args.intakeTypeEntity == IntakeTypeEntity.supplement,
             ),
-            // One line where label and total fit side by side, which is every
-            // ordinary text size; otherwise the total moves under the label
-            // instead of squeezing it — the label is the action.
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final label = _args.logTray == null
-                    ? S.of(context).bulkAddSubmitLabel(count)
-                    : S.of(context).bulkAddToListLabel(count);
-                final kcal = count > 0
-                    ? EnergyDisplay.formatSumWithUnit(context, rowKcals)
-                    : null;
-                final style = Theme.of(context).textTheme.labelLarge;
-                final iconWidth = MediaQuery.textScalerOf(context).scale(32);
-                final fits =
-                    kcal == null ||
-                    iconWidth +
-                            _textWidth(context, label, style) +
-                            12 +
-                            _textWidth(context, kcal, style) <=
-                        constraints.maxWidth;
-                final labelRow = Row(
-                  mainAxisSize: fits ? MainAxisSize.max : MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.add_rounded),
-                    const SizedBox(width: 8),
-                    if (fits) Text(label) else Flexible(child: Text(label)),
-                    if (fits && kcal != null) ...[const Spacer(), Text(kcal)],
-                  ],
-                );
-                if (fits) return labelRow;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [labelRow, Text(kcal)],
-                  ),
-                );
-              },
+            Semantics(
+              identifier: 'bulk-add-submit',
+              child: FilledButton(
+                onPressed: count == 0 || _submitting
+                    ? null
+                    : () => _onSubmitPressed(state),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(54),
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  shape: const StadiumBorder(),
+                ),
+                // One line where label and total fit side by side, which is every
+                // ordinary text size; otherwise the total moves under the label
+                // instead of squeezing it — the label is the action.
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final label = _args.logTray == null
+                        ? S.of(context).bulkAddSubmitLabel(count)
+                        : S.of(context).bulkAddToListLabel(count);
+                    final kcal = count > 0
+                        ? EnergyDisplay.formatSumWithUnit(context, rowKcals)
+                        : null;
+                    final style = Theme.of(context).textTheme.labelLarge;
+                    final iconWidth = MediaQuery.textScalerOf(
+                      context,
+                    ).scale(32);
+                    final fits =
+                        kcal == null ||
+                        iconWidth +
+                                _textWidth(context, label, style) +
+                                12 +
+                                _textWidth(context, kcal, style) <=
+                            constraints.maxWidth;
+                    final labelRow = Row(
+                      mainAxisSize: fits ? MainAxisSize.max : MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.add_rounded),
+                        const SizedBox(width: 8),
+                        if (fits) Text(label) else Flexible(child: Text(label)),
+                        if (fits && kcal != null) ...[
+                          const Spacer(),
+                          Text(kcal),
+                        ],
+                      ],
+                    );
+                    if (fits) return labelRow;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [labelRow, Text(kcal)],
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

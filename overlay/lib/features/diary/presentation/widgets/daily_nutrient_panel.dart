@@ -434,6 +434,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             );
           },
         );
+        final locale = Localizations.localeOf(context);
         final results = computed.results;
         final estimates = computed.estimates;
         // Visibility split is O(rows) and depends on the settings
@@ -471,7 +472,21 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     children: [
                       Expanded(
                         child: Text(
-                          _weekly ? '每周营养素（滚动7天，EFSA）' : '今日营养素（EFSA）',
+                          _weekly
+                              ? budgetPanelText(
+                                  locale,
+                                  '每周营养素（滚动7天，EFSA）',
+                                  'Nutrientes semanales (7 días móviles, EFSA)',
+                                  'Weekly nutrients (rolling 7 days, EFSA)',
+                                  hant: '每週營養素（滾動7天，EFSA）',
+                                )
+                              : budgetPanelText(
+                                  locale,
+                                  '今日营养素（EFSA）',
+                                  'Nutrientes de hoy (EFSA)',
+                                  "Today's nutrients (EFSA)",
+                                  hant: '今日營養素（EFSA）',
+                                ),
                           style: Theme.of(context).textTheme.titleMedium,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -481,9 +496,25 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                         identifier: 'daily-nutrient-panel-range',
                         child: SegmentedButton<bool>(
                           showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(value: false, label: Text('日')),
-                            ButtonSegment(value: true, label: Text('周')),
+                          segments: [
+                            ButtonSegment(
+                              value: false,
+                              label: Text(
+                                budgetPanelText(locale, '日', 'Día', 'Day'),
+                              ),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              label: Text(
+                                budgetPanelText(
+                                  locale,
+                                  '周',
+                                  'Semana',
+                                  'Week',
+                                  hant: '週',
+                                ),
+                              ),
+                            ),
                           ],
                           selected: {_weekly},
                           onSelectionChanged: (sel) =>
@@ -493,9 +524,14 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     ],
                   ),
                   Text(
-                    '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计'
-                    '（估算哑光斜纹段，判定只看实测）；柱色为营养素身份色，'
-                    '超标看数字颜色；点行名/柱看食物贡献；分级判定见下方1到7级守线。',
+                    budgetPanelText(
+                      locale,
+                      '参考量EFSA PRI/AI；食物+补剂合计，实测+估算合计（估算哑光斜纹段，判定只看实测）；柱色为营养素身份色，超标看数字颜色；点行名/柱看食物贡献；分级判定见下方1到7级守线。',
+                      'Referencias EFSA PRI/AI; alimentos+suplementos, medido+estimado (estimación en segmento mate rayado, el juicio solo mira lo medido); el color de la barra es la identidad del nutriente, el exceso se ve en el color del número; toca el nombre o la barra para ver la contribución; el juicio por niveles está en Límites 1-7.',
+                      'EFSA PRI/AI references; food+supplements, measured+estimate combined (estimate is the matte hatched segment, judgement reads measured only); bar colour is the nutrient identity, excess shows in the number colour; tap a row name or bar for food contribution; tiered judgement is under Limits 1-7.',
+                      hant:
+                          '參考量EFSA PRI/AI；食物+補劑合計，實測+估算合計（估算啞光斜紋段，判定只看實測）；柱色為營養素身份色，超標看數字顏色；點行名/柱看食物貢獻；分級判定見下方1到7級守線。',
+                    ),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   // Per-row RepaintBoundary + stable key: one row's
@@ -524,7 +560,21 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                               : Icons.expand_more_rounded,
                         ),
                         label: Text(
-                          _showMore ? '收起' : '显示更多（另有${hidden.length}项）',
+                          _showMore
+                              ? budgetPanelText(
+                                  locale,
+                                  '收起',
+                                  'Mostrar menos',
+                                  'Show less',
+                                  hant: '收起',
+                                )
+                              : budgetPanelText(
+                                  locale,
+                                  '显示更多（另有${hidden.length}项）',
+                                  'Mostrar más (${hidden.length} más)',
+                                  'Show more (${hidden.length} more)',
+                                  hant: '顯示更多（另有${hidden.length}項）',
+                                ),
                         ),
                       ),
                     ),
@@ -544,7 +594,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     Set<String> renderedIds,
   ) {
     final est = computed.estimates[r.nutrientId];
-    final name = budgetNutrientName(Localizations.localeOf(context), r.nutrientId);
+    final locale = Localizations.localeOf(context);
+    final name = budgetNutrientName(locale, r.nutrientId);
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
     final combined = r.total + (est?.total ?? 0);
     final bound = r.upperBudget ?? r.lowerBudget;
@@ -591,7 +642,9 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                   Row(
                     children: [
                       Flexible(child: Text(name)),
-                      const Text('（各来源合计）'),
+                      Text(
+                        '（${budgetScopeLabel(locale, SourceScope.allSources)}）',
+                      ),
                       Icon(
                         showContribution
                             ? Icons.expand_more_rounded
@@ -624,13 +677,21 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               // in the cached window result.
               measured: computed.measuredDetailsFor(r.nutrientId),
               estimate: est,
-              windowLabel: _weekly ? '近7天' : '当日',
+              windowLabel: _weekly
+                  ? budgetPanelText(
+                      locale,
+                      '近7天',
+                      'últimos 7 días',
+                      'last 7 days',
+                      hant: '近7天',
+                    )
+                  : budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日'),
             ),
           ),
           if (showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,
-              scopeLabel: '各来源合计',
+              scopeLabel: budgetScopeLabel(locale, SourceScope.allSources),
               measured: computed.measuredDetailsFor(r.nutrientId),
               estimate: est,
             ),
@@ -647,7 +708,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               child: Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  '${info.headline}${showInfo ? ' ▾收起' : ' ▸官方说明'}',
+                  '${info.headline}'
+                  '${showInfo ? budgetPanelText(locale, ' ▾收起', ' ▾ Ocultar', ' ▾ Hide', hant: ' ▾收起') : budgetPanelText(locale, ' ▸官方说明', ' ▸ Nota oficial', ' ▸ Official note', hant: ' ▸官方說明')}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -716,12 +778,21 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       ),
     );
 
+    final locale = Localizations.localeOf(context);
     String extraValue(List<String> keys, String unit) {
       // Memoised per key-group in the cached window result: the
       // old build rescanned every intake for each split row on
       // every rebuild.
       final sum = computed.extraTotalFor(keys);
-      if (!sum.any) return '无拆分数据';
+      if (!sum.any) {
+        return budgetPanelText(
+          locale,
+          '无拆分数据',
+          'Sin desglose',
+          'No split data',
+          hant: '無拆分數據',
+        );
+      }
       return '${fmt(sum.total)}$unit';
     }
 
@@ -740,7 +811,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         if (fibre != null) {
           final est = estimates['fibre'];
           rows.add(
-            child(1, '膳食纤维', '${fmt(fibre.total + (est?.total ?? 0))}g'),
+            child(
+              1,
+              budgetNutrientName(locale, 'fibre'),
+              '${fmt(fibre.total + (est?.total ?? 0))}g',
+            ),
           );
         }
       }
@@ -749,14 +824,26 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         ..add(
           child(
             subDepth,
-            '可溶性纤维',
+            budgetPanelText(
+              locale,
+              '可溶性纤维',
+              'Fibra soluble',
+              'Soluble fibre',
+              hant: '可溶性纖維',
+            ),
             extraValue(const ['solubleFibre', 'solubleFiber'], 'g'),
           ),
         )
         ..add(
           child(
             subDepth,
-            '不可溶性纤维',
+            budgetPanelText(
+              locale,
+              '不可溶性纤维',
+              'Fibra insoluble',
+              'Insoluble fibre',
+              hant: '不可溶性纖維',
+            ),
             extraValue(const ['insolubleFibre', 'insolubleFiber'], 'g'),
           ),
         );
@@ -768,8 +855,22 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         rows.add(
           child(
             1,
-            'ALA（α-亚麻酸）',
-            ala == null ? '无拆分数据' : '${fmt(ala.total + (alaEst?.total ?? 0))}g',
+            budgetPanelText(
+              locale,
+              'ALA（α-亚麻酸）',
+              'ALA (ácido α-linolénico)',
+              'ALA (α-linolenic acid)',
+              hant: 'ALA（α-亞麻酸）',
+            ),
+            ala == null
+                ? budgetPanelText(
+                    locale,
+                    '无拆分数据',
+                    'Sin desglose',
+                    'No split data',
+                    hant: '無拆分數據',
+                  )
+                : '${fmt(ala.total + (alaEst?.total ?? 0))}g',
           ),
         );
       }

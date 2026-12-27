@@ -350,8 +350,7 @@ String intakeAmountLabel({
   // number (100g read as "100oz", BUILD-13). Show grams.
   final rawUnit = storedUnit.split('#').first.trim().toLowerCase();
   final unit =
-      liquid?.unit ??
-      (const {'g', 'ml'}.contains(rawUnit) ? rawUnit : 'g');
+      liquid?.unit ?? (const {'g', 'ml'}.contains(rawUnit) ? rawUnit : 'g');
   final number = value == value.roundToDouble()
       ? value.toStringAsFixed(0)
       : (value * 10).roundToDouble() / 10 == value
@@ -537,10 +536,44 @@ List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
 bool mealHasNoNutritionData(MealEntity meal) {
   final n = meal.nutriments;
   bool empty(double? v) => v == null || v == 0;
-  return empty(n.energyKcal100) &&
-      empty(n.carbohydrates100) &&
-      empty(n.fat100) &&
-      empty(n.proteins100);
+  if (!empty(n.energyKcal100) ||
+      !empty(n.carbohydrates100) ||
+      !empty(n.fat100) ||
+      !empty(n.proteins100)) {
+    return false;
+  }
+  // Supplement false alarm (BUILD-14 P1-B): a supplement carrying
+  // only micronutrients (extra map / micro slots, zero macros) is
+  // real data, not an empty entry. Any non-zero nutrient value
+  // anywhere counts.
+  final slots = <double?>[
+    n.sugars100,
+    n.saturatedFat100,
+    n.fiber100,
+    n.monounsaturatedFat100,
+    n.polyunsaturatedFat100,
+    n.transFat100,
+    n.cholesterol100,
+    n.sodium100,
+    n.salt100,
+    n.potassium100,
+    n.magnesium100,
+    n.calcium100,
+    n.iron100,
+    n.zinc100,
+    n.phosphorus100,
+    n.vitaminA100,
+    n.vitaminC100,
+    n.vitaminD100,
+    n.vitaminB6100,
+    n.vitaminB12100,
+    n.niacin100,
+    n.dryResidue100,
+    n.bicarbonate100,
+    n.chloride100,
+  ];
+  if (slots.any((v) => !empty(v))) return false;
+  return !(n.extraNutrients100?.values.any((v) => v != 0) ?? false);
 }
 
 /// Number of filled nutrient fields (dedicated slots + extra map).

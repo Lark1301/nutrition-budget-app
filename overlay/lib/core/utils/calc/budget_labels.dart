@@ -25,8 +25,11 @@ const Map<String, String> budgetNutrientNamesEn = {
   'protein': 'Protein',
   'fat': 'Total fat',
   'saturatedFat': 'Saturated fat',
+  'monounsaturatedFat': 'Monounsaturated fat',
+  'polyunsaturatedFat': 'Polyunsaturated fat',
   'transFat': 'Trans fat',
   'carbohydrates': 'Carbohydrates',
+  'sugars': 'Total sugars',
   'addedSugars': 'Added sugars',
   'fibre': 'Dietary fibre',
   'linoleicAcid': 'Linoleic acid',
@@ -90,8 +93,11 @@ const Map<String, String> budgetNutrientNamesEs = {
   'protein': 'Proteínas',
   'fat': 'Grasa total',
   'saturatedFat': 'Grasas saturadas',
+  'monounsaturatedFat': 'Grasas monoinsaturadas',
+  'polyunsaturatedFat': 'Grasas poliinsaturadas',
   'transFat': 'Grasas trans',
   'carbohydrates': 'Carbohidratos',
+  'sugars': 'Azúcares totales',
   'addedSugars': 'Azúcares añadidos',
   'fibre': 'Fibra alimentaria',
   'linoleicAcid': 'Ácido linoleico',
@@ -157,10 +163,16 @@ const Map<String, String> budgetNutrientNamesHant = {
   'protein': '蛋白質',
   'fat': '總脂肪',
   'saturatedFat': '飽和脂肪',
+  'monounsaturatedFat': '單不飽和脂肪',
+  'polyunsaturatedFat': '多不飽和脂肪',
   'transFat': '反式脂肪',
+  'carbohydrates': '碳水',
+  'sugars': '總糖',
+  'addedSugars': '添加糖',
   'fibre': '膳食纖維',
   'linoleicAcid': '亞油酸',
   'alphaLinolenicAcid': 'α-亞麻酸',
+  'omega3EpaDha': 'Omega3 (EPA+DHA)',
   'water': '水（總水，含食物水分）',
   'salt': '鹽',
   'sodium': '鈉',
@@ -169,9 +181,13 @@ const Map<String, String> budgetNutrientNamesHant = {
   'iron': '鐵',
   'magnesium': '鎂',
   'zinc': '鋅',
+  'copper': '銅',
   'manganese': '錳',
   'molybdenum': '鉬',
+  'phosphorus': '磷',
   'cholesterol': '膽固醇',
+  'caffeine': '咖啡因',
+  'alcohol': '酒精',
   'vitaminAPreformed': '維生素A（預製）',
   'carotenoids': '類胡蘿蔔素',
   'vitaminC': '維生素C',
@@ -189,10 +205,15 @@ const Map<String, String> budgetNutrientNamesHant = {
   'nicotinamide': '菸鹼醯胺',
   'nicotinicAcid': '菸鹼酸',
   'pantothenicAcid': '泛酸',
+  'biotin': '生物素',
   'folateDFE': '葉酸（DFE）',
   'folicAcidSynthetic': '合成葉酸',
   'choline': '膽鹼',
+  'iodine': '碘',
+  'selenium': '硒',
+  'fluoride': '氟',
   'chromium': '鉻',
+  'methylmercury': '甲基汞',
   'cadmium': '鎘',
   'inorganicArsenic': '無機砷',
   'lead': '鉛',
@@ -202,6 +223,7 @@ const Map<String, String> budgetNutrientNamesHant = {
   'sulfite': '亞硫酸鹽',
   'dryResidue': '乾殘渣',
   'bicarbonate': '碳酸氫鹽',
+  'chloride': '氯化物',
 };
 
 String budgetNutrientName(Locale locale, String nutrientId) {
@@ -284,4 +306,154 @@ String budgetPercentLabel(Locale locale, NutrientResult r) {
     'limit' => 'of limit',
     _ => 'of reference limit',
   };
+}
+
+/// Shared zh/Hant/es/en panel string picker (BUILD-14 P1-B):
+/// Traditional Chinese gets its own wording instead of falling
+/// back to Simplified. [hant] defaults to [zh] only where the
+/// glyphs genuinely read the same.
+String budgetPanelText(
+  Locale locale,
+  String zh,
+  String es,
+  String en, {
+  String? hant,
+}) {
+  if (locale.languageCode == 'zh') {
+    return isTraditionalChinese(locale) ? (hant ?? zh) : zh;
+  }
+  if (locale.languageCode == 'es') return es;
+  return en;
+}
+
+/// Locale-aware status label; Simplified wording is
+/// [budgetStatusLabelZh] verbatim, other locales mirror it
+/// (lower-is-better is never "safe", a reference cap is never
+/// a hard limit).
+String budgetStatusLabel(Locale locale, NutrientResult r) {
+  if (locale.languageCode == 'zh' && !isTraditionalChinese(locale)) {
+    return budgetStatusLabelZh(r);
+  }
+  final official = r.upperStrength == BudgetStrength.official;
+  if (locale.languageCode == 'zh') {
+    return switch (r.status) {
+      BudgetStatus.ok =>
+        r.pureUpperLimit && r.upperStrength == BudgetStrength.reference
+            ? '未超參考上限（越低越好）'
+            : (r.lowerBudget != null &&
+                  r.upperBudget != null &&
+                  !r.pureUpperLimit)
+            ? '在區間內'
+            : '未超線',
+      BudgetStatus.warning => official ? '接近上限' : '接近參考上限',
+      BudgetStatus.over => official ? '超上限' : '超參考值',
+      BudgetStatus.belowTarget =>
+        (r.lowerBudget != null && r.upperBudget != null) ? '低於區間下限' : '未達推薦量',
+      BudgetStatus.notSet => '上限計入總量判定',
+      BudgetStatus.noUpperLimitSafe => '無上限（安全）',
+      BudgetStatus.lowerIsBetter =>
+        r.exposureTier == null ? '越低越好' : '越低越好 · 提示檔位${r.exposureTier}/4',
+      BudgetStatus.incompleteData => '資料不完整',
+    };
+  }
+  if (locale.languageCode == 'es') {
+    return switch (r.status) {
+      BudgetStatus.ok =>
+        r.pureUpperLimit && r.upperStrength == BudgetStrength.reference
+            ? 'Sin superar el límite de referencia (cuanto menos, mejor)'
+            : (r.lowerBudget != null &&
+                  r.upperBudget != null &&
+                  !r.pureUpperLimit)
+            ? 'Dentro del rango'
+            : 'Sin superar la línea',
+      BudgetStatus.warning =>
+        official ? 'Cerca del límite' : 'Cerca del límite de referencia',
+      BudgetStatus.over =>
+        official ? 'Sobre el límite' : 'Sobre el valor de referencia',
+      BudgetStatus.belowTarget =>
+        (r.lowerBudget != null && r.upperBudget != null)
+            ? 'Bajo el mínimo del rango'
+            : 'Bajo la cantidad recomendada',
+      BudgetStatus.notSet => 'El límite cuenta en el total',
+      BudgetStatus.noUpperLimitSafe => 'Sin límite superior (seguro)',
+      BudgetStatus.lowerIsBetter =>
+        r.exposureTier == null
+            ? 'Cuanto menos, mejor'
+            : 'Cuanto menos, mejor · nivel ${r.exposureTier}/4',
+      BudgetStatus.incompleteData => 'Datos incompletos',
+    };
+  }
+  return switch (r.status) {
+    BudgetStatus.ok =>
+      r.pureUpperLimit && r.upperStrength == BudgetStrength.reference
+          ? 'Under reference limit (lower is better)'
+          : (r.lowerBudget != null &&
+                r.upperBudget != null &&
+                !r.pureUpperLimit)
+          ? 'Within range'
+          : 'Under the line',
+    BudgetStatus.warning =>
+      official ? 'Near the limit' : 'Near the reference limit',
+    BudgetStatus.over =>
+      official ? 'Over the limit' : 'Over the reference value',
+    BudgetStatus.belowTarget =>
+      (r.lowerBudget != null && r.upperBudget != null)
+          ? 'Below range minimum'
+          : 'Below recommended amount',
+    BudgetStatus.notSet => 'Limit counts toward the total',
+    BudgetStatus.noUpperLimitSafe => 'No upper limit (safe)',
+    BudgetStatus.lowerIsBetter =>
+      r.exposureTier == null
+          ? 'Lower is better'
+          : 'Lower is better · tier ${r.exposureTier}/4',
+    BudgetStatus.incompleteData => 'Incomplete data',
+  };
+}
+
+/// Level heading names (engine names are Simplified Chinese);
+/// keyed by the engine name so daily/weekly variants both map.
+String budgetLevelName(Locale locale, String engineName) {
+  const hant = {
+    '无上限但伴污染物': '無上限但伴污染物',
+    '纯上限项（到线即止，不用凑足）': '純上限項（到線即止，不用湊足）',
+    '非补剂食物，有上限，不易超': '非補劑食物，有上限，不易超',
+    '非补剂食物，无上限或上限只计补剂': '非補劑食物，無上限或上限只計補劑',
+    '补剂，有上限，容易超': '補劑，有上限，容易超',
+    '补剂，有上限，不易超': '補劑，有上限，不易超',
+    '补剂，无上限，不易超': '補劑，無上限，不易超',
+    '无营养素上限，但伴污染物': '無營養素上限，但伴污染物',
+    '非补剂食物，有上限，容易超': '非補劑食物，有上限，容易超',
+    '非补剂食物，无上限': '非補劑食物，無上限',
+  };
+  const es = {
+    '无上限但伴污染物': 'Sin límite, pero con contaminantes',
+    '纯上限项（到线即止，不用凑足）': 'Solo límite (no hay que completarlo)',
+    '非补剂食物，有上限，不易超': 'Alimentos, con límite, difícil de superar',
+    '非补剂食物，无上限或上限只计补剂': 'Alimentos, sin límite o límite solo de suplementos',
+    '补剂，有上限，容易超': 'Suplementos, con límite, fácil de superar',
+    '补剂，有上限，不易超': 'Suplementos, con límite, difícil de superar',
+    '补剂，无上限，不易超': 'Suplementos, sin límite',
+    '无营养素上限，但伴污染物': 'Sin límite de nutrientes, con contaminantes',
+    '非补剂食物，有上限，容易超': 'Alimentos, con límite, fácil de superar',
+    '非补剂食物，无上限': 'Alimentos, sin límite',
+  };
+  const en = {
+    '无上限但伴污染物': 'No limit, but with contaminants',
+    '纯上限项（到线即止，不用凑足）': 'Upper limit only (never needs reaching)',
+    '非补剂食物，有上限，不易超': 'Food, capped, hard to exceed',
+    '非补剂食物，无上限或上限只计补剂': 'Food, uncapped or cap counts supplements only',
+    '补剂，有上限，容易超': 'Supplements, capped, easy to exceed',
+    '补剂，有上限，不易超': 'Supplements, capped, hard to exceed',
+    '补剂，无上限，不易超': 'Supplements, uncapped',
+    '无营养素上限，但伴污染物': 'No nutrient cap, but with contaminants',
+    '非补剂食物，有上限，容易超': 'Food, capped, easy to exceed',
+    '非补剂食物，无上限': 'Food, uncapped',
+  };
+  if (locale.languageCode == 'zh') {
+    return isTraditionalChinese(locale)
+        ? (hant[engineName] ?? engineName)
+        : engineName;
+  }
+  if (locale.languageCode == 'es') return es[engineName] ?? engineName;
+  return en[engineName] ?? engineName;
 }

@@ -18,6 +18,8 @@ import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
+import 'package:opennutritracker/features/add_meal/util/ul_warning.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
@@ -88,8 +90,12 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     _titleController.addListener(_onRequiredFieldChanged);
     _energyController.addListener(_onRequiredFieldChanged);
     _amountController.addListener(_onRequiredFieldChanged);
-    // Live salt-equivalent helper under the sodium field.
-    _nutrientControllers['sodium']!.addListener(_onRequiredFieldChanged);
+    // Live salt-equivalent helper under the sodium field, and
+    // live UL warning lines (BUILD-14): any nutrient edit can
+    // move the candidate across a cap.
+    for (final controller in _nutrientControllers.values) {
+      controller.addListener(_onRequiredFieldChanged);
+    }
     // The button reads "Add" or "Add to list" from the list's state, which
     // a food arriving from a + changes while the sheet is open.
     widget.logTray?.addListener(_onTrayChanged);
@@ -100,6 +106,9 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     widget.logTray?.removeListener(_onTrayChanged);
     _titleController.removeListener(_onRequiredFieldChanged);
     _energyController.removeListener(_onRequiredFieldChanged);
+    for (final controller in _nutrientControllers.values) {
+      controller.removeListener(_onRequiredFieldChanged);
+    }
     _titleController.dispose();
     _energyController.dispose();
     _carbsController.dispose();
@@ -209,7 +218,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       // removes every route (including this sheet's), so reading from
       // context afterwards would be looking up a deactivated widget.
       final addedMessage = S.of(context).quickAddAddedSnack(mealTypeLabel);
-    MainTabRequest.requestDiaryTab();
+      MainTabRequest.requestDiaryTab();
       Navigator.of(
         context,
         rootNavigator: true,
@@ -310,10 +319,40 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     }
   }
 
+  /// UL-warning candidate from the current form values
+  /// (BUILD-14), or null while the amount is not usable yet.
+  /// Title/energy are not required for the warning: a supplement
+  /// typed before its name still warns.
+  UlCandidate? _ulCandidate(BuildContext context) {
+    final amount = _parsed(_amountController);
+    if (amount == null || amount <= 0) return null;
+    try {
+      final usesKj = context.read<EnergyUnitProvider>().usesKilojoules;
+      final enteredEnergy = _parsed(_energyController) ?? 0;
+      final intake = _buildIntake(
+        kcal: usesKj ? UnitCalc.kjToKcal(enteredEnergy) : enteredEnergy,
+        carbs: _parsed(_carbsController),
+        fat: _parsed(_fatController),
+        protein: _parsed(_proteinController),
+        title: _titleController.text.trim().isEmpty
+            ? 'quick-add'
+            : _titleController.text.trim(),
+      );
+      return (
+        meal: intake.meal,
+        grams: intake.amount,
+        isSupplement: widget.intakeType == IntakeTypeEntity.supplement,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final usesKj = context.watch<EnergyUnitProvider>().usesKilojoules;
     final s = S.of(context);
+    final ulCandidate = _ulCandidate(context);
 
     return Padding(
       padding: EdgeInsets.only(bottom: sheetBottomInset(context)),
@@ -445,6 +484,19 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
               onEstimatedChanged: (ids) => _estimatedIds = ids,
             ),
             const SizedBox(height: 16),
+            // UL reminder in the form before submit (BUILD-14),
+            // counting queued tray items; never blocks saving.
+            if (ulCandidate != null)
+              UlWarningLines(
+                day: widget.day,
+                candidates: [ulCandidate],
+                queuedIntakes: ulQueuedIntakesFromTray(
+                  widget.logTray,
+                  type: widget.intakeType,
+                  day: widget.day,
+                ),
+                isSupplement: widget.intakeType == IntakeTypeEntity.supplement,
+              ),
             Semantics(
               identifier: 'quick-add-submit',
               child: FilledButton(

@@ -74,6 +74,9 @@ class DayInfoWidget extends StatefulWidget {
   // open (the Diary follows "today" across a day boundary, #1360), and the
   // row to debit is the entry's day, not the one shown afterwards.
   final Function(IntakeEntity intake, DateTime day) onDeleteIntake;
+
+  /// Whole-meal delete as one undoable action (BUILD-14 P1-B).
+  final Function(List<IntakeEntity> intakes, DateTime day)? onDeleteAllIntakes;
   final Function(UserActivityEntity userActivityEntity, DateTime day)
   onDeleteActivity;
   final Function(
@@ -123,6 +126,7 @@ class DayInfoWidget extends StatefulWidget {
     this.showActivityTracking = true,
     this.diarySortPreferences,
     required this.onDeleteIntake,
+    this.onDeleteAllIntakes,
     required this.onDeleteActivity,
     required this.onCopyIntake,
     required this.onCopyActivity,
@@ -226,7 +230,9 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
             Dimens.spacing4,
           ),
           child: Text(
-            DateFormat.yMMMMEEEEd().format(widget.selectedDay),
+            DateFormat.yMMMMEEEEd(
+              Localizations.localeOf(context).toLanguageTag(),
+            ).format(widget.selectedDay),
             style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
           ),
         ),
@@ -378,6 +384,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.breakfastIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
                   onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
@@ -410,6 +417,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.lunchIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
                   onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
@@ -442,6 +450,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.dinnerIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
                   onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
@@ -473,6 +482,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.snackIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
                   onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
@@ -501,6 +511,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   widget.supplementIntake,
                 ),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                 onItemDragCallback: widget.onIntakeDragChanged,
                 onEntryPointerDown: widget.onEntryPointerDown,
                 trackedDayLabel: widget.selectedDay,
@@ -620,6 +631,14 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
   Function(IntakeEntity, TrackedDayEntity?) get _deleteIntakeOnShownDay {
     final day = widget.selectedDay;
     return (intake, _) => widget.onDeleteIntake(intake, day);
+  }
+
+  Function(List<IntakeEntity>, TrackedDayEntity?)?
+  get _deleteAllIntakesOnShownDay {
+    final callback = widget.onDeleteAllIntakes;
+    if (callback == null) return null;
+    final day = widget.selectedDay;
+    return (intakes, _) => callback(intakes, day);
   }
 
   bool _copyingYesterday = false;

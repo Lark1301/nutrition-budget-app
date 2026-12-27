@@ -15,13 +15,17 @@ import 'package:opennutritracker/features/profile/profile_colors.dart';
 import 'package:opennutritracker/core/utils/health_rationale_service.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/meal_type_suggester.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
+import 'package:opennutritracker/features/budget_levels/budget_day_sync.dart';
 import 'package:opennutritracker/features/budget_levels/budget_levels_page.dart';
 import 'package:opennutritracker/features/diary/diary_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/home_appbar.dart';
 import 'package:opennutritracker/core/presentation/widgets/main_appbar.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
+import 'package:opennutritracker/core/utils/demo_data_signal.dart';
+import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_page.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -90,6 +94,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     unawaited(_importHealthWorkouts());
     BubbleGuideReplay.requests.addListener(_onBubbleGuideReplay);
     MainTabRequest.request.addListener(_onTabRequest);
+    DemoDataSignal.cleared.addListener(_onDemoCleared);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeShowBubbleGuide();
     });
@@ -102,6 +107,14 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (index == null || !mounted) return;
     MainTabRequest.request.value = null;
     _setPage(index);
+  }
+
+  /// First real record cleared the demo flag (BUILD-14 P1-B):
+  /// hide the banner in place; demo rows stay for the user to
+  /// handle, nothing is wiped here.
+  void _onDemoCleared() {
+    if (!mounted || DemoDataSignal.cleared.value != false) return;
+    if (_isDemoData) setState(() => _isDemoData = false);
   }
 
   void _onBubbleGuideReplay() {
@@ -151,6 +164,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void dispose() {
     BubbleGuideReplay.requests.removeListener(_onBubbleGuideReplay);
     MainTabRequest.request.removeListener(_onTabRequest);
+    DemoDataSignal.cleared.removeListener(_onDemoCleared);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -348,6 +362,17 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // dismisses them instead of letting them cover the next page
     // (BUILD 20261226-11).
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    // Trends refresh (BUILD-14 P1-B): records added/edited/
+    // deleted on other tabs must show when Trends opens, not
+    // the stale first load. Refresh keeps the chosen range and
+    // no-ops before the first load.
+    if (selectedIndex == _trendsPageIndex) {
+      try {
+        locator<TrendsBloc>().add(const RefreshTrendsEvent());
+      } catch (_) {
+        // Partial/test locator: the page loads fresh itself.
+      }
+    }
     // Light selection tick on tab change (throttled, so a fast
     // double-tap across tabs cannot buzz; no-op on web).
     ThrottledHaptics.tryFire();
@@ -359,6 +384,18 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   Future<void> _onFabPressed(BuildContext context) async {
     final config = await locator<GetConfigUsecase>().getConfig();
     if (!context.mounted) return;
+    // Follow the diary's selected day (BUILD-14): the FAB used to
+    // hardcode DateTime.now(), so adding from a past diary day
+    // silently logged to today. Same fallback as the budget
+    // page — bloc's last-loaded day, else logical today — at
+    // noon so a day-start offset cannot file it a day early.
+    final addDay = resolveAddTargetMoment(
+      diarySelectedDay: locator<CalendarDayBloc>().currentDay,
+      today: DayBoundaryCalc.currentLogicalDayLabel(
+        config.dayStartOffsetHours,
+        config.dayStartOffsetMinutes,
+      ),
+    );
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -366,7 +403,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       useSafeArea: true,
       builder: (BuildContext context) {
         return AddItemBottomSheet(
-          day: DateTime.now(),
+          day: addDay,
           showActivityTracking: config.showActivityTracking,
           usesImperialUnits: config.usesImperialFoodUnits,
           suggestedType: MealTypeSuggester.suggestFromTime(

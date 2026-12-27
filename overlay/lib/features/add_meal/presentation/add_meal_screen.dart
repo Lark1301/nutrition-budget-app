@@ -32,6 +32,8 @@ import 'package:opennutritracker/features/add_meal/presentation/widgets/meal_ite
 import 'package:opennutritracker/features/add_meal/presentation/widgets/partial_results_notice.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quantity_dialog.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
+import 'package:opennutritracker/features/budget_levels/budget_day_sync.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/products_bloc.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/meal_relevance_ranker.dart';
@@ -122,7 +124,12 @@ class _AddMealScreenState extends State<AddMealScreen> {
     final args =
         ModalRoute.of(context)?.settings.arguments as AddMealScreenArguments;
     _mealType = args.mealType;
-    _day = args.day;
+    // Noon of the target date (BUILD-14): diary meal-section
+    // entries pass the selected day at midnight, which a
+    // day-start offset would file into the previous logical
+    // day. Normalising here covers every downstream entry
+    // (tray, quick-add, paste, bulk, detail) at once.
+    _day = noonOfDay(args.day);
     super.didChangeDependencies();
   }
 
@@ -298,6 +305,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
                   LogTrayList(
                     tray: _logTray,
                     rowsMaxHeight: constraints.maxHeight * 0.25,
+                    day: _day,
+                    intakeType: _mealType.getIntakeType(),
                   ),
                 ],
                 const SizedBox(height: Dimens.spacing12),
@@ -330,12 +339,33 @@ class _AddMealScreenState extends State<AddMealScreen> {
       Dimens.spacing16,
       Dimens.spacing16,
     ),
-    child: LogTrayLogButton(
-      tray: _logTray,
-      // Also waits for a + still fetching its food: that item would land
-      // on the list mid-write, miss the write, and be cleared with the
-      // rest.
-      onPressed: _logging || _quickAdding.isNotEmpty ? null : _logAll,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // UL reminder before the tray is written (BUILD-14):
+        // the whole queued batch is the candidate, so items
+        // that only cross together still warn. Never blocks.
+        UlWarningLines(
+          day: _day,
+          candidates: [
+            for (final item in _logTray.items)
+              (
+                meal: item.meal,
+                grams: item.amount,
+                isSupplement: _mealType == AddMealType.supplementType,
+              ),
+          ],
+          isSupplement: _mealType == AddMealType.supplementType,
+        ),
+        LogTrayLogButton(
+          tray: _logTray,
+          // Also waits for a + still fetching its food: that item would land
+          // on the list mid-write, miss the write, and be cleared with the
+          // rest.
+          onPressed: _logging || _quickAdding.isNotEmpty ? null : _logAll,
+        ),
+      ],
     ),
   );
 
@@ -1076,6 +1106,9 @@ class _AddMealScreenState extends State<AddMealScreen> {
       meal: meal,
       initialQuantity: quantity,
       initialUnit: unit,
+      day: _day,
+      intakeType: _mealType.getIntakeType(),
+      logTray: _logTray,
     );
     if (chosen == null || !mounted) return;
     // No snackbar: the count on the log button is the confirmation, and a

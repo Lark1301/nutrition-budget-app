@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_config_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/add_user_activity_usercase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_tracked_day_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/delete_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/delete_user_activity_usecase.dart';
@@ -285,6 +286,36 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
         carbsAmount: carbsAmount,
         fatAmount: fatAmount,
         proteinAmount: proteinAmount,
+      );
+    });
+    _updateDiaryPage(day);
+  }
+
+  /// Undo half of [deleteUserActivityItem] (BUILD-14 P1-B):
+  /// re-logs the same activity and re-credits the day goal by
+  /// exactly what the delete debited. Not a real record for
+  /// demo-flag purposes.
+  Future<void> restoreUserActivityItem(
+    UserActivityEntity activityEntity,
+    DateTime day,
+  ) async {
+    day = _dateLabel(day);
+    await withTrackedDayLockOnProfile(() async {
+      await locator<AddUserActivityUsecase>().addUserActivity(
+        activityEntity,
+        countsAsRealRecord: false,
+      );
+      await _addTrackedDayUsecase.increaseDayCalorieGoal(
+        day,
+        activityEntity.burnedKcal,
+      );
+      await _addTrackedDayUsecase.increaseDayMacroGoals(
+        day,
+        carbsAmount: MacroCalc.getTotalCarbsGoal(activityEntity.burnedKcal),
+        fatAmount: MacroCalc.getTotalFatsGoal(activityEntity.burnedKcal),
+        proteinAmount: MacroCalc.getTotalProteinsGoal(
+          activityEntity.burnedKcal,
+        ),
       );
     });
     _updateDiaryPage(day);

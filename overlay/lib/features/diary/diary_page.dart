@@ -24,6 +24,7 @@ import 'package:opennutritracker/features/diary/presentation/widgets/drag_drop_s
 import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/day_swipe_logic.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
+import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/features/insights/insights_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:flutter/services.dart';
@@ -250,6 +251,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     _diaryBloc.add(const LoadDiaryYearEvent());
     _calendarDayBloc.add(LoadCalendarDayEvent(day));
     _diaryBloc.updateHomePage();
+    _refreshTrends();
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     var undoStarted = false;
@@ -271,15 +273,18 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
           intake.type,
           intake.meal,
           intake.dateTime,
+          countsAsRealRecord: false,
         );
         _diaryBloc.add(const LoadDiaryYearEvent());
         // Reload the day the entry was deleted from, captured
         // above — not whatever day is selected by tap time.
         _calendarDayBloc.add(LoadCalendarDayEvent(day));
         _diaryBloc.updateHomePage();
+        _refreshTrends();
         // Visible confirmation that the restore landed; without
         // it a restored entry outside the current scroll position
         // reads as "undo did nothing".
+        messenger.hideCurrentSnackBar();
         messenger.showSnackBar(
           buildRestoredSnackBar('已恢复 ${intake.meal.name ?? '条目'}'),
         );
@@ -443,6 +448,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                             snackIntake: state.snackIntakeList,
                             supplementIntake: state.supplementIntakeList,
                             onDeleteIntake: _onDeleteIntakeItem,
+                            onDeleteAllIntakes: _onDeleteAllIntakes,
                             onDeleteActivity: _onDeleteActivityItem,
                             onCopyIntake: _onCopyIntakeItem,
                             onCopyActivity: _onCopyActivityItem,
@@ -589,6 +595,68 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     }
   }
 
+  /// Trends reload after record changes (BUILD-14 P1-B); the
+  /// tab-switch refresh in MainScreen is the backstop for paths
+  /// that leave this page (add/edit screens).
+  void _refreshTrends() {
+    try {
+      locator<TrendsBloc>().add(const RefreshTrendsEvent());
+    } catch (_) {
+      // Partial/test locator: Trends loads fresh on open.
+    }
+  }
+
+  /// Whole-meal delete as ONE undoable action (BUILD-14 P1-B):
+  /// entries are deleted in turn, then a single 5s bar offers
+  /// restoring all of them — per-entry bars used to replace
+  /// each other, leaving only the last entry undoable.
+  Future<void> _deleteIntakesWithUndo(
+    List<IntakeEntity> intakes,
+    DateTime day,
+  ) async {
+    if (intakes.isEmpty) return;
+    for (final intake in intakes) {
+      await _calendarDayBloc.deleteIntakeItem(context, intake, day);
+    }
+    _diaryBloc.add(const LoadDiaryYearEvent());
+    _calendarDayBloc.add(LoadCalendarDayEvent(day));
+    _diaryBloc.updateHomePage();
+    _refreshTrends();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    var undoStarted = false;
+    showUndoSnackBar(
+      messenger,
+      message: '已删除整餐 ${intakes.length} 条',
+      onUndo: () async {
+        if (undoStarted) return;
+        undoStarted = true;
+        for (final intake in intakes) {
+          await _mealDetailBloc.addIntake(
+            context,
+            intake.unit,
+            intake.amount.toString(),
+            intake.type,
+            intake.meal,
+            intake.dateTime,
+            countsAsRealRecord: false,
+          );
+        }
+        _diaryBloc.add(const LoadDiaryYearEvent());
+        _calendarDayBloc.add(LoadCalendarDayEvent(day));
+        _diaryBloc.updateHomePage();
+        _refreshTrends();
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          buildRestoredSnackBar('已恢复整餐 ${intakes.length} 条'),
+        );
+      },
+    );
+  }
+
+  void _onDeleteAllIntakes(List<IntakeEntity> intakes, DateTime day) =>
+      _deleteIntakesWithUndo(intakes, day);
+
   void _onDeleteIntakeItem(IntakeEntity intakeEntity, DateTime day) async {
     // The day the entry was listed under when it was long-pressed, not
     // `trackedDayEntity?.day ?? DateTime.now()`: on a past day with no
@@ -613,11 +681,28 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     _diaryBloc.add(const LoadDiaryYearEvent());
     _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
     _diaryBloc.updateHomePage();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(S.of(context).itemDeletedSnackbar)),
-      );
-    }
+    _refreshTrends();
+    if (!mounted) return;
+    // Activity delete gets the same 5s undo as food
+    // (BUILD-14 P1-B), restoring entry + goal credit.
+    final messenger = ScaffoldMessenger.of(context);
+    final name = userActivityEntity.physicalActivityEntity.getName(context);
+    var undoStarted = false;
+    showUndoSnackBar(
+      messenger,
+      message: '已删除 $name',
+      onUndo: () async {
+        if (undoStarted) return;
+        undoStarted = true;
+        await _calendarDayBloc.restoreUserActivityItem(userActivityEntity, day);
+        _diaryBloc.add(const LoadDiaryYearEvent());
+        _calendarDayBloc.add(LoadCalendarDayEvent(day));
+        _diaryBloc.updateHomePage();
+        _refreshTrends();
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(buildRestoredSnackBar('已恢复 $name'));
+      },
+    );
   }
 
   void _onCopyIntakeItem(
@@ -697,6 +782,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       _diaryBloc.add(const LoadDiaryYearEvent());
       _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
       _diaryBloc.updateHomePage();
+      _refreshTrends();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(S.of(context).itemUpdatedSnackbar)),
@@ -724,6 +810,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       _diaryBloc.add(const LoadDiaryYearEvent());
       _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
       _diaryBloc.updateHomePage();
+      _refreshTrends();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(S.of(context).itemUpdatedSnackbar)),

@@ -8,78 +8,156 @@ import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 
-/// Add-time upper-limit warning (GY 2026-12-27, BUILD-13).
+/// Add-time upper-limit warning (GY 2026-12-27, BUILD-13;
+/// BUILD-14 P0 rework).
 ///
-/// When a nutrient's MEASURED total today is already over its
+/// When a nutrient's total on the target day is already over its
 /// upper bound, at/above 90% of it, or this portion would push it
 /// over, and the food/supplement being added contains that
-/// nutrient, the add screen shows a red line:
-/// 「xxx今日已接近摄入上限（已过量），该食物（补剂）含（估算含）请注意！」
-/// Reminder only — never blocks adding.
+/// nutrient, the add screen shows a red line. Three states are
+/// worded distinctly （已过量 / 已接近摄入上限 / 加本份将超摄入上限）,
+/// and the day word follows the target day （今日 vs 该日）, since
+/// adding now follows the diary's selected day. Reminder only —
+/// never blocks adding.
 ///
-/// Judgement uses measured values only: today's total and the
-/// "this portion crosses" test both ignore estimates. An
-/// estimated candidate content still warns when today is already
-/// near/over, labelled 估算含. Weekly-table caps are checked as
-/// daily averages (upper / 7) against today's measured total, so
+/// BUILD-14: the warning total is measured + declared estimates
+/// (values the user/AI marked 估算 on the entry), tracked
+/// separately so the wording can say 估算含/含估算； an estimated
+/// candidate amount can itself trigger the crosses state. The
+/// 守线 panel's status judgement is untouched and stays
+/// measured-only — this layer is advisory, so it errs early.
+/// Library/category auto-estimates are deliberately NOT counted
+/// here: they are guesses about unreported nutrients, and a red
+/// line built on them would fire on foods that may contain none.
+/// Queued tray items ([queuedIntakes]) count into the day total,
+/// so the second helping warns before the tray is logged, not
+/// after. Weekly-table caps are checked as daily averages
+/// (upper / 7) against the target day's total, so
 /// selenium/iodine/vitamin A spikes warn on the day they happen.
+///
+/// Niacin: a supplement/fortified entry that only fills
+/// `niacinNE` with no nicotinamide/nicotinic-acid split is
+/// counted, in this warning layer only, as nicotinic acid
+/// against its 10 mg cap (conservative: the form is unknown and
+/// nicotinic acid is the form with the low cap). The parser
+/// keeps 烟酸/niacin as NE on purpose — a food label's niacin is
+/// mostly nicotinamide/tryptophan-derived and rewriting storage
+/// would corrupt the NE floor judgement; only the warning
+/// assumes the risky form, and only supplement-side.
+enum UlWarningState {
+  /// Day total already at/over the bound （已过量）.
+  over,
+
+  /// Day total at/above 90% of the bound （已接近摄入上限）.
+  near,
+
+  /// Day total below 90%, but this portion crosses the bound
+  /// （加本份将超摄入上限）.
+  crosses,
+}
+
+/// One candidate portion being added (a tray/bulk batch passes
+/// several; their amounts sum for the crosses test).
+typedef UlCandidate = ({MealEntity meal, double grams, bool isSupplement});
+
 class UlWarning {
   final String nutrientId;
+  final UlWarningState state;
 
-  /// True when today is already at/over the bound （已过量）;
-  /// false for near (>=90%) or this-portion-crosses （已接近）.
-  final bool alreadyOver;
-
-  /// Candidate content is an estimate （估算含）, not measured.
+  /// Candidate content is purely an estimate （估算含）, not measured.
   final bool candidateEstimated;
 
+  /// A declared estimate participates anywhere in the numbers
+  /// behind this warning (day total, queued tray, or candidate).
+  final bool estimateInvolved;
+
+  /// Niacin form was unspecified and counted as nicotinic acid.
+  final bool niacinFormAssumed;
+
+  /// The target day is (logical) today, so the wording says
+  /// 今日； otherwise 该日.
+  final bool targetIsToday;
+
+  /// Day total before this portion: measured + declared
+  /// estimates + queued tray items, in the cap's source scope.
   final double todayTotal;
   final double upperDaily;
   final double candidateAmount;
 
   const UlWarning({
     required this.nutrientId,
-    required this.alreadyOver,
+    required this.state,
     required this.candidateEstimated,
+    this.estimateInvolved = false,
+    this.niacinFormAssumed = false,
+    this.targetIsToday = true,
     required this.todayTotal,
     required this.upperDaily,
     required this.candidateAmount,
   });
 
+  bool get alreadyOver => state == UlWarningState.over;
+
   String text(Locale locale, {required bool isSupplement}) {
     final name = budgetNutrientName(locale, nutrientId);
     if (locale.languageCode == 'zh') {
       final hant = isTraditionalChinese(locale);
-      final state = alreadyOver
-          ? (hant ? '已過量' : '已过量')
-          : (hant ? '已接近攝入上限' : '已接近摄入上限');
+      final dayWord = targetIsToday ? '今日' : (hant ? '該日' : '该日');
+      final stateText = switch (state) {
+        UlWarningState.over => hant ? '已過量' : '已过量',
+        UlWarningState.near => hant ? '已接近攝入上限' : '已接近摄入上限',
+        UlWarningState.crosses => hant ? '加本份將超攝入上限' : '加本份将超摄入上限',
+      };
       final kind = isSupplement ? (hant ? '補劑' : '补剂') : '食物';
-      final contains = candidateEstimated
-          ? (hant ? '估算含' : '估算含')
-          : '含';
-      final today = hant ? '今日' : '今日';
+      final that = hant ? '該' : '该';
+      final contains = candidateEstimated ? '估算含' : '含';
+      final estimateNote = estimateInvolved && !candidateEstimated
+          ? (hant ? '（含估算）' : '（含估算）')
+          : '';
+      final niacinNote = niacinFormAssumed
+          ? (hant ? '（未分型，按菸鹼酸保守計）' : '（未分型，按烟酸保守计）')
+          : '';
       final care = hant ? '請注意' : '请注意';
-      return '$name$today$state，该$kind$contains$care！'
-          .replaceAll('该', hant ? '該' : '该');
+      return '$name$dayWord$stateText$estimateNote，$that$kind$contains'
+          '$niacinNote$care！';
     }
     if (locale.languageCode == 'es') {
-      final state = alreadyOver
-          ? 'ya supera hoy el límite'
-          : 'está hoy cerca del límite';
+      final dayWord = targetIsToday ? 'hoy' : 'ese día';
+      final stateText = switch (state) {
+        UlWarningState.over => 'ya supera $dayWord el límite',
+        UlWarningState.near => 'está $dayWord cerca del límite',
+        UlWarningState.crosses =>
+          'superará $dayWord el límite con esta porción',
+      };
       final kind = isSupplement ? 'suplemento' : 'alimento';
-      final contains = candidateEstimated
-          ? 'contiene (estimado)'
-          : 'contiene';
-      return '$name $state; este $kind lo $contains. ¡Atención!';
+      final contains = candidateEstimated ? 'contiene (estimado)' : 'contiene';
+      final estimateNote = estimateInvolved && !candidateEstimated
+          ? ' (incluye estimaciones)'
+          : '';
+      final niacinNote = niacinFormAssumed
+          ? ' (forma no especificada; contado como ácido nicotínico)'
+          : '';
+      return '$name $stateText$estimateNote; este $kind lo $contains'
+          '$niacinNote. ¡Atención!';
     }
-    final state = alreadyOver
-        ? 'is already over today\'s limit'
-        : 'is close to today\'s limit';
+    final dayWord = targetIsToday ? "today's" : "that day's";
+    final stateText = switch (state) {
+      UlWarningState.over => 'is already over $dayWord limit',
+      UlWarningState.near => 'is close to $dayWord limit',
+      UlWarningState.crosses => 'will exceed $dayWord limit with this portion',
+    };
     final kind = isSupplement ? 'supplement' : 'food';
     final contains = candidateEstimated
         ? 'contains it (estimated)'
         : 'contains it';
-    return '$name $state; this $kind $contains. Please note!';
+    final estimateNote = estimateInvolved && !candidateEstimated
+        ? ' (includes estimates)'
+        : '';
+    final niacinNote = niacinFormAssumed
+        ? ' (form unspecified; counted as nicotinic acid)'
+        : '';
+    return '$name $stateText$estimateNote; this $kind $contains'
+        '$niacinNote. Please note!';
   }
 }
 
@@ -92,84 +170,222 @@ bool _scopeIncludes(SourceScope scope, IntakeSource source) => switch (scope) {
   SourceScope.supplementAndFortified => source != IntakeSource.food,
 };
 
-/// Warnings for adding [candidateGrams] of [candidate] on top of
-/// [todayIntakes] (measured judgement only). [candidateIsSupplement]
-/// decides the candidate's source scope and the wording.
-List<UlWarning> ulWarningsForCandidate({
+/// Declared-estimate amount of [nutrientId] in [intake] (marked
+/// 估算 values only), in canonical units. Mirrors the adapter's
+/// measured syntheses: salt/sodium are one quantity, D2/D3 feed
+/// the vitamin D total, synthetic folate feeds DFE at 1.7x.
+double declaredEstimateAmount(IntakeEntity intake, String nutrientId) {
+  final n = intake.meal.nutriments;
+  final factor = intake.amount / 100.0;
+  if (!factor.isFinite || factor <= 0) return 0;
+  final values = nutrientValuesFromEntity(n);
+  double marked(String id) {
+    if (!n.isEstimated(id)) return 0;
+    final per100 = id == 'vitaminAPreformed'
+        ? (n.extraNutrients100?['vitaminAPreformed'] ?? values[id])
+        : values[id];
+    if (per100 == null || !per100.isFinite) return 0;
+    return per100 * factor;
+  }
+
+  return switch (nutrientId) {
+    // Salt (g) and sodium (mg) are one quantity; a mark on
+    // either twin makes the whole quantity an estimate.
+    'sodium' => () {
+      final sodium = marked('sodium');
+      if (sodium > 0) return sodium;
+      if (n.isEstimated('salt') || n.isEstimated('sodium')) {
+        final salt = values['salt'];
+        if (salt != null && salt.isFinite) return salt * 400 * factor;
+      }
+      return 0.0;
+    }(),
+    'vitaminD' =>
+      marked('vitaminD') + marked('vitaminD2') + marked('vitaminD3'),
+    'folateDFE' => marked('folateDFE') + 1.7 * marked('folicAcidSynthetic'),
+    _ => marked(nutrientId),
+  };
+}
+
+/// Niacin amount to count as nicotinic acid for [intake] in the
+/// warning layer: supplement/fortified source, `niacinNE` filled
+/// (measured or declared estimate), and no nicotinamide /
+/// nicotinic-acid split filled. Returns (amount, estimated).
+(double, bool) _assumedNicotinicAcid(IntakeEntity intake) {
+  final source = intakeSourceOf(intake);
+  if (source == IntakeSource.food) return (0, false);
+  final n = intake.meal.nutriments;
+  final values = nutrientValuesFromEntity(n);
+  bool filled(String id) {
+    final v = values[id];
+    return v != null && v.isFinite && v > 0;
+  }
+
+  if (filled('nicotinamide') || filled('nicotinicAcid')) return (0, false);
+  if (!filled('niacinNE')) return (0, false);
+  final factor = intake.amount / 100.0;
+  if (!factor.isFinite || factor <= 0) return (0, false);
+  return (values['niacinNE']! * factor, n.isEstimated('niacinNE'));
+}
+
+/// Warnings for adding [candidates] on top of [todayIntakes]
+/// (the target day's logged entries) plus [queuedIntakes]
+/// (tray items already picked but not yet logged).
+List<UlWarning> ulWarningsForCandidates({
   required List<IntakeEntity> todayIntakes,
-  required MealEntity candidate,
-  required double candidateGrams,
-  required bool candidateIsSupplement,
+  required List<UlCandidate> candidates,
+  List<IntakeEntity> queuedIntakes = const [],
   DateTime? day,
+  bool? targetIsToday,
 }) {
-  if (candidateGrams <= 0 || !candidateGrams.isFinite) return const [];
-  final today = day ?? DateTime.now();
+  final usable = [
+    for (final c in candidates)
+      if (c.grams > 0 && c.grams.isFinite) c,
+  ];
+  if (usable.isEmpty) return const [];
+  final targetDay = day ?? DateTime.now();
+  final now = DateTime.now();
+  final isToday =
+      targetIsToday ??
+      (targetDay.year == now.year &&
+          targetDay.month == now.month &&
+          targetDay.day == now.day);
   final records = budgetRecordsFromIntakes(todayIntakes);
+  final queuedRecords = budgetRecordsFromIntakes(queuedIntakes);
 
-  // Candidate measured amounts via the same adapter (estimated
-  // values are excluded there by design).
-  final candidateIntake = IntakeEntity(
-    id: 'ul-warning-candidate',
-    unit: 'g',
-    amount: candidateGrams,
-    type: candidateIsSupplement
-        ? IntakeTypeEntity.supplement
-        : IntakeTypeEntity.snack,
-    meal: candidate,
-    dateTime: today,
-  );
-  final candidateRecord = budgetRecordFromIntake(candidateIntake);
-  final candidateSource = candidateRecord.source;
+  // Candidate intakes through the same adapter (measured amounts
+  // and source scope); declared estimates ride separately.
+  final candidateIntakes = [
+    for (var i = 0; i < usable.length; i++)
+      IntakeEntity(
+        id: 'ul-warning-candidate-$i',
+        unit: 'g',
+        amount: usable[i].grams,
+        type: usable[i].isSupplement
+            ? IntakeTypeEntity.supplement
+            : IntakeTypeEntity.snack,
+        meal: usable[i].meal,
+        dateTime: targetDay,
+      ),
+  ];
+  final candidateRecords = budgetRecordsFromIntakes(candidateIntakes);
 
-  // Candidate estimated amounts (declared-estimate marks only).
-  final values = nutrientValuesFromEntity(candidate.nutriments);
-  double? estimatedAmount(String id) {
-    if (!candidate.nutriments.isEstimated(id)) return null;
-    final per100 = values[id];
-    if (per100 == null || !per100.isFinite) return null;
-    return per100 * candidateGrams / 100.0;
+  // Extra day total beyond the engine's measured scope total:
+  // declared estimates in today's + queued entries, queued
+  // measured amounts, and assumed nicotinic acid. Returns
+  // (amount, estimateInvolved, niacinAssumed).
+  (double, bool, bool) extraDayTotal(String nutrientId, SourceScope scope) {
+    var total = 0.0;
+    var estimate = false;
+    var niacin = false;
+    void addIntake(IntakeEntity intake, {required bool queued}) {
+      if (!_scopeIncludes(scope, intakeSourceOf(intake))) return;
+      if (queued) {
+        total += budgetRecordFromIntake(intake).amounts[nutrientId] ?? 0;
+      }
+      final est = declaredEstimateAmount(intake, nutrientId);
+      if (est > 0) {
+        total += est;
+        estimate = true;
+      }
+      if (nutrientId == 'nicotinicAcid') {
+        final (amount, estimated) = _assumedNicotinicAcid(intake);
+        if (amount > 0) {
+          total += amount;
+          niacin = true;
+          if (estimated) estimate = true;
+        }
+      }
+    }
+
+    for (final intake in todayIntakes) {
+      addIntake(intake, queued: false);
+    }
+    for (final intake in queuedIntakes) {
+      addIntake(intake, queued: true);
+    }
+    return (total, estimate, niacin);
+  }
+
+  // Candidate amount in [scope]: (total, measured, estimate,
+  // niacinAssumed).
+  (double, double, double, bool) candidateAmount(
+    String nutrientId,
+    SourceScope scope,
+  ) {
+    var measured = 0.0;
+    var estimate = 0.0;
+    var niacin = false;
+    for (var i = 0; i < candidateIntakes.length; i++) {
+      if (!_scopeIncludes(scope, candidateRecords[i].source)) continue;
+      measured += candidateRecords[i].amounts[nutrientId] ?? 0;
+      estimate += declaredEstimateAmount(candidateIntakes[i], nutrientId);
+      if (nutrientId == 'nicotinicAcid') {
+        final (amount, estimated) = _assumedNicotinicAcid(candidateIntakes[i]);
+        if (amount > 0) {
+          niacin = true;
+          if (estimated) {
+            estimate += amount;
+          } else {
+            measured += amount;
+          }
+        }
+      }
+    }
+    return (measured + estimate, measured, estimate, niacin);
   }
 
   final warnings = <String, UlWarning>{};
   void consider({
     required String nutrientId,
     required SourceScope scope,
-    required double todayTotal,
+    required double measuredDayTotal,
     required double upperDaily,
   }) {
     if (_excludedIds.contains(nutrientId)) return;
     if (upperDaily <= 0 || !upperDaily.isFinite) return;
-    if (!_scopeIncludes(scope, candidateSource)) return;
-    final measured = candidateRecord.amounts[nutrientId];
-    final estimated = measured == null ? estimatedAmount(nutrientId) : null;
-    final amount = measured ?? estimated;
-    if (amount == null || amount <= 0) return;
-    final alreadyOver = todayTotal >= upperDaily;
-    final near = todayTotal >= 0.9 * upperDaily;
-    final crosses =
-        measured != null && todayTotal + measured > upperDaily;
-    if (!alreadyOver && !near && !crosses) return;
+    final (amount, measured, estimate, candidateNiacin) = candidateAmount(
+      nutrientId,
+      scope,
+    );
+    if (amount <= 0) return;
+    final (extra, dayEstimate, dayNiacin) = extraDayTotal(nutrientId, scope);
+    final dayTotal = measuredDayTotal + extra;
+    final state = dayTotal >= upperDaily
+        ? UlWarningState.over
+        : dayTotal >= 0.9 * upperDaily
+        ? UlWarningState.near
+        : dayTotal + amount > upperDaily
+        ? UlWarningState.crosses
+        : null;
+    if (state == null) return;
     final warning = UlWarning(
       nutrientId: nutrientId,
-      alreadyOver: alreadyOver,
-      candidateEstimated: measured == null,
-      todayTotal: todayTotal,
+      state: state,
+      candidateEstimated: measured <= 0 && estimate > 0,
+      estimateInvolved: dayEstimate || estimate > 0,
+      niacinFormAssumed: candidateNiacin || dayNiacin,
+      targetIsToday: isToday,
+      todayTotal: dayTotal,
       upperDaily: upperDaily,
       candidateAmount: amount,
     );
     final existing = warnings[nutrientId];
     if (existing == null ||
-        (warning.alreadyOver && !existing.alreadyOver)) {
+        warning.state.index < existing.state.index ||
+        (warning.state == existing.state &&
+            warning.todayTotal / warning.upperDaily >
+                existing.todayTotal / existing.upperDaily)) {
       warnings[nutrientId] = warning;
     }
   }
 
   // Daily table: engine resolves bounds (percent-of-energy etc.)
-  // and scope totals from measured records.
+  // and measured scope totals; estimates/queued/niacin add on.
   final daily = BudgetEngine.evaluateDay(
     defaultDailyLevelDefinitions,
     records,
-    today,
+    targetDay,
   );
   for (final level in daily) {
     for (final r in level.nutrients) {
@@ -178,31 +394,34 @@ List<UlWarning> ulWarningsForCandidate({
       consider(
         nutrientId: r.nutrientId,
         scope: r.scope,
-        todayTotal: r.total,
+        measuredDayTotal: r.total,
         upperDaily: r.upperBudget!,
       );
     }
   }
 
-  // Weekly table: daily-average cap vs today's measured total.
+  // Weekly table: daily-average cap vs the target day's total.
   final weekly = BudgetEngine.evaluateWeek(
     defaultWeeklyLevelDefinitions,
     records,
-    today,
+    targetDay,
   );
   for (final level in weekly) {
     for (final r in level.nutrients) {
       if (r.upperBudget == null) continue;
       if (r.upperStrength == BudgetStrength.softLimit) continue;
-      var todayTotal = 0.0;
+      var measuredTotal = 0.0;
       for (final record in records) {
         if (!_scopeIncludes(r.scope, record.source)) continue;
-        todayTotal += record.amounts[r.nutrientId] ?? 0;
+        measuredTotal += record.amounts[r.nutrientId] ?? 0;
       }
+      // Queued measured amounts join via extraDayTotal; the
+      // queuedRecords list only documents that split.
+      assert(queuedRecords.length == queuedIntakes.length);
       consider(
         nutrientId: r.nutrientId,
         scope: r.scope,
-        todayTotal: todayTotal,
+        measuredDayTotal: measuredTotal,
         upperDaily: r.upperBudget! / 7,
       );
     }
@@ -210,10 +429,33 @@ List<UlWarning> ulWarningsForCandidate({
 
   final out = warnings.values.toList()
     ..sort((a, b) {
-      if (a.alreadyOver != b.alreadyOver) return a.alreadyOver ? -1 : 1;
+      if (a.state != b.state) return a.state.index.compareTo(b.state.index);
       return (b.todayTotal / b.upperDaily).compareTo(
         a.todayTotal / a.upperDaily,
       );
     });
   return out;
 }
+
+/// Single-candidate convenience (meal detail, quantity dialog…).
+List<UlWarning> ulWarningsForCandidate({
+  required List<IntakeEntity> todayIntakes,
+  required MealEntity candidate,
+  required double candidateGrams,
+  required bool candidateIsSupplement,
+  List<IntakeEntity> queuedIntakes = const [],
+  DateTime? day,
+  bool? targetIsToday,
+}) => ulWarningsForCandidates(
+  todayIntakes: todayIntakes,
+  candidates: [
+    (
+      meal: candidate,
+      grams: candidateGrams,
+      isSupplement: candidateIsSupplement,
+    ),
+  ],
+  queuedIntakes: queuedIntakes,
+  day: day,
+  targetIsToday: targetIsToday,
+);

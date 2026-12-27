@@ -136,8 +136,7 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   // measured judgement.
   final syntheticFolate = amounts['folicAcidSynthetic'];
   if (syntheticFolate != null && syntheticFolate.isFinite) {
-    amounts['folateDFE'] =
-        (amounts['folateDFE'] ?? 0) + 1.7 * syntheticFolate;
+    amounts['folateDFE'] = (amounts['folateDFE'] ?? 0) + 1.7 * syntheticFolate;
   }
   // Water (feedback 8 + 17): a liquid logged in ml/L counts toward
   // TOTAL water by its water-content ratio, not by volume: pure
@@ -198,8 +197,11 @@ const Map<String, String> budgetNutrientNamesZh = {
   'protein': '蛋白质',
   'fat': '总脂肪',
   'saturatedFat': '饱和脂肪',
+  'monounsaturatedFat': '单不饱和脂肪',
+  'polyunsaturatedFat': '多不饱和脂肪',
   'transFat': '反式脂肪',
   'carbohydrates': '碳水',
+  'sugars': '总糖',
   'addedSugars': '添加糖',
   'fibre': '膳食纤维',
   'linoleicAcid': '亚油酸',

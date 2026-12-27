@@ -110,8 +110,7 @@ class AiPortionEstimate {
 
   /// One-tap "agree and fill" is only offered inside this range;
   /// outside it the dialog asks for a hand-typed value instead.
-  bool get inPlausibleRange =>
-      grams != null && grams! >= 1 && grams! <= 3000;
+  bool get inPlausibleRange => grams != null && grams! >= 1 && grams! <= 3000;
 }
 
 /// Parse a pasted portion-estimate reply. Accepts the JSON shape from
@@ -634,6 +633,26 @@ String _normKey(String key) => key
     .replaceAll('ó', 'o')
     .replaceAll('ú', 'u');
 
+/// DFE double-count guard (BUILD-14): when a paste carries both
+/// a DFE total (`folateDFE`, as labels print "680 µg DFE") and
+/// the synthetic folic-acid part ("400 µg folic acid"), storage
+/// must keep only the food part (total - 1.7 x synthetic, floor
+/// 0) — the adapter re-adds 1.7 x synthetic for judgement, so
+/// storing the total verbatim judged 680 + 680 = 1360. Mutates
+/// [extra]; returns a user-facing note when it deducted.
+String? _deductFolateDfeTotal(Map<String, double> extra) {
+  final total = extra['folateDFE'];
+  final synthetic = extra['folicAcidSynthetic'];
+  if (total == null || synthetic == null || synthetic <= 0) return null;
+  final food = folateFoodPartFromDfeTotal(total, synthetic);
+  extra['folateDFE'] = food;
+  String fmt(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  return '叶酸DFE总量 ${fmt(total)}µg 与合成叶酸 ${fmt(synthetic)}µg 并存：'
+      '已按总量-1.7×合成扣减，食物叶酸存 ${fmt(food)}µg，避免双计；'
+      '若 ${fmt(total)} 本就是食物叶酸（不含合成），请在表单改回';
+}
+
 ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
   // [nutrientId] is the catalog id whose canonical unit a string
   // value's unit suffix converts to ("calciumMg": "0.12 g" is
@@ -730,6 +749,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
   ], 'protein');
   final salt = num(['salt', 'sal', 'salt_100g', '盐'], 'salt');
   final extra = _extraFromJson(flat);
+  final folateDeductionNote = _deductFolateDfeTotal(extra);
   final estimatedAll =
       _truthy(flat[_normKey('estimated')]) ||
       (str(['name', 'productName', '名称'])?.contains('估算') ?? false);
@@ -831,6 +851,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     servingRangeHigh: _portionRangeFromFlat(flat).$2,
     portionItemLines: _portionItemLines(flat),
     warnings: [
+      ?folateDeductionNote,
       if (_truthy(flat[_normKey('perDose')])) '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
       if (_truthy(flat[_normKey('estimated')]))
         '餐厅模式估算：全部营养数值为估算；份量经弹窗确认或手动填入后再保存',
@@ -1122,7 +1143,8 @@ double _convertUnit(double amount, String? unit, String nutrientId) {
     if (isMicro) return snap(grams * 1000000);
     if (isMg) return snap(grams * 1000);
     if (isGram) return snap(grams);
-    if (isMl) return snap(grams); // mass given for a volume nutrient: 1 g ≈ 1 ml.
+    if (isMl)
+      return snap(grams); // mass given for a volume nutrient: 1 g ≈ 1 ml.
     return amount;
   }
   if (_normaliseUnit(unit) == 'iu') {
@@ -2070,6 +2092,12 @@ ParsedNutritionLabel _parseText(String input) {
       'addedSugars': extra['addedSugars'],
     }, perDose: perDose),
   );
+
+  // DFE total + synthetic part coexisting (BUILD-14): deduct
+  // after all basis scaling so the stored food part is on the
+  // same basis as the synthetic part it was derived from.
+  final folateDeductionNote = _deductFolateDfeTotal(extra);
+  if (folateDeductionNote != null) warnings.add(folateDeductionNote);
 
   // Name: "Nombre: X" / "名称：X", else the first line when it carries
   // no digits and is not a nutrition heading.

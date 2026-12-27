@@ -1,5 +1,6 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
@@ -12,6 +13,12 @@ import 'package:opennutritracker/generated/l10n.dart';
 class LogTrayList extends StatelessWidget {
   final LogTray tray;
 
+  /// UL-warning context for the row quantity editor (BUILD-14):
+  /// target day and section; queued tray items count into the
+  /// day total, the edited row excluded. Null = no lines.
+  final DateTime? day;
+  final IntakeTypeEntity? intakeType;
+
   /// Cap on the rows' height; past it the rows scroll under the header.
   /// The header — title and Clear — is never inside that scroll, so
   /// Clear stays reachable however many items the tray holds and
@@ -21,7 +28,13 @@ class LogTrayList extends StatelessWidget {
   /// Null lets the rows take their natural height.
   final double? rowsMaxHeight;
 
-  const LogTrayList({super.key, required this.tray, this.rowsMaxHeight});
+  const LogTrayList({
+    super.key,
+    required this.tray,
+    this.rowsMaxHeight,
+    this.day,
+    this.intakeType,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +108,10 @@ class LogTrayList extends StatelessWidget {
                           meal: item.meal,
                           initialQuantity: item.quantity ?? item.amount,
                           initialUnit: item.displayUnit ?? item.unit,
+                          day: day,
+                          intakeType: intakeType,
+                          logTray: tray,
+                          excludeQueued: item,
                         );
                         if (chosen != null) tray.updateAt(i, chosen);
                       },

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 
 /// One food's contribution to a nutrient total, for the tap-a-bar
 /// ranking. [estimated] rows are labelled 估算 and never merged
@@ -50,9 +51,12 @@ Future<void> showNutrientContributionSheet(
   required String nutrientId,
   required BudgetEstimate? measured,
   required BudgetEstimate? estimate,
-  String windowLabel = '当日',
+  String? windowLabel,
 }) {
-  final name = budgetNutrientNamesZh[nutrientId] ?? nutrientId;
+  final locale = Localizations.localeOf(context);
+  final name = budgetNutrientName(locale, nutrientId);
+  final window =
+      windowLabel ?? budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日');
   final unit = NutrientUnits.canonical[nutrientId] ?? '';
   final rows = nutrientContributionRanking(measured, estimate);
   final total = rows.fold(0.0, (sum, r) => sum + r.value);
@@ -69,18 +73,38 @@ Future<void> showNutrientContributionSheet(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '$name · $windowLabel食物贡献',
+              budgetPanelText(
+                locale,
+                '$name · $window食物贡献',
+                '$name · contribución de $window',
+                '$name · $window food contribution',
+                hant: '$name · $window食物貢獻',
+              ),
               style: Theme.of(context).textTheme.titleMedium,
             ),
             Text(
-              '按贡献量排序；标「估算」的是推算值，不进实测判定。',
+              budgetPanelText(
+                locale,
+                '按贡献量排序；标「估算」的是推算值，不进实测判定。',
+                'Ordenado por contribución; lo marcado «estimado» es calculado y no entra en el juicio medido.',
+                'Ranked by contribution; rows marked "estimate" are calculated and never enter the measured judgement.',
+                hant: '按貢獻量排序；標「估算」的是推算值，不進實測判定。',
+              ),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 8),
             if (rows.isEmpty)
-              const Text('暂无记录贡献此项。')
+              Text(
+                budgetPanelText(
+                  locale,
+                  '暂无记录贡献此项。',
+                  'Ningún registro aporta esto.',
+                  'No records contribute this.',
+                  hant: '暫無記錄貢獻此項。',
+                ),
+              )
             else
               Flexible(
                 child: ListView.builder(
@@ -103,7 +127,7 @@ Future<void> showNutrientContributionSheet(
                       subtitle: Text(r.amountLabel),
                       trailing: Text(
                         '${fmt(r.value)}$unit$share'
-                        '${r.estimated ? '（估算）' : ''}',
+                        '${r.estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}',
                         style: r.estimated
                             ? TextStyle(
                                 color: Theme.of(
@@ -146,6 +170,7 @@ class NutrientContributionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context);
     final unit = NutrientUnits.canonical[nutrientId] ?? '';
     final rows = nutrientContributionRanking(measured, estimate);
     final total = rows.fold(0.0, (sum, r) => sum + r.value);
@@ -158,16 +183,34 @@ class NutrientContributionList extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('食物贡献（$scopeLabel，按贡献量排序；标「估算」不进实测判定）', style: style),
+          Text(
+            budgetPanelText(
+              locale,
+              '食物贡献（$scopeLabel，按贡献量排序；标「估算」不进实测判定）',
+              'Contribución ($scopeLabel, por cantidad; «estimado» no entra en el juicio)',
+              'Food contribution ($scopeLabel, ranked; "estimate" rows never enter the judgement)',
+              hant: '食物貢獻（$scopeLabel，按貢獻量排序；標「估算」不進實測判定）',
+            ),
+            style: style,
+          ),
           if (rows.isEmpty)
-            Text('暂无记录贡献此项。', style: style)
+            Text(
+              budgetPanelText(
+                locale,
+                '暂无记录贡献此项。',
+                'Ningún registro aporta esto.',
+                'No records contribute this.',
+                hant: '暫無記錄貢獻此項。',
+              ),
+              style: style,
+            )
           else
             for (var i = 0; i < rows.length; i++)
               Text(
                 '${i + 1}. ${rows[i].foodName} ${rows[i].amountLabel}：'
                 '${fmt(rows[i].value)}$unit'
                 '${total > 0 ? ' · ${(rows[i].value / total * 100).toStringAsFixed(0)}%' : ''}'
-                '${rows[i].estimated ? '（估算）' : ''}',
+                '${rows[i].estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}',
                 style: style,
               ),
         ],
