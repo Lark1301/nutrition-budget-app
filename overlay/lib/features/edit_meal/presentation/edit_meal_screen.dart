@@ -118,37 +118,42 @@ class _EditMealScreenState extends State<EditMealScreen> {
   /// rescale again.
   String? _drainedFieldsBasis;
 
-  void _onDrainedPick(String pick) {
-    final current =
-        _drainedFieldsBasis ??
-        drainedBasisPickFor(
-          _mealEntity.nutriments.extraNutrients100,
-          _mealEntity.name ?? '',
-        );
-    final factor = drainedRescaleFactor(
-      current: current,
-      pick: pick,
-      ratio:
-          _drainedRatio ??
+  DrainedBasisFormState? _drainedForm;
+
+  void _applyDrainedTransition() {
+    final pick = _drainedBasisPick;
+    if (pick == null) return;
+    _drainedForm ??= DrainedBasisFormState(
+      originBasis: drainedBasisPickFor(
+        _mealEntity.nutriments.extraNutrients100,
+        _mealEntity.name ?? '',
+      ),
+    );
+    final factor = _drainedForm!.transition(
+      pick,
+      _drainedRatio ??
           drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
     );
+    _drainedFieldsBasis = _drainedForm!.fieldsBasis;
+    if (factor != 1) {
+      for (final c in _allNutrientControllers) {
+        c.text = scaleDrainedFieldText(c.text, factor);
+      }
+    }
+  }
+
+  void _onDrainedPick(String pick) {
     setState(() {
       _drainedBasisPick = pick;
-      if (factor != 1) {
-        for (final c in _allNutrientControllers) {
-          c.text = scaleDrainedFieldText(c.text, factor);
-        }
-        _drainedFieldsBasis = pick;
-      }
+      _applyDrainedTransition();
     });
   }
 
   void _onDrainedRatio(double? ratio) {
-    _drainedRatio = ratio;
-    final pick = _drainedBasisPick;
-    if (pick != null && _drainedFieldsBasis != pick) {
-      _onDrainedPick(pick);
-    }
+    setState(() {
+      _drainedRatio = ratio;
+      _applyDrainedTransition();
+    });
   }
 
   // g, ml and L are separate options; g/ml stays the unknown-unit

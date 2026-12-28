@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
@@ -105,6 +107,35 @@ String scaleDrainedFieldText(String text, double factor) {
   return '$prefix$s';
 }
 
+
+/// fix26.4 single source for form rescaling: field values are
+/// always derived from the ORIGIN caliber by one applied factor.
+/// transition() returns the relative factor to apply to the
+/// current field texts for any (pick, ratio) — order of picking
+/// vs typing the ratio (incl. digit-by-digit "7"->"70" and later
+/// ratio corrections) cannot double-scale or strand values.
+class DrainedBasisFormState {
+  DrainedBasisFormState({required this.originBasis});
+  final String originBasis;
+  double _applied = 1;
+  String _fieldsBasis = '';
+  String get fieldsBasis => _fieldsBasis.isEmpty ? originBasis : _fieldsBasis;
+
+  double transition(String pick, double? ratio) {
+    final desired = drainedRescaleFactor(
+      current: originBasis,
+      pick: pick,
+      ratio: ratio,
+    );
+    final relative = desired / _applied;
+    _applied = desired;
+    // Fields only read against [pick] once a real factor was
+    // applied, or the pick is the origin caliber itself.
+    _fieldsBasis = (desired != 1 || pick == originBasis) ? pick : originBasis;
+    return relative;
+  }
+}
+
 MealEntity applyDrainedBasis(
   MealEntity meal,
   String pick, {
@@ -183,8 +214,43 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
           ),
   );
 
+  Timer? _ratioDebounce;
+  final FocusNode _ratioFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    // Emit the settled ratio on focus loss, not per keystroke:
+    // "7" on the way to "70" must not persist/rescale as ratio 7.
+    _ratioFocus.addListener(() {
+      if (!_ratioFocus.hasFocus) _emitRatio();
+    });
+  }
+
+  void _emitRatio() {
+    _ratioDebounce?.cancel();
+    widget.onRatioChanged?.call(
+      double.tryParse(_ratioController.text.trim().replaceAll(',', '.')),
+    );
+  }
+
+  @override
+  void didUpdateWidget(DrainedBasisSelector old) {
+    super.didUpdateWidget(old);
+    if (widget.drainedRatio != old.drainedRatio &&
+        !_ratioFocus.hasFocus) {
+      _ratioController.text = widget.drainedRatio == null
+          ? ''
+          : widget.drainedRatio!.toStringAsFixed(
+              widget.drainedRatio! % 1 == 0 ? 0 : 1,
+            );
+    }
+  }
+
   @override
   void dispose() {
+    _ratioDebounce?.cancel();
+    _ratioFocus.dispose();
     _ratioController.dispose();
     super.dispose();
   }
@@ -198,13 +264,28 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
           identifier: 'drained-basis-selector',
           child: SegmentedButton<String>(
             segments: const [
-              ButtonSegment(value: 'total', label: Text('含液体总重')),
-              ButtonSegment(value: 'drained', label: Text('沥干重')),
+              ButtonSegment(
+                value: 'total',
+                label: Text(
+                  '含液体总重',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              ButtonSegment(
+                value: 'drained',
+                label: Text(
+                  '沥干重',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
             selected: {widget.pick ?? drainedBasisDefault(widget.name)},
             onSelectionChanged: (s) => widget.onChanged(s.first),
           ),
         ),
+        const SizedBox(height: 4),
         Text(
           widget.pick == null
               ? '每100口径为默认假设（可食液体按总重、不可食按沥干），标签明示时请改选。'
@@ -215,16 +296,22 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
             identifier: 'drained-ratio-input',
             child: TextField(
               controller: _ratioController,
+              focusNode: _ratioFocus,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
               decoration: const InputDecoration(
-                labelText: '沥干率（每100g总重含沥干物g，标签有才填）',
+                labelText: '沥干率 g/100g总重（标签有才填）',
                 helperText: '填了改选口径时数值按因子重算；不填不臆造因子',
               ),
-              onChanged: (t) => widget.onRatioChanged!(
-                double.tryParse(t.trim().replaceAll(',', '.')),
-              ),
+              onChanged: (_) {
+                _ratioDebounce?.cancel();
+                _ratioDebounce = Timer(
+                  const Duration(milliseconds: 800),
+                  _emitRatio,
+                );
+              },
+              onEditingComplete: _emitRatio,
             ),
           ),
       ],

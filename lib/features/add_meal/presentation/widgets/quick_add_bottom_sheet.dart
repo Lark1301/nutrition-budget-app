@@ -95,6 +95,28 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   /// P1-01 chosen counting basis for a conflicting salt/sodium pair.
   String? _saltSodiumBasis;
   String? _drainedBasisPick;
+  double? _drainedRatio;
+  DrainedBasisFormState? _drainedForm;
+
+  void _applyDrainedTransition() {
+    final pick = _drainedBasisPick;
+    if (pick == null) return;
+    _drainedForm ??= DrainedBasisFormState(
+      originBasis: drainedBasisDefault(_titleController.text),
+    );
+    final factor = _drainedForm!.transition(pick, _drainedRatio);
+    if (factor != 1) {
+      for (final c in [
+        _energyController,
+        _carbsController,
+        _fatController,
+        _proteinController,
+        ..._nutrientControllers.values,
+      ]) {
+        c.text = scaleDrainedFieldText(c.text, factor);
+      }
+    }
+  }
 
   /// False: values are totals for this entry (the original Quick Add
   /// meaning). True: values are per 100 g/ml as printed on a label —
@@ -303,6 +325,9 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       Sentry.captureException(e, stackTrace: st);
       if (!mounted) return;
       setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('保存失败，未记录，请重试')),
+      );
     }
   }
 
@@ -338,6 +363,8 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       ...?nutriments.extraNutrients100,
       'drainedBasis': (_drainedBasisPick ?? drainedBasisDefault(title)) == 'drained' ? 1 : 0,
       if (_drainedBasisPick == null) 'drainedBasisAssumed': 1,
+      if (_drainedRatio != null && _drainedRatio! > 0 && _drainedRatio! < 100)
+        'drainedRatio': _drainedRatio!,
     });
     final meal = MealEntity(
       code: IdGenerator.getUniqueID(),
@@ -570,7 +597,15 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
             DrainedBasisSelector(
               name: _titleController.text,
               pick: _drainedBasisPick,
-              onChanged: (v) => setState(() => _drainedBasisPick = v),
+              onChanged: (v) => setState(() {
+                _drainedBasisPick = v;
+                _applyDrainedTransition();
+              }),
+              drainedRatio: _drainedRatio,
+              onRatioChanged: (r) => setState(() {
+                _drainedRatio = r;
+                _applyDrainedTransition();
+              }),
             ),
             NutrientGroupsForm(
               controllers: _nutrientControllers,

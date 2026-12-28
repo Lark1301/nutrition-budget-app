@@ -153,35 +153,38 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   /// persists marker+ratio, never rescales a second time.
   String? _drainedFieldsBasis;
 
-  void _onDrainedPick(String pick) {
-    final current =
-        _drainedFieldsBasis ??
-        _drainedBasisPick ??
-        drainedBasisDefault(_nameController.text);
-    final factor = drainedRescaleFactor(
-      current: current,
-      pick: pick,
-      ratio: _drainedRatio,
+  DrainedBasisFormState? _drainedForm;
+
+  void _applyDrainedTransition() {
+    final pick = _drainedBasisPick;
+    if (pick == null) return;
+    _drainedForm ??= DrainedBasisFormState(
+      originBasis:
+          _drainedFieldsBasis ?? drainedBasisDefault(_nameController.text),
     );
+    final factor = _drainedForm!.transition(pick, _drainedRatio);
+    _drainedFieldsBasis = _drainedForm!.fieldsBasis;
+    if (factor != 1) {
+      for (final c in _fields.values) {
+        c.text = scaleDrainedFieldText(c.text, factor);
+      }
+      _kcalController.text = _fields['energy']!.text;
+      _plausibilityErrors = _computePlausibilityErrors();
+    }
+  }
+
+  void _onDrainedPick(String pick) {
     setState(() {
       _drainedBasisPick = pick;
-      if (factor != 1) {
-        for (final c in _fields.values) {
-          c.text = scaleDrainedFieldText(c.text, factor);
-        }
-        _kcalController.text = _fields['energy']!.text;
-        _drainedFieldsBasis = pick;
-        _plausibilityErrors = _computePlausibilityErrors();
-      }
+      _applyDrainedTransition();
     });
   }
 
   void _onDrainedRatio(double? ratio) {
-    _drainedRatio = ratio;
-    final pick = _drainedBasisPick;
-    if (pick != null && _drainedFieldsBasis != pick) {
-      _onDrainedPick(pick);
-    }
+    setState(() {
+      _drainedRatio = ratio;
+      _applyDrainedTransition();
+    });
   }
 
   /// Red plausibility errors (macro/alcohol > 100 g per 100 g/ml);

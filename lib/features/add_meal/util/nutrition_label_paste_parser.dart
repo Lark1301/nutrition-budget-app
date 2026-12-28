@@ -2423,11 +2423,15 @@ String drainedBasisDefault(String label) {
   }
   // fix26.1: edible-liquid foods default to total weight even
   // when canned (GY ruling); inedible-liquid defaults drained.
-  const edibleLiquid = ['汤', '粥', 'soup', 'sopa', 'caldo', 'stew'];
+  // Oil is eaten with the food (GY 2026-12-28): oil-packed
+  // defaults to total incl. oil, ahead of canned/tuna words.
+  const edibleLiquid = [
+    '汤', '粥', 'soup', 'sopa', 'caldo', 'stew',
+    '油浸', 'in oil', 'en aceite', '橄榄油',
+  ];
   if (edibleLiquid.any(t.contains)) return 'total';
   const inedible = [
     '罐头',
-    '油浸',
     '盐水',
     '卤水',
     '金枪鱼',
@@ -2436,12 +2440,10 @@ String drainedBasisDefault(String label) {
     '泡菜',
     'canned',
     'in brine',
-    'in oil',
     'tuna',
     'sardine',
     'olives',
     'en conserva',
-    'en aceite',
     'en salmuera',
     'atún',
     'atun',
