@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
 import 'package:opennutritracker/core/data/dbo/intake_type_dbo.dart';
+import 'package:opennutritracker/core/data/dbo/tracked_day_dbo.dart';
 import 'package:opennutritracker/core/domain/entity/config_entity.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/demo_data_signal.dart';
@@ -302,7 +303,15 @@ Future<void> clearRegisteredDemoRows(
       };
       final keys = [
         for (final key in registry.trackedDayKeys)
-          if (!listedKeys.contains(key) && db.trackedDayBox.containsKey(key))
+          if (!listedKeys.contains(key) &&
+              db.trackedDayBox.containsKey(key) &&
+              // fix16: seeded rows carry no per-nutrient goals, so a
+              // non-null goal is the user's own setting made during
+              // the demo — deleting the row silently reset it to
+              // un-customised. Keep such rows (totals already
+              // reconciled to survivors above, so no sample amount
+              // lingers); only pure sample rows are removed.
+              !trackedDayHasUserNutrientGoals(db.trackedDayBox.get(key)!))
             key,
       ];
       if (keys.isNotEmpty) await db.trackedDayBox.deleteAll(keys);
@@ -335,24 +344,27 @@ Future<void> clearRegisteredDemoRows(
 /// each food in.
 const _legacyDemoFoods =
     <String, ((double, double, double, double), Set<IntakeTypeDBO>)>{
-  'Oatmeal': ((150, 27, 3, 5), {IntakeTypeDBO.breakfast, IntakeTypeDBO.dinner}),
-  'Brown rice': (
-    (123, 26, 1, 3),
-    {IntakeTypeDBO.breakfast, IntakeTypeDBO.dinner},
-  ),
-  'Wholegrain bread': (
-    (265, 49, 3.5, 9),
-    {IntakeTypeDBO.breakfast, IntakeTypeDBO.dinner},
-  ),
-  'Chicken breast': ((165, 0, 3.6, 31), {IntakeTypeDBO.lunch}),
-  'Greek yogurt': ((59, 3.6, 0.4, 10), {IntakeTypeDBO.lunch}),
-  'Salmon fillet': ((208, 0, 13, 20), {IntakeTypeDBO.lunch}),
-  'Olive oil': ((884, 0, 100, 0), {IntakeTypeDBO.dinner}),
-  'Almonds': ((579, 22, 50, 21), {IntakeTypeDBO.snack}),
-  'Banana': ((89, 23, 0.3, 1.1), {IntakeTypeDBO.snack}),
-  'Apple': ((52, 14, 0.2, 0.3), {IntakeTypeDBO.snack}),
-  'Broccoli': ((35, 7, 0.4, 2.4), {IntakeTypeDBO.dinner}),
-};
+      'Oatmeal': (
+        (150, 27, 3, 5),
+        {IntakeTypeDBO.breakfast, IntakeTypeDBO.dinner},
+      ),
+      'Brown rice': (
+        (123, 26, 1, 3),
+        {IntakeTypeDBO.breakfast, IntakeTypeDBO.dinner},
+      ),
+      'Wholegrain bread': (
+        (265, 49, 3.5, 9),
+        {IntakeTypeDBO.breakfast, IntakeTypeDBO.dinner},
+      ),
+      'Chicken breast': ((165, 0, 3.6, 31), {IntakeTypeDBO.lunch}),
+      'Greek yogurt': ((59, 3.6, 0.4, 10), {IntakeTypeDBO.lunch}),
+      'Salmon fillet': ((208, 0, 13, 20), {IntakeTypeDBO.lunch}),
+      'Olive oil': ((884, 0, 100, 0), {IntakeTypeDBO.dinner}),
+      'Almonds': ((579, 22, 50, 21), {IntakeTypeDBO.snack}),
+      'Banana': ((89, 23, 0.3, 1.1), {IntakeTypeDBO.snack}),
+      'Apple': ((52, 14, 0.2, 0.3), {IntakeTypeDBO.snack}),
+      'Broccoli': ((35, 7, 0.4, 2.4), {IntakeTypeDBO.dinner}),
+    };
 
 /// Demo activity pool codes (demo_content.dart demoActivityPool).
 const _legacyDemoActivityCodes = {'12150', '01015', '03015'};
@@ -394,7 +406,15 @@ DemoRegistry? identifyLegacyDemoRegistry(HiveDBProvider db, String profileId) {
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   final matched =
-      <({String id, String name, String? code, DateTime at, IntakeTypeDBO type})>[];
+      <
+        ({
+          String id,
+          String name,
+          String? code,
+          DateTime at,
+          IntakeTypeDBO type,
+        })
+      >[];
   for (final dbo in db.intakeBox.values) {
     final fp = _legacyDemoFoods[dbo.meal.name];
     if (fp == null || !fp.$2.contains(dbo.type)) continue;
@@ -527,3 +547,18 @@ Future<bool> clearDemoOnFirstRealRecord({
   DemoDataSignal.notifyCleared();
   return true;
 }
+
+/// True when a tracked-day row carries any user-set per-nutrient
+/// goal. Demo-seeded rows have all ten null, so a non-null value
+/// can only be the user's own setting (fix16).
+bool trackedDayHasUserNutrientGoals(TrackedDayDBO row) =>
+    row.fibreGoal != null ||
+    row.satFatGoal != null ||
+    row.sugarsGoal != null ||
+    row.sodiumGoal != null ||
+    row.calciumGoal != null ||
+    row.ironGoal != null ||
+    row.potassiumGoal != null ||
+    row.vitaminDGoal != null ||
+    row.vitaminB12Goal != null ||
+    row.magnesiumGoal != null;

@@ -38,8 +38,45 @@ List<String> selectableUnitsFor(String unit) {
   return const [];
 }
 
-double _toCanonical(double v, String from, String canonical) {
+/// IU entry factors to the canonical unit (fix16), only where the
+/// factor is form-independent: vitamin D (total/D2/D3) 40 IU =
+/// 1 µg; preformed vitamin A (retinol) 1 IU = 0.3 µg RE — the
+/// same factors the paste-label parser already uses. Vitamin E
+/// (natural 0.67 vs synthetic 0.45 mg/IU) and carotenoids
+/// (food vs supplement IU differ) have no single factor, so no
+/// IU option is offered for them rather than guessing a form.
+const iuToCanonicalFactors = <String, double>{
+  'vitaminD': 1 / 40,
+  'vitaminD2': 1 / 40,
+  'vitaminD3': 1 / 40,
+  'vitaminAPreformed': 0.3,
+};
+
+/// Selectable entry units for one nutrient field: mass/volume/
+/// energy units plus IU where [iuToCanonicalFactors] defines it.
+List<String> selectableUnitsForNutrient(String id, String unit) {
+  final base = selectableUnitsFor(unit);
+  if (!iuToCanonicalFactors.containsKey(id)) return base;
+  return [
+    ...(base.isEmpty ? [unit] : base),
+    'IU',
+  ];
+}
+
+/// Convert an entered [v] in [from] unit to [canonical] (or back,
+/// when [from] is canonical and [canonical] is the entry unit).
+/// Storage always stays canonical (µg for vitamin D); IU is an
+/// entry/display unit only, old data untouched.
+double _toCanonical(
+  double v,
+  String from,
+  String canonical, {
+  String? nutrientId,
+}) {
   if (from == canonical) return v;
+  final iuFactor = iuToCanonicalFactors[nutrientId];
+  if (iuFactor != null && from == 'IU') return v * iuFactor;
+  if (iuFactor != null && canonical == 'IU') return v / iuFactor;
   if (_massFactors.containsKey(from) && _massFactors.containsKey(canonical)) {
     return v * _massFactors[from]! / _massFactors[canonical]!;
   }
@@ -51,6 +88,15 @@ double _toCanonical(double v, String from, String canonical) {
   if (from == 'kcal' && canonical == 'kJ') return v * 4.184;
   return v;
 }
+
+/// Public conversion for tests/hosts: entered value in [from]
+/// unit to the nutrient's canonical stored unit.
+double nutrientEntryToCanonical(
+  String nutrientId,
+  double v,
+  String from,
+  String canonical,
+) => _toCanonical(v, from, canonical, nutrientId: nutrientId);
 
 /// Catalog values as the form displays them. Storage keeps vitaminD
 /// as the unspecified remainder only (D2/D3 in extra), but the parent
@@ -132,6 +178,7 @@ Map<String, double?> readNutrientControllers(
             v,
             nutrientEntryUnits[def.id] ?? def.unit,
             def.unit,
+            nutrientId: def.id,
           );
         }(),
   };
@@ -518,7 +565,12 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     );
     if (raw == null) return null;
     final canonical = _canonicalUnits[id] ?? '';
-    return _toCanonical(raw, nutrientEntryUnits[id] ?? canonical, canonical);
+    return _toCanonical(
+      raw,
+      nutrientEntryUnits[id] ?? canonical,
+      canonical,
+      nutrientId: id,
+    );
   }
 
   /// Write a canonical-unit value back into a field, expressed in
@@ -531,7 +583,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     final canonical = _canonicalUnits[id] ?? '';
     final entry = nutrientEntryUnits[id] ?? canonical;
     controllers[id]?.text = formatNutrientValue(
-      _toCanonical(canonicalValue, canonical, entry),
+      _toCanonical(canonicalValue, canonical, entry, nutrientId: id),
     );
   }
 
@@ -702,14 +754,28 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                   ),
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-                  suffixIcon: selectableUnitsFor(def.unit).isEmpty
+                  suffixIcon:
+                      selectableUnitsForNutrient(def.id, def.unit).isEmpty
                       ? null
                       : DropdownButton<String>(
-                          // Canonical 'mL'/'L' must match item values.
-                          value: (_units[def.id] ?? def.unit).toLowerCase(),
+                          // Value must match an item exactly
+                          // ('µg RE'/'IU' are case-sensitive here).
+                          value: () {
+                            final items = selectableUnitsForNutrient(
+                              def.id,
+                              def.unit,
+                            );
+                            final current = _units[def.id] ?? def.unit;
+                            if (items.contains(current)) return current;
+                            final lower = current.toLowerCase();
+                            return items.contains(lower) ? lower : items.first;
+                          }(),
                           underline: const SizedBox.shrink(),
                           items: [
-                            for (final u in selectableUnitsFor(def.unit))
+                            for (final u in selectableUnitsForNutrient(
+                              def.id,
+                              def.unit,
+                            ))
                               DropdownMenuItem(value: u, child: Text(u)),
                           ],
                           onChanged: (u) {
@@ -720,7 +786,8 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                             });
                           },
                         ),
-                  suffixText: selectableUnitsFor(def.unit).isEmpty
+                  suffixText:
+                      selectableUnitsForNutrient(def.id, def.unit).isEmpty
                       ? def.unit
                       : null,
                   errorText:

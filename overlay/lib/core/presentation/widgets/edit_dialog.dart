@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
+import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -106,7 +107,10 @@ class _EditDialogState extends State<EditDialog> {
         : '${(amountBase * per100 / 100).toStringAsFixed(digits)}$unit';
     final kcal = n.energyKcal100 == null
         ? '—'
-        : '${(amountBase * n.energyKcal100! / 100).round()} kcal';
+        : EnergyDisplay.formatWithUnit(
+            context,
+            amountBase * n.energyKcal100! / 100,
+          );
     return '$kcal · 蛋白 ${v(n.proteins100, 'g')}'
         ' · 碳水 ${v(n.carbohydrates100, 'g')} · 脂肪 ${v(n.fat100, 'g')}'
         ' · 纤维 ${v(n.fiber100, 'g')} · 钠 ${v(n.sodium100, 'mg', digits: 0)}';
@@ -159,14 +163,11 @@ class _EditDialogState extends State<EditDialog> {
                           if (current != null) {
                             // Convert the number, not just the label:
                             // 200 g -> 7.05 oz -> 200 g.
-                            amountEditingController.text =
-                                formatQuantityForUnit(
-                                  _displayAmount(
-                                    _storedAmount(current, _unit),
-                                    u,
-                                  ),
-                                  _converterUnit(u),
-                                );
+                            amountEditingController
+                                .text = formatQuantityForUnit(
+                              _displayAmount(_storedAmount(current, _unit), u),
+                              _converterUnit(u),
+                            );
                           }
                           _unit = u;
                         });

@@ -9,9 +9,20 @@ import 'package:provider/provider.dart';
 /// in kcal everywhere — these helpers only translate at the point
 /// values are shown.
 class EnergyDisplay {
+  /// Whether kJ display is on, false when no provider is above
+  /// [context] (widget tests / isolated previews) instead of
+  /// throwing ProviderNotFoundException (fix16).
+  static bool usesKj(BuildContext context) {
+    try {
+      return context.watch<EnergyUnitProvider>().usesKilojoules;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Returns the localised energy unit suffix ("kcal" or "kJ").
   static String unitLabel(BuildContext context) {
-    final useKj = context.watch<EnergyUnitProvider>().usesKilojoules;
+    final useKj = usesKj(context);
     return useKj ? S.of(context).kjLabel : S.of(context).kcalLabel;
   }
 
@@ -27,7 +38,7 @@ class EnergyDisplay {
   /// Convert a stored kcal value into the display value for the
   /// currently-selected unit.
   static double convert(BuildContext context, double kcal) {
-    final useKj = context.watch<EnergyUnitProvider>().usesKilojoules;
+    final useKj = usesKj(context);
     return useKj ? UnitCalc.kcalToKj(kcal) : kcal;
   }
 

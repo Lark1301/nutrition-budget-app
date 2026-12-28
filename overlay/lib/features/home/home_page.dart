@@ -492,6 +492,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         'amount': changeIntakeAmount,
       });
       _homeBloc.add(const LoadItemsEvent());
+      // fix17 same-class: diary panels hold their own intake list;
+      // an amount edit here must refresh them too, not only Home.
+      locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
+      locator<DiaryBloc>().add(const LoadDiaryYearEvent());
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(S.of(context).itemUpdatedSnackbar)),

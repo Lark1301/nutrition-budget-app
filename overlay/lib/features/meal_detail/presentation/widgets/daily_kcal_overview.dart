@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart'
     show isTraditionalChinese;
+import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 /// Day-total line for the meal-detail / add preview header
@@ -80,8 +81,11 @@ String mealDetailTrayBreakdownText({
   required int trayCount,
   required double currentKcal,
   bool demoMode = false,
+  bool useKj = false,
 }) {
-  String n(double v) => v.toStringAsFixed(0);
+  // Display-only conversion (fix16), storage stays kcal.
+  String n(double v) => (useKj ? v * 4.184 : v).toStringAsFixed(0);
+  final unit = useKj ? 'kJ' : 'kcal';
   final projected = loggedKcal + trayKcal + currentKcal;
   // Meal subtotal still to add (tray + this selection), listed
   // separately from the projected day total (Astra D-12: the
@@ -94,37 +98,37 @@ String mealDetailTrayBreakdownText({
     return switch (locale.languageCode) {
       'zh' when hant =>
         '示例已記 ${n(loggedKcal)} + 本次 ${n(currentKcal)}'
-            ' → 示例合計 ${n(projected)} kcal（加入真實記錄後示例清除，不計入真實合計）',
+            ' → 示例合計 ${n(projected)} $unit（加入真實記錄後示例清除，不計入真實合計）',
       'zh' =>
         '示例已记 ${n(loggedKcal)} + 本次 ${n(currentKcal)}'
-            ' → 示例合计 ${n(projected)} kcal（加入真实记录后示例清除，不计入真实合计）',
+            ' → 示例合计 ${n(projected)} $unit（加入真实记录后示例清除，不计入真实合计）',
       'es' =>
         'Ejemplo registrado ${n(loggedKcal)} + esto ${n(currentKcal)}'
-            ' → total de ejemplo ${n(projected)} kcal (el ejemplo se borra al registrar de verdad)',
+            ' → total de ejemplo ${n(projected)} $unit (el ejemplo se borra al registrar de verdad)',
       _ =>
         'Sample logged ${n(loggedKcal)} + this ${n(currentKcal)}'
-            ' → sample total ${n(projected)} kcal (sample clears on first real record)',
+            ' → sample total ${n(projected)} $unit (sample clears on first real record)',
     };
   }
   return switch (locale.languageCode) {
     'zh' when hant =>
       '全天已記 ${n(loggedKcal)} + 本餐待加 ${n(mealPending)}'
           '（待記 ${n(trayKcal)}（$trayCount項）+ 本次 ${n(currentKcal)}）'
-          ' → 加入後全天合計 ${n(projected)} kcal',
+          ' → 加入後全天合計 ${n(projected)} $unit',
     'zh' =>
       '全天已记 ${n(loggedKcal)} + 本餐待加 ${n(mealPending)}'
           '（待记 ${n(trayKcal)}（$trayCount项）+ 本次 ${n(currentKcal)}）'
-          ' → 加入后全天合计 ${n(projected)} kcal',
+          ' → 加入后全天合计 ${n(projected)} $unit',
     'es' =>
       'Día registrado ${n(loggedKcal)} + comida por añadir '
           '${n(mealPending)} (en espera ${n(trayKcal)} ($trayCount) '
           '+ esto ${n(currentKcal)}) → total del día tras añadir '
-          '${n(projected)} kcal',
+          '${n(projected)} $unit',
     _ =>
       'Day logged ${n(loggedKcal)} + meal to add ${n(mealPending)} '
           '(queued ${n(trayKcal)} ($trayCount) + this '
           '${n(currentKcal)}) → day total after adding '
-          '${n(projected)} kcal',
+          '${n(projected)} $unit',
   };
 }
 
@@ -285,6 +289,7 @@ class DailyKcalOverview extends StatelessWidget {
                   trayCount: trayCount,
                   currentKcal: currentSelectionKcal,
                   demoMode: demoMode,
+                  useKj: EnergyDisplay.usesKj(context),
                 ),
                 maxLines: 1,
                 style: textTheme.labelSmall?.copyWith(color: palette.textMuted),

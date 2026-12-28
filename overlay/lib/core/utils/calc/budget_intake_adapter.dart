@@ -381,13 +381,25 @@ String budgetPercentText(double fraction) {
 /// difference (3301-2720=581, never 580 from raw subtraction);
 /// 约 marks that the raw values carried decimals. Judgement
 /// still uses raw precision.
-String energyPlanLineZh(double totalKcal, double planKcal) {
-  final shownTotal = totalKcal.round();
-  final shownPlan = planKcal.round();
+String energyPlanLineZh(
+  double totalKcal,
+  double planKcal, {
+  bool useKj = false,
+}) {
+  // Display-only conversion (fix16): storage/judgement stay kcal;
+  // shown values convert first, 还差/超出 is their difference, so
+  // switching back to kcal shows the original figures (no drift).
+  final factor = useKj ? 4.184 : 1.0;
+  final shownTotal = (totalKcal * factor).round();
+  final shownPlan = (planKcal * factor).round();
   final diff = shownPlan - shownTotal;
-  final approx = (totalKcal != shownTotal || planKcal != shownPlan) ? '约' : '';
+  final approx =
+      (totalKcal * factor != shownTotal || planKcal * factor != shownPlan)
+      ? '约'
+      : '';
   return '已记 $shownTotal · 计划 $shownPlan · '
-      '${diff >= 0 ? '还差 $approx$diff' : '超出 $approx${-diff}'} kcal';
+      '${diff >= 0 ? '还差 $approx$diff' : '超出 $approx${-diff}'} '
+      '${useKj ? 'kJ' : 'kcal'}';
 }
 
 /// Missing note, split-aware when the caller supplies the split
@@ -425,8 +437,15 @@ String _fmtRawNum(double v) =>
     v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
 
 /// [value] in the nutrient's canonical unit, formatted with unit.
-String _withUnit(String nutrientId, double value) => switch (nutrientId) {
-  'energy' => '${_fmtBudgetNum(value)} kcal（${(value * 4.184).round()} kJ）',
+String _withUnit(
+  String nutrientId,
+  double value, {
+  bool useKj = false,
+}) => switch (nutrientId) {
+  'energy' =>
+    useKj
+        ? '${(value * 4.184).round()} kJ（${_fmtBudgetNum(value)} kcal）'
+        : '${_fmtBudgetNum(value)} kcal（${(value * 4.184).round()} kJ）',
   'sodium' =>
     '${_fmtBudgetNum(value)}mg（≈盐${_fmtBudgetNum(SaltSodium.saltGFromSodiumMg(value))}g）',
   'water' => '${(value / 1000).toStringAsFixed(2)}L',
@@ -691,6 +710,7 @@ BudgetHeadline budgetHeadlineZh(
   BudgetEstimate? estimate,
   required String percentLabelBase,
   BudgetMissingSplit? missingSplit,
+  bool useKj = false,
 }) {
   final state = r.dataState;
   if (state == BudgetDataState.noRecords) {
@@ -825,10 +845,10 @@ BudgetHeadline budgetHeadlineZh(
       r.lowerBudget == r.upperBudget;
   var main = isEnergyPlan
       ? (weekly
-            ? '日均${energyPlanLineZh(r.dailyAverage ?? 0, r.lowerBudget! / 7)}'
-                  '${r.highestDayTotal != null && r.highestDay != null ? ' · 最高日 ${r.highestDay!.month}月${r.highestDay!.day}日 ${_fmtBudgetNum(r.highestDayTotal!)} kcal' : ''}'
+            ? '日均${energyPlanLineZh(r.dailyAverage ?? 0, r.lowerBudget! / 7, useKj: useKj)}'
+                  '${r.highestDayTotal != null && r.highestDay != null ? ' · 最高日 ${r.highestDay!.month}月${r.highestDay!.day}日 ${useKj ? (r.highestDayTotal! * 4.184).round() : _fmtBudgetNum(r.highestDayTotal!)} ${useKj ? 'kJ' : 'kcal'}' : ''}'
                   ' · 覆盖（有有效值）${r.validDays}/7天'
-            : energyPlanLineZh(r.total, r.lowerBudget!))
+            : energyPlanLineZh(r.total, r.lowerBudget!, useKj: useKj))
       : weekly
       ? budgetWeeklyAmountLabelZh(r, missingSplit: missingSplit)
       : budgetAmountLabelZh(r, missingSplit: missingSplit);
@@ -907,24 +927,29 @@ String personalEnergyBasisLabelZh(
   PersonalEnergyEstimate? e, {
   double? planKcal,
   bool planFromSelectedDay = false,
+  bool useKj = false,
 }) {
+  // Display-only unit (fix16): values convert, basis unchanged.
+  String v(double kcal) =>
+      '${(useKj ? kcal * 4.184 : kcal).toStringAsFixed(0)} '
+      '${useKj ? 'kJ' : 'kcal'}';
   if (planKcal != null && planKcal.isFinite && planKcal > 0) {
     return '分母为${planFromSelectedDay ? '所选日计划' : '计划'}'
-        '${planKcal.toStringAsFixed(0)} kcal（与日记页顶同一计划）：'
+        '${v(planKcal)}（与日记页顶同一计划）：'
         '总能量行、饱和脂肪/游离糖等能量百分比项都按此计划换算；'
-        '${e == null ? '维持消耗未知（资料不完整）' : '维持消耗估算约${e.tdeeKcal.toStringAsFixed(0)} kcal'}'
+        '${e == null ? '维持消耗未知（资料不完整）' : '维持消耗估算约${v(e.tdeeKcal)}'}'
         '只作参考，不作分母；参考值非硬上限。';
   }
   if (e == null) {
     return '用户资料不完整（年龄/性别/体重/身高/活动量缺一不可），'
-        '总能量与能量百分比项按全天参考2000 kcal换算（回退值，非个人目标）；'
+        '总能量与能量百分比项按全天参考${v(2000)}换算（回退值，非个人目标）；'
         '参考值非硬上限。';
   }
   final formula = e.sex == BudgetSex.male
       ? '男 BMR=10×体重kg+6.25×身高cm−5×年龄+5'
       : '女 BMR=10×体重kg+6.25×身高cm−5×年龄−161';
-  return '总能量按个人TDEE约${e.tdeeKcal.toStringAsFixed(0)} kcal'
-      '（Mifflin-St Jeor 1990：$formula，BMR约${e.bmrKcal.toStringAsFixed(0)} kcal；'
+  return '总能量按个人TDEE约${v(e.tdeeKcal)}'
+      '（Mifflin-St Jeor 1990：$formula，BMR约${v(e.bmrKcal)}；'
       '活动系数×${e.activity.factor}「${e.activity.labelZh}」档，'
       'IOM 2005 PAL分档代表值，与资料中的活动量档位一致）；'
       '能量百分比项（总脂肪20–35%、饱和脂肪≤10%等）按此TDEE换算，'

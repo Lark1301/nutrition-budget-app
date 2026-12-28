@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
@@ -14,6 +16,9 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
+import 'package:opennutritracker/core/utils/energy_display.dart';
+import 'package:opennutritracker/core/utils/extensions.dart';
+import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
@@ -112,6 +117,39 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   static const _largeTextKey = 'budgetPanelLargeText';
   Future<_BudgetData>? _future;
 
+  // fix16: the personal sodium goal lives on the selected day's
+  // TrackedDay row; saving it changes no intake, so neither the
+  // page (early-return on unchanged day+intakes) nor didUpdateWidget
+  // reloaded this panel and the dual line stayed missing on 守线
+  // while diary/candidate (fresh reads) showed it. Watch that one
+  // row and reload when it changes.
+  StreamSubscription<BoxEvent>? _trackedDaySub;
+  String? _trackedDayKey;
+
+  void _watchTrackedDay() {
+    final anchor = widget.selectedDay ?? DateTime.now();
+    final key = anchor.toParsedDay();
+    if (key == _trackedDayKey && _trackedDaySub != null) return;
+    _trackedDayKey = key;
+    _trackedDaySub?.cancel();
+    try {
+      _trackedDaySub = locator<HiveDBProvider>().trackedDayBox
+          .watch(key: key)
+          .listen((_) {
+            if (mounted) setState(() => _future = _load());
+          });
+    } catch (_) {
+      // No Hive/locator in widget tests: panel still loads once.
+      _trackedDaySub = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _trackedDaySub?.cancel();
+    super.dispose();
+  }
+
   // 卡顿治理 (audit §6): evaluation, per-scope estimates, vitamin
   // split and water totals for the DISPLAYED window only, memoised
   // under a key covering the record set, quick-water records,
@@ -148,6 +186,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _future ??= _load();
+    _watchTrackedDay();
   }
 
   @override
@@ -158,6 +197,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
         oldWidget.planKcal != widget.planKcal) {
       _future = _load();
     }
+    if (oldWidget.selectedDay != widget.selectedDay) _watchTrackedDay();
   }
 
   Future<_BudgetData> _load() async {
@@ -645,6 +685,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                               planKcal: data?.planKcal ?? widget.planKcal,
                               planFromSelectedDay:
                                   data?.planFromSelectedDay ?? false,
+                              useKj: EnergyDisplay.usesKj(context),
                             ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -992,6 +1033,7 @@ class _BudgetRowState extends State<_BudgetRow> {
       estimate: estimate,
       percentLabelBase: budgetPercentLabel(locale, r),
       missingSplit: widget.missingSplit,
+      useKj: EnergyDisplay.usesKj(context),
     );
     final referenceLabel = bound == null && headline.showBar
         ? noBoundReferenceLabelZh(r.nutrientId)
@@ -1081,11 +1123,11 @@ class _BudgetRowState extends State<_BudgetRow> {
           // (fix15), same wording as the diary panel. Daily
           // window only; unknown/no-record rows show no dual
           // verdict; engine status/alarm above is untouched.
-          if (r.nutrientId == 'sodium' &&
-              !widget.weekly &&
-              r.dataState != BudgetDataState.noRecords &&
-              r.dataState != BudgetDataState.notApplicable &&
-              r.dataState != BudgetDataState.unknown)
+          if (shouldShowSodiumDualLine(
+            nutrientId: r.nutrientId,
+            weekly: widget.weekly,
+            dataState: r.dataState,
+          ))
             Builder(
               builder: (context) {
                 final dual = sodiumDualGoalText(

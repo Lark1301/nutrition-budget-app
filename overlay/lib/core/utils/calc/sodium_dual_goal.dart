@@ -1,5 +1,8 @@
 import 'dart:ui' show Locale;
 
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart'
+    show BudgetDataState;
+
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 /// Personal sodium goal shown SIDE BY SIDE with the public line
@@ -177,3 +180,21 @@ String? sodiumDualGoalText(
   }
   return text;
 }
+
+/// Whether the side-by-side personal/public line may show for a
+/// sodium row (fix16, one condition for diary + 守线 panels so the
+/// two can never disagree): daily window only (a week sum must
+/// not compare against a daily goal), and unknown / no-record /
+/// not-applicable rows keep their 暂无法评估/未知 headline with
+/// no dual verdict. A usable personal goal is still required —
+/// [sodiumDualGoalText] returns null without one.
+bool shouldShowSodiumDualLine({
+  required String nutrientId,
+  required bool weekly,
+  required BudgetDataState dataState,
+}) =>
+    nutrientId == 'sodium' &&
+    !weekly &&
+    dataState != BudgetDataState.noRecords &&
+    dataState != BudgetDataState.notApplicable &&
+    dataState != BudgetDataState.unknown;

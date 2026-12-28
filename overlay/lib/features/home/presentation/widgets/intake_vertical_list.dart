@@ -35,6 +35,7 @@ import 'package:opennutritracker/features/home/presentation/screens/import_meal_
 import 'package:opennutritracker/features/home/presentation/widgets/shared_meal_import_dialogs.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/shared_meal_importer.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
+import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 
@@ -581,8 +582,20 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                           );
                         }
                       },
-                      onEdit: () {
-                        Navigator.of(context).pushNamed(
+                      onEdit: () async {
+                        // fix17 (P1-A13 edit-refresh): saving in the
+                        // editor rewrites this entry's snapshot in
+                        // storage, but this list and the panels hold
+                        // the pre-edit IntakeEntity list — without a
+                        // reload on return they keep serving the old
+                        // nutrients (B6 11→5 saved, day total stayed
+                        // 13.0 until an amount edit reloaded). Await
+                        // the editor, then reload every surface that
+                        // reads intakes, like the amount-edit path.
+                        // The panel cache fingerprint covers nutrient
+                        // values/amount/estimated ids, so the fresh
+                        // list recomputes instead of hitting stale.
+                        await Navigator.of(context).pushNamed(
                           NavigationOptions.editMealRoute,
                           arguments: EditMealScreenArguments(
                             widget.day,
@@ -593,6 +606,20 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                             intakeId: intakeEntity.id,
                           ),
                         );
+                        locator<CalendarDayBloc>().add(
+                          const RefreshCalendarDayEvent(),
+                        );
+                        locator<DiaryBloc>()
+                          ..add(const LoadDiaryYearEvent())
+                          ..updateHomePage();
+                        try {
+                          locator<TrendsBloc>().add(
+                            const RefreshTrendsEvent(),
+                          );
+                        } catch (_) {
+                          // Partial/test locator: Trends loads fresh
+                          // on open.
+                        }
                       },
                       firstListElement: false,
                       usesImperialUnits: widget.usesImperialUnits,

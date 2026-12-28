@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart'
     show FreeSugarsLowerBound;
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart'
     show isTraditionalChinese;
+import 'package:opennutritracker/core/utils/energy_display.dart';
 
 /// BUILD-16 summary cards hosted under the budget panel on the
 /// 守线 page. The panel itself (daily/weekly toggle, tier rows)
@@ -111,8 +112,14 @@ WeeklyEnergySummary weeklyEnergySummaryFromIntakes(
 
 /// "有记录日均 X kcal · 最高日 M月D日 Y kcal · 覆盖 N/7 天
 /// （完整周均值待定）".
-String weeklyEnergySummaryText(Locale locale, WeeklyEnergySummary summary) {
-  String n(double v) => v.toStringAsFixed(0);
+String weeklyEnergySummaryText(
+  Locale locale,
+  WeeklyEnergySummary summary, {
+  bool useKj = false,
+}) {
+  // Display-only conversion (fix16), storage stays kcal.
+  String n(double v) => (useKj ? v * 4.184 : v).toStringAsFixed(0);
+  final unit = useKj ? 'kJ' : 'kcal';
   final avg = n(summary.dailyAverageKcal);
   final covered = summary.coveredDays;
   final day = summary.highestDay;
@@ -129,18 +136,18 @@ String weeklyEnergySummaryText(Locale locale, WeeklyEnergySummary summary) {
   final pending = covered < 7;
   return switch (locale.languageCode) {
     'zh' when hant =>
-      '有記錄日均 $avg kcal · 最高日 ${day.month}月${day.day}日 $highest kcal'
+      '有記錄日均 $avg $unit · 最高日 ${day.month}月${day.day}日 $highest $unit'
           ' · 覆蓋 $covered/7 天${pending ? '（完整週均值待定）' : ''}',
     'zh' =>
-      '有记录日均 $avg kcal · 最高日 ${day.month}月${day.day}日 $highest kcal'
+      '有记录日均 $avg $unit · 最高日 ${day.month}月${day.day}日 $highest $unit'
           ' · 覆盖 $covered/7 天${pending ? '（完整周均值待定）' : ''}',
     'es' =>
-      'Media de días registrados $avg kcal · día máximo '
-          '${day.day}/${day.month} $highest kcal · cobertura '
+      'Media de días registrados $avg $unit · día máximo '
+          '${day.day}/${day.month} $highest $unit · cobertura '
           '$covered/7 días${pending ? ' (media semanal completa pendiente)' : ''}',
     _ =>
-      'Recorded-day average $avg kcal · highest day '
-          '${day.month}/${day.day} $highest kcal · coverage '
+      'Recorded-day average $avg $unit · highest day '
+          '${day.month}/${day.day} $highest $unit · coverage '
           '$covered/7 days${pending ? ' (full-week average pending)' : ''}',
   };
 }
@@ -199,6 +206,7 @@ class BudgetSummaryCards extends StatelessWidget {
                 weeklyEnergySummaryText(
                   locale,
                   weeklyEnergySummaryFromIntakes(week, anchor),
+                  useKj: EnergyDisplay.usesKj(context),
                 ),
               ),
               const SizedBox(height: Dimens.spacing4),
