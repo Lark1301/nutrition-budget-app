@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -113,6 +114,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             state.snackSharePct,
             state.waterMlToday,
             state.waterGoalMl,
+            state.waterGoalIsCustom,
           );
         } else {
           return _getLoadingContent();
@@ -171,6 +173,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     int snackSharePct,
     int waterMlToday,
     int waterGoalMl,
+    bool waterGoalIsCustom,
   ) {
     if (showDisclaimerDialog) {
       _showDisclaimerDialog(context);
@@ -200,6 +203,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     waterMlToday: waterMlToday,
                     waterGoalMl: waterGoalMl,
                     usesImperialUnits: usesImperialUnits,
+                    waterGoalIsCustom: waterGoalIsCustom,
                   ),
                 ],
               ),
@@ -265,6 +269,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 addMealType: AddMealType.breakfastType,
                 intakeList: breakfastIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
+                onDeleteAllIntakesCallback: _onDeleteAllIntakes,
                 onItemDragCallback: onIntakeItemDrag,
                 onItemTappedCallback: onIntakeItemTapped,
                 usesImperialUnits: usesImperialUnits,
@@ -282,6 +287,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 addMealType: AddMealType.lunchType,
                 intakeList: lunchIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
+                onDeleteAllIntakesCallback: _onDeleteAllIntakes,
                 onItemDragCallback: onIntakeItemDrag,
                 onItemTappedCallback: onIntakeItemTapped,
                 usesImperialUnits: usesImperialUnits,
@@ -299,6 +305,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 listIcon: IntakeTypeEntity.dinner.getIconData(),
                 intakeList: dinnerIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
+                onDeleteAllIntakesCallback: _onDeleteAllIntakes,
                 onItemDragCallback: onIntakeItemDrag,
                 onItemTappedCallback: onIntakeItemTapped,
                 usesImperialUnits: usesImperialUnits,
@@ -316,6 +323,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 addMealType: AddMealType.snackType,
                 intakeList: snackIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
+                onDeleteAllIntakesCallback: _onDeleteAllIntakes,
                 onItemDragCallback: onIntakeItemDrag,
                 onItemTappedCallback: onIntakeItemTapped,
                 usesImperialUnits: usesImperialUnits,
@@ -329,6 +337,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               addMealType: AddMealType.supplementType,
               intakeList: supplementIntakeList,
               onDeleteIntakeCallback: onDeleteIntake,
+              onDeleteAllIntakesCallback: _onDeleteAllIntakes,
               onItemDragCallback: onIntakeItemDrag,
               onItemTappedCallback: onIntakeItemTapped,
               usesImperialUnits: usesImperialUnits,
@@ -346,6 +355,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               child: Stack(
                 children: [
                   DragTarget<IntakeEntity>(
+                    hitTestBehavior: HitTestBehavior.opaque,
                     onAcceptWithDetails: (data) {
                       _confirmDelete(context, data.data);
                     },
@@ -409,13 +419,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     // DeleteDialog cancel pops null, confirm true; == true only.
     if (deleteIntake == true) {
-      await _homeBloc.deleteUserActivityItem(activityEntity);
-      _homeBloc.add(const LoadItemsEvent());
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(S.of(context).itemDeletedSnackbar)),
-        );
-      }
+      await _deleteActivityWithUndo(activityEntity);
     }
   }
 
@@ -476,18 +480,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     IntakeEntity intakeEntity,
     bool usesImperialUnits,
   ) async {
-    final changeIntakeAmount = await showDialog<double>(
+    final change = await showDialog<EditDialogResult>(
       context: context,
       builder: (context) => EditDialog(
         intakeEntity: intakeEntity,
         usesImperialUnits: usesImperialUnits,
       ),
     );
-    if (changeIntakeAmount != null) {
+    if (change != null) {
       await _homeBloc.updateIntakeItem(intakeEntity.id, {
-        'amount': changeIntakeAmount,
+        'amount': change.amount,
+        'meal': change.meal,
       });
       _homeBloc.add(const LoadItemsEvent());
+      // fix17 same-class: diary panels hold their own intake list;
+      // an amount edit here must refresh them too, not only Home.
+      locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
+      locator<DiaryBloc>().add(const LoadDiaryYearEvent());
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(S.of(context).itemUpdatedSnackbar)),
@@ -503,18 +512,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _homeBloc.add(const LoadItemsEvent());
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    var undoStarted = false;
     showUndoSnackBar(
       messenger,
-      message: '已删除 ${intake.meal.name ?? '条目'}',
+      message: uiDeletedText(
+        Localizations.localeOf(context),
+        intake.meal.name ?? uiEntryFallback(Localizations.localeOf(context)),
+      ),
       onUndo: () async {
-        if (undoStarted) return;
-        undoStarted = true;
-        await locator<MealDetailBloc>().addIntake(context, intake.unit,
-            intake.amount.toString(), intake.type, intake.meal, intake.dateTime);
+        await locator<MealDetailBloc>().addIntake(
+          context,
+          intake.unit,
+          intake.amount.toString(),
+          intake.type,
+          intake.meal,
+          intake.dateTime,
+          countsAsRealRecord: false,
+        );
         _homeBloc.add(const LoadItemsEvent());
+        messenger.hideCurrentSnackBar();
         messenger.showSnackBar(
-            buildRestoredSnackBar('已恢复 ${intake.meal.name ?? '条目'}'));
+          buildRestoredSnackBar(
+            uiRestoredText(
+              Localizations.localeOf(context),
+              intake.meal.name ??
+                  uiEntryFallback(Localizations.localeOf(context)),
+            ),
+          ),
+        );
       },
     );
   }
@@ -523,6 +547,72 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     IntakeEntity intake,
     TrackedDayEntity? trackedDayEntity,
   ) async => _deleteIntakeWithUndo(intake);
+
+  /// Whole-meal delete as ONE undoable action (BUILD-14 P1-B),
+  /// same as the diary.
+  Future<void> _onDeleteAllIntakes(
+    List<IntakeEntity> intakes,
+    TrackedDayEntity? trackedDayEntity,
+  ) async {
+    if (intakes.isEmpty) return;
+    for (final intake in intakes) {
+      await _homeBloc.deleteIntakeItem(intake);
+    }
+    _homeBloc.add(const LoadItemsEvent());
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    showUndoSnackBar(
+      messenger,
+      message: uiDeletedMealText(
+        Localizations.localeOf(context),
+        intakes.length,
+      ),
+      onUndo: () async {
+        for (final intake in intakes) {
+          await locator<MealDetailBloc>().addIntake(
+            context,
+            intake.unit,
+            intake.amount.toString(),
+            intake.type,
+            intake.meal,
+            intake.dateTime,
+            countsAsRealRecord: false,
+          );
+        }
+        _homeBloc.add(const LoadItemsEvent());
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          buildRestoredSnackBar(
+            uiRestoredMealText(Localizations.localeOf(context), intakes.length),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Activity delete with the same 5s undo as food
+  /// (BUILD-14 P1-B).
+  Future<void> _deleteActivityWithUndo(UserActivityEntity activity) async {
+    await _homeBloc.deleteUserActivityItem(activity);
+    _homeBloc.add(const LoadItemsEvent());
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final name = activity.physicalActivityEntity.getName(context);
+    showUndoSnackBar(
+      messenger,
+      message: uiDeletedText(Localizations.localeOf(context), name),
+      onUndo: () async {
+        await _homeBloc.restoreUserActivityItem(activity);
+        _homeBloc.add(const LoadItemsEvent());
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          buildRestoredSnackBar(
+            uiRestoredText(Localizations.localeOf(context), name),
+          ),
+        );
+      },
+    );
+  }
 
   void _confirmDelete(BuildContext context, IntakeEntity intake) async {
     bool? delete = await showDialog<bool>(
@@ -547,8 +637,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (context) => const DeleteDialog(),
     );
     if (delete == true) {
-      await _homeBloc.deleteUserActivityItem(activity);
-      _homeBloc.add(const LoadItemsEvent());
+      await _deleteActivityWithUndo(activity);
     }
     setState(() {
       _isActivityDragging = false;

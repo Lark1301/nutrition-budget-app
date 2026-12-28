@@ -3,6 +3,8 @@ import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/drained_basis_selector.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -17,6 +19,8 @@ import 'package:opennutritracker/generated/l10n.dart';
 /// switching converts the number, 200 g <-> 7.05 oz, canonical
 /// grams stored). Conversion goes through quantity_unit_converter,
 /// the one table the quantity window and meal-detail sheet share.
+typedef EditDialogResult = ({double amount, MealEntity meal});
+
 class EditDialog extends StatefulWidget {
   final IntakeEntity intakeEntity;
   final bool usesImperialUnits;
@@ -36,6 +40,11 @@ class _EditDialogState extends State<EditDialog> {
   late String _unit;
   late final String _initialText;
   final _switchMemory = QuantitySwitchMemory();
+  late MealEntity _meal;
+  String? _drainedPick;
+  double? _drainedRatio;
+  double? _drainedNetGrams;
+  double? _drainedGrams;
 
   bool get _isEgg =>
       isWholeEggFoodName(widget.intakeEntity.meal.name) &&
@@ -103,7 +112,7 @@ class _EditDialogState extends State<EditDialog> {
     );
     if (entered == null || entered <= 0) return '—';
     final amountBase = _storedAmount(entered, _unit);
-    final n = widget.intakeEntity.meal.nutriments;
+    final n = _meal.nutriments;
     String v(double? per100, String unit, {int digits = 1}) => per100 == null
         ? '—'
         : '${(amountBase * per100 / 100).toStringAsFixed(digits)}$unit';
@@ -122,6 +131,14 @@ class _EditDialogState extends State<EditDialog> {
   void initState() {
     super.initState();
     _unit = _initialUnit;
+    _meal = widget.intakeEntity.meal;
+    final extra = _meal.nutriments.extraNutrients100;
+    _drainedPick = drainedBasisIsAssumed(extra)
+        ? null
+        : drainedBasisPickFor(extra, _meal.name ?? '');
+    _drainedRatio = drainedRatioOf(extra);
+    _drainedNetGrams = extra?['drainedNetGrams'];
+    _drainedGrams = extra?['drainedGrams'];
     _initialText = formatQuantityForEdit(
       _displayAmount(widget.intakeEntity.amount, _unit),
       _converterUnit(_unit),
@@ -133,60 +150,87 @@ class _EditDialogState extends State<EditDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(S.of(context).editItemDialogTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextFormField(
-            controller: amountEditingController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: CustomTextInputFormatter.doubleOnly(),
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: S.of(context).quantityLabel,
-              suffixIcon: _units.length < 2
-                  ? null
-                  : DropdownButton<String>(
-                      value: _unit,
-                      underline: const SizedBox.shrink(),
-                      items: [
-                        for (final u in _units)
-                          DropdownMenuItem(
-                            value: u,
-                            child: Text(_unitLabel(u)),
-                          ),
-                      ],
-                      onChanged: (u) {
-                        if (u == null || u == _unit) return;
-                        setState(() {
-                          // fix26.6: unedited switch-back restores
-                          // exact original (100g->3.53oz->100g, not
-                          // 100.0737g).
-                          final converted = _switchMemory.convert(
-                            amountEditingController.text,
-                            _converterUnit(_unit),
-                            _converterUnit(u),
-                            pieceGrams: eggPieceGrams,
-                          );
-                          if (converted != null) {
-                            amountEditingController.text = converted;
-                          }
-                          _unit = u;
-                        });
-                      },
-                    ),
-              suffixText: _units.length < 2 ? _unitLabel(_unit) : null,
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: amountEditingController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: CustomTextInputFormatter.doubleOnly(),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: S.of(context).quantityLabel,
+                suffixIcon: _units.length < 2
+                    ? null
+                    : DropdownButton<String>(
+                        value: _unit,
+                        underline: const SizedBox.shrink(),
+                        items: [
+                          for (final u in _units)
+                            DropdownMenuItem(
+                              value: u,
+                              child: Text(_unitLabel(u)),
+                            ),
+                        ],
+                        onChanged: (u) {
+                          if (u == null || u == _unit) return;
+                          setState(() {
+                            // fix26.6: unedited switch-back restores
+                            // exact original (100g->3.53oz->100g, not
+                            // 100.0737g).
+                            final converted = _switchMemory.convert(
+                              amountEditingController.text,
+                              _converterUnit(_unit),
+                              _converterUnit(u),
+                              pieceGrams: eggPieceGrams,
+                            );
+                            if (converted != null) {
+                              amountEditingController.text = converted;
+                            }
+                            _unit = u;
+                          });
+                        },
+                      ),
+                suffixText: _units.length < 2 ? _unitLabel(_unit) : null,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          // Nutrition summary follows the amount live (batch 1).
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              _summaryLine(),
-              style: Theme.of(context).textTheme.bodySmall,
+            const SizedBox(height: 12),
+            // Nutrition summary follows the amount live (batch 1).
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _summaryLine(),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            DrainedBasisSelector(
+              name: _meal.name ?? '',
+              pick: _drainedPick,
+              onChanged: (pick) => setState(() {
+                _drainedPick = pick;
+                _meal = applyDrainedBasis(
+                  _meal,
+                  pick,
+                  drainedRatio: _drainedRatio,
+                  drainedNetGrams: _drainedNetGrams,
+                  drainedGrams: _drainedGrams,
+                );
+              }),
+              drainedRatio: _drainedRatio,
+              onRatioChanged: (r) => setState(() => _drainedRatio = r),
+              drainedNetGrams: _drainedNetGrams,
+              drainedGrams: _drainedGrams,
+              onGramsChanged: (n, d) => setState(() {
+                _drainedNetGrams = n;
+                _drainedGrams = d;
+              }),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -197,14 +241,15 @@ class _EditDialogState extends State<EditDialog> {
             if (entered == null) return;
             // fix26.6: confirming unedited imperial display
             // (3.53 oz) must not rewrite 100 g as 100.0737 g.
-            final unchanged =
-                amountEditingController.text == _initialText &&
-                _unit == _initialUnit;
-            Navigator.of(context).pop(
-              unchanged
-                  ? widget.intakeEntity.amount
-                  : _storedAmount(entered, _unit),
-            );
+            final amount =
+                quantityFromEditedDisplay(
+                  amountEditingController.text,
+                  _converterUnit(_unit),
+                  originalGrams: widget.intakeEntity.amount,
+                  pieceGrams: eggPieceGrams,
+                ) ??
+                _storedAmount(entered, _unit);
+            Navigator.of(context).pop((amount: amount, meal: _meal));
           },
           child: Text(S.of(context).dialogOKLabel),
         ),

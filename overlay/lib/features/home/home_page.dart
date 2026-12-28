@@ -480,16 +480,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     IntakeEntity intakeEntity,
     bool usesImperialUnits,
   ) async {
-    final changeIntakeAmount = await showDialog<double>(
+    final change = await showDialog<EditDialogResult>(
       context: context,
       builder: (context) => EditDialog(
         intakeEntity: intakeEntity,
         usesImperialUnits: usesImperialUnits,
       ),
     );
-    if (changeIntakeAmount != null) {
+    if (change != null) {
       await _homeBloc.updateIntakeItem(intakeEntity.id, {
-        'amount': changeIntakeAmount,
+        'amount': change.amount,
+        'meal': change.meal,
       });
       _homeBloc.add(const LoadItemsEvent());
       // fix17 same-class: diary panels hold their own intake list;

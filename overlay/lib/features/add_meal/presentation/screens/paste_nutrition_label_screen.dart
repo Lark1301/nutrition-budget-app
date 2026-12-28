@@ -414,6 +414,11 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         _barcodeController.text = parsed.barcode!;
       }
       if (parsed.unit != null) _unit = parsed.unit!;
+      if (parsed.drainedNetGrams != null || parsed.drainedGrams != null) {
+        _drainedNetGrams = parsed.drainedNetGrams;
+        _drainedGrams = parsed.drainedGrams;
+        _drainedRatio = drainedRatioFromGrams(_drainedNetGrams, _drainedGrams);
+      }
       // Parsed values win; fields the paste did not mention keep what
       // the form already holds (supplementing must not wipe data).
       final merged = parsed.toNutriments(base: _effectiveInitial?.nutriments);

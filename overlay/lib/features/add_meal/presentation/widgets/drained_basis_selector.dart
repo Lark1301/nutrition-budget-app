@@ -280,6 +280,18 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
   }
 
   @override
+  void didUpdateWidget(DrainedBasisSelector old) {
+    super.didUpdateWidget(old);
+    // fix26.7: paste-filled grams must show (controllers were init-only).
+    if (widget.drainedNetGrams != old.drainedNetGrams) {
+      _netController.text = _fmt(widget.drainedNetGrams);
+    }
+    if (widget.drainedGrams != old.drainedGrams) {
+      _drainedController.text = _fmt(widget.drainedGrams);
+    }
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
     _netFocus.dispose();
@@ -348,27 +360,31 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
         ),
         if (widget.onRatioChanged != null) ...[
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _gramsField(
-                  _netController,
-                  _netFocus,
-                  '净含量 g',
-                  'drained-net-grams-input',
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _gramsField(
-                  _drainedController,
-                  _drainedFocus,
-                  '沥干重 g',
-                  'drained-grams-input',
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, c) {
+              final net = _gramsField(
+                _netController,
+                _netFocus,
+                '净含量 g',
+                'drained-net-grams-input',
+              );
+              final dr = _gramsField(
+                _drainedController,
+                _drainedFocus,
+                '沥干重 g',
+                'drained-grams-input',
+              );
+              return c.maxWidth < 360
+                  ? Column(children: [net, const SizedBox(height: 8), dr])
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: net),
+                        const SizedBox(width: 12),
+                        Expanded(child: dr),
+                      ],
+                    );
+            },
           ),
           const SizedBox(height: 4),
           Text(

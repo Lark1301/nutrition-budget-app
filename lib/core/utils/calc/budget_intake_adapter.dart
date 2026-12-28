@@ -613,8 +613,7 @@ String budgetAmountLabelZh(
 }) =>
     lodIntervalWidth > 0 &&
         r.dataState != BudgetDataState.noRecords &&
-        r.dataState != BudgetDataState.notApplicable &&
-        r.dataState != BudgetDataState.unknown
+        r.dataState != BudgetDataState.notApplicable
     // fix26.6: interval IS the amount: [measured, measured+width).
     ? lodTotalIntervalText(
             r.total - lodIntervalWidth,
@@ -1068,7 +1067,7 @@ BudgetHeadline budgetHeadlineZh(
             lodUpperOpen: lodUpperOpen,
           );
     final amount =
-        '$main$boundSuffix$deferredSuffix${secondaryText()}${lodText()}${zincTierText()}'
+        '$main$boundSuffix$deferredSuffix${secondaryText()}${lodIntervalWidth > 0 ? lodIntervalNoteText() : lodText()}${zincTierText()}'
         '${r.nutrientId == 'sulfite' && bound == null ? '；无数值额度（EFSA撤回临时ADI）' : ''}';
     // Unknown measured + estimate: the only percent is the
     // estimate-inclusive one, labelled as such (copper case).
@@ -1270,6 +1269,9 @@ class BudgetEstimateDetail {
   /// (known days vs known-or-estimate days, N04). Null only for
   /// hand-built details.
   final DateTime? day;
+
+  /// fix26.7: value is LOD upper bound; display [0,value), never point.
+  final bool lodUpperBound;
   const BudgetEstimateDetail({
     required this.foodName,
     required this.amountLabel,
@@ -1278,6 +1280,7 @@ class BudgetEstimateDetail {
     required this.value,
     this.matchedEntry,
     this.day,
+    this.lodUpperBound = false,
   });
 }
 
@@ -1373,8 +1376,13 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
       name: i.meal.name,
       brands: i.meal.brands,
     );
+    final lodUpper =
+        n.extraNutrients100?.containsKey('lod:$nutrientId') ?? false;
     final String basis;
-    if (nutrientId == 'water') {
+    if (lodUpper) {
+      basis =
+          '$per100Prefix <${fmtN(_per100Value(n, nutrientId) ?? value)}$unit × $amountLabel = ${lodTotalIntervalText(0, value, unit, upperOpen: true)}（检出限区间）';
+    } else if (nutrientId == 'water') {
       final ml = liquidMlOfIntake(i) ?? 0;
       final ratio = beverageWaterRatio(
         '${i.meal.name ?? ''} ${i.meal.brands ?? ''}',
@@ -1443,6 +1451,7 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
         basisLabel: basis,
         value: value,
         day: i.dateTime,
+        lodUpperBound: lodUpper,
       ),
     );
   }

@@ -380,6 +380,8 @@ class ParsedNutritionLabel {
   /// Reference range for [servingGrams], when the reply gave one.
   final double? servingRangeLow;
   final double? servingRangeHigh;
+  final double? drainedNetGrams;
+  final double? drainedGrams;
 
   /// Whole-plate item breakdown lines for the confirmation dialog.
   final List<String> portionItemLines;
@@ -423,6 +425,8 @@ class ParsedNutritionLabel {
     this.servingGrams,
     this.servingRangeLow,
     this.servingRangeHigh,
+    this.drainedNetGrams,
+    this.drainedGrams,
     this.portionItemLines = const [],
     this.warnings = const [],
   });
@@ -634,6 +638,7 @@ Map<String, Object?>? _tryExtractJson(String input) {
         absorb(value);
       } else {
         flat.putIfAbsent(_normKey(key), () => value);
+        flat.putIfAbsent('__orig__${_normKey(key)}', () => key);
       }
     }
   }
@@ -702,6 +707,220 @@ String? _deductFolateDfeTotal(Map<String, double> extra) {
   return '叶酸DFE总量 ${fmt(total)}µg 与合成叶酸 ${fmt(synthetic)}µg 并存：'
       '已按总量-1.7×合成扣减，食物叶酸存 ${fmt(food)}µg，避免双计；'
       '若 ${fmt(total)} 本就是食物叶酸（不含合成），请在表单改回';
+}
+
+/// fix26.7: unknown paste keys are named, never silently dropped.
+List<String> _unknownJsonKeys(Map<String, Object?> flat) {
+  final known = <String>{
+    for (final k in const [
+      'name',
+      'productName',
+      'product_name',
+      'nombre',
+      '名称',
+      '产品名',
+      'brand',
+      'brands',
+      'marca',
+      '品牌',
+      'barcode',
+      'ean',
+      'code',
+      'codigo',
+      '条码',
+      '条形码',
+      'unit',
+      'unidad',
+      '单位',
+      'per100',
+      'nutriments',
+      'extra',
+      'items',
+      'energyKj',
+      'energiaKj',
+      'kj',
+      'energy_kj_100g',
+      '千焦',
+      'energyKcal',
+      'energiaKcal',
+      'kcal',
+      'calories',
+      'energy_kcal_100g',
+      '热量',
+      '能量千卡',
+      'energy',
+      'energia',
+      'valorEnergetico',
+      '能量',
+      'carbohydrates',
+      'carbs',
+      'hidratos',
+      'hidratosDeCarbono',
+      'carbohydrates_100g',
+      '碳水',
+      '碳水化合物',
+      'sugars',
+      'sugar',
+      'azucares',
+      'sugars_100g',
+      '糖',
+      'fat',
+      'grasas',
+      'fat_100g',
+      '脂肪',
+      'saturatedFat',
+      'grasasSaturadas',
+      'saturated',
+      'saturated-fat_100g',
+      '饱和脂肪',
+      'transFat',
+      'grasasTrans',
+      '反式脂肪',
+      'fiber',
+      'fibre',
+      'fibra',
+      'fibraAlimentaria',
+      'fiber_100g',
+      '膳食纤维',
+      '纤维',
+      'protein',
+      'proteins',
+      'proteinas',
+      'proteins_100g',
+      '蛋白质',
+      '蛋白',
+      'salt',
+      'sal',
+      'salt_100g',
+      '盐',
+      'sodiumMg',
+      'sodium',
+      'sodio',
+      '钠',
+      'potassiumMg',
+      'potassium',
+      'potasio',
+      '钾',
+      'calciumMg',
+      'calcium',
+      'calcio',
+      '钙',
+      'magnesiumMg',
+      'magnesium',
+      'magnesio',
+      '镁',
+      'phosphorusMg',
+      'phosphorus',
+      'fosforo',
+      '磷',
+      'ironMg',
+      'iron',
+      'hierro',
+      '铁',
+      'zincMg',
+      'zinc',
+      'cinc',
+      '锌',
+      'cholesterolMg',
+      'cholesterol',
+      'colesterol',
+      '胆固醇',
+      'vitaminCMg',
+      'vitaminC',
+      'vitaminaC',
+      '维生素C',
+      'vitaminDUg',
+      'vitaminD',
+      'vitaminaD',
+      '维生素D',
+      'dryResidueMg',
+      'dryResidue',
+      'residuoSeco',
+      '干残渣',
+      'bicarbonateMg',
+      'bicarbonate',
+      'bicarbonatos',
+      '碳酸氢盐',
+      'chlorideMg',
+      'chloride',
+      'cloruros',
+      '氯化物',
+      'estimated',
+      'estimatedNutrients',
+      'estimatedNutrientIds',
+      'estimatedFields',
+      'perDose',
+      'perTablet',
+      'doseLabel',
+      'dose',
+      '每片剂量',
+      'portionGrams',
+      'servingGrams',
+      'totalGrams',
+      'grams',
+      '整盘克重',
+      'portion',
+      'amountGrams',
+      '份量克重',
+      '估算克重',
+      '克重',
+      '份量',
+      'portionRangeGrams',
+      'gramsRange',
+      'rangeGrams',
+      'portionRange',
+      'range',
+      '区间',
+      'gramsRange',
+      '净含量',
+      '净含量g',
+      'netWeight',
+      'net_weight',
+      'netWeightG',
+      'net_weight_g',
+      'net',
+      'pesoNeto',
+      'peso neto',
+      'pesoNetoG',
+      'drainedNetGrams',
+      'totalWeight',
+      'packageWeight',
+      '沥干重',
+      '沥干重量',
+      '沥干重g',
+      'drainedWeight',
+      'drained_weight',
+      'drainedWeightG',
+      'drained_weight_g',
+      'drained',
+      'pesoEscurrido',
+      'peso escurrido',
+      'pesoEscurridoG',
+      'drainedGrams',
+      'drainedRatio',
+      'drainedBasis',
+    ])
+      _normKey(k),
+    ..._jsonExtraKeys.keys,
+    for (final d in nutrientFieldCatalog) _normKey(d.id),
+  };
+  bool isKnown(String key) {
+    if (known.contains(key)) return true;
+    for (final suffix in const ['mcg', 'mg', 'ug', 'g']) {
+      if (key.length > suffix.length &&
+          key.endsWith(suffix) &&
+          known.contains(key.substring(0, key.length - suffix.length))) {
+        return true;
+      }
+    }
+    return key.startsWith('fortified');
+  }
+
+  return [
+    for (final key in flat.keys)
+      if (!key.startsWith('__orig__') && !isKnown(key))
+        (flat['__orig__$key']?.toString() ?? key),
+  ];
 }
 
 ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
@@ -806,6 +1025,36 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
       _truthy(flat[_normKey('estimated')]) ||
       (str(['name', 'productName', '名称'])?.contains('估算') ?? false);
   final declaredEstimated = _estimatedIdsFromJson(flat);
+  final drainedNet = num([
+    '净含量',
+    '净含量g',
+    'netWeight',
+    'net_weight',
+    'netWeightG',
+    'net_weight_g',
+    'net',
+    'pesoNeto',
+    'peso neto',
+    'pesoNetoG',
+    'drainedNetGrams',
+    'totalWeight',
+    'packageWeight',
+  ]);
+  final drained = num([
+    '沥干重',
+    '沥干重量',
+    '沥干重g',
+    'drainedWeight',
+    'drained_weight',
+    'drainedWeightG',
+    'drained_weight_g',
+    'drained',
+    'pesoEscurrido',
+    'peso escurrido',
+    'pesoEscurridoG',
+    'drainedGrams',
+  ]);
+  final unknownKeys = _unknownJsonKeys(flat);
   final perDose =
       _truthy(flat[_normKey('perDose')]) ||
       _truthy(flat[_normKey('perTablet')]);
@@ -904,6 +1153,8 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
     ]),
     servingRangeLow: _portionRangeFromFlat(flat).$1,
     servingRangeHigh: _portionRangeFromFlat(flat).$2,
+    drainedNetGrams: drainedNet,
+    drainedGrams: drained,
     portionItemLines: _portionItemLines(flat),
     warnings: [
       if (vitE.used) vitE.note,
@@ -912,6 +1163,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
       if (_truthy(flat[_normKey('perDose')])) '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
       if (_truthy(flat[_normKey('estimated')]))
         '餐厅模式估算：全部营养数值为估算；份量经弹窗确认或手动填入后再保存',
+      if (unknownKeys.isNotEmpty) '未识别字段（已忽略，请核对）：${unknownKeys.join('、')}',
       ..._plausibilityWarnings({
         'carbohydrates': carbohydrates,
         'sugars': sugars,
@@ -2426,8 +2678,16 @@ String drainedBasisDefault(String label) {
   // Oil is eaten with the food (GY 2026-12-28): oil-packed
   // defaults to total incl. oil, ahead of canned/tuna words.
   const edibleLiquid = [
-    '汤', '粥', 'soup', 'sopa', 'caldo', 'stew',
-    '油浸', 'in oil', 'en aceite', '橄榄油',
+    '汤',
+    '粥',
+    'soup',
+    'sopa',
+    'caldo',
+    'stew',
+    '油浸',
+    'in oil',
+    'en aceite',
+    '橄榄油',
   ];
   if (edibleLiquid.any(t.contains)) return 'total';
   const inedible = [

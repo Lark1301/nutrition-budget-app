@@ -203,3 +203,34 @@ class QuantitySwitchMemory {
     return formatted;
   }
 }
+
+/// fix26.7: confirming an unedited rounded imperial display must
+/// return the original grams (Pages drift: dialog opened in oz,
+/// 3.53 confirmed -> 100.0737g). Edited values convert for real.
+double? quantityFromEditedDisplay(
+  String text,
+  String unit, {
+  required double originalGrams,
+  double? servingGrams,
+  double? pieceGrams,
+}) {
+  final value = double.tryParse(text.trim().replaceAll(',', '.'));
+  if (value == null) return null;
+  final originalDisplay = canonicalGramsToQuantity(
+    originalGrams,
+    unit,
+    servingGrams: servingGrams,
+    pieceGrams: pieceGrams,
+  );
+  if (originalDisplay != null &&
+      formatQuantityForEdit(originalDisplay, unit) ==
+          formatQuantityForEdit(value, unit)) {
+    return originalGrams;
+  }
+  return quantityToCanonicalGrams(
+    value,
+    unit,
+    servingGrams: servingGrams,
+    pieceGrams: pieceGrams,
+  );
+}
