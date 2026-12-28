@@ -180,7 +180,12 @@ class QuantitySwitchMemory {
     double? servingGrams,
     double? pieceGrams,
   }) {
-    if (text == _toText && fromUnit == _toUnit && toUnit == _fromUnit) {
+    // fix26.10: wheel selectors pass intermediate units
+    // (g -> l -> oz); keep the chain origin so an unedited
+    // return to the origin unit restores exactly (65g, not
+    // 64.92g from 2.29oz). Edited text breaks the chain below.
+    final inChain = text == _toText && fromUnit == _toUnit;
+    if (inChain && toUnit == _fromUnit) {
       final restored = _fromText;
       _fromText = _toText = _fromUnit = _toUnit = null;
       return restored;
@@ -196,8 +201,10 @@ class QuantitySwitchMemory {
     );
     if (converted == null) return null;
     final formatted = formatQuantityForEdit(converted, toUnit);
-    _fromText = text;
-    _fromUnit = fromUnit;
+    if (!inChain) {
+      _fromText = text;
+      _fromUnit = fromUnit;
+    }
     _toText = formatted;
     _toUnit = toUnit;
     return formatted;

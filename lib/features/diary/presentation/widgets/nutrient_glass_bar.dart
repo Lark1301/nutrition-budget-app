@@ -285,7 +285,8 @@ class NutrientAmountLine extends StatelessWidget {
                 children: [
                   if (percentLabel != null)
                     TextSpan(
-                      text: percentLabel,
+                      // fix26.10: 'of range top16%' read crowded.
+                      text: '$percentLabel ',
                       style: TextStyle(color: muted),
                     ),
                   TextSpan(
