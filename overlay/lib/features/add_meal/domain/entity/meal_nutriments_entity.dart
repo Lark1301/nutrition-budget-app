@@ -184,9 +184,18 @@ class MealNutrimentsEntity extends Equatable {
       dryResidue100: dryResidue100,
       bicarbonate100: bicarbonate100,
       chloride100: chloride100,
+      // fix26.1: normalize at the boundary — callers building
+      // {...extra, 'drainedBasis': 1} produce Map<String,num>,
+      // whose cast to Map<String,double> red-screened paste.
       extraNutrients100: identical(extraNutrients100, _unset)
           ? this.extraNutrients100
-          : extraNutrients100 as Map<String, double>?,
+          : extraNutrients100 == null
+          ? null
+          : {
+              for (final e in (extraNutrients100 as Map).entries)
+                if (e.key is String && e.value is num && e.value.isFinite)
+                  e.key as String: (e.value as num).toDouble(),
+            },
       estimatedNutrientIds: identical(estimatedNutrientIds, _unset)
           ? this.estimatedNutrientIds
           : estimatedNutrientIds as List<String>?,

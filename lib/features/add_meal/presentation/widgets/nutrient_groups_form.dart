@@ -176,7 +176,13 @@ void fillNutrientControllers(
   vitaminEEntryForm = VitaminEForm.unknown;
   final values = _displayValues(n);
   for (final def in nutrientFieldCatalog) {
-    controllers[def.id]?.text = formatNutrientValue(values[def.id]);
+    // fix26.1: reopening an LOD interval shows "<X"/"≤X", not
+    // the bare upper bound (which would resave as measured).
+    final lodWidth = n.extraNutrients100?['lod:${def.id}'];
+    final v = values[def.id];
+    controllers[def.id]?.text = lodWidth != null && lodWidth > 0 && v != null
+        ? '${(n.extraNutrients100?['lodOpen:${def.id}'] ?? 0) > 0 ? '<' : '≤'}${formatNutrientValue(v)}'
+        : formatNutrientValue(v);
   }
 }
 

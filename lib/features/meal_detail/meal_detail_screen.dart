@@ -21,6 +21,9 @@ import 'package:opennutritracker/features/add_meal/util/local_food_library_searc
 import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/favourite_toggle_button.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/drained_basis_selector.dart';
+import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
+import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/edit_meal_screen.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/daily_kcal_overview.dart';
@@ -606,9 +609,28 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                       ),
                     ),
                   const SizedBox(height: Dimens.spacing16),
-                  Text(
-                    '每100口径：${(meal.nutriments.extraNutrients100?['drainedBasis'] ?? 0) > 0 ? '沥干重' : '含液体总重'}'
-                    '${(meal.nutriments.extraNutrients100?['drainedBasisAssumed'] ?? 0) > 0 ? '（默认假设，标签明示时在补充/修正中改选）' : ''}',
+                  // fix26.1: same selector as edit/paste; changing
+                  // it recalculates this page (setState) and
+                  // persists for custom meals; for other sources
+                  // the pick rides into the logged intake.
+                  DrainedBasisSelector(
+                    name: meal.name ?? '',
+                    pick: drainedBasisIsAssumed(
+                          meal.nutriments.extraNutrients100,
+                        )
+                        ? null
+                        : drainedBasisPickFor(
+                            meal.nutriments.extraNutrients100,
+                            meal.name ?? '',
+                          ),
+                    onChanged: (pick) async {
+                      final updated = applyDrainedBasis(meal, pick);
+                      setState(() => meal = updated);
+                      if (updated.source == MealSourceEntity.custom) {
+                        await locator<CustomMealDataSource>()
+                            .saveCustomMeal(MealDBO.fromMealEntity(updated));
+                      }
+                    },
                   ),
                   Semantics(
                     identifier: 'meal-detail-supplement-nutrients',

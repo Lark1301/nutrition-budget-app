@@ -11,11 +11,13 @@ import 'package:opennutritracker/core/domain/usecase/add_tracked_day_usecase.dar
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/utils/barcode_validator.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
+import 'package:opennutritracker/core/utils/calc/fix24_rules.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 
 part 'edit_meal_state.dart';
 
@@ -108,6 +110,7 @@ MealNutrimentsEntity _withExtraAndMarks(
   chloride100: n.chloride100,
   extraNutrients100: extra,
   estimatedNutrientIds: marks,
+  saltSodiumBasis: n.saltSodiumBasis,
 );
 
 /// The same meal under a different [code]; nothing else moves.
@@ -124,6 +127,35 @@ MealEntity mealWithCode(MealEntity meal, String? code) => MealEntity(
   servingUnit: meal.servingUnit,
   servingSize: meal.servingSize,
   nutriments: meal.nutriments,
+  source: meal.source,
+  backendSource: meal.backendSource,
+  machineTranslatedName: meal.machineTranslatedName,
+  servingSizeIsLocalized: meal.servingSizeIsLocalized,
+  portions: meal.portions,
+  portionsUnavailable: meal.portionsUnavailable,
+  localImagePath: meal.localImagePath,
+  detailed: meal.detailed,
+);
+
+/// The same meal with different [nutriments]; nothing else moves.
+/// Used when the salt/sodium choice (P1-01) is made in the save
+/// dialog after the meal was built from the form.
+MealEntity mealWithNutriments(
+  MealEntity meal,
+  MealNutrimentsEntity nutriments,
+) => MealEntity(
+  code: meal.code,
+  name: meal.name,
+  brands: meal.brands,
+  thumbnailImageUrl: meal.thumbnailImageUrl,
+  mainImageUrl: meal.mainImageUrl,
+  url: meal.url,
+  mealQuantity: meal.mealQuantity,
+  mealUnit: meal.mealUnit,
+  servingQuantity: meal.servingQuantity,
+  servingUnit: meal.servingUnit,
+  servingSize: meal.servingSize,
+  nutriments: nutriments,
   source: meal.source,
   backendSource: meal.backendSource,
   machineTranslatedName: meal.machineTranslatedName,
@@ -226,6 +258,13 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
     /// individual text fields above.
     Map<String, String>? nutrientTexts,
     Set<String>? estimatedIds,
+
+    /// P1-01 chosen counting basis for a conflicting printed
+    /// salt/sodium pair. Null preserves the old meal's choice
+    /// (pruned by the catalog mapping if the pair no longer
+    /// conflicts); the screen prompts before save when a
+    /// conflicting pair has no choice yet.
+    String? saltSodiumBasis,
     String? barcodeOverride,
     String? localImagePathOverride,
     bool clearLocalImagePath = false,
@@ -241,16 +280,31 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
     // form values (scaled to per-100), then let the explicit legacy
     // text parameters below win for their fields.
     final catalogValues = nutrientValuesFromEntity(old);
+    // fix26.1 P0-02: manual "<1"/"≤1" is a detection-limit
+    // interval [0,upper), not unparsable text to discard.
+    final lodIds = <String>{};
+    final lodOpenIds = <String>{};
+    double? parseTyped(String id, String? text) {
+      if (text == null) return null;
+      final lod = detectionLimitParse(text);
+      if (lod != null) {
+        lodIds.add(id);
+        if (lod.open) lodOpenIds.add(id);
+        return lod.upper;
+      }
+      return text.toDoubleOrNull();
+    }
+
     if (nutrientTexts != null) {
       for (final entry in nutrientTexts.entries) {
-        final parsed = entry.value.toDoubleOrNull();
+        final parsed = parseTyped(entry.key, entry.value);
         if (parsed != null) {
           catalogValues[entry.key] = parsed * factorTo100g;
         }
       }
     }
     void overrideCatalog(String id, String? text, double? oldValue) {
-      final parsed = text?.toDoubleOrNull();
+      final parsed = parseTyped(id, text);
       catalogValues[id] = parsed == null ? oldValue : parsed * factorTo100g;
     }
 
@@ -307,23 +361,40 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
             : null;
       }
     }
-    // Sodium is canonical; a freshly typed sodium invalidates the
-    // inherited salt display value (recomputed in the mapping).
-    if (sodiumText?.toDoubleOrNull() != null &&
-        nutrientTexts?['salt']?.toDoubleOrNull() == null) {
-      catalogValues['salt'] = null;
+    // Folate parent field shows the DFE TOTAL (food part +
+    // 1.7 x synthetic); storage keeps the food part and the
+    // adapter re-adds the synthetic part (BUILD-14). Deduct a
+    // typed total back to the food part, mirroring
+    // readNutrientControllers, or editing a supplement judged
+    // its synthetic folate twice. Untouched fields keep the
+    // stored food part as-is.
+    final parentFolateTyped =
+        nutrientTexts?['folateDFE']?.toDoubleOrNull() != null;
+    if (parentFolateTyped && catalogValues['folateDFE'] != null) {
+      final synthetic = catalogValues['folicAcidSynthetic'] ?? 0;
+      if (synthetic > 0) {
+        catalogValues['folateDFE'] = folateFoodPartFromDfeTotal(
+          catalogValues['folateDFE']!,
+          synthetic,
+        );
+      }
     }
-    // Salt is the parent entry (labels print sal): a freshly typed salt
-    // with no sodium typed recomputes sodium in the mapping
-    // (sodium mg = salt g x 400), judgement still on sodium.
-    if (nutrientTexts?['salt']?.toDoubleOrNull() != null &&
-        sodiumText?.toDoubleOrNull() == null) {
-      catalogValues['sodium'] = null;
-    }
+    // P1-01: salt and sodium are stored exactly as printed/
+    // entered. A freshly typed twin no longer invalidates or
+    // recomputes the other — counting derives a missing twin
+    // and follows the chosen basis for a conflicting pair, so
+    // neither original label value is ever overwritten here.
     var newMealNutriments = nutrimentsFromNutrientValues(
       catalogValues,
       base: old,
       estimatedIds: estimatedIds,
+      // Untouched fields keep base markers (partial form);
+      // typed fields use exactly the typed LOD set.
+      lodIds: nutrientTexts == null && lodIds.isEmpty ? null : lodIds,
+      lodOpenIds: nutrientTexts == null && lodIds.isEmpty
+          ? null
+          : lodOpenIds,
+      saltSodiumBasis: saltSodiumBasis,
     );
     // Salt/sodium are one quantity in two units: an estimate mark on
     // either must cover both, or the unmarked twin is judged as
@@ -391,16 +462,25 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
       url: oldMealEntity.url,
       thumbnailImageUrl: oldMealEntity.thumbnailImageUrl,
       mainImageUrl: oldMealEntity.mainImageUrl,
-      mealQuantity: mealQuantityText.toStringOrNull(),
-      mealUnit: unitText,
-      servingQuantity: servingQuantityText.toDoubleOrNull(),
+      // P0-01 (fix14): a per-dose supplement keeps its dose basis
+      // through editing — quantity 1 = 1 粒/片/份， unit is the dose
+      // unit, never a blank serving that defaults to 100 g later.
+      mealQuantity: perDoseUnitOf(oldMealEntity) != null
+          ? '1'
+          : mealQuantityText.toStringOrNull(),
+      mealUnit: perDoseUnitOf(oldMealEntity) ?? unitText,
+      servingQuantity: perDoseUnitOf(oldMealEntity) != null
+          ? 1
+          : servingQuantityText.toDoubleOrNull(),
       // The custom-meal form has a single unit selector shared by the meal
       // size and the serving size, so the serving unit is that selected unit
       // — not the serving *quantity* text, which used to land here and made
       // the meal-detail serving option read "Serving (50.0 50)" instead of
       // "Serving (50 g)" (#495).
-      servingUnit: unitText,
-      servingSize: oldMealEntity.servingSize,
+      servingUnit: perDoseUnitOf(oldMealEntity) ?? unitText,
+      servingSize: perDoseUnitOf(oldMealEntity) != null
+          ? '1${perDoseUnitOf(oldMealEntity)}'
+          : oldMealEntity.servingSize,
       nutriments: newMealNutriments,
       // Editing a scanned/searched product makes it the user's own
       // version: saved as a custom meal under the same barcode, so the

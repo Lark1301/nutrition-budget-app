@@ -157,8 +157,21 @@ class MealNutrimentsDBO extends HiveObject {
     );
   }
 
-  factory MealNutrimentsDBO.fromJson(Map<String, dynamic> json) =>
-      _$MealNutrimentsDBOFromJson(json);
+  factory MealNutrimentsDBO.fromJson(Map<String, dynamic> json) {
+    // fix26.1: JSON ints (drainedBasis:1, lodOpen:1) must not
+    // reach the generated Map<String,double> cast as num/int.
+    final raw = json['extraNutrients100'];
+    if (raw is Map) {
+      json = {
+        ...json,
+        'extraNutrients100': {
+          for (final e in raw.entries)
+            if (e.value is num) e.key: (e.value as num).toDouble(),
+        },
+      };
+    }
+    return _$MealNutrimentsDBOFromJson(json);
+  }
 
   Map<String, dynamic> toJson() => _$MealNutrimentsDBOToJson(this);
 }

@@ -1077,6 +1077,23 @@ BudgetHeadline budgetHeadlineZh(
       main = '已知$main';
     }
   }
+  // fix26.1: LOD rows headline the interval itself
+  // ([0, 1)µg), never the bare upper bound as a measured total.
+  if (lodIntervalWidth > 0 && !isEnergyPlan) {
+    final weeklyAvg = weekly && !r.weeklyCumulative && !r.dailyRuleInWeekly;
+    final days = r.validDays == 0 ? 1 : r.validDays;
+    final upper = weeklyAvg ? (r.dailyAverage ?? 0) : r.total;
+    final width = weeklyAvg ? lodIntervalWidth / days : lodIntervalWidth;
+    final lower = upper - width < 0 ? 0.0 : upper - width;
+    final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
+    final interval =
+        '[${_fmtBudgetNum(lower)}, ${_fmtBudgetNum(upper)}'
+        '${lodUpperOpen ? ')' : ']'}'
+        '$unit';
+    main = weekly
+        ? '${weeklyAvg ? '日均' : '周累计'} $interval · $main'
+        : '$interval · $main';
+  }
   var amount = isEnergyPlan
       ? '$main${secondaryText()}'
       : '$main$boundSuffix$deferredSuffix${secondaryText()}';

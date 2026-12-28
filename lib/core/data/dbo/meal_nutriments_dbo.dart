@@ -79,6 +79,11 @@ class MealNutrimentsDBO extends HiveObject {
   // HiveField number; older rows read back null = all measured.
   @HiveField(29)
   final List<String>? estimatedNutrientIds;
+  // Append-only (P1-01): 'salt' / 'sodium' — which printed value
+  // counts when a label gave both and they disagree. Next free
+  // HiveField number; older rows read back null = no choice.
+  @HiveField(30)
+  final String? saltSodiumBasis;
 
   MealNutrimentsDBO({
     required this.energyKcal100,
@@ -111,6 +116,7 @@ class MealNutrimentsDBO extends HiveObject {
     this.chloride100,
     this.extraNutrients100,
     this.estimatedNutrientIds,
+    this.saltSodiumBasis,
   });
 
   factory MealNutrimentsDBO.fromProductNutrimentsEntity(
@@ -147,11 +153,25 @@ class MealNutrimentsDBO extends HiveObject {
       chloride100: nutriments.chloride100,
       extraNutrients100: nutriments.extraNutrients100,
       estimatedNutrientIds: nutriments.estimatedNutrientIds,
+      saltSodiumBasis: nutriments.saltSodiumBasis,
     );
   }
 
-  factory MealNutrimentsDBO.fromJson(Map<String, dynamic> json) =>
-      _$MealNutrimentsDBOFromJson(json);
+  factory MealNutrimentsDBO.fromJson(Map<String, dynamic> json) {
+    // fix26.1: JSON ints (drainedBasis:1, lodOpen:1) must not
+    // reach the generated Map<String,double> cast as num/int.
+    final raw = json['extraNutrients100'];
+    if (raw is Map) {
+      json = {
+        ...json,
+        'extraNutrients100': {
+          for (final e in raw.entries)
+            if (e.value is num) e.key: (e.value as num).toDouble(),
+        },
+      };
+    }
+    return _$MealNutrimentsDBOFromJson(json);
+  }
 
   Map<String, dynamic> toJson() => _$MealNutrimentsDBOToJson(this);
 }

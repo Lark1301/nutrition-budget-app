@@ -2392,6 +2392,10 @@ String drainedBasisDefault(String label) {
       t.contains('escurrido')) {
     return 'drained';
   }
+  // fix26.1: edible-liquid foods default to total weight even
+  // when canned (GY ruling); inedible-liquid defaults drained.
+  const edibleLiquid = ['汤', '粥', 'soup', 'sopa', 'caldo', 'stew'];
+  if (edibleLiquid.any(t.contains)) return 'total';
   const inedible = [
     '罐头', '油浸', '盐水', '卤水', '金枪鱼', '沙丁鱼', '橄榄', '泡菜',
     'canned', 'in brine', 'in oil', 'tuna', 'sardine', 'olives',

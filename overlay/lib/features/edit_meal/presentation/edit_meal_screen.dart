@@ -952,9 +952,14 @@ class _EditMealScreenState extends State<EditMealScreen> {
           DrainedBasisSelector(
             name: _mealEntity.name ?? '',
             pick: _drainedBasisPick ??
-                ((_mealEntity.nutriments.extraNutrients100?['drainedBasis'] ?? 0) > 0
-                    ? 'drained'
-                    : null),
+                (drainedBasisIsAssumed(
+                      _mealEntity.nutriments.extraNutrients100,
+                    )
+                    ? null
+                    : drainedBasisPickFor(
+                        _mealEntity.nutriments.extraNutrients100,
+                        _mealEntity.name ?? '',
+                      )),
             onChanged: (v) => setState(() => _drainedBasisPick = v),
           ),
           NutrientGroupsForm(

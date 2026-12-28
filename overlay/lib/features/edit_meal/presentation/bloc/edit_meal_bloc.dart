@@ -11,6 +11,7 @@ import 'package:opennutritracker/core/domain/usecase/add_tracked_day_usecase.dar
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/utils/barcode_validator.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
+import 'package:opennutritracker/core/utils/calc/fix24_rules.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
@@ -279,16 +280,31 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
     // form values (scaled to per-100), then let the explicit legacy
     // text parameters below win for their fields.
     final catalogValues = nutrientValuesFromEntity(old);
+    // fix26.1 P0-02: manual "<1"/"≤1" is a detection-limit
+    // interval [0,upper), not unparsable text to discard.
+    final lodIds = <String>{};
+    final lodOpenIds = <String>{};
+    double? parseTyped(String id, String? text) {
+      if (text == null) return null;
+      final lod = detectionLimitParse(text);
+      if (lod != null) {
+        lodIds.add(id);
+        if (lod.open) lodOpenIds.add(id);
+        return lod.upper;
+      }
+      return text.toDoubleOrNull();
+    }
+
     if (nutrientTexts != null) {
       for (final entry in nutrientTexts.entries) {
-        final parsed = entry.value.toDoubleOrNull();
+        final parsed = parseTyped(entry.key, entry.value);
         if (parsed != null) {
           catalogValues[entry.key] = parsed * factorTo100g;
         }
       }
     }
     void overrideCatalog(String id, String? text, double? oldValue) {
-      final parsed = text?.toDoubleOrNull();
+      final parsed = parseTyped(id, text);
       catalogValues[id] = parsed == null ? oldValue : parsed * factorTo100g;
     }
 
@@ -372,6 +388,12 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
       catalogValues,
       base: old,
       estimatedIds: estimatedIds,
+      // Untouched fields keep base markers (partial form);
+      // typed fields use exactly the typed LOD set.
+      lodIds: nutrientTexts == null && lodIds.isEmpty ? null : lodIds,
+      lodOpenIds: nutrientTexts == null && lodIds.isEmpty
+          ? null
+          : lodOpenIds,
       saltSodiumBasis: saltSodiumBasis,
     );
     // Salt/sodium are one quantity in two units: an estimate mark on
