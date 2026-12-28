@@ -29,6 +29,7 @@ import 'package:opennutritracker/features/home/presentation/widgets/intake_verti
 import 'package:opennutritracker/features/home/presentation/widgets/quick_water_widget.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 
 String _t(
   BuildContext context, {
@@ -584,8 +585,8 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
         ? ''
         : uiText(
             Localizations.localeOf(context),
-            zh: '已知至少 ',
-            hant: '已知至少 ',
+            zh: '${knownAtLeastPrefix()} ',
+            hant: '${knownAtLeastPrefix()} ',
             es: 'al menos ',
             en: 'at least ',
           );

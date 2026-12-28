@@ -108,8 +108,16 @@ String lodRangeText(
   // daily total and weekly daily-average alike.
   return '（含检出限区间 [${fmt(lower < 0 ? 0 : lower)}, '
       '${fmt(total)}${upperOpen ? ')' : ']'}$unit，'
-      '下界定冲突、上界排除，中点不放行）';
+      '下界定冲突、上界排除，中点不放行）'; // sole interval literal
 }
+
+/// fix26.5: THE single wording for partial-known / interval
+/// amounts. Every surface (daily, weekly, diary header, percent
+/// label) goes through here so 已知至少/区间 phrasing cannot
+/// drift between pages again.
+String knownAtLeastText(String amountWithUnit) => '已知至少 $amountWithUnit';
+String knownAtLeastPrefix() => '已知至少';
+String lodIntervalNoteText() => '（含检出限区间，下界定冲突、上界排除，中点不放行）';
 
 /// Import result counts by id: new vs duplicate-skipped
 /// (upsert merge; duplicates overwrite same id, count unchanged).

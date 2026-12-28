@@ -617,7 +617,7 @@ String budgetAmountLabelZh(
         ? '至少 ${_withUnit(r.nutrientId, 0)}${_missingNoteZh(r, missingSplit)}'
         : '未知${_missingNoteZh(r, missingSplit)}',
   BudgetDataState.partialKnown =>
-    '已知至少 ${_withUnit(r.nutrientId, r.total)}${_missingNoteZh(r, missingSplit)}',
+    knownAtLeastText(_withUnit(r.nutrientId, r.total)) + _missingNoteZh(r, missingSplit),
   BudgetDataState.explicitZero || BudgetDataState.known =>
     '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
         '${_withUnit(r.nutrientId, r.total)}',
@@ -1104,7 +1104,7 @@ BudgetHeadline budgetHeadlineZh(
   }
   // Main already headlines the [lower, upper) interval; do not
   // append the same interval a second time in other wording.
-  amount += lodIntervalWidth > 0 ? '（含检出限区间，下界定冲突、上界排除，中点不放行）' : lodText();
+  amount += lodIntervalWidth > 0 ? lodIntervalNoteText() : lodText();
   amount += zincTierText();
   if (r.nutrientId == 'supplementalDha' && r.missingRecords > 0) {
     amount += '；DHA已记录但EPA未知待核，填EPA或声明纯DHA后计入专项';
@@ -1136,11 +1136,11 @@ BudgetHeadline budgetHeadlineZh(
       : r.dailyRuleInWeekly
       ? '最高日占当日参考'
       : state == BudgetDataState.partialKnown
-      ? '${hasSecondary ? '已知至少' : '至少'}$percentLabelBase'
+      ? '${hasSecondary ? knownAtLeastPrefix() : '至少'}$percentLabelBase'
       : hasSecondary
       ? '已知$percentLabelBase'
       : (weekly && r.validDays < 7)
-      ? (r.weeklyCumulative ? '已知至少$percentLabelBase' : '有效日均$percentLabelBase')
+      ? (r.weeklyCumulative ? '${knownAtLeastPrefix()}$percentLabelBase' : '有效日均$percentLabelBase')
       : percentLabelBase;
   return BudgetHeadline(
     amountText: amount,

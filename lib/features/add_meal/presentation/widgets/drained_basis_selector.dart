@@ -258,7 +258,7 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           identifier: 'drained-basis-selector',
@@ -285,12 +285,14 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
             onSelectionChanged: (s) => widget.onChanged(s.first),
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
         Text(
           widget.pick == null
               ? '每100口径为默认假设（可食液体按总重、不可食按沥干），标签明示时请改选。'
               : '每100口径已按你的选择（标签明示优先）。',
+          softWrap: true,
         ),
+        const SizedBox(height: 8),
         if (widget.onRatioChanged != null)
           Semantics(
             identifier: 'drained-ratio-input',
@@ -301,8 +303,9 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
                 decimal: true,
               ),
               decoration: const InputDecoration(
-                labelText: '沥干率 g/100g总重（标签有才填）',
-                helperText: '填了改选口径时数值按因子重算；不填不臆造因子',
+                labelText: '沥干率 g/100g总重',
+                helperText: '标签有才填；填了改选时按因子重算，不填不臆造',
+                helperMaxLines: 2,
               ),
               onChanged: (_) {
                 _ratioDebounce?.cancel();

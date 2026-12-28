@@ -745,7 +745,6 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           estimatedIds: _estimatedIds,
           saltSodiumBasis: _saltSodiumBasis,
         );
-        if (_perDose) return built;
         final basis = _drainedBasisPick ?? drainedBasisDefault(name);
         return built.copyWith(
           extraNutrients100: {
@@ -994,11 +993,11 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               }),
             ),
           ),
-          if (!_perDose) ...[
+          ...[
             const SizedBox(height: Dimens.spacing8),
-            // fix26.3: paste + supplement-confirm share the same
-            // selector (with drained ratio) as edit/detail;
-            // changing pick rescales field values immediately.
+            // fix26.5: supplement (per-dose) entry also gets the
+            // drained selector — a supplement in liquid still has
+            // a total/drained caliber; pick rescales fields.
             DrainedBasisSelector(
               name: _nameController.text,
               pick: _drainedBasisPick,

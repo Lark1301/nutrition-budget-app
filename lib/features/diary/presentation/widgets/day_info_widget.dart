@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
@@ -11,6 +12,7 @@ import 'package:opennutritracker/core/presentation/widgets/macro_nutriments_widg
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/empty_hint.dart';
 import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/custom_icons.dart';
@@ -27,6 +29,16 @@ import 'package:opennutritracker/features/home/presentation/widgets/intake_verti
 import 'package:opennutritracker/features/home/presentation/widgets/quick_water_widget.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 class DayInfoWidget extends StatefulWidget {
   final DateTime selectedDay;
@@ -74,6 +86,9 @@ class DayInfoWidget extends StatefulWidget {
   // open (the Diary follows "today" across a day boundary, #1360), and the
   // row to debit is the entry's day, not the one shown afterwards.
   final Function(IntakeEntity intake, DateTime day) onDeleteIntake;
+
+  /// Whole-meal delete as one undoable action (BUILD-14 P1-B).
+  final Function(List<IntakeEntity> intakes, DateTime day)? onDeleteAllIntakes;
   final Function(UserActivityEntity userActivityEntity, DateTime day)
   onDeleteActivity;
   final Function(
@@ -123,6 +138,7 @@ class DayInfoWidget extends StatefulWidget {
     this.showActivityTracking = true,
     this.diarySortPreferences,
     required this.onDeleteIntake,
+    this.onDeleteAllIntakes,
     required this.onDeleteActivity,
     required this.onCopyIntake,
     required this.onCopyActivity,
@@ -226,7 +242,9 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
             Dimens.spacing4,
           ),
           child: Text(
-            DateFormat.yMMMMEEEEd().format(widget.selectedDay),
+            DateFormat.yMMMMEEEEd(
+              Localizations.localeOf(context).toLanguageTag(),
+            ).format(widget.selectedDay),
             style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
           ),
         ),
@@ -378,6 +396,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.breakfastIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
                   onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
@@ -410,6 +429,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.lunchIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
                   onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
@@ -442,6 +462,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.dinnerIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
                   onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
@@ -473,6 +494,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     widget.snackIntake,
                   ),
                   onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                  onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                   onItemDragCallback: widget.onIntakeDragChanged,
                   onEntryPointerDown: widget.onEntryPointerDown,
                   trackedDayLabel: widget.selectedDay,
@@ -501,6 +523,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                   widget.supplementIntake,
                 ),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                onDeleteAllIntakesCallback: _deleteAllIntakesOnShownDay,
                 onItemDragCallback: widget.onIntakeDragChanged,
                 onEntryPointerDown: widget.onEntryPointerDown,
                 trackedDayLabel: widget.selectedDay,
@@ -542,6 +565,11 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
     TrackedDayEntity trackedDay,
   ) {
     final actualKcal = _allIntakes.fold(0.0, (sum, i) => sum + i.totalKcal);
+    // P0-02 (fix14): unknown-energy entries make the day total a
+    // known lower bound, never a plain figure (and never 0).
+    final unknownEnergy = _allIntakes
+        .where((i) => i.meal.nutriments.energyKcal100 == null)
+        .length;
     final usesKilojoules = context.watch<EnergyUnitProvider>().usesKilojoules;
     final clampedKcal = actualKcal < 0 ? 0.0 : actualKcal;
     final displayActual = usesKilojoules
@@ -553,7 +581,25 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
     final unit = usesKilojoules
         ? S.of(context).kjLabel
         : S.of(context).kcalLabel;
-    return '$displayActual/$displayGoal $unit';
+    final prefix = unknownEnergy == 0
+        ? ''
+        : uiText(
+            Localizations.localeOf(context),
+            zh: '${knownAtLeastPrefix()} ',
+            hant: '${knownAtLeastPrefix()} ',
+            es: 'al menos ',
+            en: 'at least ',
+          );
+    final suffix = unknownEnergy == 0
+        ? ''
+        : uiText(
+            Localizations.localeOf(context),
+            zh: '（$unknownEnergy项能量未知）',
+            hant: '（$unknownEnergy項能量未知）',
+            es: ' ($unknownEnergy sin energía conocida)',
+            en: ' ($unknownEnergy unknown-energy)',
+          );
+    return '$prefix$displayActual/$displayGoal $unit$suffix';
   }
 
   bool get _showsCurrentDay =>
@@ -603,12 +649,13 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
           if (state is! HomeLoadedState) {
             // Reserve the chip's height so the diary does not jump
             // when the first load lands.
-            return const SizedBox(height: 36);
+            return const SizedBox(height: 72);
           }
           return QuickWaterWidget(
             waterMlToday: state.waterMlToday,
             waterGoalMl: state.waterGoalMl,
             usesImperialUnits: widget.usesImperialUnits,
+            waterGoalIsCustom: state.waterGoalIsCustom,
           );
         },
       ),
@@ -620,6 +667,14 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
   Function(IntakeEntity, TrackedDayEntity?) get _deleteIntakeOnShownDay {
     final day = widget.selectedDay;
     return (intake, _) => widget.onDeleteIntake(intake, day);
+  }
+
+  Function(List<IntakeEntity>, TrackedDayEntity?)?
+  get _deleteAllIntakesOnShownDay {
+    final callback = widget.onDeleteAllIntakes;
+    if (callback == null) return null;
+    final day = widget.selectedDay;
+    return (intakes, _) => callback(intakes, day);
   }
 
   bool _copyingYesterday = false;
@@ -648,7 +703,15 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                       ? null
                       : () => _copyYesterdayMeal(type, current),
                   icon: const Icon(Icons.content_copy_rounded, size: 16),
-                  label: const Text('复制昨日此餐'),
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '复制昨日此餐',
+                      hant: '複製昨日此餐',
+                      es: 'Copiar esta comida de ayer',
+                      en: 'Copy yesterday’s meal',
+                    ),
+                  ),
                 ),
               ),
               Semantics(
@@ -658,7 +721,15 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                       ? null
                       : () => _copyYesterdayItems(type, current),
                   icon: const Icon(Icons.checklist_rounded, size: 16),
-                  label: const Text('选昨日条目复制'),
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '选昨日条目复制',
+                      hant: '選昨日條目複製',
+                      es: 'Elegir registros de ayer',
+                      en: 'Pick yesterday’s entries',
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -691,9 +762,19 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
     final yesterday = await _yesterdayIntakes(type);
     if (!mounted) return;
     if (yesterday.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('昨天这一餐没有记录')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _t(
+              context,
+              zh: '昨天这一餐没有记录',
+              hant: '昨天這一餐沒有記錄',
+              es: 'Ayer esta comida no tuvo registros',
+              en: 'No entries in this meal yesterday',
+            ),
+          ),
+        ),
+      );
       return;
     }
     await _confirmAndCopy(yesterday, type, current);
@@ -706,9 +787,19 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
     final yesterday = await _yesterdayIntakes(type);
     if (!mounted) return;
     if (yesterday.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('昨天这一餐没有记录')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _t(
+              context,
+              zh: '昨天这一餐没有记录',
+              hant: '昨天這一餐沒有記錄',
+              es: 'Ayer esta comida no tuvo registros',
+              en: 'No entries in this meal yesterday',
+            ),
+          ),
+        ),
+      );
       return;
     }
     final selected = await showDialog<List<IntakeEntity>>(
@@ -717,7 +808,15 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
         final checked = List.filled(yesterday.length, true);
         return StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('选昨日条目复制'),
+            title: Text(
+              _t(
+                context,
+                zh: '选昨日条目复制',
+                hant: '選昨日條目複製',
+                es: 'Elegir registros de ayer',
+                en: 'Pick yesterday’s entries',
+              ),
+            ),
             content: SizedBox(
               width: double.maxFinite,
               child: ListView.builder(
@@ -729,7 +828,16 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     value: checked[index],
                     onChanged: (v) =>
                         setDialogState(() => checked[index] = v ?? false),
-                    title: Text(item.meal.name ?? '（未命名食物）'),
+                    title: Text(
+                      item.meal.name ??
+                          _t(
+                            context,
+                            zh: '（未命名食物）',
+                            hant: '（未命名食物）',
+                            es: '(alimento sin nombre)',
+                            en: '(unnamed food)',
+                          ),
+                    ),
                     subtitle: Text(
                       intakeAmountLabel(
                         amount: item.amount,
@@ -746,14 +854,30 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('取消'),
+                child: Text(
+                  _t(
+                    context,
+                    zh: '取消',
+                    hant: '取消',
+                    es: 'Cancelar',
+                    en: 'Cancel',
+                  ),
+                ),
               ),
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop([
                   for (var i = 0; i < yesterday.length; i++)
                     if (checked[i]) yesterday[i],
                 ]),
-                child: const Text('复制所选'),
+                child: Text(
+                  _t(
+                    context,
+                    zh: '复制所选',
+                    hant: '複製所選',
+                    es: 'Copiar seleccionados',
+                    en: 'Copy selected',
+                  ),
+                ),
               ),
             ],
           ),
@@ -778,23 +902,55 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
       final choice = await showDialog<String>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('这一餐已有记录'),
+          title: Text(
+            _t(
+              context,
+              zh: '这一餐已有记录',
+              hant: '這一餐已有記錄',
+              es: 'Esta comida ya tiene registros',
+              en: 'This meal already has entries',
+            ),
+          ),
           content: Text(
-            '要复制 ${items.length} 条过来。合并是追加在现有记录后面；'
-            '覆盖是先删掉现有 ${current.length} 条再复制。',
+            _t(
+              dialogContext,
+              zh: '要复制 ${items.length} 条过来。合并是追加在现有记录后面；覆盖是先删掉现有 ${current.length} 条再复制。',
+              hant:
+                  '要複製 ${items.length} 條過來。合併是追加在現有記錄後面；覆蓋是先刪掉現有 ${current.length} 條再複製。',
+              es: 'Se copiarán ${items.length} registros. Combinar añade a lo existente; reemplazar borra primero los ${current.length} actuales.',
+              en: 'Copying ${items.length} entries. Merge appends after existing entries; replace deletes the current ${current.length} first.',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
+              child: Text(
+                _t(context, zh: '取消', hant: '取消', es: 'Cancelar', en: 'Cancel'),
+              ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop('overwrite'),
-              child: const Text('覆盖'),
+              child: Text(
+                _t(
+                  context,
+                  zh: '覆盖',
+                  hant: '覆蓋',
+                  es: 'Reemplazar',
+                  en: 'Replace',
+                ),
+              ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop('merge'),
-              child: const Text('合并追加'),
+              child: Text(
+                _t(
+                  context,
+                  zh: '合并追加',
+                  hant: '合併追加',
+                  es: 'Añadir a lo existente',
+                  en: 'Merge (append)',
+                ),
+              ),
             ),
           ],
         ),
@@ -816,22 +972,69 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
         }
       }
       final bloc = locator<MealDetailBloc>();
+      final created = <IntakeEntity>[];
       for (final item in items) {
-        await bloc.addIntake(
-          context,
-          item.unit,
-          item.amount.toString(),
-          type,
-          item.meal,
-          day,
+        created.add(
+          await bloc.addIntake(
+            context,
+            item.unit,
+            item.amount.toString(),
+            type,
+            item.meal,
+            day,
+          ),
         );
       }
       locator<HomeBloc>().add(const LoadItemsEvent());
       locator<CalendarDayBloc>().add(LoadCalendarDayEvent(widget.selectedDay));
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('已复制 ${items.length} 条到这一餐')));
+        // BUILD-17 P1: copy gets the same 5s undo bar. Undo removes
+        // the copies; in overwrite mode it also re-logs the entries
+        // the overwrite deleted (their own delete bars were replaced
+        // by this one, so this bar owns the whole reversal).
+        final undoContext = context;
+        final overwritten = overwrite ? List.of(current) : <IntakeEntity>[];
+        showUndoableSnackBar(
+          ScaffoldMessenger.of(context),
+          message: _t(
+            context,
+            zh: '已复制 ${items.length} 条到这一餐',
+            hant: '已複製 ${items.length} 條到這一餐',
+            es: 'Copiados ${items.length} registros a esta comida',
+            en: 'Copied ${items.length} entries into this meal',
+          ),
+          undoneMessage: _t(
+            context,
+            zh: '已撤销复制 ${created.length} 条',
+            hant: '已撤銷複製 ${created.length} 條',
+            es: 'Copia deshecha (${created.length})',
+            en: 'Copy undone (${created.length} entries)',
+          ),
+          onUndo: () async {
+            for (final intake in created) {
+              await locator<CalendarDayBloc>().deleteIntakeItem(
+                undoContext,
+                intake,
+                intake.dateTime,
+              );
+            }
+            for (final intake in overwritten) {
+              await bloc.addIntake(
+                undoContext,
+                intake.unit,
+                intake.amount.toString(),
+                intake.type,
+                intake.meal,
+                intake.dateTime,
+                countsAsRealRecord: false,
+              );
+            }
+            locator<HomeBloc>().add(const LoadItemsEvent());
+            locator<CalendarDayBloc>().add(
+              LoadCalendarDayEvent(widget.selectedDay),
+            );
+          },
+        );
       }
     } finally {
       if (mounted) setState(() => _copyingYesterday = false);
