@@ -1,9 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
+import 'package:opennutritracker/features/add_meal/util/vitamin_e_iu.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 /// Controllers for every catalog field, keyed by nutrientId. Screens
 /// own the map (create via [createNutrientControllers], dispose via
@@ -26,8 +40,60 @@ List<String> selectableUnitsFor(String unit) {
   return const [];
 }
 
-double _toCanonical(double v, String from, String canonical) {
+/// IU entry factors to the canonical unit (fix16), only where the
+/// factor is form-independent: vitamin D (total/D2/D3) 40 IU =
+/// 1 µg; preformed vitamin A (retinol) 1 IU = 0.3 µg RE.
+/// Vitamin E IU (fix22, GY ruling) is form-dependent — natural
+/// 0.67 / synthetic 0.45 mg per IU, unknown defaults by entry
+/// (food 0.67, supplement 0.45) — see vitamin_e_iu.dart; the
+/// form choice lives in [vitaminEEntryForm]. Carotenoids still
+/// get no IU option.
+const iuToCanonicalFactors = <String, double>{
+  'vitaminD': 1 / 40,
+  'vitaminD2': 1 / 40,
+  'vitaminD3': 1 / 40,
+  'vitaminAPreformed': 0.3,
+};
+
+/// Selectable entry units for one nutrient field: mass/volume/
+/// energy units plus IU where [iuToCanonicalFactors] defines it.
+/// Vitamin E IU form/entry context for the live form (fix22).
+/// Globals like [nutrientEntryUnits] so readNutrientControllers
+/// converts with the same factor the form displayed.
+VitaminEForm vitaminEEntryForm = VitaminEForm.unknown;
+bool vitaminESupplementEntry = false;
+
+List<String> selectableUnitsForNutrient(String id, String unit) {
+  final base = selectableUnitsFor(unit);
+  if (id == 'vitaminE') return [...base, 'IU'];
+  if (!iuToCanonicalFactors.containsKey(id)) return base;
+  return [
+    ...(base.isEmpty ? [unit] : base),
+    'IU',
+  ];
+}
+
+/// Convert an entered [v] in [from] unit to [canonical] (or back,
+/// when [from] is canonical and [canonical] is the entry unit).
+/// Storage always stays canonical (µg for vitamin D); IU is an
+/// entry/display unit only, old data untouched.
+double _toCanonical(
+  double v,
+  String from,
+  String canonical, {
+  String? nutrientId,
+}) {
   if (from == canonical) return v;
+  if (nutrientId == 'vitaminE' && (from == 'IU' || canonical == 'IU')) {
+    final f = vitaminEIuFactor(
+      vitaminEEntryForm,
+      supplementEntry: vitaminESupplementEntry,
+    );
+    return from == 'IU' ? v * f : v / f;
+  }
+  final iuFactor = iuToCanonicalFactors[nutrientId];
+  if (iuFactor != null && from == 'IU') return v * iuFactor;
+  if (iuFactor != null && canonical == 'IU') return v / iuFactor;
   if (_massFactors.containsKey(from) && _massFactors.containsKey(canonical)) {
     return v * _massFactors[from]! / _massFactors[canonical]!;
   }
@@ -39,6 +105,15 @@ double _toCanonical(double v, String from, String canonical) {
   if (from == 'kcal' && canonical == 'kJ') return v * 4.184;
   return v;
 }
+
+/// Public conversion for tests/hosts: entered value in [from]
+/// unit to the nutrient's canonical stored unit.
+double nutrientEntryToCanonical(
+  String nutrientId,
+  double v,
+  String from,
+  String canonical,
+) => _toCanonical(v, from, canonical, nutrientId: nutrientId);
 
 /// Catalog values as the form displays them. Storage keeps vitaminD
 /// as the unspecified remainder only (D2/D3 in extra), but the parent
@@ -55,6 +130,15 @@ Map<String, double?> _displayValues(MealNutrimentsEntity n) {
     values['vitaminD'] = dParts.fold<double>(0, (sum, v) => sum + (v ?? 0));
   }
   values['vitaminAPreformed'] ??= n.extraNutrients100?['vitaminAPreformed'];
+  // Folate parent shows the DFE TOTAL (food part + 1.7 x
+  // synthetic), like labels print it; storage keeps the food
+  // part only and readNutrientControllers deducts back
+  // (BUILD-14 double-count guard).
+  final folateFood = values['folateDFE'];
+  final folateSynthetic = values['folicAcidSynthetic'];
+  if (folateFood != null || folateSynthetic != null) {
+    values['folateDFE'] = folateDfeTotal(folateFood ?? 0, folateSynthetic ?? 0);
+  }
   return values;
 }
 
@@ -62,6 +146,8 @@ Map<String, TextEditingController> createNutrientControllers(
   MealNutrimentsEntity? initial,
 ) {
   nutrientEntryUnits.clear();
+  nutrientLodIds.clear();
+  vitaminEEntryForm = VitaminEForm.unknown;
   final values = initial == null
       ? const <String, double?>{}
       : _displayValues(initial);
@@ -86,6 +172,7 @@ void fillNutrientControllers(
   MealNutrimentsEntity n,
 ) {
   nutrientEntryUnits.clear();
+  vitaminEEntryForm = VitaminEForm.unknown;
   final values = _displayValues(n);
   for (final def in nutrientFieldCatalog) {
     controllers[def.id]?.text = formatNutrientValue(values[def.id]);
@@ -103,14 +190,19 @@ Map<String, double?> readNutrientControllers(
     for (final def in nutrientFieldCatalog)
       if (!excludeIds.contains(def.id))
         def.id: () {
-          final v = double.tryParse(
-            (controllers[def.id]?.text ?? '').trim().replaceAll(',', '.'),
-          );
+          final text = (controllers[def.id]?.text ?? '')
+              .trim()
+              .replaceAll(',', '.');
+          // fix23 LOD interval "<X": store upper bound, mark id.
+          final lod = detectionLimitUpper(text);
+          if (lod != null) nutrientLodIds.add(def.id);
+          final v = lod ?? double.tryParse(text);
           if (v == null) return null;
           return _toCanonical(
             v,
             nutrientEntryUnits[def.id] ?? def.unit,
             def.unit,
+            nutrientId: def.id,
           );
         }(),
   };
@@ -128,6 +220,20 @@ Map<String, double?> readNutrientControllers(
         ? total
         : null;
   }
+  // Folate parent is the DFE total; storage is the food part
+  // (BUILD-14). Deduct 1.7 x synthetic so the adapter's
+  // synthesis does not count the synthetic part twice. Only
+  // when both fields were supplied: a lone parent value with
+  // no synthetic part is already the food part (= total).
+  final folateSynthetic = values['folicAcidSynthetic'];
+  if (folateSynthetic != null &&
+      folateSynthetic > 0 &&
+      values['folateDFE'] != null) {
+    values['folateDFE'] = folateFoodPartFromDfeTotal(
+      values['folateDFE']!,
+      folateSynthetic,
+    );
+  }
   return values;
 }
 
@@ -137,6 +243,8 @@ Map<String, double?> readNutrientControllers(
 /// unspecified remainder only, adapter adds the split);
 /// niacinNE = tryptophan part + nicotinamide + nicotinic acid;
 /// sodium <-> salt is a unit conversion (sodium canonical);
+/// folateDFE parent is the DFE total = food part + 1.7 x
+/// synthetic folic acid (storage keeps the food part);
 /// vitamin A preformed/carotenoids are grouped only (different
 /// units, never summed).
 const nutrientParentChildren = <String, List<String>>{
@@ -146,6 +254,7 @@ const nutrientParentChildren = <String, List<String>>{
   'vitaminAPreformed': ['carotenoids'],
   'vitaminD': ['vitaminD2', 'vitaminD3'],
   'niacinNE': ['nicotinamide', 'nicotinicAcid'],
+  'folateDFE': ['folicAcidSynthetic'],
 };
 
 final nutrientChildParent = <String, String>{
@@ -156,6 +265,98 @@ final nutrientChildParent = <String, String>{
 String formatNutrientValue(double? value) {
   if (value == null) return '';
   return double.parse(value.toStringAsFixed(4)).toString();
+}
+
+/// The salt/sodium pair currently in [controllers] (canonical
+/// units), for hosts validating before save (P1-01).
+({double? saltG, double? sodiumMg}) saltSodiumFromControllers(
+  Map<String, TextEditingController> controllers,
+) {
+  final values = readNutrientControllers(controllers);
+  return (saltG: values['salt'], sodiumMg: values['sodium']);
+}
+
+/// P1-01 prompt: the label's salt and sodium disagree beyond
+/// rounding. Both printed values are kept as entered; the user
+/// verifies against the label and chooses which one counts.
+/// Returns SaltSodium.basisSalt / basisSodium, or null when the
+/// user goes back to correct the fields instead.
+Future<String?> showSaltSodiumConflictDialog(
+  BuildContext context, {
+  required double saltG,
+  required double sodiumMg,
+}) {
+  String fmt(double v) =>
+      v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+  final fromSalt = SaltSodium.sodiumMgFromSaltG(saltG);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(
+        _t(
+          ctx,
+          zh: '盐与钠不一致，请核对标签',
+          hant: '鹽與鈉不一致，請核對標籤',
+          es: 'Sal y sodio no coinciden: verifica la etiqueta',
+          en: 'Salt and sodium disagree — check the label',
+        ),
+      ),
+      content: Text(
+        _t(
+          ctx,
+          zh: '标签盐 ${fmt(saltG)}g 换算钠约 ${fmt(fromSalt)}mg，但标签钠是 ${fmt(sodiumMg)}mg（盐=钠×2.5）。两个原值都会保留，只按你选的一个计入，不会双算。选错可回来改。',
+          hant:
+              '標籤鹽 ${fmt(saltG)}g 換算鈉約 ${fmt(fromSalt)}mg，但標籤鈉是 ${fmt(sodiumMg)}mg（鹽=鈉×2.5）。兩個原值都會保留，只按你選的一個計入，不會雙算。選錯可回來改。',
+          es: 'La sal de la etiqueta (${fmt(saltG)} g) equivale a unos ${fmt(fromSalt)} mg de sodio, pero el sodio impreso es ${fmt(sodiumMg)} mg (sal = sodio × 2,5). Ambos valores se conservan; solo cuenta el que elijas, sin doble conteo.',
+          en: 'Label salt ${fmt(saltG)} g converts to about ${fmt(fromSalt)} mg sodium, but the printed sodium is ${fmt(sodiumMg)} mg (salt = sodium × 2.5). Both printed values are kept; only the one you choose counts, never both.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(
+            _t(
+              ctx,
+              zh: '回去核对修改',
+              hant: '回去核對修改',
+              es: 'Volver y corregir',
+              en: 'Go back and fix',
+            ),
+          ),
+        ),
+        Semantics(
+          identifier: 'salt-sodium-choose-salt',
+          child: TextButton(
+            onPressed: () => Navigator.of(ctx).pop(SaltSodium.basisSalt),
+            child: Text(
+              _t(
+                ctx,
+                zh: '按盐计',
+                hant: '按鹽計',
+                es: 'Contar por la sal',
+                en: 'Count by salt',
+              ),
+            ),
+          ),
+        ),
+        Semantics(
+          identifier: 'salt-sodium-choose-sodium',
+          child: FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(SaltSodium.basisSodium),
+            child: Text(
+              _t(
+                ctx,
+                zh: '按钠计',
+                hant: '按鈉計',
+                es: 'Contar por el sodio',
+                en: 'Count by sodium',
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// The 1–7 level nutrient entry form: macro / mineral / vitamin / other
@@ -177,6 +378,18 @@ class NutrientGroupsForm extends StatefulWidget {
   /// Called with the full mark set whenever a toggle changes.
   final ValueChanged<Set<String>>? onEstimatedChanged;
 
+  /// P1-01: chosen counting basis for a conflicting printed
+  /// salt/sodium pair ('salt' / 'sodium'), null = not chosen yet.
+  final String? saltSodiumBasis;
+
+  /// Called when the user picks a basis in the conflict notice.
+  final ValueChanged<String?>? onSaltSodiumBasisChanged;
+
+  /// True when entered through the supplement entry: vitamin E
+  /// IU unknown-form default is synthetic 0.45 (food entry:
+  /// natural 0.67). Fortified foods follow the entry used.
+  final bool supplementEntry;
+
   const NutrientGroupsForm({
     super.key,
     required this.controllers,
@@ -184,6 +397,9 @@ class NutrientGroupsForm extends StatefulWidget {
     this.helperText,
     this.estimatedIds = const {},
     this.onEstimatedChanged,
+    this.saltSodiumBasis,
+    this.onSaltSodiumBasisChanged,
+    this.supplementEntry = false,
   });
 
   @override
@@ -192,6 +408,7 @@ class NutrientGroupsForm extends StatefulWidget {
 
 class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   late Set<String> _estimatedIds;
+  String? _saltSodiumBasis;
   final Map<String, String> _units = {};
 
   Map<String, TextEditingController> get controllers => widget.controllers;
@@ -213,6 +430,8 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   void initState() {
     super.initState();
     _estimatedIds = _linkSaltSodium(widget.estimatedIds);
+    _saltSodiumBasis = widget.saltSodiumBasis;
+    vitaminESupplementEntry = widget.supplementEntry;
   }
 
   @override
@@ -225,6 +444,101 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
       _estimatedIds = incoming;
       _restsCaptured = false; // external refill: recapture remainders
     }
+    if (oldWidget.saltSodiumBasis != widget.saltSodiumBasis) {
+      _saltSodiumBasis = widget.saltSodiumBasis;
+    }
+    vitaminESupplementEntry = widget.supplementEntry;
+  }
+
+  void _chooseSaltSodiumBasis(String basis) {
+    setState(() => _saltSodiumBasis = basis);
+    widget.onSaltSodiumBasisChanged?.call(basis);
+  }
+
+  /// P1-01 conflict notice, shown at the top of the form whenever
+  /// the entered/printed salt and sodium disagree beyond
+  /// rounding — the mineral group (and the sodium child) start
+  /// folded, so a notice buried there would never be seen. Both
+  /// values stay as entered; the chips choose which one counts.
+  Widget? _saltSodiumConflictNotice(BuildContext context) {
+    if (excludeIds.contains('salt') && excludeIds.contains('sodium')) {
+      return null;
+    }
+    final saltG = _val('salt');
+    final sodiumMg = _val('sodium');
+    if (saltG == null ||
+        sodiumMg == null ||
+        !SaltSodium.hasConflict(sodiumMg: sodiumMg, saltG: saltG)) {
+      return null;
+    }
+    String fmt(double v) =>
+        v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+    final fromSalt = SaltSodium.sodiumMgFromSaltG(saltG);
+    final palette = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: Dimens.spacing12),
+      padding: const EdgeInsets.all(Dimens.spacing12),
+      decoration: BoxDecoration(
+        color: palette.errorContainer,
+        borderRadius: Dimens.borderRadiusM,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _t(
+              context,
+              zh: '盐与钠不一致，请核对标签：盐 ${fmt(saltG)}g≈钠 ${fmt(fromSalt)}mg，标签钠 ${fmt(sodiumMg)}mg。两个原值都保留，只按所选一个计入，不双算。',
+              hant:
+                  '鹽與鈉不一致，請核對標籤：鹽 ${fmt(saltG)}g≈鈉 ${fmt(fromSalt)}mg，標籤鈉 ${fmt(sodiumMg)}mg。兩個原值都保留，只按所選一個計入，不雙算。',
+              es: 'Sal y sodio no coinciden, verifica la etiqueta: sal ${fmt(saltG)} g ≈ sodio ${fmt(fromSalt)} mg, sodio impreso ${fmt(sodiumMg)} mg. Ambos se conservan; solo cuenta el elegido.',
+              en: 'Salt and sodium disagree — check the label: salt ${fmt(saltG)} g ≈ sodium ${fmt(fromSalt)} mg, printed sodium ${fmt(sodiumMg)} mg. Both are kept; only the chosen one counts.',
+            ),
+            style: TextStyle(color: palette.onErrorContainer),
+          ),
+          const SizedBox(height: Dimens.spacing8),
+          Wrap(
+            spacing: Dimens.spacing8,
+            children: [
+              Semantics(
+                identifier: 'salt-sodium-basis-salt',
+                child: ChoiceChip(
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '按盐计',
+                      hant: '按鹽計',
+                      es: 'Por la sal',
+                      en: 'By salt',
+                    ),
+                  ),
+                  selected: _saltSodiumBasis == SaltSodium.basisSalt,
+                  onSelected: (_) =>
+                      _chooseSaltSodiumBasis(SaltSodium.basisSalt),
+                ),
+              ),
+              Semantics(
+                identifier: 'salt-sodium-basis-sodium',
+                child: ChoiceChip(
+                  label: Text(
+                    _t(
+                      context,
+                      zh: '按钠计',
+                      hant: '按鈉計',
+                      es: 'Por el sodio',
+                      en: 'By sodium',
+                    ),
+                  ),
+                  selected: _saltSodiumBasis == SaltSodium.basisSodium,
+                  onSelected: (_) =>
+                      _chooseSaltSodiumBasis(SaltSodium.basisSodium),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   bool _sameSet(Set<String> a, Set<String> b) =>
@@ -253,11 +567,17 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
         Padding(
           padding: const EdgeInsets.only(bottom: Dimens.spacing8),
           child: Text(
-            '标签没写、靠估算填的数值，点该行右侧「估算」标记：'
-            '估算值不算实测、不参与判定，单独另计。',
+            _t(
+              context,
+              zh: '标签没写、靠估算填的数值，点该行右侧「估算」标记：估算值不算实测、不参与判定，单独另计。',
+              hant: '標籤沒寫、靠估算填的數值，點該行右側「估算」標記：估算值不算實測、不參與判定，單獨另計。',
+              es: 'Para valores no impresos en la etiqueta y estimados, marca «estimado» a la derecha: no cuentan como medidos ni entran en el juicio.',
+              en: 'For values not on the label that you estimate, tap the Estimate mark on the right: estimates are not measured values and never enter the judgement.',
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
+        ?_saltSodiumConflictNotice(context),
         for (final group in NutrientFieldGroup.values)
           _buildGroup(context, group),
       ],
@@ -277,7 +597,12 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     );
     if (raw == null) return null;
     final canonical = _canonicalUnits[id] ?? '';
-    return _toCanonical(raw, nutrientEntryUnits[id] ?? canonical, canonical);
+    return _toCanonical(
+      raw,
+      nutrientEntryUnits[id] ?? canonical,
+      canonical,
+      nutrientId: id,
+    );
   }
 
   /// Write a canonical-unit value back into a field, expressed in
@@ -290,13 +615,21 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     final canonical = _canonicalUnits[id] ?? '';
     final entry = nutrientEntryUnits[id] ?? canonical;
     controllers[id]?.text = formatNutrientValue(
-      _toCanonical(canonicalValue, canonical, entry),
+      _toCanonical(canonicalValue, canonical, entry, nutrientId: id),
     );
   }
 
   // Unspecified remainders captured so parent = remainder + children.
   double _dRest = 0;
   double _niacinRest = 0;
+  // Food-folate part behind the DFE-total parent field.
+  double _folateRest = 0;
+  // The user typed the DFE total themselves (label order:
+  // total first, synthetic part second). While set, editing
+  // the synthetic part keeps the typed total and re-derives
+  // the food part, instead of stacking 1.7x on top of a total
+  // that already contains it.
+  bool _folateTotalTyped = false;
   bool _restsCaptured = false;
 
   void _captureRests() {
@@ -316,9 +649,17 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     _niacinRest = nTotal == null
         ? 0
         : (nSplit > 0 ? (nTotal - nSplit).clamp(0, double.infinity) : nTotal);
+    final folateTotal = _val('folateDFE');
+    final folateSynthetic = _val('folicAcidSynthetic') ?? 0;
+    _folateRest = folateTotal == null
+        ? 0
+        : folateSynthetic > 0
+        ? folateFoodPartFromDfeTotal(folateTotal, folateSynthetic)
+        : folateTotal;
     _restsCaptured = true;
     _syncParent('vitaminD');
     _syncParent('niacinNE');
+    _syncParent('folateDFE');
   }
 
   void _syncParent(String parent) {
@@ -332,6 +673,12 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
           (_val('nicotinamide') ?? 0) +
           (_val('nicotinicAcid') ?? 0);
       _writeVal('niacinNE', total > 0 ? total : null);
+    } else if (parent == 'folateDFE') {
+      final total = folateDfeTotal(
+        _folateRest,
+        _val('folicAcidSynthetic') ?? 0,
+      );
+      _writeVal('folateDFE', total > 0 ? total : null);
     }
   }
 
@@ -354,14 +701,63 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
           0,
           double.infinity,
         );
+      case 'folicAcidSynthetic':
+        final typedTotal = _val('folateDFE');
+        final synthetic = _val('folicAcidSynthetic') ?? 0;
+        if (_folateTotalTyped &&
+            typedTotal != null &&
+            typedTotal >= 1.7 * synthetic) {
+          _folateRest = folateFoodPartFromDfeTotal(typedTotal, synthetic);
+        } else {
+          _syncParent('folateDFE');
+        }
+      case 'folateDFE':
+        _folateTotalTyped = true;
+        _folateRest = folateFoodPartFromDfeTotal(
+          _val('folateDFE') ?? 0,
+          _val('folicAcidSynthetic') ?? 0,
+        );
       case 'sodium':
-        final v = _val('sodium');
-        _writeVal('salt', v == null ? null : v * 2.5 / 1000);
       case 'salt':
-        final v = _val('salt');
-        _writeVal('sodium', v == null ? null : v * 400);
+        // P1-01: never overwrite the twin. Salt and sodium are
+        // stored exactly as printed/entered; the derived
+        // equivalent shows as helper text, counting derives the
+        // missing twin, and a conflicting pair prompts for a
+        // choice (notice above / dialog on save) instead of one
+        // printed value silently replacing the other.
+        break;
     }
     setState(() {});
+  }
+
+  /// Derived equivalent for the salt/sodium fields (P1-01): the
+  /// twin is shown as a conversion, never written into its field
+  /// or into storage as if the label had printed it.
+  String? _saltSodiumHelper(BuildContext context, String id) {
+    if (id != 'salt' && id != 'sodium') return null;
+    final saltG = _val('salt');
+    final sodiumMg = _val('sodium');
+    String fmt(double v) =>
+        v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+    if (id == 'salt' && saltG != null && sodiumMg == null) {
+      return _t(
+        context,
+        zh: '≈钠 ${fmt(SaltSodium.sodiumMgFromSaltG(saltG))}mg（换算，只算一次）',
+        hant: '≈鈉 ${fmt(SaltSodium.sodiumMgFromSaltG(saltG))}mg（換算，只算一次）',
+        es: '≈ sodio ${fmt(SaltSodium.sodiumMgFromSaltG(saltG))} mg (conversión, cuenta una vez)',
+        en: '≈ sodium ${fmt(SaltSodium.sodiumMgFromSaltG(saltG))} mg (converted, counted once)',
+      );
+    }
+    if (id == 'sodium' && sodiumMg != null && saltG == null) {
+      return _t(
+        context,
+        zh: '≈盐 ${fmt(SaltSodium.saltGFromSodiumMg(sodiumMg))}g（换算，只算一次）',
+        hant: '≈鹽 ${fmt(SaltSodium.saltGFromSodiumMg(sodiumMg))}g（換算，只算一次）',
+        es: '≈ sal ${fmt(SaltSodium.saltGFromSodiumMg(sodiumMg))} g (conversión, cuenta una vez)',
+        en: '≈ salt ${fmt(SaltSodium.saltGFromSodiumMg(sodiumMg))} g (converted, counted once)',
+      );
+    }
+    return null;
   }
 
   Widget _buildField(BuildContext context, NutrientFieldDef def) {
@@ -384,17 +780,34 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                 ),
                 onChanged: (_) => _onFieldChanged(def.id),
                 decoration: InputDecoration(
-                  labelText: def.labelZh,
+                  labelText: budgetNutrientName(
+                    Localizations.localeOf(context),
+                    def.id,
+                  ),
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-                  suffixIcon: selectableUnitsFor(def.unit).isEmpty
+                  suffixIcon:
+                      selectableUnitsForNutrient(def.id, def.unit).isEmpty
                       ? null
                       : DropdownButton<String>(
-                          // Canonical 'mL'/'L' must match item values.
-                          value: (_units[def.id] ?? def.unit).toLowerCase(),
+                          // Value must match an item exactly
+                          // ('µg RE'/'IU' are case-sensitive here).
+                          value: () {
+                            final items = selectableUnitsForNutrient(
+                              def.id,
+                              def.unit,
+                            );
+                            final current = _units[def.id] ?? def.unit;
+                            if (items.contains(current)) return current;
+                            final lower = current.toLowerCase();
+                            return items.contains(lower) ? lower : items.first;
+                          }(),
                           underline: const SizedBox.shrink(),
                           items: [
-                            for (final u in selectableUnitsFor(def.unit))
+                            for (final u in selectableUnitsForNutrient(
+                              def.id,
+                              def.unit,
+                            ))
                               DropdownMenuItem(value: u, child: Text(u)),
                           ],
                           onChanged: (u) {
@@ -403,9 +816,19 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                               _units[def.id] = u;
                               nutrientEntryUnits[def.id] = u;
                             });
+                            // Vitamin E IU is estimate caliber
+                            // (form-dependent factor): mark it so
+                            // it never judges as measured, while
+                            // UL reminders count it as estimate.
+                            if (def.id == 'vitaminE' &&
+                                u == 'IU' &&
+                                !_estimatedIds.contains('vitaminE')) {
+                              _toggleEstimated('vitaminE', true);
+                            }
                           },
                         ),
-                  suffixText: selectableUnitsFor(def.unit).isEmpty
+                  suffixText:
+                      selectableUnitsForNutrient(def.id, def.unit).isEmpty
                       ? def.unit
                       : null,
                   errorText:
@@ -418,9 +841,22 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                         ),
                         _units[def.id] ?? def.unit,
                       )
-                      ? '超过100g/100g，不可能值，数据异常'
+                      ? _t(
+                          context,
+                          zh: '超过100g/100g，不可能值，数据异常',
+                          hant: '超過100g/100g，不可能值，資料異常',
+                          es: 'Más de 100 g/100 g: imposible, dato erróneo',
+                          en: 'Over 100 g/100 g — impossible value',
+                        )
                       : null,
-                  helperText: helperText,
+                  helperText:
+                      (def.id == 'vitaminE' &&
+                              (_units[def.id] ?? def.unit) == 'IU')
+                          ? vitaminEIuNoteZh(
+                              vitaminEEntryForm,
+                              supplementEntry: widget.supplementEntry,
+                            )
+                          : _saltSodiumHelper(context, def.id) ?? helperText,
                   // Filled style: with an outline border the floated
                   // label straddles the top edge and reads as cut in
                   // half (GY 2026-12-22); underline border keeps the
@@ -448,10 +884,59 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
           Semantics(
             identifier: 'nutrient-estimated-toggle-${def.id}',
             child: FilterChip(
-              label: const Text('估算'),
+              label: Text(
+                _t(
+                  context,
+                  zh: '估算',
+                  hant: '估算',
+                  es: 'Estimado',
+                  en: 'Estimate',
+                ),
+              ),
               selected: _estimatedIds.contains(def.id),
               onSelected: (selected) => _toggleEstimated(def.id, selected),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Vitamin E form choice, shown only while the field is in IU:
+  /// natural 0.67 / synthetic 0.45 / unknown (entry default).
+  /// Changing form recalculates the canonical mg from the same
+  /// IU amount; the value stays estimate-marked.
+  Widget? _vitaminEFormChips(BuildContext context, String id) {
+    if (id != 'vitaminE' || (_units[id] ?? 'mg') != 'IU') return null;
+    Widget chip(VitaminEForm form, String zh, String hant, String es, String en) {
+      return Semantics(
+        identifier: 'vitamin-e-form-${form.name}',
+        child: ChoiceChip(
+          label: Text(_t(context, zh: zh, hant: hant, es: es, en: en)),
+          selected: vitaminEEntryForm == form,
+          onSelected: (_) {
+            setState(() => vitaminEEntryForm = form);
+            if (!_estimatedIds.contains('vitaminE')) {
+              _toggleEstimated('vitaminE', true);
+            }
+          },
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Dimens.spacing12),
+      child: Wrap(
+        spacing: Dimens.spacing8,
+        children: [
+          chip(VitaminEForm.natural, '天然0.67', '天然0.67', 'Natural 0,67', 'Natural 0.67'),
+          chip(VitaminEForm.synthetic, '合成0.45', '合成0.45', 'Sintética 0,45', 'Synthetic 0.45'),
+          chip(
+            VitaminEForm.unknown,
+            widget.supplementEntry ? '不确定（补剂默认0.45）' : '不确定（食物默认0.67）',
+            widget.supplementEntry ? '不確定（補劑預設0.45）' : '不確定（食物預設0.67）',
+            widget.supplementEntry ? 'No sé (suplemento 0,45)' : 'No sé (alimento 0,67)',
+            widget.supplementEntry ? 'Unknown (supplement 0.45)' : 'Unknown (food 0.67)',
           ),
         ],
       ),
@@ -482,29 +967,100 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
       tilePadding: EdgeInsets.zero,
       initiallyExpanded: group == NutrientFieldGroup.macro,
       title: Text(
-        group.labelZh,
+        switch (group) {
+          NutrientFieldGroup.macro => _t(
+            context,
+            zh: '宏量与能量',
+            hant: '宏量與能量',
+            es: 'Macros y energía',
+            en: 'Macros & energy',
+          ),
+          NutrientFieldGroup.mineral => _t(
+            context,
+            zh: '矿物质',
+            hant: '礦物質',
+            es: 'Minerales',
+            en: 'Minerals',
+          ),
+          NutrientFieldGroup.vitamin => _t(
+            context,
+            zh: '维生素',
+            hant: '維生素',
+            es: 'Vitaminas',
+            en: 'Vitamins',
+          ),
+          NutrientFieldGroup.other => _t(
+            context,
+            zh: '其他（咖啡因/酒精/污染物等）',
+            hant: '其他（咖啡因/酒精/污染物等）',
+            es: 'Otros (cafeína/alcohol/contaminantes)',
+            en: 'Other (caffeine/alcohol/contaminants)',
+          ),
+        },
         style: Theme.of(
           context,
         ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
       ),
       subtitle: Text(
-        filled == 0 ? '共 ${defs.length} 项，未填' : '已填 $filled / ${defs.length} 项',
+        filled == 0
+            ? _t(
+                context,
+                zh: '共 ${defs.length} 项，未填',
+                hant: '共 ${defs.length} 項，未填',
+                es: '${defs.length} campos, sin rellenar',
+                en: '${defs.length} fields, none filled',
+              )
+            : _t(
+                context,
+                zh: '已填 $filled / ${defs.length} 项',
+                hant: '已填 $filled / ${defs.length} 項',
+                es: 'Rellenados $filled / ${defs.length}',
+                en: 'Filled $filled / ${defs.length}',
+              ),
         style: Theme.of(context).textTheme.bodySmall,
       ),
       children: [
         for (final def in defs)
           if (!nutrientChildParent.containsKey(def.id)) ...[
             _buildField(context, def),
+            ?_vitaminEFormChips(context, def.id),
             if (nutrientParentChildren[def.id] != null)
               ExpansionTile(
                 tilePadding: const EdgeInsets.only(left: 16),
                 initiallyExpanded: false,
                 title: Text(
                   def.id == 'vitaminAPreformed'
-                      ? '子项（类胡萝卜素，单独计不汇总）'
+                      ? _t(
+                          context,
+                          zh: '子项（类胡萝卜素，单独计不汇总）',
+                          hant: '子項（類胡蘿蔔素，單獨計不彙總）',
+                          es: 'Subcampo (carotenoides, aparte)',
+                          en: 'Sub-field (carotenoids, counted separately)',
+                        )
                       : def.id == 'salt'
-                      ? '子项（钠，自动换算，判定看钠，只算一次）'
-                      : '子项（默认折叠，父项自动汇总，只算一次）',
+                      ? _t(
+                          context,
+                          zh: '子项（钠，标签印了才填；没填按盐换算判定，只算一次；两值不一致会提示选用）',
+                          hant: '子項（鈉，標籤印了才填；沒填按鹽換算判定，只算一次；兩值不一致會提示選用）',
+                          es: 'Subcampo (sodio: rellena solo si la etiqueta lo imprime; si no, se convierte desde la sal, cuenta una vez)',
+                          en: 'Sub-field (sodium: fill only if printed; otherwise converted from salt, counted once)',
+                        )
+                      : def.id == 'folateDFE'
+                      ? _t(
+                          context,
+                          zh: '子项（合成叶酸，父项=食物叶酸+合成×1.7，只算一次；旧记录若总量与合成并存曾双计，编辑时核对）',
+                          hant:
+                              '子項（合成葉酸，父項=食物葉酸+合成×1.7，只算一次；舊記錄若總量與合成並存曾雙計，編輯時核對）',
+                          es: 'Subcampo (ácido fólico sintético; total = folato + sintético×1.7, una vez)',
+                          en: 'Sub-field (synthetic folic acid; total = food folate + synthetic×1.7, counted once)',
+                        )
+                      : _t(
+                          context,
+                          zh: '子项（默认折叠，父项自动汇总，只算一次）',
+                          hant: '子項（預設摺疊，父項自動彙總，只算一次）',
+                          es: 'Subcampos (plegados; el padre suma, cuenta una vez)',
+                          en: 'Sub-fields (folded; parent totals them, counted once)',
+                        ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 children: [

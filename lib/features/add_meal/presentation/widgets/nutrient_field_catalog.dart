@@ -1,3 +1,4 @@
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 
 /// The full nutrient entry catalog, aligned with the 1–7 level budget
@@ -12,6 +13,27 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 /// (per-100 g/ml, canonical unit below). Nothing is invented: a field
 /// left blank stays unknown, never zero.
 enum NutrientFieldGroup { macro, mineral, vitamin, other }
+
+/// Folate DFE arithmetic (BUILD-14 double-count guard).
+/// Storage keeps `folateDFE` as the FOOD folate part only; the
+/// budget adapter synthesises the judged total as
+/// food + 1.7 x synthetic folic acid. Labels, however, print
+/// the TOTAL ("680 µg DFE (400 µg folic acid)"), and the form's
+/// parent field shows that total — so every entry path that
+/// receives a total alongside the synthetic part must deduct
+/// before storing, or the synthetic part is counted twice
+/// (680 stored as food + 1.7x400 again = 1360 judged).
+double folateDfeTotal(double foodPart, double synthetic) =>
+    foodPart + 1.7 * synthetic;
+
+/// Food part implied by a printed DFE [total] and its synthetic
+/// folic-acid part, floored at 0 (a total smaller than
+/// 1.7 x synthetic cannot contain it; the excess is label
+/// rounding / a different basis, never negative food folate).
+double folateFoodPartFromDfeTotal(double total, double synthetic) {
+  final food = total - 1.7 * synthetic;
+  return food > 0 ? food : 0;
+}
 
 extension NutrientFieldGroupLabel on NutrientFieldGroup {
   String get labelZh => switch (this) {
@@ -35,6 +57,10 @@ class NutrientFieldDef {
 
   String get fieldLabel => '$labelZh ($unit)';
 }
+
+/// fix23: ids entered as detection-limit intervals ("<X") in
+/// the current form read; consumed by nutrimentsFromNutrientValues.
+final nutrientLodIds = <String>{};
 
 const nutrientFieldCatalog = <NutrientFieldDef>[
   // ---- 宏量与能量 ----
@@ -83,6 +109,7 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('magnesium', '镁', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('iron', '铁', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('zinc', '锌', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('phytate', '植酸', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('copper', '铜', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('manganese', '锰', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('molybdenum', '钼', 'µg', NutrientFieldGroup.mineral),
@@ -90,6 +117,7 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('iodine', '碘', 'µg', NutrientFieldGroup.mineral),
   NutrientFieldDef('selenium', '硒', 'µg', NutrientFieldGroup.mineral),
   NutrientFieldDef('fluoride', '氟', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('chromium', '铬', 'µg', NutrientFieldGroup.mineral),
   NutrientFieldDef('chloride', '氯化物', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('dryResidue', '干残渣', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('bicarbonate', '碳酸氢盐', 'mg', NutrientFieldGroup.mineral),
@@ -101,6 +129,12 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
     NutrientFieldGroup.vitamin,
   ),
   NutrientFieldDef('carotenoids', '类胡萝卜素', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('betaCarotene', 'β-胡萝卜素', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('folate5MthfSupplement', '5-MTHF（补剂）', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('folate5MthfFortified', '5-MTHF（强化）', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('dha', 'DHA', 'mg', NutrientFieldGroup.other),
+  NutrientFieldDef('epa', 'EPA', 'mg', NutrientFieldGroup.other),
+  NutrientFieldDef('vitaminEFreeAlpha', '维E游离α-生育酚', 'mg', NutrientFieldGroup.vitamin),
   NutrientFieldDef('vitaminC', '维生素C', 'mg', NutrientFieldGroup.vitamin),
   NutrientFieldDef(
     'vitaminD',
@@ -139,7 +173,7 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('biotin', '生物素（维生素B7）', 'µg', NutrientFieldGroup.vitamin),
   NutrientFieldDef(
     'folateDFE',
-    '叶酸 (DFE)',
+    '叶酸总量 (DFE，含合成×1.7，子项填合成)',
     'µg DFE',
     NutrientFieldGroup.vitamin,
   ),
@@ -258,6 +292,19 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   /// (partial forms); an explicit set replaces them. Marks whose
   /// value ends up unknown are pruned.
   Set<String>? estimatedIds,
+
+  /// fix23 detection-limit ids: value stored is the interval
+  /// upper bound; extra['lod:<id>'] records the interval width
+  /// (per-100) so totals can show the range. Null = use the
+  /// form-global [nutrientLodIds] populated on read.
+  Set<String>? lodIds,
+
+  /// P1-01 salt/sodium counting basis ('salt' / 'sodium') chosen
+  /// for a conflicting printed pair. Null preserves [base]'s
+  /// choice; the stored basis is pruned unless both printed
+  /// values are present and still conflict, so a corrected or
+  /// single-sided label never carries a stale choice.
+  String? saltSodiumBasis,
 }) {
   double? v(String id) => values[id];
   final extra = <String, double>{...?base?.extraNutrients100};
@@ -275,16 +322,23 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   }
   // Legacy ids must not linger as duplicates in the extra map.
   extra.removeWhere((id, _) => legacyNutrientFieldIds.contains(id));
+  // fix23 LOD markers (not catalog ids, survive the prune above).
+  for (final id in (lodIds ?? nutrientLodIds)) {
+    final value = values[id];
+    if (value != null && value > 0) extra['lod:$id'] = value;
+  }
 
   // vitaminD storage = unspecified remainder only; D2/D3 live in
   // extra and the adapter sums them once (parent auto-sum in form).
   var vitaminD = v('vitaminD');
-  // Salt <-> sodium cross-fill (salt g = sodium mg x 2.5 / 1000); sodium
-  // is canonical, salt is its display conversion.
-  var salt = v('salt');
-  var sodium = v('sodium');
-  salt ??= sodium == null ? null : sodium * 2.5 / 1000;
-  sodium ??= salt == null ? null : salt * 400;
+  // Salt and sodium are stored exactly as printed/entered
+  // (P1-01): the twin is never synthesised into storage, so a
+  // salt-only label stays salt-only (sodium unknown as printed,
+  // derived only at counting/display time via SaltSodium) and a
+  // conflicting pair keeps both original values for the user to
+  // verify and choose between.
+  final salt = v('salt');
+  final sodium = v('sodium');
 
   return MealNutrimentsEntity(
     energyKcal100: v('energy'),
@@ -316,6 +370,15 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
     bicarbonate100: v('bicarbonate'),
     chloride100: v('chloride'),
     extraNutrients100: extra.isEmpty ? null : extra,
+    saltSodiumBasis: () {
+      final basis = saltSodiumBasis ?? base?.saltSodiumBasis;
+      if (basis != SaltSodium.basisSalt && basis != SaltSodium.basisSodium) {
+        return null;
+      }
+      return SaltSodium.hasConflict(sodiumMg: sodium, saltG: salt)
+          ? basis
+          : null;
+    }(),
     estimatedNutrientIds: () {
       final marks = normalizeEstimatedNutrientIds(
         estimatedIds ?? base?.estimatedNutrientIds ?? const <String>[],
