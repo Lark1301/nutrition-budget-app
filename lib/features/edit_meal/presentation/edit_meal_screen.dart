@@ -697,6 +697,32 @@ class _EditMealScreenState extends State<EditMealScreen> {
         // Advanced mode: quantity, unit, base-qty, and per/total toggle.
         // Simple mode omits these — the user types totals for one serving
         // and the scaffolding is hidden to reduce cognitive load (#232).
+        DrainedBasisSelector(
+          name: _mealEntity.name ?? '',
+          pick:
+              _drainedBasisPick ??
+              (drainedBasisIsAssumed(_mealEntity.nutriments.extraNutrients100)
+                ? null
+                : drainedBasisPickFor(
+                    _mealEntity.nutriments.extraNutrients100,
+                    _mealEntity.name ?? '',
+                  )),
+          onChanged: _onDrainedPick,
+          drainedRatio:
+              _drainedRatio ??
+              drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
+          onRatioChanged: _onDrainedRatio,
+          drainedNetGrams:
+              _drainedNetGrams ??
+              _mealEntity.nutriments.extraNutrients100?['drainedNetGrams'],
+          drainedGrams:
+              _drainedGrams ??
+              _mealEntity.nutriments.extraNutrients100?['drainedGrams'],
+          onGramsChanged: (n, d) => setState(() {
+            _drainedNetGrams = n;
+            _drainedGrams = d;
+          }),
+        ),
         if (!isSimple) ...[
           const SizedBox(height: 32),
           // Unit first: every quantity and nutrition value below is entered
@@ -1003,32 +1029,6 @@ class _EditMealScreenState extends State<EditMealScreen> {
             label: const Text('从已有食物/食物库导入全部营养素'),
           ),
           const SizedBox(height: 8),
-          DrainedBasisSelector(
-            name: _mealEntity.name ?? '',
-            pick:
-                _drainedBasisPick ??
-                (drainedBasisIsAssumed(_mealEntity.nutriments.extraNutrients100)
-                    ? null
-                    : drainedBasisPickFor(
-                        _mealEntity.nutriments.extraNutrients100,
-                        _mealEntity.name ?? '',
-                      )),
-            onChanged: _onDrainedPick,
-            drainedRatio:
-                _drainedRatio ??
-                drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
-            onRatioChanged: _onDrainedRatio,
-            drainedNetGrams:
-                _drainedNetGrams ??
-                _mealEntity.nutriments.extraNutrients100?['drainedNetGrams'],
-            drainedGrams:
-                _drainedGrams ??
-                _mealEntity.nutriments.extraNutrients100?['drainedGrams'],
-            onGramsChanged: (n, d) => setState(() {
-              _drainedNetGrams = n;
-              _drainedGrams = d;
-            }),
-          ),
           NutrientGroupsForm(
             controllers: _nutrientControllers,
             excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},
