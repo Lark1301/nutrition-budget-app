@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/features/add_meal/util/vitamin_e_iu.dart';
 
 /// Parsing of a pasted nutrition label: either the JSON an external AI
 /// returned for a label photo, or plain label text pasted as-is
@@ -550,14 +551,30 @@ class ParsedNutritionLabel {
 
 /// Parse pasted label text/JSON. Never throws; an unrecognisable paste
 /// returns a label with no nutrients and a warning saying so.
-ParsedNutritionLabel parseNutritionLabelPaste(String input) {
+/// Vitamin E IU parse context (fix22): entry decides the
+/// unknown-form default (food 0.67 / supplement 0.45); [used]
+/// records that an IU value was converted so the result can
+/// mark vitamin E estimated and note the caliber.
+class _VitEIuCtx {
+  final bool supplementEntry;
+  bool used = false;
+  _VitEIuCtx(this.supplementEntry);
+  String get note => '维生素E以IU录入：${vitaminEIuNoteZh(VitaminEForm.unknown, supplementEntry: supplementEntry)}，'
+      '已标估算；标签注明天然/合成时可在表单改形态重算';
+}
+
+ParsedNutritionLabel parseNutritionLabelPaste(
+  String input, {
+  bool supplementEntry = false,
+}) {
+  final vitE = _VitEIuCtx(supplementEntry);
   final trimmed = input.trim();
   if (trimmed.isEmpty) {
     return const ParsedNutritionLabel(warnings: ['粘贴内容为空']);
   }
   final json = _tryExtractJson(trimmed);
-  if (json != null) return _parseJsonMap(json);
-  return _parseText(trimmed);
+  if (json != null) return _parseJsonMap(json, vitE);
+  return _parseText(trimmed, vitE);
 }
 
 // ---------------------------------------------------------------- JSON
@@ -664,7 +681,7 @@ String? _deductFolateDfeTotal(Map<String, double> extra) {
       '若 ${fmt(total)} 本就是食物叶酸（不含合成），请在表单改回';
 }
 
-ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
+ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
   // [nutrientId] is the catalog id whose canonical unit a string
   // value's unit suffix converts to ("calciumMg": "0.12 g" is
   // 120 mg, not 0.12 mg). Without it the bare number is taken as-is
@@ -674,7 +691,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
       final value = flat[_normKey(key)];
       final parsed = nutrientId == null
           ? _toDouble(value)
-          : _valueWithUnit(value, nutrientId);
+          : _valueWithUnit(value, nutrientId, vitE);
       if (parsed != null) return parsed;
     }
     return null;
@@ -760,7 +777,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
   ], 'protein');
   final salt = num(['salt', 'sal', 'salt_100g', '盐'], 'salt');
   final sodiumMg = num(['sodiumMg', 'sodium', 'sodio', '钠'], 'sodium');
-  final extra = _extraFromJson(flat);
+  final extra = _extraFromJson(flat, vitE);
   final folateDeductionNote = _deductFolateDfeTotal(extra);
   final estimatedAll =
       _truthy(flat[_normKey('estimated')]) ||
@@ -849,9 +866,12 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     perDose: perDose,
     doseLabel: str(['doseLabel', 'dose', '每片剂量']),
     estimated: estimatedAll,
-    estimatedNutrientIds: estimatedAll && declaredEstimated.isEmpty
-        ? _allPresentNutrientIds(flat, extra)
-        : declaredEstimated,
+    estimatedNutrientIds: {
+      ...(estimatedAll && declaredEstimated.isEmpty
+          ? _allPresentNutrientIds(flat, extra)
+          : declaredEstimated),
+      if (vitE.used) 'vitaminE',
+    },
     servingGrams: num([
       'portionGrams',
       'servingGrams',
@@ -863,6 +883,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat) {
     servingRangeHigh: _portionRangeFromFlat(flat).$2,
     portionItemLines: _portionItemLines(flat),
     warnings: [
+      if (vitE.used) vitE.note,
       ?folateDeductionNote,
       ?_saltSodiumConflictWarning(salt, sodiumMg),
       if (_truthy(flat[_normKey('perDose')])) '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
@@ -1051,7 +1072,7 @@ Set<String> _allPresentNutrientIds(
   return normalizeEstimatedNutrientIds(ids);
 }
 
-Map<String, double> _extraFromJson(Map<String, Object?> flat) {
+Map<String, double> _extraFromJson(Map<String, Object?> flat, _VitEIuCtx vitE) {
   final extra = <String, double>{};
   // A nested "extra" object was flattened into the same map by
   // _tryExtractJson, so plain key lookup covers both shapes. Bare
@@ -1075,7 +1096,7 @@ Map<String, double> _extraFromJson(Map<String, Object?> flat) {
         continue;
       }
     }
-    final value = _valueWithUnit(entry.value, id);
+    final value = _valueWithUnit(entry.value, id, vitE);
     if (value != null) extra.putIfAbsent(id, () => value);
   }
   return extra;
@@ -1105,7 +1126,7 @@ String? _normaliseUnit(String? unit) => switch (unit?.toLowerCase()) {
 /// A JSON value that may carry its unit ("200 µg", "2000 IU", "0.2 mg",
 /// "0.12 g" for a mg field) converted to the nutrient's canonical
 /// unit. Bare numbers are already canonical.
-double? _valueWithUnit(Object? raw, String nutrientId) {
+double? _valueWithUnit(Object? raw, String nutrientId, _VitEIuCtx vitE) {
   if (raw is num) return raw.toDouble();
   if (raw is! String) return null;
   final lowered = raw.trim().toLowerCase();
@@ -1121,15 +1142,16 @@ double? _valueWithUnit(Object? raw, String nutrientId) {
   if (match == null) return null;
   final amount = _parseNumberToken(match.group(1)!);
   if (amount == null) return null;
-  return _convertUnit(amount, match.group(2), nutrientId);
+  return _convertUnit(amount, match.group(2), nutrientId, vitE);
 }
 
 /// Convert [amount] given in [unit] to [nutrientId]'s canonical unit.
 /// IU factors: vitamin D 40 IU = 1 µg, vitamin A 1 IU = 0.3 µg RE,
-/// vitamin E 1 IU = 0.67 mg. Volume units convert to the canonical
+/// vitamin E by entry default (food 0.67 / supplement 0.45 mg,
+/// estimate caliber, fix22). Volume units convert to the canonical
 /// mL (water), or via 1 ml ≈ 1 g for mass-canonical nutrients.
 /// Unknown/absent unit = already canonical.
-double _convertUnit(double amount, String? unit, String nutrientId) {
+double _convertUnit(double amount, String? unit, String nutrientId, _VitEIuCtx vitE) {
   final canonical = nutrientFieldCatalog
       .firstWhere((def) => def.id == nutrientId)
       .unit;
@@ -1178,7 +1200,14 @@ double _convertUnit(double amount, String? unit, String nutrientId) {
   if (_normaliseUnit(unit) == 'iu') {
     if (nutrientId.startsWith('vitaminD')) return amount / 40;
     if (nutrientId == 'vitaminAPreformed') return amount * 0.3;
-    if (nutrientId == 'vitaminE') return amount * 0.67;
+    if (nutrientId == 'vitaminE') {
+      vitE.used = true;
+      return vitaminEIuToMg(
+        amount,
+        VitaminEForm.unknown,
+        supplementEntry: vitE.supplementEntry,
+      );
+    }
   }
   return amount;
 }
@@ -1481,7 +1510,7 @@ class _NumberToken {
 ///  * each number is claimed by at most one nutrient — the closest
 ///    alias wins, so "200 µg / Vitamina K2 / 50 µg / Vitamina D3"
 ///    pairs in order instead of both grabbing 200.
-Map<String, double> _scanSupplementNutrients(String lower) {
+Map<String, double> _scanSupplementNutrients(String lower, _VitEIuCtx vitE) {
   final text = lower.replaceAll('μ', 'µ');
   // Alias occurrences (start, end, id). Word-boundary-ish: the alias
   // must not be glued to other letters/digits on either side, except
@@ -1621,7 +1650,7 @@ Map<String, double> _scanSupplementNutrients(String lower) {
   final claimed = <_NumberToken>{};
   for (final (_, id, token) in candidates) {
     if (result.containsKey(id) || claimed.contains(token)) continue;
-    result[id] = _convertUnit(token.amount, token.unit, id);
+    result[id] = _convertUnit(token.amount, token.unit, id, vitE);
     claimed.add(token);
   }
   return result;
@@ -1760,7 +1789,7 @@ bool _isTailOfLongerLabel(String text, int start, String label, String key) {
   return false;
 }
 
-ParsedNutritionLabel _parseText(String input) {
+ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
   final warnings = <String>[];
   final lower = input.toLowerCase();
 
@@ -1881,7 +1910,7 @@ ParsedNutritionLabel _parseText(String input) {
     final parentKey = parentOfSubRow[key];
     final nutrientId = _textFieldNutrientIds[key]!;
     double convert((double, String?) value) =>
-        _convertUnit(value.$1, value.$2, nutrientId);
+        _convertUnit(value.$1, value.$2, nutrientId, vitE);
     for (final label in _textLabels[key]!) {
       // Number (or "trazas") right after the label, allowing :, =, <, ~,
       // leader dots/bullets, "de los cuales" remnants and loose spacing.
@@ -1993,7 +2022,7 @@ ParsedNutritionLabel _parseText(String input) {
   // number+unit (handles µg/mcg/IU/UI and line shuffles). Split
   // forms (K1/K2, D2/D3) and nutrients without a dedicated field ride
   // extraNutrients100; generic D/C fill their dedicated fields.
-  final scanned = _scanSupplementNutrients(lower);
+  final scanned = _scanSupplementNutrients(lower, vitE);
   final extra = <String, double>{};
   for (final entry in scanned.entries) {
     switch (entry.key) {
@@ -2199,7 +2228,8 @@ ParsedNutritionLabel _parseText(String input) {
     doseLabel: perDose ? (doseLabel ?? '每片') : null,
     estimated:
         (name?.contains('估算') ?? false) || RegExp(r'餐厅|整盘|估算').hasMatch(lower),
-    warnings: warnings,
+    estimatedNutrientIds: {if (vitE.used) 'vitaminE'},
+    warnings: [...warnings, if (vitE.used) vitE.note],
   );
   if (!label.hasAnyNutrient) {
     return ParsedNutritionLabel(

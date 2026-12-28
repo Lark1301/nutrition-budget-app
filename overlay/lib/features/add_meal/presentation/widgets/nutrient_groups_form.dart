@@ -7,6 +7,7 @@ import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
+import 'package:opennutritracker/features/add_meal/util/vitamin_e_iu.dart';
 
 String _t(
   BuildContext context, {
@@ -40,11 +41,12 @@ List<String> selectableUnitsFor(String unit) {
 
 /// IU entry factors to the canonical unit (fix16), only where the
 /// factor is form-independent: vitamin D (total/D2/D3) 40 IU =
-/// 1 µg; preformed vitamin A (retinol) 1 IU = 0.3 µg RE — the
-/// same factors the paste-label parser already uses. Vitamin E
-/// (natural 0.67 vs synthetic 0.45 mg/IU) and carotenoids
-/// (food vs supplement IU differ) have no single factor, so no
-/// IU option is offered for them rather than guessing a form.
+/// 1 µg; preformed vitamin A (retinol) 1 IU = 0.3 µg RE.
+/// Vitamin E IU (fix22, GY ruling) is form-dependent — natural
+/// 0.67 / synthetic 0.45 mg per IU, unknown defaults by entry
+/// (food 0.67, supplement 0.45) — see vitamin_e_iu.dart; the
+/// form choice lives in [vitaminEEntryForm]. Carotenoids still
+/// get no IU option.
 const iuToCanonicalFactors = <String, double>{
   'vitaminD': 1 / 40,
   'vitaminD2': 1 / 40,
@@ -54,8 +56,15 @@ const iuToCanonicalFactors = <String, double>{
 
 /// Selectable entry units for one nutrient field: mass/volume/
 /// energy units plus IU where [iuToCanonicalFactors] defines it.
+/// Vitamin E IU form/entry context for the live form (fix22).
+/// Globals like [nutrientEntryUnits] so readNutrientControllers
+/// converts with the same factor the form displayed.
+VitaminEForm vitaminEEntryForm = VitaminEForm.unknown;
+bool vitaminESupplementEntry = false;
+
 List<String> selectableUnitsForNutrient(String id, String unit) {
   final base = selectableUnitsFor(unit);
+  if (id == 'vitaminE') return [...base, 'IU'];
   if (!iuToCanonicalFactors.containsKey(id)) return base;
   return [
     ...(base.isEmpty ? [unit] : base),
@@ -74,6 +83,13 @@ double _toCanonical(
   String? nutrientId,
 }) {
   if (from == canonical) return v;
+  if (nutrientId == 'vitaminE' && (from == 'IU' || canonical == 'IU')) {
+    final f = vitaminEIuFactor(
+      vitaminEEntryForm,
+      supplementEntry: vitaminESupplementEntry,
+    );
+    return from == 'IU' ? v * f : v / f;
+  }
   final iuFactor = iuToCanonicalFactors[nutrientId];
   if (iuFactor != null && from == 'IU') return v * iuFactor;
   if (iuFactor != null && canonical == 'IU') return v / iuFactor;
@@ -129,6 +145,7 @@ Map<String, TextEditingController> createNutrientControllers(
   MealNutrimentsEntity? initial,
 ) {
   nutrientEntryUnits.clear();
+  vitaminEEntryForm = VitaminEForm.unknown;
   final values = initial == null
       ? const <String, double?>{}
       : _displayValues(initial);
@@ -153,6 +170,7 @@ void fillNutrientControllers(
   MealNutrimentsEntity n,
 ) {
   nutrientEntryUnits.clear();
+  vitaminEEntryForm = VitaminEForm.unknown;
   final values = _displayValues(n);
   for (final def in nutrientFieldCatalog) {
     controllers[def.id]?.text = formatNutrientValue(values[def.id]);
@@ -361,6 +379,11 @@ class NutrientGroupsForm extends StatefulWidget {
   /// Called when the user picks a basis in the conflict notice.
   final ValueChanged<String?>? onSaltSodiumBasisChanged;
 
+  /// True when entered through the supplement entry: vitamin E
+  /// IU unknown-form default is synthetic 0.45 (food entry:
+  /// natural 0.67). Fortified foods follow the entry used.
+  final bool supplementEntry;
+
   const NutrientGroupsForm({
     super.key,
     required this.controllers,
@@ -370,6 +393,7 @@ class NutrientGroupsForm extends StatefulWidget {
     this.onEstimatedChanged,
     this.saltSodiumBasis,
     this.onSaltSodiumBasisChanged,
+    this.supplementEntry = false,
   });
 
   @override
@@ -401,6 +425,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     super.initState();
     _estimatedIds = _linkSaltSodium(widget.estimatedIds);
     _saltSodiumBasis = widget.saltSodiumBasis;
+    vitaminESupplementEntry = widget.supplementEntry;
   }
 
   @override
@@ -416,6 +441,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     if (oldWidget.saltSodiumBasis != widget.saltSodiumBasis) {
       _saltSodiumBasis = widget.saltSodiumBasis;
     }
+    vitaminESupplementEntry = widget.supplementEntry;
   }
 
   void _chooseSaltSodiumBasis(String basis) {
@@ -784,6 +810,15 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                               _units[def.id] = u;
                               nutrientEntryUnits[def.id] = u;
                             });
+                            // Vitamin E IU is estimate caliber
+                            // (form-dependent factor): mark it so
+                            // it never judges as measured, while
+                            // UL reminders count it as estimate.
+                            if (def.id == 'vitaminE' &&
+                                u == 'IU' &&
+                                !_estimatedIds.contains('vitaminE')) {
+                              _toggleEstimated('vitaminE', true);
+                            }
                           },
                         ),
                   suffixText:
@@ -808,7 +843,14 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                           en: 'Over 100 g/100 g — impossible value',
                         )
                       : null,
-                  helperText: _saltSodiumHelper(context, def.id) ?? helperText,
+                  helperText:
+                      (def.id == 'vitaminE' &&
+                              (_units[def.id] ?? def.unit) == 'IU')
+                          ? vitaminEIuNoteZh(
+                              vitaminEEntryForm,
+                              supplementEntry: widget.supplementEntry,
+                            )
+                          : _saltSodiumHelper(context, def.id) ?? helperText,
                   // Filled style: with an outline border the floated
                   // label straddles the top edge and reads as cut in
                   // half (GY 2026-12-22); underline border keeps the
@@ -848,6 +890,47 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
               selected: _estimatedIds.contains(def.id),
               onSelected: (selected) => _toggleEstimated(def.id, selected),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Vitamin E form choice, shown only while the field is in IU:
+  /// natural 0.67 / synthetic 0.45 / unknown (entry default).
+  /// Changing form recalculates the canonical mg from the same
+  /// IU amount; the value stays estimate-marked.
+  Widget? _vitaminEFormChips(BuildContext context, String id) {
+    if (id != 'vitaminE' || (_units[id] ?? 'mg') != 'IU') return null;
+    Widget chip(VitaminEForm form, String zh, String hant, String es, String en) {
+      return Semantics(
+        identifier: 'vitamin-e-form-${form.name}',
+        child: ChoiceChip(
+          label: Text(_t(context, zh: zh, hant: hant, es: es, en: en)),
+          selected: vitaminEEntryForm == form,
+          onSelected: (_) {
+            setState(() => vitaminEEntryForm = form);
+            if (!_estimatedIds.contains('vitaminE')) {
+              _toggleEstimated('vitaminE', true);
+            }
+          },
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Dimens.spacing12),
+      child: Wrap(
+        spacing: Dimens.spacing8,
+        children: [
+          chip(VitaminEForm.natural, '天然0.67', '天然0.67', 'Natural 0,67', 'Natural 0.67'),
+          chip(VitaminEForm.synthetic, '合成0.45', '合成0.45', 'Sintética 0,45', 'Synthetic 0.45'),
+          chip(
+            VitaminEForm.unknown,
+            widget.supplementEntry ? '不确定（补剂默认0.45）' : '不确定（食物默认0.67）',
+            widget.supplementEntry ? '不確定（補劑預設0.45）' : '不確定（食物預設0.67）',
+            widget.supplementEntry ? 'No sé (suplemento 0,45)' : 'No sé (alimento 0,67)',
+            widget.supplementEntry ? 'Unknown (supplement 0.45)' : 'Unknown (food 0.67)',
           ),
         ],
       ),
@@ -934,6 +1017,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
         for (final def in defs)
           if (!nutrientChildParent.containsKey(def.id)) ...[
             _buildField(context, def),
+            ?_vitaminEFormChips(context, def.id),
             if (nutrientParentChildren[def.id] != null)
               ExpansionTile(
                 tilePadding: const EdgeInsets.only(left: 16),

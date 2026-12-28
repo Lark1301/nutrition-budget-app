@@ -1780,7 +1780,15 @@ double beverageWaterRatio(String name) {
   // through to the unrecognised-liquid default 1.0 and move the
   // drinking chip millilitre for millilitre. Oils/fats count 0;
   // honey/syrup are mostly sugar, vinegar mostly water.
-  if (has(['橄榄油','菜籽油','花生油','葵花籽油','玉米油','大豆油','芝麻油','椰子油','食用油','色拉油','调和油','olive oil','sunflower oil','canola oil','corn oil','soybean oil','peanut oil','sesame oil','coconut oil','vegetable oil','cooking oil','aceite'])) return 0;
+  // Bare 油 / oil / fat names (f21油, 油, 黄油, butter) count 0 too;
+  // 酱油/蚝油 (sauces), 油条/油菜/牛油果 are not cooking oil.
+  final sauceOrVeg = has(['酱油','蚝油','油条','油菜','油麦菜','牛油果','soy sauce','avocado']);
+  if (!sauceOrVeg &&
+      (has(['橄榄油','菜籽油','花生油','葵花籽油','玉米油','大豆油','芝麻油','椰子油','食用油','色拉油','调和油','黄油','奶油','猪油','牛油','羊油','鱼油','油脂','olive oil','sunflower oil','canola oil','corn oil','soybean oil','peanut oil','sesame oil','coconut oil','vegetable oil','cooking oil','aceite','butter','mantequilla','lard','ghee']) ||
+          n.trim().endsWith('油') ||
+          n.contains('油 ') ||
+          n.trim() == 'oil' ||
+          n.trim().endsWith(' oil'))) return 0;
   if (has(['蜂蜜','honey','糖浆','syrup','miel'])) return 0.17;
   if (has(['醋','vinegar','vinagre'])) return 0.95;
   // Order matters: 奶茶 before 茶/奶, 西瓜汁 before 西瓜-as-solid,

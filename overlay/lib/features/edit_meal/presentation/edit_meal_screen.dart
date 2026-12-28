@@ -956,6 +956,8 @@ class _EditMealScreenState extends State<EditMealScreen> {
             saltSodiumBasis: _saltSodiumBasis,
             onSaltSodiumBasisChanged: (basis) =>
                 setState(() => _saltSodiumBasis = basis),
+            supplementEntry:
+                _intakeTypeEntity == IntakeTypeEntity.supplement,
           ),
         ],
         if (!_editOnly) ...[

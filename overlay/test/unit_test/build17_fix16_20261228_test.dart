@@ -182,7 +182,7 @@ void main() {
       expect(values['vitaminD'], isNull);
     });
 
-    test('vitamin A preformed IU; E/carotenoids no IU (form-dependent)', () {
+    test('vitamin A preformed IU; E IU form-dependent (fix22), carotenoids no IU', () {
       expect(
         nutrientEntryToCanonical('vitaminAPreformed', 5000, 'IU', 'µg RE'),
         1500,
@@ -191,7 +191,7 @@ void main() {
         'µg RE',
         'IU',
       ]);
-      expect(selectableUnitsForNutrient('vitaminE', 'mg'), ['g', 'mg', 'µg']);
+      expect(selectableUnitsForNutrient('vitaminE', 'mg'), ['g', 'mg', 'µg', 'IU']);
       expect(selectableUnitsForNutrient('carotenoids', 'µg'), [
         'g',
         'mg',
@@ -201,6 +201,6 @@ void main() {
   });
 
   test('BUILD stamp is fix18 (includes fix17+fix16)', () {
-    expect(AppConst.buildTag, '20261227-17.fix21');
+    expect(AppConst.buildTag, '20261227-17.fix22');
   });
 }

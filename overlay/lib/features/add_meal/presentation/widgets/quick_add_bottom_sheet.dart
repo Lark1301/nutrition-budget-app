@@ -567,6 +567,8 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
               saltSodiumBasis: _saltSodiumBasis,
               onSaltSodiumBasisChanged: (basis) =>
                   setState(() => _saltSodiumBasis = basis),
+              supplementEntry:
+                  widget.intakeType == IntakeTypeEntity.supplement,
             ),
             const SizedBox(height: 16),
             // UL reminder in the form before submit (BUILD-14),

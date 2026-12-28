@@ -548,14 +548,14 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   Future<void> _pasteAndParse() async {
     final boxText = _pasteController.text;
     if (boxText.trim().isNotEmpty) {
-      _applyParsed(parseNutritionLabelPaste(boxText));
+      _applyParsed(parseNutritionLabelPaste(boxText, supplementEntry: widget.intakeTypeEntity == IntakeTypeEntity.supplement));
       return;
     }
     final clipboardText = await _readClipboardText();
     if (!mounted) return;
     if (clipboardText.trim().isNotEmpty) {
       _pasteController.text = clipboardText;
-      _applyParsed(parseNutritionLabelPaste(clipboardText));
+      _applyParsed(parseNutritionLabelPaste(clipboardText, supplementEntry: widget.intakeTypeEntity == IntakeTypeEntity.supplement));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -970,6 +970,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
             saltSodiumBasis: _saltSodiumBasis,
             onSaltSodiumBasisChanged: (basis) =>
                 setState(() => _saltSodiumBasis = basis),
+            supplementEntry:
+                widget.intakeTypeEntity == IntakeTypeEntity.supplement,
           ),
           if (_plausibilityErrors.isNotEmpty) ...[
             const SizedBox(height: Dimens.spacing16),

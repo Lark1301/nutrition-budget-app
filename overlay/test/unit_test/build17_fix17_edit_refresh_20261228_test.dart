@@ -60,7 +60,7 @@ double _b6Total(List<IntakeEntity> intakes) => intakes.fold(
 
 void main() {
   test('BUILD stamp is fix18 (includes fix17+fix16)', () {
-    expect(AppConst.buildTag, '20261227-17.fix21');
+    expect(AppConst.buildTag, '20261227-17.fix22');
     expect(panelComputeBuildTag, AppConst.buildTag);
     final index = File('web/index.html').readAsStringSync();
     expect(index, contains("var BUILD = '${AppConst.buildTag}'"));

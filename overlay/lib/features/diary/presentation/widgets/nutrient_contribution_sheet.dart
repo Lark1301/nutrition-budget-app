@@ -11,11 +11,16 @@ class NutrientContribution {
   final String amountLabel;
   final double value;
   final bool estimated;
+  // R038: basis text (e.g. salt/sodium conflict originals + chosen
+  // basis) must survive into the ranking; dropping it left only
+  // "10g：400mg" with no indication which printed value counted.
+  final String basisLabel;
   const NutrientContribution({
     required this.foodName,
     required this.amountLabel,
     required this.value,
     required this.estimated,
+    this.basisLabel = '',
   });
 }
 
@@ -32,6 +37,7 @@ List<NutrientContribution> nutrientContributionRanking(
         amountLabel: d.amountLabel,
         value: d.value,
         estimated: false,
+        basisLabel: d.basisLabel,
       ),
     for (final d in estimate?.details ?? const <BudgetEstimateDetail>[])
       NutrientContribution(
@@ -39,6 +45,7 @@ List<NutrientContribution> nutrientContributionRanking(
         amountLabel: d.amountLabel,
         value: d.value,
         estimated: true,
+        basisLabel: d.basisLabel,
       ),
   ];
   rows.sort((a, b) => b.value.compareTo(a.value));
@@ -124,7 +131,9 @@ Future<void> showNutrientContributionSheet(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text(r.amountLabel),
+                      subtitle: Text(r.basisLabel.contains('盐/钠标签不一致')
+                          ? '${r.amountLabel}｜${r.basisLabel}'
+                          : r.amountLabel),
                       trailing: Text(
                         '${fmt(r.value)}$unit$share'
                         '${r.estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}',
@@ -210,7 +219,8 @@ class NutrientContributionList extends StatelessWidget {
                 '${i + 1}. ${rows[i].foodName} ${rows[i].amountLabel}：'
                 '${fmt(rows[i].value)}$unit'
                 '${total > 0 ? ' · ${(rows[i].value / total * 100).toStringAsFixed(0)}%' : ''}'
-                '${rows[i].estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}',
+                '${rows[i].estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}'
+                '${rows[i].basisLabel.contains('盐/钠标签不一致') ? '｜${rows[i].basisLabel}' : ''}',
                 style: style,
               ),
         ],
