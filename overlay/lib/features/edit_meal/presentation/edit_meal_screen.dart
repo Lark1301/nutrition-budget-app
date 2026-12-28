@@ -111,6 +111,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
   /// salt/sodium pair (form notice / save dialog).
   String? _saltSodiumBasis;
   String? _drainedBasisPick;
+  double? _drainedRatio;
 
   // g, ml and L are separate options; g/ml stays the unknown-unit
   // fallback at index 2 (existing code references it by index).
@@ -771,14 +772,16 @@ class _EditMealScreenState extends State<EditMealScreen> {
                 final factor = basisRescaleFactor(
                   toTotal: toTotal,
                   mealQty: double.tryParse(
-                    _mealQuantityTextController.text
-                        .trim()
-                        .replaceAll(',', '.'),
+                    _mealQuantityTextController.text.trim().replaceAll(
+                      ',',
+                      '.',
+                    ),
                   ),
                   baseQty: double.tryParse(
-                    _baseQuantityTextController.text
-                        .trim()
-                        .replaceAll(',', '.'),
+                    _baseQuantityTextController.text.trim().replaceAll(
+                      ',',
+                      '.',
+                    ),
                   ),
                 );
                 if (factor == null) {
@@ -951,16 +954,19 @@ class _EditMealScreenState extends State<EditMealScreen> {
           const SizedBox(height: 8),
           DrainedBasisSelector(
             name: _mealEntity.name ?? '',
-            pick: _drainedBasisPick ??
-                (drainedBasisIsAssumed(
-                      _mealEntity.nutriments.extraNutrients100,
-                    )
+            pick:
+                _drainedBasisPick ??
+                (drainedBasisIsAssumed(_mealEntity.nutriments.extraNutrients100)
                     ? null
                     : drainedBasisPickFor(
                         _mealEntity.nutriments.extraNutrients100,
                         _mealEntity.name ?? '',
                       )),
             onChanged: (v) => setState(() => _drainedBasisPick = v),
+            drainedRatio:
+                _drainedRatio ??
+                drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
+            onRatioChanged: (v) => _drainedRatio = v,
           ),
           NutrientGroupsForm(
             controllers: _nutrientControllers,
@@ -971,8 +977,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
             saltSodiumBasis: _saltSodiumBasis,
             onSaltSodiumBasisChanged: (basis) =>
                 setState(() => _saltSodiumBasis = basis),
-            supplementEntry:
-                _intakeTypeEntity == IntakeTypeEntity.supplement,
+            supplementEntry: _intakeTypeEntity == IntakeTypeEntity.supplement,
           ),
         ],
         if (!_editOnly) ...[
@@ -1284,9 +1289,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
           final def = nutrientFieldCatalog.firstWhere((d) => d.id == id);
           final entry = nutrientEntryUnits[id] ?? def.unit;
           if (entry == def.unit) return text;
-          return nutrientEntryToCanonical(id, v, entry, def.unit)
-              .toString();
+          return nutrientEntryToCanonical(id, v, entry, def.unit).toString();
         }
+
         String fiberText = catalogText('fibre');
         String saturatedFatText = catalogText('saturatedFat');
         String sugarsText = catalogText('sugars');
@@ -1395,13 +1400,34 @@ class _EditMealScreenState extends State<EditMealScreen> {
       // choice yet prompts here (simple mode never shows the
       // pair; advanced users may have skipped the form notice).
       // Both originals stay stored; only the chosen one counts.
-      if (_drainedBasisPick != null) {
-        newMealEntity = mealWithNutriments(
+      if (_drainedBasisPick != null || _drainedRatio != null) {
+        // fix26.2: same applyDrainedBasis as detail — basis switch
+        // with a known ratio rescales per-100 numerics by factor.
+        // Preserve the original stored basis first so the switch
+        // is measured from it, not the name default.
+        final origBasis =
+            _mealEntity.nutriments.extraNutrients100?['drainedBasis'];
+        if (origBasis != null &&
+            newMealEntity.nutriments.extraNutrients100?['drainedBasis'] ==
+                null) {
+          newMealEntity = mealWithNutriments(
+            newMealEntity,
+            newMealEntity.nutriments.copyWith(
+              extraNutrients100: {
+                ...?newMealEntity.nutriments.extraNutrients100,
+                'drainedBasis': origBasis,
+              },
+            ),
+          );
+        }
+        newMealEntity = applyDrainedBasis(
           newMealEntity,
-          newMealEntity.nutriments.copyWith(extraNutrients100: {
-            ...?newMealEntity.nutriments.extraNutrients100,
-            'drainedBasis': _drainedBasisPick == 'drained' ? 1 : 0,
-          }..remove('drainedBasisAssumed')),
+          _drainedBasisPick ??
+              drainedBasisPickFor(
+                newMealEntity.nutriments.extraNutrients100,
+                newMealEntity.name ?? '',
+              ),
+          drainedRatio: _drainedRatio,
         );
       }
       final builtNutriments = newMealEntity.nutriments;

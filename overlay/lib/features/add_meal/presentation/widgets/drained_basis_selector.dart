@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 
 /// fix26.1: stored basis wins (0=total is a real choice, not
@@ -12,51 +13,151 @@ String drainedBasisPickFor(Map<String, double>? extra, String name) {
 }
 
 bool drainedBasisIsAssumed(Map<String, double>? extra) =>
-    extra?['drainedBasis'] == null ||
-    (extra?['drainedBasisAssumed'] ?? 0) > 0;
+    extra?['drainedBasis'] == null || (extra?['drainedBasisAssumed'] ?? 0) > 0;
 
-/// Apply a user pick: marker persisted, assumption cleared.
-/// Caller setState()s with the returned meal so every total
-/// on screen recalculates from the same basis.
-MealEntity applyDrainedBasis(MealEntity meal, String pick) => MealEntity(
-  code: meal.code,
-  name: meal.name,
-  brands: meal.brands,
-  thumbnailImageUrl: meal.thumbnailImageUrl,
-  mainImageUrl: meal.mainImageUrl,
-  url: meal.url,
-  mealQuantity: meal.mealQuantity,
-  mealUnit: meal.mealUnit,
-  servingQuantity: meal.servingQuantity,
-  servingUnit: meal.servingUnit,
-  servingSize: meal.servingSize,
-  nutriments: meal.nutriments.copyWith(
+/// Drained grams per 100 g total weight, when the label/user
+/// supplied it. Null = unknown; no factor is invented.
+double? drainedRatioOf(Map<String, double>? extra) {
+  final r = extra?['drainedRatio'];
+  return (r != null && r > 0 && r < 100) ? r : null;
+}
+
+MealNutrimentsEntity _scaled(MealNutrimentsEntity n, double f) {
+  double? s(double? v) => v == null ? null : v * f;
+  const markers = {'drainedBasis', 'drainedBasisAssumed', 'drainedRatio'};
+  return MealNutrimentsEntity(
+    energyKcal100: s(n.energyKcal100),
+    carbohydrates100: s(n.carbohydrates100),
+    fat100: s(n.fat100),
+    proteins100: s(n.proteins100),
+    sugars100: s(n.sugars100),
+    saturatedFat100: s(n.saturatedFat100),
+    fiber100: s(n.fiber100),
+    monounsaturatedFat100: s(n.monounsaturatedFat100),
+    polyunsaturatedFat100: s(n.polyunsaturatedFat100),
+    transFat100: s(n.transFat100),
+    cholesterol100: s(n.cholesterol100),
+    sodium100: s(n.sodium100),
+    salt100: s(n.salt100),
+    potassium100: s(n.potassium100),
+    magnesium100: s(n.magnesium100),
+    calcium100: s(n.calcium100),
+    iron100: s(n.iron100),
+    zinc100: s(n.zinc100),
+    phosphorus100: s(n.phosphorus100),
+    vitaminA100: s(n.vitaminA100),
+    vitaminC100: s(n.vitaminC100),
+    vitaminD100: s(n.vitaminD100),
+    vitaminB6100: s(n.vitaminB6100),
+    vitaminB12100: s(n.vitaminB12100),
+    niacin100: s(n.niacin100),
+    dryResidue100: s(n.dryResidue100),
+    bicarbonate100: s(n.bicarbonate100),
+    chloride100: s(n.chloride100),
+    extraNutrients100: n.extraNutrients100 == null
+        ? null
+        : {
+            for (final e in n.extraNutrients100!.entries)
+              e.key: (markers.contains(e.key) || e.key.startsWith('lodOpen:'))
+                  ? e.value
+                  : e.value * f,
+          },
+    estimatedNutrientIds: n.estimatedNutrientIds,
+    saltSodiumBasis: n.saltSodiumBasis,
+  );
+}
+
+/// Apply a user pick (fix26.2): marker+ratio persisted, assumption
+/// cleared, and when the basis actually changes and the drained
+/// ratio is known, every per-100 value is rescaled by the factor
+/// (total->drained x100/ratio, drained->total x ratio/100), so
+/// detail/edit totals really recalculate. Same-basis re-pick
+/// never rescales twice. Unknown ratio: marker only, no invented
+/// factor. Caller setState()s / saves the returned meal.
+MealEntity applyDrainedBasis(
+  MealEntity meal,
+  String pick, {
+  double? drainedRatio,
+}) {
+  final extra = meal.nutriments.extraNutrients100;
+  final current = drainedBasisPickFor(extra, meal.name ?? '');
+  final ratio = (drainedRatio != null && drainedRatio > 0 && drainedRatio < 100)
+      ? drainedRatio
+      : drainedRatioOf(extra);
+  var nutriments = meal.nutriments;
+  if (pick != current && ratio != null) {
+    nutriments = _scaled(
+      nutriments,
+      pick == 'drained' ? 100 / ratio : ratio / 100,
+    );
+  }
+  nutriments = nutriments.copyWith(
     extraNutrients100: <String, double>{
-      ...?meal.nutriments.extraNutrients100,
+      ...?nutriments.extraNutrients100,
       'drainedBasis': pick == 'drained' ? 1.0 : 0.0,
+      'drainedRatio': ?ratio,
     }..remove('drainedBasisAssumed'),
-  ),
-  source: meal.source,
-  backendSource: meal.backendSource,
-  machineTranslatedName: meal.machineTranslatedName,
-  servingSizeIsLocalized: meal.servingSizeIsLocalized,
-  portions: meal.portions,
-  portionsUnavailable: meal.portionsUnavailable,
-  localImagePath: meal.localImagePath,
-  detailed: meal.detailed,
-);
+  );
+  return MealEntity(
+    code: meal.code,
+    name: meal.name,
+    brands: meal.brands,
+    thumbnailImageUrl: meal.thumbnailImageUrl,
+    mainImageUrl: meal.mainImageUrl,
+    url: meal.url,
+    mealQuantity: meal.mealQuantity,
+    mealUnit: meal.mealUnit,
+    servingQuantity: meal.servingQuantity,
+    servingUnit: meal.servingUnit,
+    servingSize: meal.servingSize,
+    nutriments: nutriments,
+    source: meal.source,
+    backendSource: meal.backendSource,
+    machineTranslatedName: meal.machineTranslatedName,
+    servingSizeIsLocalized: meal.servingSizeIsLocalized,
+    portions: meal.portions,
+    portionsUnavailable: meal.portionsUnavailable,
+    localImagePath: meal.localImagePath,
+    detailed: meal.detailed,
+  );
+}
 
 /// fix26: shared drained/total basis selector (paste/edit/quick-add).
-class DrainedBasisSelector extends StatelessWidget {
+/// fix26.2: optional drained-ratio entry (g drained per 100 g
+/// total) so a basis switch can rescale numerics by the factor.
+class DrainedBasisSelector extends StatefulWidget {
   final String name;
   final String? pick;
   final ValueChanged<String> onChanged;
+  final double? drainedRatio;
+  final ValueChanged<double?>? onRatioChanged;
   const DrainedBasisSelector({
     super.key,
     required this.name,
     required this.pick,
     required this.onChanged,
+    this.drainedRatio,
+    this.onRatioChanged,
   });
+  @override
+  State<DrainedBasisSelector> createState() => _DrainedBasisSelectorState();
+}
+
+class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
+  late final TextEditingController _ratioController = TextEditingController(
+    text: widget.drainedRatio == null
+        ? ''
+        : widget.drainedRatio!.toStringAsFixed(
+            widget.drainedRatio! % 1 == 0 ? 0 : 1,
+          ),
+  );
+
+  @override
+  void dispose() {
+    _ratioController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -69,15 +170,32 @@ class DrainedBasisSelector extends StatelessWidget {
               ButtonSegment(value: 'total', label: Text('含液体总重')),
               ButtonSegment(value: 'drained', label: Text('沥干重')),
             ],
-            selected: {pick ?? drainedBasisDefault(name)},
-            onSelectionChanged: (s) => onChanged(s.first),
+            selected: {widget.pick ?? drainedBasisDefault(widget.name)},
+            onSelectionChanged: (s) => widget.onChanged(s.first),
           ),
         ),
         Text(
-          pick == null
+          widget.pick == null
               ? '每100口径为默认假设（可食液体按总重、不可食按沥干），标签明示时请改选。'
               : '每100口径已按你的选择（标签明示优先）。',
         ),
+        if (widget.onRatioChanged != null)
+          Semantics(
+            identifier: 'drained-ratio-input',
+            child: TextField(
+              controller: _ratioController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: '沥干率（每100g总重含沥干物g，标签有才填）',
+                helperText: '填了改选口径时数值按因子重算；不填不臆造因子',
+              ),
+              onChanged: (t) => widget.onRatioChanged!(
+                double.tryParse(t.trim().replaceAll(',', '.')),
+              ),
+            ),
+          ),
       ],
     );
   }

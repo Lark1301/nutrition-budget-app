@@ -904,7 +904,9 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                           ),
                         ),
                     ],
-                    if (split.hasAny || split.k2Known || windowIntakes.isNotEmpty) ...[
+                    if (split.hasAny ||
+                        split.k2Known ||
+                        windowIntakes.isNotEmpty) ...[
                       const SizedBox(height: Dimens.spacing12),
                       Text(
                         '维生素D分型与K2（单独累计）',
@@ -1534,7 +1536,7 @@ class _BudgetRowState extends State<_BudgetRow> {
                               .map(
                                 (m) => _panelText(
                                   locale,
-                                  '· $m 缺$name',
+                                  budgetMissingDetailLabelZh(m, name),
                                   '· $m sin $name',
                                   '· $m missing $name',
                                   hant: '· $m 缺$name',

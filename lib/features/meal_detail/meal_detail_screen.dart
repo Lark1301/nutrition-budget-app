@@ -615,20 +615,39 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                   // the pick rides into the logged intake.
                   DrainedBasisSelector(
                     name: meal.name ?? '',
-                    pick: drainedBasisIsAssumed(
-                          meal.nutriments.extraNutrients100,
-                        )
+                    pick:
+                        drainedBasisIsAssumed(meal.nutriments.extraNutrients100)
                         ? null
                         : drainedBasisPickFor(
                             meal.nutriments.extraNutrients100,
                             meal.name ?? '',
                           ),
+                    drainedRatio: drainedRatioOf(
+                      meal.nutriments.extraNutrients100,
+                    ),
+                    onRatioChanged: (ratio) async {
+                      final updated = applyDrainedBasis(
+                        meal,
+                        drainedBasisPickFor(
+                          meal.nutriments.extraNutrients100,
+                          meal.name ?? '',
+                        ),
+                        drainedRatio: ratio,
+                      );
+                      setState(() => meal = updated);
+                      if (updated.source == MealSourceEntity.custom) {
+                        await locator<CustomMealDataSource>().saveCustomMeal(
+                          MealDBO.fromMealEntity(updated),
+                        );
+                      }
+                    },
                     onChanged: (pick) async {
                       final updated = applyDrainedBasis(meal, pick);
                       setState(() => meal = updated);
                       if (updated.source == MealSourceEntity.custom) {
-                        await locator<CustomMealDataSource>()
-                            .saveCustomMeal(MealDBO.fromMealEntity(updated));
+                        await locator<CustomMealDataSource>().saveCustomMeal(
+                          MealDBO.fromMealEntity(updated),
+                        );
                       }
                     },
                   ),

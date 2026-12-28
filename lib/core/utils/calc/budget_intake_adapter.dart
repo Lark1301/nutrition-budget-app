@@ -179,8 +179,7 @@ IntakeRecord budgetRecordFromIntake(
     // (total >= D2+D3) must not double-count; only an
     // unspecified remainder below the split is superseded by it.
     final declaredTotal = amounts['vitaminD'] ?? 0;
-    amounts['vitaminD'] =
-        declaredTotal >= dSplit ? declaredTotal : dSplit;
+    amounts['vitaminD'] = declaredTotal >= dSplit ? declaredTotal : dSplit;
   }
   // fix24 synthesis (Astra): folate T4/T2, beta-carotene T4,
   // supplemental DHA screening, vitamin E free-alpha UL.
@@ -482,10 +481,10 @@ String budgetStatusLabelZh(NutrientResult r) => r.deferred
           (r.upperComparator == BudgetComparator.lt &&
                   r.upperBudget != null &&
                   ((r.dailyRuleInWeekly
-                              ? (r.highestDayTotal ?? r.total)
-                              : r.total) -
-                          r.upperBudget!)
-                      .abs() <=
+                                  ? (r.highestDayTotal ?? r.total)
+                                  : r.total) -
+                              r.upperBudget!)
+                          .abs() <=
                       1e-9)
               ? '恰达参考上限，不满足严格上限'
               : r.upperStrength == BudgetStrength.official
@@ -947,8 +946,7 @@ BudgetHeadline budgetHeadlineZh(
       final note = switch (crossing) {
         BudgetEstimateCrossing.none => '',
         BudgetEstimateCrossing.mayExceed => '，含估算可能超过参考上限',
-        BudgetEstimateCrossing.mayReachStrictLine =>
-          '，含估算恰达参考上限，不满足严格上限',
+        BudgetEstimateCrossing.mayReachStrictLine => '，含估算恰达参考上限，不满足严格上限',
       };
       return '；估算另计${weekly ? '周合计' : ''}'
           '${_withUnit(r.nutrientId, estimateTotal)}'
@@ -3235,6 +3233,11 @@ BudgetMissingSplit budgetMissingSplitFromIntakes(
 /// records no longer count as missing. Returns food name + amount
 /// labels so the panel can expand the list for error screening.
 /// This is the truly-unknown half of [budgetMissingSplitFromIntakes].
+/// fix26.2: unknown-list entry wording — unknown (unreported)
+/// is not explicit 0; explicit-0 records never enter this list.
+String budgetMissingDetailLabelZh(String detail, String nutrientName) =>
+    '· $detail $nutrientName未知（未标注，不按0计；明确0不会列入）';
+
 List<String> budgetMissingDetailsFromIntakes(
   List<IntakeEntity> intakes,
   String nutrientId,

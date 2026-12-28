@@ -535,10 +535,32 @@ class ParsedNutritionLabel {
       ..removeWhere(
         (id) => supplied.contains(id) && !estimatedNutrientIds.contains(id),
       );
+    // fix26.2: LOD markers from this paste (cadmium:"<1") must
+    // ride explicitly — the form-global default stripped them,
+    // so the confirmation form showed bare 1 and saved measured.
+    // Base markers survive for nutrients this paste did not supply.
+    final lodIds = <String>{
+      for (final k in extraNutrients100.keys)
+        if (k.startsWith('lod:')) k.substring(4),
+      for (final k in (b.extraNutrients100?.keys ?? const <String>[]))
+        if (k.startsWith('lod:') &&
+            !extraNutrients100.containsKey(k.substring(4)))
+          k.substring(4),
+    };
+    final lodOpenIds = <String>{
+      for (final k in extraNutrients100.keys)
+        if (k.startsWith('lodOpen:')) k.substring(8),
+      for (final k in (b.extraNutrients100?.keys ?? const <String>[]))
+        if (k.startsWith('lodOpen:') &&
+            !extraNutrients100.containsKey(k.substring(8)))
+          k.substring(8),
+    };
     return nutrimentsFromNutrientValues(
       values,
       base: b,
       estimatedIds: marks,
+      lodIds: lodIds,
+      lodOpenIds: lodOpenIds,
       // A freshly pasted salt/sodium pair needs its own choice
       // (P1-01): an old basis chosen for different printed values
       // must not silently decide the new pair. '' clears it; the
@@ -1045,11 +1067,19 @@ const _jsonExtraKeys = <String, String>{
   'water': 'water',
   'monounsaturatedfat': 'monounsaturatedFat',
   'polyunsaturatedfat': 'polyunsaturatedFat',
-  'sulfite': 'sulfite', 'sulfitemg': 'sulfite', 'sulphite': 'sulfite',
-  '亚硫酸盐': 'sulfite', 'phytate': 'phytate', 'chromium': 'chromium',
-  'nitrite': 'nitrite', 'cadmium': 'cadmium', 'lead': 'lead',
-  'methylmercury': 'methylmercury', 'inorganicarsenic': 'inorganicArsenic',
-  'acrylamide': 'acrylamide', 'waterml': 'water',
+  'sulfite': 'sulfite',
+  'sulfitemg': 'sulfite',
+  'sulphite': 'sulfite',
+  '亚硫酸盐': 'sulfite',
+  'phytate': 'phytate',
+  'chromium': 'chromium',
+  'nitrite': 'nitrite',
+  'cadmium': 'cadmium',
+  'lead': 'lead',
+  'methylmercury': 'methylmercury',
+  'inorganicarsenic': 'inorganicArsenic',
+  'acrylamide': 'acrylamide',
+  'waterml': 'water',
 };
 
 /// Declared estimated ids from `estimatedNutrients: [...]`
@@ -1663,8 +1693,9 @@ Map<String, double> _scanSupplementNutrients(String lower, _VitEIuCtx vitE) {
             end >= text.length ||
             !RegExp(r'[a-zà-ÿ]').hasMatch(text[end]) ||
             // fix26: glued unit suffix key (caffeineMg: 80)
-            RegExp(r'^(mcg|mg|ug|µg|ml|g)(?![a-zà-ÿ])')
-                .hasMatch(text.substring(end)) ||
+            RegExp(
+              r'^(mcg|mg|ug|µg|ml|g)(?![a-zà-ÿ])',
+            ).hasMatch(text.substring(end)) ||
             // "vitamina d3" must not also count as generic vitamin D.
             (entry.key == 'vitaminD' && RegExp(r'[0-9]').hasMatch(text[end])
                 ? false
@@ -2387,9 +2418,7 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
 /// assumption, never a silent fact.
 String drainedBasisDefault(String label) {
   final t = label.toLowerCase();
-  if (t.contains('沥干') ||
-      t.contains('drained') ||
-      t.contains('escurrido')) {
+  if (t.contains('沥干') || t.contains('drained') || t.contains('escurrido')) {
     return 'drained';
   }
   // fix26.1: edible-liquid foods default to total weight even
@@ -2397,9 +2426,25 @@ String drainedBasisDefault(String label) {
   const edibleLiquid = ['汤', '粥', 'soup', 'sopa', 'caldo', 'stew'];
   if (edibleLiquid.any(t.contains)) return 'total';
   const inedible = [
-    '罐头', '油浸', '盐水', '卤水', '金枪鱼', '沙丁鱼', '橄榄', '泡菜',
-    'canned', 'in brine', 'in oil', 'tuna', 'sardine', 'olives',
-    'en conserva', 'en aceite', 'en salmuera', 'atún', 'atun',
+    '罐头',
+    '油浸',
+    '盐水',
+    '卤水',
+    '金枪鱼',
+    '沙丁鱼',
+    '橄榄',
+    '泡菜',
+    'canned',
+    'in brine',
+    'in oil',
+    'tuna',
+    'sardine',
+    'olives',
+    'en conserva',
+    'en aceite',
+    'en salmuera',
+    'atún',
+    'atun',
   ];
   if (inedible.any(t.contains)) return 'drained';
   return 'total';
