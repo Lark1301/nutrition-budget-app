@@ -52,11 +52,11 @@
       var started = false;
       // 每次发版改这个版本号：bootstrap 带版本参数绕过 HTTP/SW 旧缓存，
       // 页面底部显示版本，GY 截图即可确认拿到的是哪一版。
-      // 批次仍是 17，.fix15 只是残项修复版标识（阶段13：个人钠双标+kJ餐次后缀+补剂每粒详情），与
+      // 批次仍是 17，.fix18 只是残项修复版标识（含 fix16 四项+编辑刷新修复），与
       // app_const buildTag、panelComputeBuildTag 三处同步；改戳会
       // 让 nbv 参数与 nb-purged- 键换新，旧 SW 缓存自动清一次，
       // 不碰 IndexedDB/localStorage 记录。
-      var BUILD = '20261227-17.fix15';
+      var BUILD = '20261227-17.fix18';
       var tPage = Date.now();
       window.__nbStage = 'index';
       document.getElementById('ver').textContent = '版本 ' + BUILD;
