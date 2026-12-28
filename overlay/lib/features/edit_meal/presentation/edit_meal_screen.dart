@@ -614,6 +614,37 @@ class _EditMealScreenState extends State<EditMealScreen> {
           ),
           const SizedBox(height: 16),
         ],
+        const SizedBox(height: 8),
+        Semantics(
+          identifier: 'edit-meal-drained-selector',
+          child: DrainedBasisSelector(
+            name: _mealEntity.name ?? '',
+            pick:
+                _drainedBasisPick ??
+                (drainedBasisIsAssumed(_mealEntity.nutriments.extraNutrients100)
+                    ? null
+                    : drainedBasisPickFor(
+                        _mealEntity.nutriments.extraNutrients100,
+                        _mealEntity.name ?? '',
+                      )),
+            onChanged: _onDrainedPick,
+            drainedRatio:
+                _drainedRatio ??
+                drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
+            onRatioChanged: _onDrainedRatio,
+            drainedNetGrams:
+                _drainedNetGrams ??
+                _mealEntity.nutriments.extraNutrients100?['drainedNetGrams'],
+            drainedGrams:
+                _drainedGrams ??
+                _mealEntity.nutriments.extraNutrients100?['drainedGrams'],
+            onGramsChanged: (n, d) => setState(() {
+              _drainedNetGrams = n;
+              _drainedGrams = d;
+            }),
+          ),
+        ),
+        const SizedBox(height: 16),
         TextFormField(
           controller: _nameTextController,
           decoration: InputDecoration(
@@ -697,32 +728,6 @@ class _EditMealScreenState extends State<EditMealScreen> {
         // Advanced mode: quantity, unit, base-qty, and per/total toggle.
         // Simple mode omits these — the user types totals for one serving
         // and the scaffolding is hidden to reduce cognitive load (#232).
-        DrainedBasisSelector(
-          name: _mealEntity.name ?? '',
-          pick:
-              _drainedBasisPick ??
-              (drainedBasisIsAssumed(_mealEntity.nutriments.extraNutrients100)
-                ? null
-                : drainedBasisPickFor(
-                    _mealEntity.nutriments.extraNutrients100,
-                    _mealEntity.name ?? '',
-                  )),
-          onChanged: _onDrainedPick,
-          drainedRatio:
-              _drainedRatio ??
-              drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
-          onRatioChanged: _onDrainedRatio,
-          drainedNetGrams:
-              _drainedNetGrams ??
-              _mealEntity.nutriments.extraNutrients100?['drainedNetGrams'],
-          drainedGrams:
-              _drainedGrams ??
-              _mealEntity.nutriments.extraNutrients100?['drainedGrams'],
-          onGramsChanged: (n, d) => setState(() {
-            _drainedNetGrams = n;
-            _drainedGrams = d;
-          }),
-        ),
         if (!isSimple) ...[
           const SizedBox(height: 32),
           // Unit first: every quantity and nutrition value below is entered
@@ -1074,6 +1079,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
           return s.ozUnit;
         case 'ml':
           return s.flOzUnit;
+        case 'g/ml':
+          // fix26.9: g/ml values stay metric; label must not claim oz.
+          return s.gramMilliliterUnit;
         default:
           return '${s.ozUnit}/${s.flOzUnit}';
       }

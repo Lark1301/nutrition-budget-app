@@ -313,7 +313,11 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
         controller: c,
         focusNode: f,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(
+          labelText: label,
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+        ),
         onChanged: (_) => _changed(),
         onEditingComplete: _emit,
       ),
