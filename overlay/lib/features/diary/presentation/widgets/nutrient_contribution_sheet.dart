@@ -52,6 +52,14 @@ List<NutrientContribution> nutrientContributionRanking(
   return rows;
 }
 
+/// fix26.3: unknown-contribution lines name the unknown item
+/// itself (food + 镉未知）, never a bare count; explicit 0 never
+/// enters (split already excludes it).
+List<String> unknownContributionLinesZh(
+  List<String> details,
+  String nutrientName,
+) => [for (final d in details) budgetMissingDetailLabelZh(d, nutrientName)];
+
 /// Bottom sheet ranking the foods behind one nutrient bar.
 Future<void> showNutrientContributionSheet(
   BuildContext context, {
@@ -59,6 +67,7 @@ Future<void> showNutrientContributionSheet(
   required BudgetEstimate? measured,
   required BudgetEstimate? estimate,
   String? windowLabel,
+  List<String> unknownDetails = const [],
 }) {
   final locale = Localizations.localeOf(context);
   final name = budgetNutrientName(locale, nutrientId);
@@ -131,9 +140,11 @@ Future<void> showNutrientContributionSheet(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text(r.basisLabel.contains('盐/钠标签不一致')
-                          ? '${r.amountLabel}｜${r.basisLabel}'
-                          : r.amountLabel),
+                      subtitle: Text(
+                        r.basisLabel.contains('盐/钠标签不一致')
+                            ? '${r.amountLabel}｜${r.basisLabel}'
+                            : r.amountLabel,
+                      ),
                       trailing: Text(
                         '${fmt(r.value)}$unit$share'
                         '${r.estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}',
@@ -149,6 +160,24 @@ Future<void> showNutrientContributionSheet(
                   },
                 ),
               ),
+            if (unknownDetails.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                budgetPanelText(
+                  locale,
+                  '$name未知（未标注，不按0计；明确0不会列入）',
+                  '$name desconocido (sin dato, no cuenta como 0)',
+                  '$name unknown (unreported, not counted as 0)',
+                  hant: '$name未知（未標註，不按0計；明確0不會列入）',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              for (final line in unknownContributionLinesZh(
+                unknownDetails,
+                name,
+              ))
+                Text(line, style: Theme.of(context).textTheme.bodySmall),
+            ],
           ],
         ),
       ),
@@ -169,12 +198,14 @@ class NutrientContributionList extends StatelessWidget {
   final String scopeLabel;
   final BudgetEstimate? measured;
   final BudgetEstimate? estimate;
+  final List<String> unknownDetails;
   const NutrientContributionList({
     super.key,
     required this.nutrientId,
     required this.scopeLabel,
     required this.measured,
     required this.estimate,
+    this.unknownDetails = const [],
   });
 
   @override
@@ -223,6 +254,24 @@ class NutrientContributionList extends StatelessWidget {
                 '${rows[i].basisLabel.contains('盐/钠标签不一致') ? '｜${rows[i].basisLabel}' : ''}',
                 style: style,
               ),
+          if (unknownDetails.isNotEmpty) ...[
+            Text(
+              budgetPanelText(
+                locale,
+                '${budgetNutrientName(locale, nutrientId)}未知（未标注，不按0计；明确0不会列入）',
+                '${budgetNutrientName(locale, nutrientId)} desconocido (sin dato, no cuenta como 0)',
+                '${budgetNutrientName(locale, nutrientId)} unknown (unreported, not counted as 0)',
+                hant:
+                    '${budgetNutrientName(locale, nutrientId)}未知（未標註，不按0計；明確0不會列入）',
+              ),
+              style: style,
+            ),
+            for (final line in unknownContributionLinesZh(
+              unknownDetails,
+              budgetNutrientName(locale, nutrientId),
+            ))
+              Text(line, style: style),
+          ],
         ],
       ),
     );

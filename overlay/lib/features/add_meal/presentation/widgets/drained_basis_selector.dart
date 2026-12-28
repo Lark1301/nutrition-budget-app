@@ -74,6 +74,37 @@ MealNutrimentsEntity _scaled(MealNutrimentsEntity n, double f) {
 /// detail/edit totals really recalculate. Same-basis re-pick
 /// never rescales twice. Unknown ratio: marker only, no invented
 /// factor. Caller setState()s / saves the returned meal.
+/// fix26.3: factor to rescale field values when the basis pick
+/// changes (1 = no change / ratio unknown, never invented).
+double drainedRescaleFactor({
+  required String current,
+  required String pick,
+  required double? ratio,
+}) {
+  if (current == pick || ratio == null || ratio <= 0 || ratio >= 100) {
+    return 1;
+  }
+  return pick == 'drained' ? 100 / ratio : ratio / 100;
+}
+
+/// Scale one form field's text by [factor], preserving a
+/// detection-limit prefix (<1 / ≤1) and blank=unknown.
+String scaleDrainedFieldText(String text, double factor) {
+  final t = text.trim();
+  if (t.isEmpty || factor == 1) return text;
+  final prefix = (t.startsWith('<') || t.startsWith('≤')) ? t[0] : '';
+  final v = double.tryParse(
+    t.substring(prefix.length).trim().replaceAll(',', '.'),
+  );
+  if (v == null) return text;
+  final scaled = v * factor;
+  var s = scaled.toStringAsFixed(3);
+  if (s.contains('.')) {
+    s = s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  }
+  return '$prefix$s';
+}
+
 MealEntity applyDrainedBasis(
   MealEntity meal,
   String pick, {

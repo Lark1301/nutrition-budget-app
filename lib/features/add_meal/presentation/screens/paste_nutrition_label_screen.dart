@@ -17,6 +17,7 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dar
 import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/drained_basis_selector.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
@@ -145,6 +146,43 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   /// fix25 drained basis: null = use name-based default
   /// (assumption, shown); user pick overrides (label wins).
   String? _drainedBasisPick;
+  double? _drainedRatio;
+
+  /// Caliber the field values currently read against; a pick
+  /// change rescales fields immediately (fix26.3), save only
+  /// persists marker+ratio, never rescales a second time.
+  String? _drainedFieldsBasis;
+
+  void _onDrainedPick(String pick) {
+    final current =
+        _drainedFieldsBasis ??
+        _drainedBasisPick ??
+        drainedBasisDefault(_nameController.text);
+    final factor = drainedRescaleFactor(
+      current: current,
+      pick: pick,
+      ratio: _drainedRatio,
+    );
+    setState(() {
+      _drainedBasisPick = pick;
+      if (factor != 1) {
+        for (final c in _fields.values) {
+          c.text = scaleDrainedFieldText(c.text, factor);
+        }
+        _kcalController.text = _fields['energy']!.text;
+        _drainedFieldsBasis = pick;
+        _plausibilityErrors = _computePlausibilityErrors();
+      }
+    });
+  }
+
+  void _onDrainedRatio(double? ratio) {
+    _drainedRatio = ratio;
+    final pick = _drainedBasisPick;
+    if (pick != null && _drainedFieldsBasis != pick) {
+      _onDrainedPick(pick);
+    }
+  }
 
   /// Red plausibility errors (macro/alcohol > 100 g per 100 g/ml);
   /// saving is blocked while any exist.
@@ -186,6 +224,17 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       _unit = meal.isLiquid ? 'ml' : 'g';
       _estimatedIds = {...?meal.nutriments.estimatedNutrientIds};
       _saltSodiumBasis = meal.nutriments.saltSodiumBasis;
+      _drainedRatio = drainedRatioOf(meal.nutriments.extraNutrients100);
+      if (!drainedBasisIsAssumed(meal.nutriments.extraNutrients100)) {
+        _drainedBasisPick = drainedBasisPickFor(
+          meal.nutriments.extraNutrients100,
+          meal.name ?? '',
+        );
+      }
+      _drainedFieldsBasis = drainedBasisPickFor(
+        meal.nutriments.extraNutrients100,
+        meal.name ?? '',
+      );
       _fillFromNutriments(meal.nutriments);
       // Plain water: unit defaults to ml, but missing macros stay
       // unknown (P0-05) — name-based inference must not write an
@@ -555,23 +604,35 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     } catch (e) {
       // fix26: parse/apply failure must not grey-screen the page.
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('解析失败，未改动表单：$e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('解析失败，未改动表单：$e')));
     }
   }
 
   Future<void> _pasteAndParseInner() async {
     final boxText = _pasteController.text;
     if (boxText.trim().isNotEmpty) {
-      _applyParsed(parseNutritionLabelPaste(boxText, supplementEntry: widget.intakeTypeEntity == IntakeTypeEntity.supplement));
+      _applyParsed(
+        parseNutritionLabelPaste(
+          boxText,
+          supplementEntry:
+              widget.intakeTypeEntity == IntakeTypeEntity.supplement,
+        ),
+      );
       return;
     }
     final clipboardText = await _readClipboardText();
     if (!mounted) return;
     if (clipboardText.trim().isNotEmpty) {
       _pasteController.text = clipboardText;
-      _applyParsed(parseNutritionLabelPaste(clipboardText, supplementEntry: widget.intakeTypeEntity == IntakeTypeEntity.supplement));
+      _applyParsed(
+        parseNutritionLabelPaste(
+          clipboardText,
+          supplementEntry:
+              widget.intakeTypeEntity == IntakeTypeEntity.supplement,
+        ),
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -682,13 +743,16 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           saltSodiumBasis: _saltSodiumBasis,
         );
         if (_perDose) return built;
-        final basis =
-            _drainedBasisPick ?? drainedBasisDefault(name);
+        final basis = _drainedBasisPick ?? drainedBasisDefault(name);
         return built.copyWith(
           extraNutrients100: {
             ...?built.extraNutrients100,
             'drainedBasis': basis == 'drained' ? 1 : 0,
             'drainedBasisAssumed': _drainedBasisPick == null ? 1 : 0,
+            if (_drainedRatio != null &&
+                _drainedRatio! > 0 &&
+                _drainedRatio! < 100)
+              'drainedRatio': _drainedRatio!,
           },
         );
       }(),
@@ -929,33 +993,15 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
           ),
           if (!_perDose) ...[
             const SizedBox(height: Dimens.spacing8),
-            Semantics(
-              identifier: 'paste-label-drained-basis',
-              child: SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                    value: 'total',
-                    label: Text('含液体总重'),
-                  ),
-                  ButtonSegment(
-                    value: 'drained',
-                    label: Text('沥干重'),
-                  ),
-                ],
-                selected: {
-                  _drainedBasisPick ??
-                      drainedBasisDefault(_nameController.text),
-                },
-                onSelectionChanged: (selection) => setState(
-                  () => _drainedBasisPick = selection.first,
-                ),
-              ),
-            ),
-            Text(
-              _drainedBasisPick == null
-                  ? '每100$_unit口径为默认假设（可食液体按总重、不可食液体按沥干重），'
-                        '标签明示时请改选；保存时标注为假设。'
-                  : '每100$_unit口径已按你的选择（标签明示优先）。',
+            // fix26.3: paste + supplement-confirm share the same
+            // selector (with drained ratio) as edit/detail;
+            // changing pick rescales field values immediately.
+            DrainedBasisSelector(
+              name: _nameController.text,
+              pick: _drainedBasisPick,
+              onChanged: _onDrainedPick,
+              drainedRatio: _drainedRatio,
+              onRatioChanged: _onDrainedRatio,
             ),
           ],
           const SizedBox(height: Dimens.spacing12),

@@ -36,15 +36,9 @@
     final d = locked.$2;
     final ds =
         '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    return (
-      locked.$1,
-      '体重 ${locked.$1.toStringAsFixed(1)}kg（$ds 记录，当日锁定）',
-    );
+    return (locked.$1, '体重 ${locked.$1.toStringAsFixed(1)}kg（$ds 记录，当日锁定）');
   }
-  return (
-    profileKg,
-    '体重 ${profileKg.toStringAsFixed(1)}kg（资料，该日及以前无体重记录）',
-  );
+  return (profileKg, '体重 ${profileKg.toStringAsFixed(1)}kg（资料，该日及以前无体重记录）');
 }
 
 /// Difference text following the raw values' display precision:
@@ -110,8 +104,10 @@ String lodRangeText(
   final lower = total - intervalWidth;
   String fmt(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-  return '（含检出限区间 ${fmt(lower < 0 ? 0 : lower)}–'
-      '${upperOpen ? '<' : '≤'}${fmt(total)}$unit，'
+  // fix26.3: one interval notation everywhere — [0, 2)µg —
+  // daily total and weekly daily-average alike.
+  return '（含检出限区间 [${fmt(lower < 0 ? 0 : lower)}, '
+      '${fmt(total)}${upperOpen ? ')' : ']'}$unit，'
       '下界定冲突、上界排除，中点不放行）';
 }
 

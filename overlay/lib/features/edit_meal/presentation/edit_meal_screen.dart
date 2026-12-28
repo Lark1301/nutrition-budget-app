@@ -113,6 +113,44 @@ class _EditMealScreenState extends State<EditMealScreen> {
   String? _drainedBasisPick;
   double? _drainedRatio;
 
+  /// Caliber field values currently read against (fix26.3):
+  /// pick change rescales fields immediately; save must not
+  /// rescale again.
+  String? _drainedFieldsBasis;
+
+  void _onDrainedPick(String pick) {
+    final current =
+        _drainedFieldsBasis ??
+        drainedBasisPickFor(
+          _mealEntity.nutriments.extraNutrients100,
+          _mealEntity.name ?? '',
+        );
+    final factor = drainedRescaleFactor(
+      current: current,
+      pick: pick,
+      ratio:
+          _drainedRatio ??
+          drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
+    );
+    setState(() {
+      _drainedBasisPick = pick;
+      if (factor != 1) {
+        for (final c in _allNutrientControllers) {
+          c.text = scaleDrainedFieldText(c.text, factor);
+        }
+        _drainedFieldsBasis = pick;
+      }
+    });
+  }
+
+  void _onDrainedRatio(double? ratio) {
+    _drainedRatio = ratio;
+    final pick = _drainedBasisPick;
+    if (pick != null && _drainedFieldsBasis != pick) {
+      _onDrainedPick(pick);
+    }
+  }
+
   // g, ml and L are separate options; g/ml stays the unknown-unit
   // fallback at index 2 (existing code references it by index).
   final _units = ['g', 'ml', 'g/ml', 'l'];
@@ -962,11 +1000,11 @@ class _EditMealScreenState extends State<EditMealScreen> {
                         _mealEntity.nutriments.extraNutrients100,
                         _mealEntity.name ?? '',
                       )),
-            onChanged: (v) => setState(() => _drainedBasisPick = v),
+            onChanged: _onDrainedPick,
             drainedRatio:
                 _drainedRatio ??
                 drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
-            onRatioChanged: (v) => _drainedRatio = v,
+            onRatioChanged: _onDrainedRatio,
           ),
           NutrientGroupsForm(
             controllers: _nutrientControllers,
@@ -1406,7 +1444,10 @@ class _EditMealScreenState extends State<EditMealScreen> {
         // Preserve the original stored basis first so the switch
         // is measured from it, not the name default.
         final origBasis =
-            _mealEntity.nutriments.extraNutrients100?['drainedBasis'];
+            _drainedFieldsBasis != null &&
+                _drainedFieldsBasis == _drainedBasisPick
+            ? (_drainedBasisPick == 'drained' ? 1.0 : 0.0)
+            : _mealEntity.nutriments.extraNutrients100?['drainedBasis'];
         if (origBasis != null &&
             newMealEntity.nutriments.extraNutrients100?['drainedBasis'] ==
                 null) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 
 /// One food's contribution to a nutrient total, for the tap-a-bar
 /// ranking. [estimated] rows are labelled 估算 and never merged
@@ -10,11 +11,16 @@ class NutrientContribution {
   final String amountLabel;
   final double value;
   final bool estimated;
+  // R038: basis text (e.g. salt/sodium conflict originals + chosen
+  // basis) must survive into the ranking; dropping it left only
+  // "10g：400mg" with no indication which printed value counted.
+  final String basisLabel;
   const NutrientContribution({
     required this.foodName,
     required this.amountLabel,
     required this.value,
     required this.estimated,
+    this.basisLabel = '',
   });
 }
 
@@ -31,6 +37,7 @@ List<NutrientContribution> nutrientContributionRanking(
         amountLabel: d.amountLabel,
         value: d.value,
         estimated: false,
+        basisLabel: d.basisLabel,
       ),
     for (final d in estimate?.details ?? const <BudgetEstimateDetail>[])
       NutrientContribution(
@@ -38,11 +45,20 @@ List<NutrientContribution> nutrientContributionRanking(
         amountLabel: d.amountLabel,
         value: d.value,
         estimated: true,
+        basisLabel: d.basisLabel,
       ),
   ];
   rows.sort((a, b) => b.value.compareTo(a.value));
   return rows;
 }
+
+/// fix26.3: unknown-contribution lines name the unknown item
+/// itself (food + 镉未知）, never a bare count; explicit 0 never
+/// enters (split already excludes it).
+List<String> unknownContributionLinesZh(
+  List<String> details,
+  String nutrientName,
+) => [for (final d in details) budgetMissingDetailLabelZh(d, nutrientName)];
 
 /// Bottom sheet ranking the foods behind one nutrient bar.
 Future<void> showNutrientContributionSheet(
@@ -50,9 +66,13 @@ Future<void> showNutrientContributionSheet(
   required String nutrientId,
   required BudgetEstimate? measured,
   required BudgetEstimate? estimate,
-  String windowLabel = '当日',
+  String? windowLabel,
+  List<String> unknownDetails = const [],
 }) {
-  final name = budgetNutrientNamesZh[nutrientId] ?? nutrientId;
+  final locale = Localizations.localeOf(context);
+  final name = budgetNutrientName(locale, nutrientId);
+  final window =
+      windowLabel ?? budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日');
   final unit = NutrientUnits.canonical[nutrientId] ?? '';
   final rows = nutrientContributionRanking(measured, estimate);
   final total = rows.fold(0.0, (sum, r) => sum + r.value);
@@ -69,18 +89,38 @@ Future<void> showNutrientContributionSheet(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '$name · $windowLabel食物贡献',
+              budgetPanelText(
+                locale,
+                '$name · $window食物贡献',
+                '$name · contribución de $window',
+                '$name · $window food contribution',
+                hant: '$name · $window食物貢獻',
+              ),
               style: Theme.of(context).textTheme.titleMedium,
             ),
             Text(
-              '按贡献量排序；标「估算」的是推算值，不进实测判定。',
+              budgetPanelText(
+                locale,
+                '按贡献量排序；标「估算」的是推算值，不进实测判定。',
+                'Ordenado por contribución; lo marcado «estimado» es calculado y no entra en el juicio medido.',
+                'Ranked by contribution; rows marked "estimate" are calculated and never enter the measured judgement.',
+                hant: '按貢獻量排序；標「估算」的是推算值，不進實測判定。',
+              ),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 8),
             if (rows.isEmpty)
-              const Text('暂无记录贡献此项。')
+              Text(
+                budgetPanelText(
+                  locale,
+                  '暂无记录贡献此项。',
+                  'Ningún registro aporta esto.',
+                  'No records contribute this.',
+                  hant: '暫無記錄貢獻此項。',
+                ),
+              )
             else
               Flexible(
                 child: ListView.builder(
@@ -100,10 +140,14 @@ Future<void> showNutrientContributionSheet(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text(r.amountLabel),
+                      subtitle: Text(
+                        r.basisLabel.contains('盐/钠标签不一致')
+                            ? '${r.amountLabel}｜${r.basisLabel}'
+                            : r.amountLabel,
+                      ),
                       trailing: Text(
                         '${fmt(r.value)}$unit$share'
-                        '${r.estimated ? '（估算）' : ''}',
+                        '${r.estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}',
                         style: r.estimated
                             ? TextStyle(
                                 color: Theme.of(
@@ -116,6 +160,24 @@ Future<void> showNutrientContributionSheet(
                   },
                 ),
               ),
+            if (unknownDetails.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                budgetPanelText(
+                  locale,
+                  '$name未知（未标注，不按0计；明确0不会列入）',
+                  '$name desconocido (sin dato, no cuenta como 0)',
+                  '$name unknown (unreported, not counted as 0)',
+                  hant: '$name未知（未標註，不按0計；明確0不會列入）',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              for (final line in unknownContributionLinesZh(
+                unknownDetails,
+                name,
+              ))
+                Text(line, style: Theme.of(context).textTheme.bodySmall),
+            ],
           ],
         ),
       ),
@@ -136,16 +198,19 @@ class NutrientContributionList extends StatelessWidget {
   final String scopeLabel;
   final BudgetEstimate? measured;
   final BudgetEstimate? estimate;
+  final List<String> unknownDetails;
   const NutrientContributionList({
     super.key,
     required this.nutrientId,
     required this.scopeLabel,
     required this.measured,
     required this.estimate,
+    this.unknownDetails = const [],
   });
 
   @override
   Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context);
     final unit = NutrientUnits.canonical[nutrientId] ?? '';
     final rows = nutrientContributionRanking(measured, estimate);
     final total = rows.fold(0.0, (sum, r) => sum + r.value);
@@ -158,18 +223,55 @@ class NutrientContributionList extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('食物贡献（$scopeLabel，按贡献量排序；标「估算」不进实测判定）', style: style),
+          Text(
+            budgetPanelText(
+              locale,
+              '食物贡献（$scopeLabel，按贡献量排序；标「估算」不进实测判定）',
+              'Contribución ($scopeLabel, por cantidad; «estimado» no entra en el juicio)',
+              'Food contribution ($scopeLabel, ranked; "estimate" rows never enter the judgement)',
+              hant: '食物貢獻（$scopeLabel，按貢獻量排序；標「估算」不進實測判定）',
+            ),
+            style: style,
+          ),
           if (rows.isEmpty)
-            Text('暂无记录贡献此项。', style: style)
+            Text(
+              budgetPanelText(
+                locale,
+                '暂无记录贡献此项。',
+                'Ningún registro aporta esto.',
+                'No records contribute this.',
+                hant: '暫無記錄貢獻此項。',
+              ),
+              style: style,
+            )
           else
             for (var i = 0; i < rows.length; i++)
               Text(
                 '${i + 1}. ${rows[i].foodName} ${rows[i].amountLabel}：'
                 '${fmt(rows[i].value)}$unit'
                 '${total > 0 ? ' · ${(rows[i].value / total * 100).toStringAsFixed(0)}%' : ''}'
-                '${rows[i].estimated ? '（估算）' : ''}',
+                '${rows[i].estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}'
+                '${rows[i].basisLabel.contains('盐/钠标签不一致') ? '｜${rows[i].basisLabel}' : ''}',
                 style: style,
               ),
+          if (unknownDetails.isNotEmpty) ...[
+            Text(
+              budgetPanelText(
+                locale,
+                '${budgetNutrientName(locale, nutrientId)}未知（未标注，不按0计；明确0不会列入）',
+                '${budgetNutrientName(locale, nutrientId)} desconocido (sin dato, no cuenta como 0)',
+                '${budgetNutrientName(locale, nutrientId)} unknown (unreported, not counted as 0)',
+                hant:
+                    '${budgetNutrientName(locale, nutrientId)}未知（未標註，不按0計；明確0不會列入）',
+              ),
+              style: style,
+            ),
+            for (final line in unknownContributionLinesZh(
+              unknownDetails,
+              budgetNutrientName(locale, nutrientId),
+            ))
+              Text(line, style: style),
+          ],
         ],
       ),
     );

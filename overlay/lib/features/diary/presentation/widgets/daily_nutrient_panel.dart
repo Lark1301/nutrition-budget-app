@@ -999,6 +999,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               // in the cached window result.
               measured: computed.measuredDetailsFor(r.nutrientId, r.scope),
               estimate: est,
+              unknownDetails:
+                  computed.splits[r.nutrientId]?.unknownDetails ?? const [],
               windowLabel: _weekly
                   ? budgetPanelText(
                       locale,
@@ -1016,6 +1018,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               scopeLabel: budgetScopeLabel(locale, r.scope),
               measured: computed.measuredDetailsFor(r.nutrientId, r.scope),
               estimate: est,
+              unknownDetails:
+                  computed.splits[r.nutrientId]?.unknownDetails ?? const [],
             ),
           // Parent/child display hierarchy (values only, dashed
           // guide, no bars; aggregation untouched).

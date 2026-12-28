@@ -1273,6 +1273,7 @@ class _BudgetRowState extends State<_BudgetRow> {
               nutrientId: r.nutrientId,
               measured: _measured,
               estimate: estimate,
+              unknownDetails: _missingDetails,
             ),
           ),
           if (_showContribution)
@@ -1282,6 +1283,7 @@ class _BudgetRowState extends State<_BudgetRow> {
               // Lazy, memoised per detailsKey, scope-filtered.
               measured: _measured,
               estimate: estimate,
+              unknownDetails: _missingDetails,
             ),
           InkWell(
             onTap: () => setState(() => _showDetails = !_showDetails),

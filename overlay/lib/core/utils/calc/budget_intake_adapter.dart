@@ -1084,8 +1084,10 @@ BudgetHeadline budgetHeadlineZh(
     final width = weeklyAvg ? lodIntervalWidth / days : lodIntervalWidth;
     final lower = upper - width < 0 ? 0.0 : upper - width;
     final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
+    String fmtI(double v) =>
+        v == v.roundToDouble() ? v.toStringAsFixed(0) : _fmtBudgetNum(v);
     final interval =
-        '[${_fmtBudgetNum(lower)}, ${_fmtBudgetNum(upper)}'
+        '[${fmtI(lower)}, ${fmtI(upper)}'
         '${lodUpperOpen ? ')' : ']'}'
         '$unit';
     main = weekly
@@ -1100,7 +1102,9 @@ BudgetHeadline budgetHeadlineZh(
       numerator(combined: false) > bound) {
     amount += weekly ? '；最高日高于当日参考' : '；高于当日参考';
   }
-  amount += lodText();
+  // Main already headlines the [lower, upper) interval; do not
+  // append the same interval a second time in other wording.
+  amount += lodIntervalWidth > 0 ? '（含检出限区间，下界定冲突、上界排除，中点不放行）' : lodText();
   amount += zincTierText();
   if (r.nutrientId == 'supplementalDha' && r.missingRecords > 0) {
     amount += '；DHA已记录但EPA未知待核，填EPA或声明纯DHA后计入专项';
