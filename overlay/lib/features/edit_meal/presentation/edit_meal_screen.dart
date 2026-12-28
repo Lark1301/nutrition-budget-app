@@ -1255,7 +1255,21 @@ class _EditMealScreenState extends State<EditMealScreen> {
         String fatText = _fatTextController.text;
         String proteinText = _proteinTextController.text;
         // Legacy fields mirror the grouped catalog form.
-        String catalogText(String id) => _nutrientControllers[id]!.text;
+        // fix19: convert the entered text from the field's selected
+        // entry unit to canonical before saving — raw text stored
+        // 10000 IU vitamin D3 as 10000 µg (parent 250 + D3 10000 =
+        // 10250 on reopen). Same conversion readNutrientControllers
+        // applies on the quick-add/paste paths.
+        String catalogText(String id) {
+          final text = _nutrientControllers[id]!.text;
+          final v = double.tryParse(text.trim().replaceAll(',', '.'));
+          if (v == null) return text;
+          final def = nutrientFieldCatalog.firstWhere((d) => d.id == id);
+          final entry = nutrientEntryUnits[id] ?? def.unit;
+          if (entry == def.unit) return text;
+          return nutrientEntryToCanonical(id, v, entry, def.unit)
+              .toString();
+        }
         String fiberText = catalogText('fibre');
         String saturatedFatText = catalogText('saturatedFat');
         String sugarsText = catalogText('sugars');

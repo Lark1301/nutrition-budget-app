@@ -172,6 +172,6 @@ void main() {
   });
 
   test('BUILD stamp is fix18 (fix17 + C1-C4)', () {
-    expect(AppConst.buildTag, '20261227-17.fix18');
+    expect(AppConst.buildTag, '20261227-17.fix19');
   });
 }

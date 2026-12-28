@@ -219,6 +219,12 @@ class _UlWarningLinesState extends State<UlWarningLines> {
     final day = widget.day;
     final generation = ++_loadGeneration;
     final intakes = await loadUlDayIntakes(day);
+    // fix19: prior week loads WITH the day, not beside it — the
+    // beside-load published an empty prior week first, so a
+    // weekly-cumulative candidate (85 measured prior + 8
+    // estimated) showed no warning band until/if the second
+    // load landed and rebuilt.
+    final priorWeek = await loadUlPriorWeekIntakes(day);
     final isToday = await ulTargetIsToday(day);
     double? plan;
     double? sodiumGoal;
@@ -263,9 +269,7 @@ class _UlWarningLinesState extends State<UlWarningLines> {
     if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _dayIntakes = intakes;
-      // Reset until this day's prior week lands; a previous
-      // day's week must never mix into this day's preview.
-      _priorWeekIntakes = const [];
+      _priorWeekIntakes = priorWeek;
       _intakesDay = day;
       _targetIsToday = isToday;
       _planKcal = plan;
@@ -274,13 +278,6 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       _sex = sex;
       _ageYears = age;
       _weightKg = weight;
-    });
-    // Prior week loads beside, never blocking the day warning
-    // (A19/M15); generation-guarded like the day load.
-    loadUlPriorWeekIntakes(day).then((prior) {
-      if (mounted && generation == _loadGeneration) {
-        setState(() => _priorWeekIntakes = prior);
-      }
     });
   }
 
