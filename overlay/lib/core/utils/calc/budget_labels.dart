@@ -579,6 +579,62 @@ String panelRowSetMissingText(
   );
 }
 
+/// Summary-panel row-set partition (fix18 C3): ids missing from
+/// the current summary window split into those the OTHER summary
+/// window carries and those only the 1-7 level （守线） table
+/// carries. Contaminants (sulfite included) live only in the
+/// weekly level table — the weekly summary excludes them by
+/// design — so naming them "see the weekly view" from the daily
+/// summary pointed at a view with no such row.
+({List<String> inOtherSummary, List<String> levelOnly})
+summaryRowSetMissing({
+  required Iterable<String> presentIds,
+  required Iterable<String> otherSummaryIds,
+  required Iterable<String> levelIds,
+}) {
+  final present = presentIds.toSet();
+  final other = otherSummaryIds.toSet();
+  final inOther = <String>[];
+  final levelOnly = <String>[];
+  final seen = <String>{};
+  for (final id in levelIds) {
+    if (present.contains(id) || !seen.add(id)) continue;
+    (other.contains(id) ? inOther : levelOnly).add(id);
+  }
+  return (inOtherSummary: inOther, levelOnly: levelOnly);
+}
+
+/// Summary-panel missing-rows label (fix18 C3): each part names
+/// the view that actually carries the rows.
+String panelSummaryMissingText(
+  Locale locale, {
+  required bool weekly,
+  required List<String> inOtherSummaryIds,
+  required List<String> levelOnlyIds,
+}) {
+  String names(List<String> ids) => ids
+      .map((id) => budgetNutrientName(locale, id))
+      .join(locale.languageCode == 'zh' ? '、' : ', ');
+  final parts = <String>[
+    if (inOtherSummaryIds.isNotEmpty)
+      panelRowSetMissingText(
+        locale,
+        weekly: weekly,
+        missingIds: inOtherSummaryIds,
+      ),
+    if (levelOnlyIds.isNotEmpty)
+      budgetPanelText(
+        locale,
+        '本${weekly ? '周' : '日'}汇总表未含以下行（见下方1–7级守线表）：${names(levelOnlyIds)}。',
+        'Este resumen ${weekly ? 'semanal' : 'diario'} no incluye (ver Límites 1-7): ${names(levelOnlyIds)}.',
+        'Not in this ${weekly ? 'weekly' : 'daily'} summary (see Limits 1-7 below): ${names(levelOnlyIds)}.',
+        hant:
+            '本${weekly ? '週' : '日'}彙總表未含以下行（見下方1–7級守線表）：${names(levelOnlyIds)}。',
+      ),
+  ];
+  return parts.join(locale.languageCode == 'zh' ? '' : ' ');
+}
+
 /// Label naming rows folded behind 显示更多 (P1-06), so the
 /// collapsed state says what is not on screen, not just a count.
 String panelFoldedRowsText(Locale locale, List<String> foldedIds) {

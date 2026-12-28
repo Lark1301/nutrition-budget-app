@@ -15,6 +15,7 @@ import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/core/utils/numeric_input_guard.dart';
 import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/core/utils/sheet_bottom_inset.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
@@ -147,7 +148,19 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     return value;
   }
 
+  /// fix18 C4: non-numeric nutrient input ("<1" etc.) blocks
+  /// submit instead of silently dropping to unknown.
+  String? get _invalidNumericField => firstInvalidNumericField({
+    '能量': _energyController.text,
+    '碳水': _carbsController.text,
+    '脂肪': _fatController.text,
+    '蛋白质': _proteinController.text,
+    '份量': _amountController.text,
+    for (final e in _nutrientControllers.entries) e.key: e.value.text,
+  });
+
   bool get _canSubmit {
+    if (_invalidNumericField != null) return false;
     final amount = _parsed(_amountController);
     final hasTitle = _titleController.text.trim().isNotEmpty;
     // P0-05: energy left blank is unknown (null), not 0, and does
@@ -569,6 +582,14 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
                 ),
                 isSupplement: widget.intakeType == IntakeTypeEntity.supplement,
               ),
+            if (_invalidNumericField != null) ...[
+              Text(
+                '「$_invalidNumericField」不是数值：低于检出限写法（如 <1）暂不支持，'
+                '请填确切数值、明确的0，或留空表示未知。',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              const SizedBox(height: 8),
+            ],
             Semantics(
               identifier: 'quick-add-submit',
               child: FilledButton(

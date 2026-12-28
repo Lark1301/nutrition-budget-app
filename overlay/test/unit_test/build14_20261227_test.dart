@@ -105,7 +105,7 @@ void main() {
       expect(w.estimateInvolved, isTrue);
       final text = w.text(const Locale('zh'), isSupplement: false);
       expect(text, contains('该日加本份将超摄入上限'));
-      expect(text, contains('估算含'));
+      expect(text, contains('实测'));
     });
 
     test('declared estimate in day total counts toward near', () {

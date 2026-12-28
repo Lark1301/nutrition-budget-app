@@ -16,6 +16,7 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
+import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/utils/calc/dri_reference.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
@@ -244,6 +245,19 @@ bool panelChildRowSuppressed(String childId, Set<String> renderedIds) =>
 /// (110% in Diary, not-applicable in Limits). Vitamin C merges
 /// its EFSA floor with the all-source IOM soft reference so food
 /// + supplement compare against 2000 mg together.
+/// Contaminant rows the weekly SUMMARY excludes by design; they
+/// live in the weekly 1-7 level table only (fix18 C3).
+const summaryWeeklyExcludedContaminants = {
+  'methylmercury',
+  'cadmium',
+  'inorganicArsenic',
+  'lead',
+  'acrylamide',
+  'polycyclicAromaticHydrocarbons',
+  'nitrite',
+  'sulfite',
+};
+
 List<NutrientBudget> summaryBudgetsForPanel(List<LevelDefinition> defs) {
   final byId = <String, NutrientBudget>{};
   int score(NutrientBudget nb) =>
@@ -489,16 +503,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             },
           ),
           () {
-            const contaminants = {
-              'methylmercury',
-              'cadmium',
-              'inorganicArsenic',
-              'lead',
-              'acrylamide',
-              'polycyclicAromaticHydrocarbons',
-              'nitrite',
-              'sulfite',
-            };
+            const contaminants = summaryWeeklyExcludedContaminants;
             final personalEnergyForDefs = user == null
                 ? null
                 : estimatePersonalEnergy(
@@ -692,20 +697,39 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                   // "not tracked".
                   Builder(
                     builder: (context) {
-                      final missing = rowSetMissingIds(
-                        [for (final r in results) r.nutrientId],
-                        [
-                          for (final l
-                              in (_weekly
-                                  ? defaultDailyLevelDefinitions
-                                  : defaultWeeklyLevelDefinitions))
+                      // fix18 C3: partition missing rows by where
+                      // they actually live — other summary window
+                      // vs only the 1-7 level table (contaminants,
+                      // sulfite included). The old single list
+                      // pointed daily-summary readers at a weekly
+                      // summary that excludes those rows.
+                      final otherDefs = _weekly
+                          ? defaultDailyLevelDefinitions
+                          : defaultWeeklyLevelDefinitions;
+                      final otherSummaryIds = [
+                        for (final nb in summaryBudgetsForPanel(otherDefs))
+                          if (_weekly ||
+                              !summaryWeeklyExcludedContaminants.contains(
+                                nb.nutrientId,
+                              ))
+                            nb.nutrientId,
+                      ];
+                      final missing = summaryRowSetMissing(
+                        presentIds: [for (final r in results) r.nutrientId],
+                        otherSummaryIds: otherSummaryIds,
+                        levelIds: [
+                          for (final l in [
+                            ...defaultDailyLevelDefinitions,
+                            ...defaultWeeklyLevelDefinitions,
+                          ])
                             for (final nb in l.nutrients) nb.nutrientId,
                         ],
                       );
-                      final text = panelRowSetMissingText(
+                      final text = panelSummaryMissingText(
                         locale,
                         weekly: _weekly,
-                        missingIds: missing,
+                        inOtherSummaryIds: missing.inOtherSummary,
+                        levelOnlyIds: missing.levelOnly,
                       );
                       if (text.isEmpty) return const SizedBox.shrink();
                       return Semantics(
@@ -801,6 +825,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       estimate: est,
       percentLabelBase: budgetPercentLabel(locale, r),
       missingSplit: computed.splits[r.nutrientId],
+      useKj: EnergyDisplay.usesKj(context),
     );
     final combinedForAlarm = r.dailyRuleInWeekly
         ? (r.highestDayTotal ?? 0)
@@ -866,11 +891,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           // against a daily goal); unknown/no-record rows keep
           // their 暂无法评估/未知 headline with no dual verdict.
           // Public judgement (status/alarm/bar) is untouched.
-          if (r.nutrientId == 'sodium' &&
-              !_weekly &&
-              r.dataState != BudgetDataState.noRecords &&
-              r.dataState != BudgetDataState.notApplicable &&
-              r.dataState != BudgetDataState.unknown)
+          if (shouldShowSodiumDualLine(
+            nutrientId: r.nutrientId,
+            weekly: _weekly,
+            dataState: r.dataState,
+          ))
             Builder(
               builder: (context) {
                 final dual = sodiumDualGoalText(

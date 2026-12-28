@@ -26,6 +26,7 @@ import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/food_name_validator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/core/utils/numeric_input_guard.dart';
 import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
@@ -289,6 +290,15 @@ class _EditMealScreenState extends State<EditMealScreen> {
         .toStringOrEmpty();
     fillNutrientControllers(_nutrientControllers, _mealEntity.nutriments);
     _perDoseUnit = perDoseUnitOf(_mealEntity);
+    if (_perDoseUnit == null) {
+      // fix18 C1: show the basis the values are read against.
+      // Stored nutriments are per-100 and the save path already
+      // treated a blank base as 100; leaving it blank hid the
+      // basis (1 g/ml proxy supplement reopened with no basis
+      // and B6 reading 500 with no context).
+      _baseQuantityTextController.text = '100';
+      baseQuantity = '100';
+    }
     if (_perDoseUnit != null) {
       _perDoseMeal = normalizePerDoseMeal(_mealEntity);
       _mealQuantityTextController.text = '1';
@@ -749,8 +759,43 @@ class _EditMealScreenState extends State<EditMealScreen> {
               ],
               selected: {_isTotal},
               onSelectionChanged: (Set<bool> newSelection) {
+                final toTotal = newSelection.first;
+                if (toTotal == _isTotal) return;
+                // fix18 C1: switching 每100/总量 must rescale the
+                // typed values, or the same figure is re-read
+                // against the other basis (B6 500mg per-100 read
+                // as a 500mg total, saved x100). Refuse when the
+                // portion/base needed for the factor is missing.
+                final factor = basisRescaleFactor(
+                  toTotal: toTotal,
+                  mealQty: double.tryParse(
+                    _mealQuantityTextController.text
+                        .trim()
+                        .replaceAll(',', '.'),
+                  ),
+                  baseQty: double.tryParse(
+                    _baseQuantityTextController.text
+                        .trim()
+                        .replaceAll(',', '.'),
+                  ),
+                );
+                if (factor == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('先填份量与营养基准，才能切换每100/总量（数值会按比例换算）。'),
+                    ),
+                  );
+                  return;
+                }
                 setState(() {
-                  _isTotal = newSelection.first;
+                  for (final c in _allNutrientControllers) {
+                    final v = double.tryParse(
+                      c.text.trim().replaceAll(',', '.'),
+                    );
+                    if (v == null) continue;
+                    c.text = formatRescaledValue(v * factor);
+                  }
+                  _isTotal = toTotal;
                 });
               },
             ),
@@ -984,6 +1029,32 @@ class _EditMealScreenState extends State<EditMealScreen> {
       if (!FoodNameValidator.isValid(_nameTextController.text)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(S.of(context).mealNameValidationError)),
+        );
+        return;
+      }
+
+      // fix18 C4: non-numeric nutrient input ("<1" detection
+      // limit spellings etc.) blocks saving explicitly instead
+      // of silently dropping to unknown. Blank stays unknown,
+      // explicit 0 stays 0.
+      final invalidField = firstInvalidNumericField({
+        '能量': _kcalTextController.text,
+        '碳水': _carbsTextController.text,
+        '脂肪': _fatTextController.text,
+        '蛋白质': _proteinTextController.text,
+        '份量': _mealQuantityTextController.text,
+        '每份量': _servingQuantityTextController.text,
+        '营养基准': _baseQuantityTextController.text,
+        for (final e in _nutrientControllers.entries) e.key: e.value.text,
+      });
+      if (invalidField != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '「$invalidField」不是数值：低于检出限写法（如 <1）暂不支持，'
+              '请填确切数值、明确的0，或留空表示未知。未保存。',
+            ),
+          ),
         );
         return;
       }
@@ -1408,6 +1479,11 @@ class _EditMealScreenState extends State<EditMealScreen> {
         _baseQuantityTextController.text = '1';
         baseQuantity = '1';
       } else {
+        // fix18 C1: filled values are per-100; a leftover 总量
+        // mode or typed base would rescale them on save.
+        _isTotal = false;
+        _baseQuantityTextController.text = '100';
+        baseQuantity = '100';
         if (filled.mealQuantity != null) {
           _mealQuantityTextController.text = filled.mealQuantity!;
         }
@@ -1582,6 +1658,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
       // previously typed base does not rescale them on save.
       _baseQuantityTextController.text = _perDoseUnit != null ? '1' : '100';
       baseQuantity = _perDoseUnit != null ? '1' : '100';
+      _isTotal = false;
       _kcalTextController.text = _formatStoredKcalForDisplay(
         n.energyKcal100,
         usesKj,

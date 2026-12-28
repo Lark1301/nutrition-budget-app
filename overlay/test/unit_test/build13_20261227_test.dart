@@ -284,7 +284,7 @@ void main() {
       );
       final w = nearToday.firstWhere((w) => w.nutrientId == 'sodium');
       expect(w.candidateEstimated, isTrue);
-      expect(w.text(const Locale('zh'), isSupplement: false), contains('估算含'));
+      expect(w.text(const Locale('zh'), isSupplement: false), contains('实测'));
     });
 
     test('weekly cap as daily average: supplement vitamin D spike', () {

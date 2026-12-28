@@ -11,6 +11,7 @@ import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/core/utils/numeric_input_guard.dart';
 import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
@@ -675,6 +676,25 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('请填写产品名称')));
+      return;
+    }
+    // fix18 C4: "<1"-style detection-limit input blocks saving
+    // explicitly instead of silently dropping to unknown.
+    final invalidField = firstInvalidNumericField({
+      '能量': _kcalController.text,
+      '能量(kJ)': _kjController.text,
+      '份量': _portionController.text,
+      for (final e in _fields.entries) e.key: e.value.text,
+    });
+    if (invalidField != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '「$invalidField」不是数值：低于检出限写法（如 <1）暂不支持，'
+            '请填确切数值、明确的0，或留空表示未知。未保存。',
+          ),
+        ),
+      );
       return;
     }
     final barcode = _barcodeController.text.trim();

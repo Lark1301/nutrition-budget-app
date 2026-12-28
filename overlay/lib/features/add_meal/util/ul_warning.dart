@@ -140,6 +140,14 @@ class UlWarning {
   final double upperDaily;
   final double candidateAmount;
 
+  /// Projected total split (fix18 C2): measured part and
+  /// declared-estimate part of todayTotal + candidateAmount,
+  /// so the wording can say 实测85+估算8 instead of a bare
+  /// 估算含. Null on hand-built warnings (tests) — wording then
+  /// falls back to the plain estimate label.
+  final double? measuredTotal;
+  final double? estimateTotal;
+
   /// Bound is strict (<, e.g. sodium <2000mg): reaching the line
   /// exactly already fails it, but must be worded 恰达/不满足严格
   /// 上限， never 高于 (P1-05 equality wording).
@@ -176,6 +184,8 @@ class UlWarning {
     required this.todayTotal,
     required this.upperDaily,
     required this.candidateAmount,
+    this.measuredTotal,
+    this.estimateTotal,
     this.strictBound = false,
     this.softReference = false,
     this.weeklyCumulative = false,
@@ -208,14 +218,46 @@ class UlWarning {
         : locale.languageCode == 'zh'
         ? ' $dual。'
         : ' $dual.';
+    // fix18 C2: measured+estimate split wording, shared by every
+    // state that mentions estimates.
+    String fmtSplit(double v) => v == v.roundToDouble() && v.abs() >= 100
+        ? v.round().toString()
+        : v.toStringAsFixed(1);
+    final splitUnit = NutrientUnits.canonical[nutrientId] ?? '';
+    final hasSplit =
+        estimateInvolved &&
+        measuredTotal != null &&
+        estimateTotal != null &&
+        estimateTotal! > 0;
+    String splitNote({required bool crosses}) {
+      if (!hasSplit) {
+        return !estimateInvolved
+            ? ''
+            : locale.languageCode == 'zh'
+            ? (crosses
+                  ? (candidateEstimated ? '（估算含，可能超上限）' : '（含估算，可能超上限）')
+                  : '（含估算）')
+            : locale.languageCode == 'es'
+            ? ' (incluye estimaciones)'
+            : ' (includes estimates)';
+      }
+      final m = fmtSplit(measuredTotal!);
+      final e = fmtSplit(estimateTotal!);
+      if (locale.languageCode == 'zh') {
+        final hant = isTraditionalChinese(locale);
+        return crosses
+            ? (hant
+                  ? '（實測$m+估算$e $splitUnit，含估算可能超上限）'
+                  : '（实测$m+估算$e $splitUnit，含估算可能超上限）')
+            : (hant ? '（實測$m+估算$e $splitUnit）' : '（实测$m+估算$e $splitUnit）');
+      }
+      if (locale.languageCode == 'es') {
+        return ' (medido $m + estimado $e $splitUnit)';
+      }
+      return ' (measured $m + estimated $e $splitUnit)';
+    }
     if (state == UlWarningState.personalGoal && dual != null) {
-      final estimateNote = estimateInvolved
-          ? (locale.languageCode == 'zh'
-                ? '（含估算）'
-                : locale.languageCode == 'es'
-                ? ' (incluye estimaciones)'
-                : ' (includes estimates)')
-          : '';
+      final estimateNote = splitNote(crosses: false);
       final candidateNote = candidateAmount > 0
           ? ''
           : candidateKnown
@@ -268,6 +310,7 @@ class UlWarning {
                     ? '本份咖啡因約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）；同次多份合計未分組評估。'
                     : '本份咖啡因约 $cand0 mg，高于单次参考 200 mg（全天参考 400 mg）；同次多份合计未分组评估。',
             }) +
+            splitNote(crosses: false) +
             dualSuffix;
       }
       if (locale.languageCode == 'es') {
@@ -279,6 +322,7 @@ class UlWarning {
               _ =>
                 'Esta porción tiene unos $cand0 mg de cafeína, sobre la referencia de dosis única de 200 mg (día 400 mg).',
             }) +
+            splitNote(crosses: false) +
             dualSuffix;
       }
       return (switch (state) {
@@ -289,6 +333,7 @@ class UlWarning {
             _ =>
               'This portion has about $cand0 mg caffeine, above the 200 mg single-dose reference (400 mg/day).',
           }) +
+          splitNote(crosses: false) +
           dualSuffix;
     }
     final unit = NutrientUnits.canonical[nutrientId] ?? '';
@@ -307,13 +352,9 @@ class UlWarning {
     if (locale.languageCode == 'zh') {
       final hant = isTraditionalChinese(locale);
       final dayWord = targetIsToday ? '今日' : (hant ? '該日' : '该日');
-      final estimateNote = !estimateInvolved
-          ? ''
-          : state == UlWarningState.crosses
-          ? (candidateEstimated ? '（估算含，可能超上限）' : '（含估算，可能超上限）')
-          : candidateEstimated
-          ? '（估算含）'
-          : '（含估算）';
+      final estimateNote = splitNote(
+        crosses: state == UlWarningState.crosses,
+      );
       final niacinNote = niacinFormAssumed
           ? (hant ? '（未分型，待核）' : '（未分型，待核）')
           : '';
@@ -375,7 +416,9 @@ class UlWarning {
     }
     if (locale.languageCode == 'es') {
       final dayWord = targetIsToday ? 'hoy' : 'ese día';
-      final estimateNote = estimateInvolved ? ' (incluye estimaciones)' : '';
+      final estimateNote = splitNote(
+        crosses: state == UlWarningState.crosses,
+      );
       final niacinNote = niacinFormAssumed
           ? ' (forma no especificada; contado como ácido nicotínico)'
           : '';
@@ -418,7 +461,7 @@ class UlWarning {
       return '$head$estimateNote$niacinNote$softNote.$dualSuffix';
     }
     final dayWord = targetIsToday ? "today's" : "that day's";
-    final estimateNote = estimateInvolved ? ' (includes estimates)' : '';
+    final estimateNote = splitNote(crosses: state == UlWarningState.crosses);
     final niacinNote = niacinFormAssumed
         ? ' (form unspecified; counted as nicotinic acid)'
         : '';
@@ -586,31 +629,38 @@ List<UlWarning> ulWarningsForCandidates({
   // Extra day total beyond the engine's measured scope total:
   // declared estimates in today's + queued entries, queued
   // measured amounts, and assumed nicotinic acid. Returns
-  // (amount, estimateInvolved, niacinAssumed).
-  (double, bool, bool) extraDayTotal(
+  // (queuedMeasured, estimateAmount, estimateInvolved,
+  // niacinAssumed) — split for the C2 measured+estimate wording.
+  (double, double, bool, bool) extraDayTotal(
     String nutrientId,
     SourceScope scope, {
     bool includePriorWeek = false,
   }) {
-    var total = 0.0;
+    var queuedMeasured = 0.0;
+    var estimateAmount = 0.0;
     var estimate = false;
     var niacin = false;
     void addIntake(IntakeEntity intake, {required bool queued}) {
       if (!_scopeIncludes(scope, intakeSourceOf(intake))) return;
       if (queued) {
-        total += budgetRecordFromIntake(intake).amounts[nutrientId] ?? 0;
+        queuedMeasured +=
+            budgetRecordFromIntake(intake).amounts[nutrientId] ?? 0;
       }
       final est = declaredEstimateAmount(intake, nutrientId);
       if (est > 0) {
-        total += est;
+        estimateAmount += est;
         estimate = true;
       }
       if (nutrientId == 'nicotinicAcid') {
         final (amount, estimated) = _assumedNicotinicAcid(intake);
         if (amount > 0) {
-          total += amount;
           niacin = true;
-          if (estimated) estimate = true;
+          if (estimated) {
+            estimateAmount += amount;
+            estimate = true;
+          } else {
+            queuedMeasured += amount;
+          }
         }
       }
     }
@@ -628,7 +678,7 @@ List<UlWarning> ulWarningsForCandidates({
         addIntake(intake, queued: false);
       }
     }
-    return (total, estimate, niacin);
+    return (queuedMeasured, estimateAmount, estimate, niacin);
   }
 
   // Candidate amount in [scope]: (total, measured, estimate,
@@ -690,12 +740,13 @@ List<UlWarning> ulWarningsForCandidates({
     if (upperDaily <= 0 || !upperDaily.isFinite) return;
     final (amount, measured, estimate, candidateNiacin, candidateKnown) =
         candidateAmount(nutrientId, scope);
-    final (extra, dayEstimate, dayNiacin) = extraDayTotal(
-      nutrientId,
-      scope,
-      includePriorWeek: weeklyCumulative,
-    );
-    final dayTotal = measuredDayTotal + extra;
+    final (queuedMeasured, dayEstimateAmount, dayEstimate, dayNiacin) =
+        extraDayTotal(
+          nutrientId,
+          scope,
+          includePriorWeek: weeklyCumulative,
+        );
+    final dayTotal = measuredDayTotal + queuedMeasured + dayEstimateAmount;
     // Strict bounds (sodium / free sugars <): reaching the line
     // is already over; <= bounds (saturated fat) cross only past it.
     final strict = comparator == BudgetComparator.lt;
@@ -751,6 +802,8 @@ List<UlWarning> ulWarningsForCandidates({
       todayTotal: dayTotal,
       upperDaily: upperDaily,
       candidateAmount: amount,
+      measuredTotal: measuredDayTotal + queuedMeasured + measured,
+      estimateTotal: dayEstimateAmount + estimate,
       strictBound: strict,
       softReference: softReference,
       weeklyCumulative: weeklyCumulative,
