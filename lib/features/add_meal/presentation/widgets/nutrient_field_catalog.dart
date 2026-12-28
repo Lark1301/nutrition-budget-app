@@ -62,6 +62,10 @@ class NutrientFieldDef {
 /// the current form read; consumed by nutrimentsFromNutrientValues.
 final nutrientLodIds = <String>{};
 
+/// fix24: subset of [nutrientLodIds] printed "<X" (open upper
+/// endpoint); "≤X" is closed. Stored as extra['lodOpen:<id>']=1.
+final nutrientLodOpenIds = <String>{};
+
 const nutrientFieldCatalog = <NutrientFieldDef>[
   // ---- 宏量与能量 ----
   NutrientFieldDef('energy', '能量', 'kcal', NutrientFieldGroup.macro),
@@ -130,11 +134,26 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   ),
   NutrientFieldDef('carotenoids', '类胡萝卜素', 'µg', NutrientFieldGroup.vitamin),
   NutrientFieldDef('betaCarotene', 'β-胡萝卜素', 'µg', NutrientFieldGroup.vitamin),
-  NutrientFieldDef('folate5MthfSupplement', '5-MTHF（补剂）', 'µg', NutrientFieldGroup.vitamin),
-  NutrientFieldDef('folate5MthfFortified', '5-MTHF（强化）', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef(
+    'folate5MthfSupplement',
+    '5-MTHF（补剂）',
+    'µg',
+    NutrientFieldGroup.vitamin,
+  ),
+  NutrientFieldDef(
+    'folate5MthfFortified',
+    '5-MTHF（强化）',
+    'µg',
+    NutrientFieldGroup.vitamin,
+  ),
   NutrientFieldDef('dha', 'DHA', 'mg', NutrientFieldGroup.other),
   NutrientFieldDef('epa', 'EPA', 'mg', NutrientFieldGroup.other),
-  NutrientFieldDef('vitaminEFreeAlpha', '维E游离α-生育酚', 'mg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef(
+    'vitaminEFreeAlpha',
+    '维E游离α-生育酚',
+    'mg',
+    NutrientFieldGroup.vitamin,
+  ),
   NutrientFieldDef('vitaminC', '维生素C', 'mg', NutrientFieldGroup.vitamin),
   NutrientFieldDef(
     'vitaminD',
@@ -298,6 +317,7 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   /// (per-100) so totals can show the range. Null = use the
   /// form-global [nutrientLodIds] populated on read.
   Set<String>? lodIds,
+  Set<String>? lodOpenIds,
 
   /// P1-01 salt/sodium counting basis ('salt' / 'sodium') chosen
   /// for a conflicting printed pair. Null preserves [base]'s
@@ -322,10 +342,29 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   }
   // Legacy ids must not linger as duplicates in the extra map.
   extra.removeWhere((id, _) => legacyNutrientFieldIds.contains(id));
-  // fix23 LOD markers (not catalog ids, survive the prune above).
-  for (final id in (lodIds ?? nutrientLodIds)) {
+  // fix23/24 LOD markers (not catalog ids, survive the prune
+  // above). A field the caller holds that is no longer LOD
+  // spelling loses its stale markers; absent keys (partial
+  // forms) keep the base markers.
+  final effectiveLodIds = lodIds ?? nutrientLodIds;
+  final effectiveLodOpenIds = lodOpenIds ?? nutrientLodOpenIds;
+  for (final def in nutrientFieldCatalog) {
+    if (!values.containsKey(def.id)) continue;
+    if (!effectiveLodIds.contains(def.id)) {
+      extra.remove('lod:${def.id}');
+      extra.remove('lodOpen:${def.id}');
+    }
+  }
+  for (final id in effectiveLodIds) {
     final value = values[id];
-    if (value != null && value > 0) extra['lod:$id'] = value;
+    if (value != null && value > 0) {
+      extra['lod:$id'] = value;
+      if (effectiveLodOpenIds.contains(id)) {
+        extra['lodOpen:$id'] = 1;
+      } else {
+        extra.remove('lodOpen:$id');
+      }
+    }
   }
 
   // vitaminD storage = unspecified remainder only; D2/D3 live in

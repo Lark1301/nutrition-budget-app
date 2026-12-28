@@ -692,6 +692,7 @@ abstract final class NutrientUnits {
     'caffeine': 'mg',
     'alcohol': 'g',
     'vitaminAPreformed': 'µg RE',
+    'vitaminATotalRE': 'µg RE',
     'carotenoids': 'µg',
     'vitaminC': 'mg',
     'vitaminD': 'µg',
@@ -1208,7 +1209,8 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         purpose: RulePurpose.exposure,
         upper: BudgetBound(40, basis: BudgetBasis.perKgBodyWeight),
         pureUpperLimit: true,
-        note: '磷酸盐组ADI（按膳食总磷估算）40mg元素磷/kg体重/日（EFSA 2019，天然+添加）；添加磷另列明细，未知不妨碍总磷判断；中重度肾功能下降不套用',
+        note:
+            '磷酸盐组ADI（按膳食总磷估算）40mg元素磷/kg体重/日（EFSA 2019，天然+添加）；添加磷另列明细，未知不妨碍总磷判断；中重度肾功能下降不套用',
       ),
       NutrientBudget(
         nutrientId: 'copper',
@@ -1216,7 +1218,8 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         purpose: RulePurpose.exposure,
         upper: BudgetBound(0.07, basis: BudgetBasis.perKgBodyWeight),
         pureUpperLimit: true,
-        note: '铜ADI 0.07mg/kg体重/日（EFSA 2023，全来源元素铜）；成人UL 5mg/日与AI见周表，三视图并列不相加；无体重只暂停本行',
+        note:
+            '铜ADI 0.07mg/kg体重/日（EFSA 2023，全来源元素铜）；成人UL 5mg/日与AI见周表，三视图并列不相加；无体重只暂停本行',
       ),
       NutrientBudget(
         nutrientId: 'nitrite',
@@ -1273,15 +1276,16 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'folicAcidSynthetic',
         upper: BudgetBound(1000), // µg
         scope: SourceScope.supplementAndFortified,
-        note: '只计合成叶酸（补剂+强化食品）',
+        note: 'T2占用=F+G+S（合成叶酸+强化5-MTHF+补剂5-MTHF），天然叶酸不占',
       ),
       NutrientBudget(
         nutrientId: 'supplementalDha',
         ruleId: 'supplemental-dha',
         purpose: RulePurpose.supplementReview,
-        deferred: true,
-        upperLimitKind: UpperLimitKind.lowerIsBetter,
-        note: '补充DHA安全水平1000mg/日（EPA/DHA<0.3）：尚未评估，无分字段',
+        scope: SourceScope.supplementAndFortified,
+        upper: BudgetBound(1000, strength: BudgetStrength.safeLevel),
+        pureUpperLimit: true,
+        note: '补充DHA专项安全水平1000mg/日（非UL）：逐来源EPA/DHA<0.3才计，EPA未知待核，食物DHA不计',
       ),
     ],
   ),
@@ -1350,7 +1354,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'caffeine',
         upper: BudgetBound(400), // mg/day
         pureUpperLimit: true,
-        note: '单次参考200mg、全天400mg；添加时单份>200mg提示单次参考，同次多份分组尚未评估',
+        note: '单次参考200mg、全天400mg；同餐事件累积>200mg提示（事件ID分组，旧记录按餐次近似）',
       ),
       NutrientBudget(
         nutrientId: 'alcohol',
@@ -1438,7 +1442,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(330), // µg DFE
         note:
-            'DFE=食物叶酸+1.7×合成叶酸（自动合成）；上限只计合成叶酸，见5级；5-MTHF剂型无数据入口，尚未评估（deferred）',
+            'T4 DFE=N+1.7F+1.7G+kS（N天然、F合成叶酸、G强化5-MTHF、S补剂5-MTHF；S日总量<400 k=1.7，≥400 k=2.0整组）；T2占用F+G+S，天然不占',
       ),
       NutrientBudget(
         nutrientId: 'choline',
@@ -1716,10 +1720,10 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
     nutrients: [
       NutrientBudget(
         nutrientId: 'vitaminAPreformed',
-        lower: BudgetBound(5250), // µg RE/week = 750/day
         upper: BudgetBound(21000), // 3000/day average
+        pureUpperLimit: true,
         note:
-            '只计预制维生素A，β-胡萝卜素不计入上限；周表按有效日均750–3000µg RE/天显示并列最高日，单日尖峰有意义（尤其孕期），不要把一周量一天吃完',
+            'T2上限只计预制维生素A，β-胡萝卜素不进UL；充足量看T4总活性行；周表按有效日均对3000µg RE/天显示并列最高日，单日尖峰有意义（尤其孕期），不要把一周量一天吃完',
       ),
       NutrientBudget(
         nutrientId: 'selenium',
@@ -1776,7 +1780,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         nutrientId: 'vitaminE',
         lower: BudgetBound(91), // 13/day α-生育酚
         upper: BudgetBound(2100), // 300/day
-        note: 'EFSA保留原值，仍在审查；天然型（d-α）生物利用度高于合成型',
+        note: 'UL按游离α-生育酚判定；补剂/强化只有总量无游离α分项时显待核不判定；EFSA保留原值，仍在审查',
       ),
       NutrientBudget(
         nutrientId: 'vitaminD',
@@ -1884,7 +1888,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         nutrientId: 'caffeine',
         upper: BudgetBound(2800),
         pureUpperLimit: true,
-        note: '周表按有效日均对400mg/天显示并列最高日；单次参考200mg，同次分组尚未评估',
+        note: '周表按有效日均对400mg/天显示并列最高日；单次参考200mg，同餐事件累积判定',
       ),
       NutrientBudget(
         nutrientId: 'alcohol',
@@ -1920,11 +1924,17 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         note: '未设上限；单次吸收有限，宜分散吃；补剂高剂量靠约1%被动吸收',
       ),
       NutrientBudget(
+        nutrientId: 'vitaminATotalRE',
+        lower: BudgetBound(5250), // µg RE/week = 750/day
+        upperLimitKind: UpperLimitKind.noUpperLimitSafe,
+        note: 'T4总活性=预制维A+β-胡萝卜素/6（6µg=1µgRE）；β-胡萝卜素不进T2 UL；泛类胡萝卜素不换算',
+      ),
+      NutrientBudget(
         nutrientId: 'carotenoids',
         scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         note:
-            '无推荐量，EFSA/IOM未设UL（官方未设）；β-胡萝卜素补剂<15mg/天EFSA 2012认为无安全顾虑（非UL），吸烟者慎用补剂；不计入维生素A上限；无β-胡萝卜素专属数据入口，β-胡萝卜素单独换算尚未评估（deferred），泛类胡萝卜素不等价于β-胡萝卜素',
+            '无推荐量，EFSA/IOM未设UL（官方未设）；β-胡萝卜素补剂<15mg/天EFSA 2012认为无安全顾虑（非UL），吸烟者慎用补剂；不计入维生素A上限；β-胡萝卜素专属字段按6:1计入T4总活性，泛类胡萝卜素不等价于β-胡萝卜素不换算',
       ),
     ],
   ),
@@ -2237,14 +2247,14 @@ List<LevelDefinition> budgetDefinitionsFor({
   List<LevelDefinition> finish(List<LevelDefinition> defs) =>
       _withZincPhytateTier(
         (plan ?? tdee) != null
-      ? _withPersonalEnergyBand(
-          defs,
-          plan ?? tdee!,
-          isPlan: plan != null,
-          maintenanceKcal: tdee,
-          windowDays: weekly ? 7 : 1,
-        )
-        : defs,
+            ? _withPersonalEnergyBand(
+                defs,
+                plan ?? tdee!,
+                isPlan: plan != null,
+                maintenanceKcal: tdee,
+                windowDays: weekly ? 7 : 1,
+              )
+            : defs,
         weekly: weekly,
         female: female,
         phytateMgPerDay: phytateMgPerDay,

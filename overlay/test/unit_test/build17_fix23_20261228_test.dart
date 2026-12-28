@@ -40,7 +40,7 @@ IntakeEntity _intake(
 
 void main() {
   test('BUILD stamp fix23', () {
-    expect(AppConst.buildTag, '20261227-17.fix23');
+    expect(AppConst.buildTag, '20261227-17.fix24');
   });
 
   test('weight lock: latest on/before day, future ignored', () {
@@ -132,7 +132,7 @@ void main() {
     );
     expect(entity.sodium100, 5);
     expect(entity.extraNutrients100?['lod:sodium'], 5);
-    expect(lodRangeText(2000, 5, 'mg'), contains('1995–2000mg'));
+    expect(lodRangeText(2000, 5, 'mg'), contains('1995–≤2000mg'));
   });
 
   test('import result counts: re-import 0 added, duplicates explicit', () {

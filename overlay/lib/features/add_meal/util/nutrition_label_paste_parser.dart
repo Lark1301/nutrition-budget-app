@@ -559,7 +559,8 @@ class _VitEIuCtx {
   final bool supplementEntry;
   bool used = false;
   _VitEIuCtx(this.supplementEntry);
-  String get note => '维生素E以IU录入：${vitaminEIuNoteZh(VitaminEForm.unknown, supplementEntry: supplementEntry)}，'
+  String get note =>
+      '维生素E以IU录入：${vitaminEIuNoteZh(VitaminEForm.unknown, supplementEntry: supplementEntry)}，'
       '已标估算；标签注明天然/合成时可在表单改形态重算';
 }
 
@@ -1006,8 +1007,28 @@ const _jsonExtraKeys = <String, String>{
   'nicotinamide': 'nicotinamide',
   'choline': 'choline',
   'caffeine': 'caffeine',
+  'caffeinemg': 'caffeine',
+  'cafeina': 'caffeine',
+  'cafeinmg': 'caffeine',
+  '咖啡因': 'caffeine',
   'alcohol': 'alcohol',
   'copper': 'copper',
+  'coppermg': 'copper',
+  'cobre': 'copper',
+  '铜': 'copper',
+  'dha': 'dha',
+  'dhamg': 'dha',
+  'epa': 'epa',
+  'epamg': 'epa',
+  'betacarotene': 'betaCarotene',
+  'betacaroteneug': 'betaCarotene',
+  '5mthf': 'folate5MthfSupplement',
+  '5mthfsupplement': 'folate5MthfSupplement',
+  'folate5mthfsupplementug': 'folate5MthfSupplement',
+  '5mthffortified': 'folate5MthfFortified',
+  'folate5mthffortifiedug': 'folate5MthfFortified',
+  'vitaminefreealpha': 'vitaminEFreeAlpha',
+  'freealphatocopherol': 'vitaminEFreeAlpha',
   'manganese': 'manganese',
   'molybdenum': 'molybdenum',
   'iodine': 'iodine',
@@ -1081,7 +1102,24 @@ Map<String, double> _extraFromJson(Map<String, Object?> flat, _VitEIuCtx vitE) {
     for (final def in nutrientFieldCatalog) _normKey(def.id): def.id,
   };
   for (final entry in flat.entries) {
-    final id = _jsonExtraKeys[entry.key] ?? catalogIds[entry.key];
+    // fix24: AI JSON convention keys carry unit suffixes
+    // (caffeineMg, copperMg, seleniumUg...); strip and retry
+    // so they are not silently dropped (retest: 咖啡因/铜导入
+    // 未解析）. Bare-number values are already canonical.
+    var key = entry.key;
+    if (!_jsonExtraKeys.containsKey(key) && !catalogIds.containsKey(key)) {
+      for (final suffix in const ['mcg', 'mg', 'ug', 'g']) {
+        if (key.length > suffix.length && key.endsWith(suffix)) {
+          final stripped = key.substring(0, key.length - suffix.length);
+          if (_jsonExtraKeys.containsKey(stripped) ||
+              catalogIds.containsKey(stripped)) {
+            key = stripped;
+            break;
+          }
+        }
+      }
+    }
+    final id = _jsonExtraKeys[key] ?? catalogIds[key];
     if (id == null || legacyNutrientFieldIds.contains(id)) {
       // Split/legacy vitamins still ride the extra map when they have
       // no dedicated parser field (B6/B12/A/niacinNE do have slots on
@@ -1151,7 +1189,12 @@ double? _valueWithUnit(Object? raw, String nutrientId, _VitEIuCtx vitE) {
 /// estimate caliber, fix22). Volume units convert to the canonical
 /// mL (water), or via 1 ml ≈ 1 g for mass-canonical nutrients.
 /// Unknown/absent unit = already canonical.
-double _convertUnit(double amount, String? unit, String nutrientId, _VitEIuCtx vitE) {
+double _convertUnit(
+  double amount,
+  String? unit,
+  String nutrientId,
+  _VitEIuCtx vitE,
+) {
   final canonical = nutrientFieldCatalog
       .firstWhere((def) => def.id == nutrientId)
       .unit;

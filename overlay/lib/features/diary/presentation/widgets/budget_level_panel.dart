@@ -89,14 +89,19 @@ String _panelText(
   String? hant,
 }) => budgetPanelText(locale, zh, es, en, hant: hant);
 
-
 /// fix23 LOD interval width for [nutrientId] in [intakes]
 /// (extra['lod:<id>'] per-100 x amount/100).
+bool _lodUpperOpen(List<IntakeEntity> intakes, String nutrientId) =>
+    intakes.any(
+      (i) =>
+          (i.meal.nutriments.extraNutrients100?['lodOpen:$nutrientId'] ?? 0) >
+          0,
+    );
+
 double _lodWidth(List<IntakeEntity> intakes, String nutrientId) {
   var total = 0.0;
   for (final intake in intakes) {
-    final per100 =
-        intake.meal.nutriments.extraNutrients100?['lod:$nutrientId'];
+    final per100 = intake.meal.nutriments.extraNutrients100?['lod:$nutrientId'];
     if (per100 != null) total += per100 * intake.amount / 100;
   }
   return total;
@@ -259,8 +264,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
         final anchor = widget.selectedDay ?? DateTime.now();
         (double, DateTime)? locked;
         try {
-          final logs = await locator<WeightLogRepository>()
-              .getAllEntries();
+          final logs = await locator<WeightLogRepository>().getAllEntries();
           locked = weightForDay(
             logs.map((e) => (date: e.date, kg: e.weightKg)),
             anchor,
@@ -461,10 +465,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
             ageYears: data?.ageYears,
             personalTdeeKcal: personalEnergy?.tdeeKcal,
             planKcal: data?.planKcal,
-            phytateMgPerDay: _phytateMgPerDay(
-              windowIntakes,
-              _weekly ? 7 : 1,
-            ),
+            phytateMgPerDay: _phytateMgPerDay(windowIntakes, _weekly ? 7 : 1),
           );
           final records = [
             ...budgetRecordsFromIntakes(windowIntakes),
@@ -858,7 +859,14 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                                 : null,
                             estimate: estimatesByScope[r.scope]?[r.nutrientId],
                             missingSplit: splitsByScope[r.scope]?[r.nutrientId],
-                            lodIntervalWidth: _lodWidth(displayedIntakes, r.nutrientId),
+                            lodIntervalWidth: _lodWidth(
+                              displayedIntakes,
+                              r.nutrientId,
+                            ),
+                            lodUpperOpen: _lodUpperOpen(
+                              displayedIntakes,
+                              r.nutrientId,
+                            ),
                             // 卡顿治理 (audit §6): measured/missing
                             // details are lazy loaders, not build-
                             // time scans. The old build ran both
@@ -1000,6 +1008,7 @@ class _BudgetRow extends StatefulWidget {
 
   /// fix23 LOD interval width in this row total.
   final double lodIntervalWidth;
+  final bool lodUpperOpen;
 
   /// Identity of the panel computation these details belong to
   /// (the memo key). When it changes, lazily loaded details are
@@ -1030,6 +1039,7 @@ class _BudgetRow extends StatefulWidget {
     this.estimate,
     this.missingSplit,
     this.lodIntervalWidth = 0,
+    this.lodUpperOpen = false,
     required this.detailsKey,
     required this.measuredLoader,
     this.waterTotals,
@@ -1111,6 +1121,7 @@ class _BudgetRowState extends State<_BudgetRow> {
       percentLabelBase: budgetPercentLabel(locale, r),
       missingSplit: widget.missingSplit,
       lodIntervalWidth: widget.lodIntervalWidth,
+      lodUpperOpen: widget.lodUpperOpen,
       useKj: EnergyDisplay.usesKj(context),
     );
     final referenceLabel = bound == null && headline.showBar

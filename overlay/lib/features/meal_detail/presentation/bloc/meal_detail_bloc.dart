@@ -16,6 +16,7 @@ import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart'
 import 'package:opennutritracker/core/domain/usecase/get_macro_goal_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/toggle_favourite_meal_usecase.dart';
+import 'package:opennutritracker/core/utils/calc/fix24_rules.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/data/repository/products_repository.dart';
@@ -173,8 +174,19 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
     MealEntity meal,
     DateTime day, {
     bool countsAsRealRecord = true,
+
+    /// fix24 meal-event id (epoch minutes) shared by one log
+    /// batch; null stamps the current minute. Stored on the
+    /// intake's meal snapshot extra map so caffeine same-meal
+    /// accumulation groups by event, not just IntakeType.
+    /// Old records without the marker group by type (legacy).
+    double? eventIdMin,
   }) async {
     final quantity = double.parse(amountText.replaceAll(',', '.'));
+    final stampedMeal = _withEventStamp(
+      meal,
+      eventIdMin ?? DateTime.now().millisecondsSinceEpoch / 60000,
+    );
 
     final intakeEntity = IntakeEntity(
       id: IdGenerator.getUniqueID(),
@@ -183,7 +195,7 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
       unit: unit == 'l' ? 'ml' : unit,
       amount: quantity,
       type: type,
-      meal: meal,
+      meal: stampedMeal,
       dateTime: day,
     );
     // Write the intake immediately so the Home/Diary refresh that
@@ -218,6 +230,38 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
     });
     unawaited(_refreshCacheForSelectedMeal(meal));
     return intakeEntity;
+  }
+
+  /// Meal snapshot copy carrying the fix24 event marker in
+  /// extraNutrients100 (numeric map; epoch minutes exact).
+  MealEntity _withEventStamp(MealEntity meal, double eventIdMin) {
+    final n = meal.nutriments;
+    final extra = <String, double>{
+      ...?n.extraNutrients100,
+      caffeineEventExtraKey: eventIdMin,
+    };
+    return MealEntity(
+      code: meal.code,
+      name: meal.name,
+      brands: meal.brands,
+      thumbnailImageUrl: meal.thumbnailImageUrl,
+      mainImageUrl: meal.mainImageUrl,
+      url: meal.url,
+      mealQuantity: meal.mealQuantity,
+      mealUnit: meal.mealUnit,
+      servingQuantity: meal.servingQuantity,
+      servingUnit: meal.servingUnit,
+      servingSize: meal.servingSize,
+      nutriments: n.copyWith(extraNutrients100: extra),
+      source: meal.source,
+      backendSource: meal.backendSource,
+      machineTranslatedName: meal.machineTranslatedName,
+      servingSizeIsLocalized: meal.servingSizeIsLocalized,
+      portions: meal.portions,
+      portionsUnavailable: meal.portionsUnavailable,
+      localImagePath: meal.localImagePath,
+      detailed: meal.detailed,
+    );
   }
 
   /// Best-effort cache refresh after the user logs a meal. For OFF items

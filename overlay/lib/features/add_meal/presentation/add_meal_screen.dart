@@ -1194,6 +1194,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
     try {
       // Sequential, not concurrent: the tracked-day totals are a
       // read-modify-write, and overlapping writes would lose updates.
+      // fix24: one tray batch = one meal event.
+      final eventIdMin = DateTime.now().millisecondsSinceEpoch / 60000;
       for (final item in _logTray.items) {
         created.add(
           await mealDetailBloc.addIntake(
@@ -1203,6 +1205,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
             type,
             item.meal,
             _day,
+            eventIdMin: eventIdMin,
           ),
         );
         written.add(item);

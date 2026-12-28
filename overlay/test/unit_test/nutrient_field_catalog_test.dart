@@ -7,7 +7,12 @@ void main() {
   group('nutrient field catalog', () {
     test('covers every budget nutrientId with its canonical unit', () {
       final byId = {for (final def in nutrientFieldCatalog) def.id: def};
+      // Derived rows (adapter-synthesised, no entry field):
+      // supplementalDha from dha/epa, vitaminATotalRE from
+      // preformed + beta-carotene/6 (fix24).
+      const derived = {'supplementalDha', 'vitaminATotalRE'};
       for (final entry in NutrientUnits.canonical.entries) {
+        if (derived.contains(entry.key)) continue;
         expect(byId, contains(entry.key), reason: entry.key);
         expect(byId[entry.key]!.unit, entry.value, reason: entry.key);
       }

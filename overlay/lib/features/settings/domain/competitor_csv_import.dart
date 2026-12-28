@@ -297,6 +297,16 @@ const _fieldTargets = <String, _Target>{
 const _extraTargets = <String, _Target>{
   'alcohol': _Target('alcohol', true, 'g'),
   'caffeine': _Target('caffeine', true, 'mg'),
+  'caffeinemg': _Target('caffeine', true, 'mg'),
+  'cafeina': _Target('caffeine', true, 'mg'),
+  // Header normalisation strips accented letters: cafeína -> cafena.
+  'cafena': _Target('caffeine', true, 'mg'),
+  'caffeina': _Target('caffeine', true, 'mg'),
+  '咖啡因': _Target('caffeine', true, 'mg'),
+  '咖啡因mg': _Target('caffeine', true, 'mg'),
+  'dha': _Target('dha', true, 'mg'),
+  'epa': _Target('epa', true, 'mg'),
+  'betacarotene': _Target('betaCarotene', true, 'µg'),
   'addedsugars': _Target('addedSugars', true, 'g'),
   'addedsugar': _Target('addedSugars', true, 'g'),
   'vitamink1': _Target('vitaminK1', true, 'µg'),
@@ -325,6 +335,11 @@ const _extraTargets = <String, _Target>{
   'selenium': _Target('selenium', true, 'µg'),
   'iodine': _Target('iodine', true, 'µg'),
   'copper': _Target('copper', true, 'mg'),
+  'coppermg': _Target('copper', true, 'mg'),
+  'cobre': _Target('copper', true, 'mg'),
+  'rame': _Target('copper', true, 'mg'),
+  '铜': _Target('copper', true, 'mg'),
+  '铜mg': _Target('copper', true, 'mg'),
   'manganese': _Target('manganese', true, 'mg'),
   'molybdenum': _Target('molybdenum', true, 'µg'),
   'chromium': _Target('chromium', true, 'µg'),
@@ -915,9 +930,18 @@ CompetitorImportPreview parseCompetitorCsv(
     // Nutrient totals for the row; missing stays null.
     final fields = <String, double>{};
     final extra = <String, double>{};
+    // fix24 LOD cells ("<5" / "≤0.5"): store upper bound plus
+    // interval markers (width + open/closed endpoint).
+    final lodMarkers = <(String, double, bool)>[];
     for (final entry in nutrientCols.entries) {
       final raw = entry.key < row.length ? row[entry.key] : '';
-      final parsed = _parseNumber(raw, decimalComma: decimalComma);
+      final trimmed = raw.trim();
+      final lodOpen = trimmed.startsWith('<');
+      final isLod = lodOpen || trimmed.startsWith('≤');
+      final parsed = _parseNumber(
+        isLod ? trimmed.substring(1) : raw,
+        decimalComma: decimalComma,
+      );
       if (parsed == null) continue;
       final converted = _convertUnit(
         parsed,
@@ -930,6 +954,24 @@ CompetitorImportPreview parseCompetitorCsv(
         extra[entry.value.key] = converted;
       } else {
         fields[entry.value.key] = converted;
+      }
+      if (isLod) {
+        const fieldBudgetIds = {
+          'energyKcal100': 'energy',
+          'proteins100': 'protein',
+          'fiber100': 'fibre',
+          'vitaminA100': 'vitaminAPreformed',
+          'vitaminC100': 'vitaminC',
+          'vitaminD100': 'vitaminD',
+          'vitaminB6100': 'vitaminB6',
+          'vitaminB12100': 'vitaminB12',
+          'niacin100': 'niacinNE',
+        };
+        final budgetId = entry.value.isExtra
+            ? entry.value.key
+            : fieldBudgetIds[entry.value.key] ??
+                  entry.value.key.replaceAll('100', '');
+        lodMarkers.add((budgetId, converted, lodOpen));
       }
     }
     if (fields.isEmpty && extra.isEmpty) {
@@ -945,6 +987,11 @@ CompetitorImportPreview parseCompetitorCsv(
       for (final k in extra.keys.toList()) {
         extra[k] = extra[k]! * scale;
       }
+    }
+    for (final (budgetId, width, open) in lodMarkers) {
+      final scale = entryAmount == 100 ? 1.0 : 100 / entryAmount;
+      extra['lod:$budgetId'] = width * scale;
+      if (open) extra['lodOpen:$budgetId'] = 1;
     }
     // RAE stamp: a custom-source vitaminA100 reads as preformed to
     // the budget adapter unless this marker says it is total RAE.

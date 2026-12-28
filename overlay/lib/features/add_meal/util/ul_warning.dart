@@ -860,16 +860,37 @@ List<UlWarning> ulWarningsForCandidates({
       ? personalTdeeKcal
       : BudgetEngine.referenceDailyEnergyKcal;
 
-  // fix23 caffeine same-meal cumulative: candidate + same
-  // IntakeType already-logged + queued (measured + declared
-  // estimate via budget record amounts).
+  // fix23/24 caffeine same-meal cumulative: candidate + queued
+  // + already-logged of the same meal EVENT (event id stamped
+  // at log time; one tray batch = one event). The candidate is
+  // read as continuing the latest same-type event today;
+  // earlier separate events do not accumulate. Old records
+  // without an event id fall back to same-IntakeType grouping.
   double _caffeineMealCumulative(double candidateAmount) {
     final types = {for (final c in candidateIntakes) c.type};
     var total = candidateAmount;
-    for (final intake in [...todayIntakes, ...queuedIntakes]) {
-      if (!types.contains(intake.type)) continue;
-      total += budgetRecordFromIntake(intake).amounts['caffeine'] ?? 0;
-      total += declaredEstimateAmount(intake, 'caffeine');
+    double caffeineOf(IntakeEntity intake) =>
+        (budgetRecordFromIntake(intake).amounts['caffeine'] ?? 0) +
+        declaredEstimateAmount(intake, 'caffeine');
+    for (final intake in queuedIntakes) {
+      if (types.contains(intake.type)) total += caffeineOf(intake);
+    }
+    final sameType = [
+      for (final intake in todayIntakes)
+        if (types.contains(intake.type)) intake,
+    ];
+    double? latestEvent;
+    for (final intake in sameType) {
+      final event = caffeineEventIdOfIntake(intake);
+      if (event != null && (latestEvent == null || event > latestEvent)) {
+        latestEvent = event;
+      }
+    }
+    for (final intake in sameType) {
+      final event = caffeineEventIdOfIntake(intake);
+      // Legacy (no event id) always groups; stamped records
+      // group only with the latest event.
+      if (event == null || event == latestEvent) total += caffeineOf(intake);
     }
     return total;
   }

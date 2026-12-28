@@ -31,7 +31,8 @@ const Map<String, String> budgetNutrientNamesEn = {
   'carbohydrates': 'Carbohydrates',
   'sugars': 'Total sugars',
   'addedSugars': 'Free sugars (known lower bound)',
-  'supplementalDha': 'Supplemental DHA (not yet evaluated)',
+  'supplementalDha': 'Supplemental DHA (safe level, not UL)',
+  'vitaminATotalRE': 'Vitamin A total activity (preformed + beta-carotene/6)',
   'fibre': 'Dietary fibre',
   'linoleicAcid': 'Linoleic acid',
   'alphaLinolenicAcid': 'α-Linolenic acid',
@@ -101,7 +102,8 @@ const Map<String, String> budgetNutrientNamesEs = {
   'carbohydrates': 'Carbohidratos',
   'sugars': 'Azúcares totales',
   'addedSugars': 'Azúcares libres (mínimo conocido)',
-  'supplementalDha': 'DHA suplementario (sin evaluar)',
+  'supplementalDha': 'DHA suplementario (nivel seguro, no UL)',
+  'vitaminATotalRE': 'Vitamina A actividad total (preformada + betacaroteno/6)',
   'fibre': 'Fibra alimentaria',
   'linoleicAcid': 'Ácido linoleico',
   'alphaLinolenicAcid': 'Ácido α-linolénico',
@@ -173,7 +175,8 @@ const Map<String, String> budgetNutrientNamesHant = {
   'carbohydrates': '碳水',
   'sugars': '總糖',
   'addedSugars': '遊離糖（已知下界）',
-  'supplementalDha': '補充DHA（尚未評估）',
+  'supplementalDha': '補充DHA專項（安全水平，非UL）',
+  'vitaminATotalRE': '維生素A總活性（預製+β-胡蘿蔔素/6）',
   'fibre': '膳食纖維',
   'linoleicAcid': '亞油酸',
   'alphaLinolenicAcid': 'α-亞麻酸',
@@ -586,8 +589,7 @@ String panelRowSetMissingText(
 /// weekly level table — the weekly summary excludes them by
 /// design — so naming them "see the weekly view" from the daily
 /// summary pointed at a view with no such row.
-({List<String> inOtherSummary, List<String> levelOnly})
-summaryRowSetMissing({
+({List<String> inOtherSummary, List<String> levelOnly}) summaryRowSetMissing({
   required Iterable<String> presentIds,
   required Iterable<String> otherSummaryIds,
   required Iterable<String> levelIds,

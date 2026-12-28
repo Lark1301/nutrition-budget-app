@@ -1,5 +1,6 @@
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
+import 'package:opennutritracker/core/utils/calc/fix24_rules.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/food_library.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
@@ -84,7 +85,8 @@ double? _explicitPreformedPer100(IntakeEntity intake) {
       ? sugarsPer100 * factor
       : null;
   if (explicitCategory && totalSugars != null) {
-    return (totalSugars > (added ?? 0) ? totalSugars : added!, true);
+    final a = added ?? 0;
+    return (totalSugars > a ? totalSugars : a, true);
   }
   if (added != null && !explicitCategory) return (added, true);
   if (totalSugars != null && totalSugars == 0 && added == null) {
@@ -94,7 +96,13 @@ double? _explicitPreformedPer100(IntakeEntity intake) {
   return (0, false);
 }
 
-IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
+IntakeRecord budgetRecordFromIntake(
+  IntakeEntity intake, {
+
+  /// Day total of supplement 5-MTHF (µg) deciding the folate
+  /// k tier (fix24). Null = this record alone (candidate path).
+  double? daySupplement5MthfTotal,
+}) {
   final n = intake.meal.nutriments;
   final factor = intake.amount / 100.0;
   final amounts = <String, double>{};
@@ -140,7 +148,11 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
       // legacy RAE slot can never double it.
       if (e.key == 'salt' ||
           e.key == 'vitaminAPreformed' ||
-          e.key == 'addedSugars') {
+          e.key == 'addedSugars' ||
+          // Storage markers, not nutrients (fix23/24).
+          e.key.startsWith('lod:') ||
+          e.key.startsWith('lodOpen:') ||
+          e.key == caffeineEventExtraKey) {
         continue;
       }
       if (e.value.isFinite) amounts[e.key] = e.value * factor;
@@ -163,19 +175,67 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   if (dSplit > 0) {
     amounts['vitaminD'] = (amounts['vitaminD'] ?? 0) + dSplit;
   }
-  // Folate DFE synthesis (GY core text, BUILD-13):
-  // DFE = food folate + 1.7 x synthetic folic acid. The stored
-  // folateDFE field is the FOOD folate part (catalog label
-  // 食物叶酸（DFE）); synthetic folic acid is stored separately
-  // and capped separately (daily level 5), but it must also
-  // count toward the DFE floor — before, a 400µg folic-acid
-  // tablet contributed nothing to the 330µg DFE target.
-  // Measured only here: an estimated synthetic value feeds the
-  // estimate total instead (budgetEstimatesFromIntakes), never
-  // measured judgement.
-  final syntheticFolate = amounts['folicAcidSynthetic'];
-  if (syntheticFolate != null && syntheticFolate.isFinite) {
-    amounts['folateDFE'] = (amounts['folateDFE'] ?? 0) + 1.7 * syntheticFolate;
+  // fix24 synthesis (Astra): folate T4/T2, beta-carotene T4,
+  // supplemental DHA screening, vitamin E free-alpha UL.
+  // Stored folateDFE is the FOOD folate part N; F = synthetic
+  // folic acid, G = fortified 5-MTHF, S = supplement 5-MTHF.
+  // T4 DFE = N + 1.7F + 1.7G + kS (k by DAY total S: <400
+  // k1.7, >=400 k2.0 whole group); T2 occupancy = F+G+S,
+  // natural never occupies. Measured only: estimated parts
+  // were already kept out of amounts above.
+  var source = intakeSourceOf(intake);
+  final unknownIds = <String>{};
+  final folateParts = folateRecordParts(
+    natural: amounts['folateDFE'],
+    folicAcid: amounts['folicAcidSynthetic'],
+    fortified5Mthf: amounts['folate5MthfFortified'],
+    supplement5Mthf: amounts['folate5MthfSupplement'],
+    daySupplement5MthfTotal:
+        daySupplement5MthfTotal ?? amounts['folate5MthfSupplement'] ?? 0,
+  );
+  if (folateParts.dfe != null) amounts['folateDFE'] = folateParts.dfe!;
+  if (folateParts.dfePartial) unknownIds.add('folateDFE');
+  if (folateParts.ulOccupancy != null) {
+    amounts['folicAcidSynthetic'] = folateParts.ulOccupancy!;
+    // Synthetic/fortified parts imply fortified-or-supplement
+    // source even without a 【强化】 label, else the T2 scope
+    // filter would silently drop the occupancy.
+    if (source == IntakeSource.food) source = IntakeSource.fortifiedFood;
+  }
+  // Beta-carotene: 6µg = 1µg RE into T4 total activity only;
+  // the T2 preformed row never sees it.
+  final preformedA = amounts['vitaminAPreformed'];
+  final betaCarotene = amounts['betaCarotene'];
+  if (preformedA != null || betaCarotene != null) {
+    amounts['vitaminATotalRE'] =
+        (preformedA ?? 0) + betaCaroteneReContribution(betaCarotene);
+    if (preformedA == null || betaCarotene == null) {
+      unknownIds.add('vitaminATotalRE');
+    }
+  }
+  // Supplemental DHA专项： per-source EPA/DHA < 0.3 screening;
+  // EPA unknown = 待核 (unknown mark, no counted amount).
+  final dhaResult = supplementalDhaForRecord(
+    dhaMg: amounts['dha'],
+    epaMg: amounts['epa'],
+    supplementOrFortified: source != IntakeSource.food,
+  );
+  if (dhaResult.countedMg != null) {
+    amounts['supplementalDha'] = dhaResult.countedMg!;
+  }
+  if (dhaResult.pending) unknownIds.add('supplementalDha');
+  // Vitamin E UL judges free alpha; supplement/fortified
+  // total without the free-alpha split is 待核， not known.
+  final vitE = vitaminEFreeAlphaAmount(
+    totalVitaminE: amounts['vitaminE'],
+    freeAlpha: amounts['vitaminEFreeAlpha'],
+    supplementOrFortified: source != IntakeSource.food,
+  );
+  if (vitE != null) {
+    amounts['vitaminE'] = vitE;
+  } else if (amounts.containsKey('vitaminE')) {
+    amounts.remove('vitaminE');
+    unknownIds.add('vitaminE');
   }
   // Water (feedback 8 + 17): a liquid logged in ml/L counts toward
   // TOTAL water by its water-content ratio, not by volume: pure
@@ -216,22 +276,42 @@ IntakeRecord budgetRecordFromIntake(IntakeEntity intake) {
   if (freeFullyKnown || freeFloor > 0) {
     amounts['addedSugars'] = freeFloor;
   }
-  final unknownIds = <String>{if (!freeFullyKnown) 'addedSugars'};
+  if (!freeFullyKnown) unknownIds.add('addedSugars');
 
-  // Source marking: single rule in [intakeSourceOf] so measured
-  // records, measured/estimate details and the niacin assessment
-  // can never disagree on fortified vs supplement vs food.
   return IntakeRecord(
     date: intake.dateTime,
     amounts: amounts,
-    source: intakeSourceOf(intake),
+    source: source,
     unknownNutrientIds: unknownIds,
   );
 }
 
-List<IntakeRecord> budgetRecordsFromIntakes(List<IntakeEntity> intakes) => [
-  for (final i in intakes) budgetRecordFromIntake(i),
-];
+List<IntakeRecord> budgetRecordsFromIntakes(List<IntakeEntity> intakes) {
+  // fix24: the folate k tier is decided by the DAY total of
+  // supplement 5-MTHF, so totals are computed before records.
+  final dayS = <DateTime, double>{};
+  for (final i in intakes) {
+    final n = i.meal.nutriments;
+    if (n.isEstimated('folate5MthfSupplement')) continue;
+    final per100 = n.extraNutrients100?['folate5MthfSupplement'];
+    if (per100 == null || !per100.isFinite) continue;
+    final day = DateTime(i.dateTime.year, i.dateTime.month, i.dateTime.day);
+    dayS[day] = (dayS[day] ?? 0) + per100 * i.amount / 100;
+  }
+  return [
+    for (final i in intakes)
+      budgetRecordFromIntake(
+        i,
+        daySupplement5MthfTotal:
+            dayS[DateTime(i.dateTime.year, i.dateTime.month, i.dateTime.day)],
+      ),
+  ];
+}
+
+/// fix24 meal-event id stamped at log time, null on old
+/// records (grouping then falls back to IntakeType).
+double? caffeineEventIdOfIntake(IntakeEntity intake) =>
+    intake.meal.nutriments.extraNutrients100?[caffeineEventExtraKey];
 
 /// Chinese display names for engine nutrient ids (panel is GY's
 /// framework; upstream l10n has no keys for most of these yet).
@@ -246,7 +326,8 @@ const Map<String, String> budgetNutrientNamesZh = {
   'carbohydrates': '碳水',
   'sugars': '总糖',
   'addedSugars': '游离糖（已知下界）',
-  'supplementalDha': '补充DHA（尚未评估）',
+  'supplementalDha': '补充DHA专项（安全水平，非UL）',
+  'vitaminATotalRE': '维生素A总活性（预制+β-胡萝卜素/6）',
   'fibre': '膳食纤维',
   'linoleicAcid': '亚油酸',
   'alphaLinolenicAcid': 'α-亚麻酸',
@@ -286,7 +367,7 @@ const Map<String, String> budgetNutrientNamesZh = {
   'pantothenicAcid': '泛酸',
   'biotin': '生物素',
   'folateDFE': '叶酸（DFE）',
-  'folicAcidSynthetic': '合成叶酸',
+  'folicAcidSynthetic': '合成叶酸+5-MTHF（T2占用）',
   'choline': '胆碱',
   'iodine': '碘',
   'selenium': '硒',
@@ -394,7 +475,9 @@ String energyPlanLineZh(
   final factor = useKj ? 4.184 : 1.0;
   final shownTotal = (totalKcal * factor).round();
   final shownPlan = (planKcal * factor).round();
-  final diff = int.parse(diffDisplayText(shownPlan.toDouble(), shownTotal.toDouble()));
+  final diff = int.parse(
+    diffDisplayText(shownPlan.toDouble(), shownTotal.toDouble()),
+  );
   final approx =
       (totalKcal * factor != shownTotal || planKcal * factor != shownPlan)
       ? '约'
@@ -722,6 +805,7 @@ BudgetHeadline budgetHeadlineZh(
   /// fix23 LOD interval width included in r.total at upper
   /// bound; range shown, judgement at upper (pending Astra).
   double lodIntervalWidth = 0,
+  bool lodUpperOpen = false,
 }) {
   final state = r.dataState;
   if (state == BudgetDataState.noRecords) {
@@ -825,12 +909,35 @@ BudgetHeadline budgetHeadlineZh(
         ' · 覆盖（有有效值或估算）$unionDays/7天$pct$crossingNote';
   }
 
+  // fix24: LOD range in every data state (unknown rows used
+  // to drop it — retest "检出限区间未显示"), scaled to the
+  // same caliber as the main label (weekly valid-day average).
+  String lodText() {
+    if (lodIntervalWidth <= 0) return '';
+    final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
+    if (weekly && !r.weeklyCumulative && !r.dailyRuleInWeekly) {
+      final days = r.validDays == 0 ? 1 : r.validDays;
+      return lodRangeText(
+        r.dailyAverage ?? 0,
+        lodIntervalWidth / days,
+        unit,
+        upperOpen: lodUpperOpen,
+      );
+    }
+    return lodRangeText(
+      r.total,
+      lodIntervalWidth,
+      unit,
+      upperOpen: lodUpperOpen,
+    );
+  }
+
   if (state == BudgetDataState.unknown) {
     final main = weekly
         ? budgetWeeklyAmountLabelZh(r, missingSplit: missingSplit)
         : budgetAmountLabelZh(r, missingSplit: missingSplit);
     final amount =
-        '$main$boundSuffix$deferredSuffix${secondaryText()}'
+        '$main$boundSuffix$deferredSuffix${secondaryText()}${lodText()}'
         '${r.nutrientId == 'sulfite' && bound == null ? '；无数值额度（EFSA撤回临时ADI）' : ''}';
     // Unknown measured + estimate: the only percent is the
     // estimate-inclusive one, labelled as such (copper case).
@@ -882,13 +989,7 @@ BudgetHeadline budgetHeadlineZh(
       numerator(combined: false) > bound) {
     amount += weekly ? '；最高日高于当日参考' : '；高于当日参考';
   }
-  if (lodIntervalWidth > 0) {
-    amount += lodRangeText(
-      r.total,
-      lodIntervalWidth,
-      NutrientUnits.canonical[r.nutrientId] ?? '',
-    );
-  }
+  amount += lodText();
   if (r.nutrientId == 'sulfite' && bound == null) {
     // Withdrawn ADI: no numeric quota, no percent, no bar (M16);
     // the source note stays in 明细说明 / official info.
@@ -1131,17 +1232,15 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
         n.salt100 != null &&
         (n.sodium100 == null ||
             n.saltSodiumBasis == SaltSodium.basisSalt ||
-            SaltSodium.hasConflict(
-              sodiumMg: n.sodium100,
-              saltG: n.salt100,
-            ) ||
+            SaltSodium.hasConflict(sodiumMg: n.sodium100, saltG: n.salt100) ||
             n.isEstimated('sodium') ||
             n.isEstimated('salt'))) {
       // R038: every conflict state names both printed originals
       // and which one counted — chosen salt, chosen sodium, or
       // an old record with no choice yet (sodium counted by
       // default, pending the user's check in the edit form).
-      final conflict = n.sodium100 != null &&
+      final conflict =
+          n.sodium100 != null &&
           SaltSodium.hasConflict(sodiumMg: n.sodium100, saltG: n.salt100);
       final conflictNote = !conflict
           ? ''
@@ -1794,15 +1893,59 @@ double beverageWaterRatio(String name) {
   // honey/syrup are mostly sugar, vinegar mostly water.
   // Bare 油 / oil / fat names (f21油, 油, 黄油, butter) count 0 too;
   // 酱油/蚝油 (sauces), 油条/油菜/牛油果 are not cooking oil.
-  final sauceOrVeg = has(['酱油','蚝油','油条','油菜','油麦菜','牛油果','soy sauce','avocado']);
+  final sauceOrVeg = has([
+    '酱油',
+    '蚝油',
+    '油条',
+    '油菜',
+    '油麦菜',
+    '牛油果',
+    'soy sauce',
+    'avocado',
+  ]);
   if (!sauceOrVeg &&
-      (has(['橄榄油','菜籽油','花生油','葵花籽油','玉米油','大豆油','芝麻油','椰子油','食用油','色拉油','调和油','黄油','奶油','猪油','牛油','羊油','鱼油','油脂','olive oil','sunflower oil','canola oil','corn oil','soybean oil','peanut oil','sesame oil','coconut oil','vegetable oil','cooking oil','aceite','butter','mantequilla','lard','ghee']) ||
+      (has([
+            '橄榄油',
+            '菜籽油',
+            '花生油',
+            '葵花籽油',
+            '玉米油',
+            '大豆油',
+            '芝麻油',
+            '椰子油',
+            '食用油',
+            '色拉油',
+            '调和油',
+            '黄油',
+            '奶油',
+            '猪油',
+            '牛油',
+            '羊油',
+            '鱼油',
+            '油脂',
+            'olive oil',
+            'sunflower oil',
+            'canola oil',
+            'corn oil',
+            'soybean oil',
+            'peanut oil',
+            'sesame oil',
+            'coconut oil',
+            'vegetable oil',
+            'cooking oil',
+            'aceite',
+            'butter',
+            'mantequilla',
+            'lard',
+            'ghee',
+          ]) ||
           n.trim().endsWith('油') ||
           n.contains('油 ') ||
           n.trim() == 'oil' ||
-          n.trim().endsWith(' oil'))) return 0;
-  if (has(['蜂蜜','honey','糖浆','syrup','miel'])) return 0.17;
-  if (has(['醋','vinegar','vinagre'])) return 0.95;
+          n.trim().endsWith(' oil')))
+    return 0;
+  if (has(['蜂蜜', 'honey', '糖浆', 'syrup', 'miel'])) return 0.17;
+  if (has(['醋', 'vinegar', 'vinagre'])) return 0.95;
   // Order matters: 奶茶 before 茶/奶, 西瓜汁 before 西瓜-as-solid,
   // and plain 水/water last so e.g. watermelon never reads as water.
   if (has(['奶茶', 'milk tea', 'bubble tea'])) return 0.85;

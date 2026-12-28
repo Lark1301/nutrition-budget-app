@@ -7,7 +7,12 @@ void main() {
   group('nutrient field catalog', () {
     test('covers every budget nutrientId with its canonical unit', () {
       final byId = {for (final def in nutrientFieldCatalog) def.id: def};
+      // Derived rows (adapter-synthesised, no entry field):
+      // supplementalDha from dha/epa, vitaminATotalRE from
+      // preformed + beta-carotene/6 (fix24).
+      const derived = {'supplementalDha', 'vitaminATotalRE'};
       for (final entry in NutrientUnits.canonical.entries) {
+        if (derived.contains(entry.key)) continue;
         expect(byId, contains(entry.key), reason: entry.key);
         expect(byId[entry.key]!.unit, entry.value, reason: entry.key);
       }
@@ -41,7 +46,9 @@ void main() {
       expect(entity.energyKcal100, 100);
       expect(entity.proteins100, 10);
       expect(entity.sodium100, 400);
-      expect(entity.salt100, 1); // cross-filled display conversion
+      // P1-01: the printed label value is kept as-is; salt is derived
+      // for display/counting only, never synthesized into storage.
+      expect(entity.salt100, isNull);
       expect(entity.extraNutrients100, {
         'vitaminK2': 200.0,
         'vitaminD3': 50.0,

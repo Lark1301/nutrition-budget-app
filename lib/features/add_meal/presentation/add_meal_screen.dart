@@ -15,6 +15,7 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dar
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/add_meal_bloc.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/bulk_add_screen.dart';
+import 'package:opennutritracker/features/add_meal/presentation/screens/nutrient_search_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/favourite_meal_bloc.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/food_bloc.dart';
@@ -31,9 +32,13 @@ import 'package:opennutritracker/features/add_meal/presentation/widgets/meal_ite
 import 'package:opennutritracker/features/add_meal/presentation/widgets/partial_results_notice.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quantity_dialog.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
+import 'package:opennutritracker/features/budget_levels/budget_day_sync.dart';
 import 'package:opennutritracker/features/add_meal/presentation/bloc/products_bloc.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/meal_relevance_ranker.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/edit_meal_screen.dart';
@@ -44,6 +49,16 @@ import 'package:opennutritracker/features/meal_detail/util/hydrate_off_meal.dart
 import 'package:opennutritracker/features/scanner/scanner_screen.dart';
 import 'package:opennutritracker/features/scanner/util/barcode_check_digit.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 class AddMealScreen extends StatefulWidget {
   const AddMealScreen({super.key});
@@ -121,7 +136,12 @@ class _AddMealScreenState extends State<AddMealScreen> {
     final args =
         ModalRoute.of(context)?.settings.arguments as AddMealScreenArguments;
     _mealType = args.mealType;
-    _day = args.day;
+    // Noon of the target date (BUILD-14): diary meal-section
+    // entries pass the selected day at midnight, which a
+    // day-start offset would file into the previous logical
+    // day. Normalising here covers every downstream entry
+    // (tray, quick-add, paste, bulk, detail) at once.
+    _day = noonOfDay(args.day);
     super.didChangeDependencies();
   }
 
@@ -167,13 +187,48 @@ class _AddMealScreenState extends State<AddMealScreen> {
       // search bar + tab bar, which otherwise overflows (issue #165 testing).
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
-        title: Text(_mealType.getTypeName(context)),
+        // Target date always in the title (Orion BUILD-17): a
+        // backfill add must never read as today.
+        title: Text(
+          '${_mealType.getTypeName(context)} · '
+          '${uiTargetDayLabel(Localizations.localeOf(context), day: _day)}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           Semantics(
             identifier: 'add-meal-quick-add',
             child: TextButton(
               onPressed: _onQuickAddPressed,
               child: Text(S.of(context).quickAddCardLabel),
+            ),
+          ),
+          // Independent search-by-nutrient entry (BUILD-13): never
+          // mixed into the food-name search below.
+          Semantics(
+            identifier: 'add-meal-nutrient-search',
+            child: IconButton(
+              tooltip: switch (Localizations.localeOf(context).languageCode) {
+                'zh' => '按营养素找食物',
+                'es' => 'Buscar por nutriente',
+                _ => 'Find by nutrient',
+              },
+              icon: const Icon(Icons.science_outlined),
+              onPressed: () {
+                final state = _addMealBloc.state;
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => NutrientSearchScreen(
+                      day: _day,
+                      intakeType: _mealType.getIntakeType(),
+                      usesImperialUnits:
+                          state is AddMealLoadedState &&
+                          state.usesImperialUnits,
+                      logTray: _logTray,
+                    ),
+                  ),
+                );
+              },
             ),
           ),
           BlocBuilder<AddMealBloc, AddMealState>(
@@ -269,6 +324,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
                   LogTrayList(
                     tray: _logTray,
                     rowsMaxHeight: constraints.maxHeight * 0.25,
+                    day: _day,
+                    intakeType: _mealType.getIntakeType(),
                   ),
                 ],
                 const SizedBox(height: Dimens.spacing12),
@@ -301,12 +358,33 @@ class _AddMealScreenState extends State<AddMealScreen> {
       Dimens.spacing16,
       Dimens.spacing16,
     ),
-    child: LogTrayLogButton(
-      tray: _logTray,
-      // Also waits for a + still fetching its food: that item would land
-      // on the list mid-write, miss the write, and be cleared with the
-      // rest.
-      onPressed: _logging || _quickAdding.isNotEmpty ? null : _logAll,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // UL reminder before the tray is written (BUILD-14):
+        // the whole queued batch is the candidate, so items
+        // that only cross together still warn. Never blocks.
+        UlWarningLines(
+          day: _day,
+          candidates: [
+            for (final item in _logTray.items)
+              (
+                meal: item.meal,
+                grams: item.amount,
+                isSupplement: _mealType == AddMealType.supplementType,
+              ),
+          ],
+          isSupplement: _mealType == AddMealType.supplementType,
+        ),
+        LogTrayLogButton(
+          tray: _logTray,
+          // Also waits for a + still fetching its food: that item would land
+          // on the list mid-write, miss the write, and be cleared with the
+          // rest.
+          onPressed: _logging || _quickAdding.isNotEmpty ? null : _logAll,
+        ),
+      ],
     ),
   );
 
@@ -973,20 +1051,49 @@ class _AddMealScreenState extends State<AddMealScreen> {
       final proceed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('这条没有营养数据'),
+          title: Text(
+            _t(
+              dialogContext,
+              zh: '这条没有营养数据',
+              hant: '這條沒有營養資料',
+              es: 'Sin datos nutricionales',
+              en: 'No nutrition data',
+            ),
+          ),
           content: Text(
-            '「${meal.name ?? ''}」能量和三大营养素全是 0，'
-            '直接添加会记成 0。建议改选本地食物库的完整条目，'
-            '或打开后手动补全。仍要添加吗？',
+            _t(
+              dialogContext,
+              zh: '「${meal.name ?? ''}」能量和三大营养素全是 0，直接添加会记成 0。建议改选本地食物库的完整条目，或打开后手动补全。仍要添加吗？',
+              hant:
+                  '「${meal.name ?? ''}」能量和三大營養素全是 0，直接添加會記成 0。建議改選本地食物庫的完整條目，或打開後手動補全。仍要添加嗎？',
+              es: '«${meal.name ?? ''}» tiene energía y macros a 0; se registraría como 0. Elige una entrada completa o complétala a mano. ¿Añadir igualmente?',
+              en: '"${meal.name ?? ''}" has zero energy and macros and would log as 0. Pick a complete library entry or fill it in manually. Add anyway?',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
+              child: Text(
+                _t(
+                  dialogContext,
+                  zh: '取消',
+                  hant: '取消',
+                  es: 'Cancelar',
+                  en: 'Cancel',
+                ),
+              ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('仍要添加'),
+              child: Text(
+                _t(
+                  dialogContext,
+                  zh: '仍要添加',
+                  hant: '仍要添加',
+                  es: 'Añadir igualmente',
+                  en: 'Add anyway',
+                ),
+              ),
             ),
           ],
         ),
@@ -1047,6 +1154,9 @@ class _AddMealScreenState extends State<AddMealScreen> {
       meal: meal,
       initialQuantity: quantity,
       initialUnit: unit,
+      day: _day,
+      intakeType: _mealType.getIntakeType(),
+      logTray: _logTray,
     );
     if (chosen == null || !mounted) return;
     // No snackbar: the count on the log button is the confirmation, and a
@@ -1080,17 +1190,23 @@ class _AddMealScreenState extends State<AddMealScreen> {
     final mealDetailBloc = locator<MealDetailBloc>();
     final type = _mealType.getIntakeType();
     final written = <LogTrayItem>[];
+    final created = <IntakeEntity>[];
     try {
       // Sequential, not concurrent: the tracked-day totals are a
       // read-modify-write, and overlapping writes would lose updates.
+      // fix24: one tray batch = one meal event.
+      final eventIdMin = DateTime.now().millisecondsSinceEpoch / 60000;
       for (final item in _logTray.items) {
-        await mealDetailBloc.addIntake(
-          context,
-          item.unit,
-          item.amount.toString(),
-          type,
-          item.meal,
-          _day,
+        created.add(
+          await mealDetailBloc.addIntake(
+            context,
+            item.unit,
+            item.amount.toString(),
+            type,
+            item.meal,
+            _day,
+            eventIdMin: eventIdMin,
+          ),
         );
         written.add(item);
       }
@@ -1110,9 +1226,29 @@ class _AddMealScreenState extends State<AddMealScreen> {
     }
     if (!mounted) return;
     _logTray.clear();
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(S.of(context).infoAddedIntakeLabel)));
+    // BUILD-17 P1: adding gets the same 5s undo bar as deleting.
+    final messenger = ScaffoldMessenger.of(context);
+    final undoContext = context;
+    showUndoableSnackBar(
+      messenger,
+      message: S.of(context).infoAddedIntakeLabel,
+      undoneMessage: uiUndoAddText(
+        Localizations.localeOf(context),
+        '${created.length}',
+      ),
+      onUndo: () async {
+        for (final intake in created) {
+          await locator<CalendarDayBloc>().deleteIntakeItem(
+            undoContext,
+            intake,
+            intake.dateTime,
+          );
+        }
+        locator<HomeBloc>().add(const LoadItemsEvent());
+        locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+        locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
+      },
+    );
     // Land on the diary tab, where the entry now sits, even if
     // adding started from the budget page FAB (BUILD 20261226-11;
     // MainScreen listener half pending, see main_tab_request.dart).

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
-import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
+import 'package:opennutritracker/core/utils/calc/fix24_rules.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -147,6 +147,7 @@ Map<String, TextEditingController> createNutrientControllers(
 ) {
   nutrientEntryUnits.clear();
   nutrientLodIds.clear();
+  nutrientLodOpenIds.clear();
   vitaminEEntryForm = VitaminEForm.unknown;
   final values = initial == null
       ? const <String, double?>{}
@@ -190,13 +191,25 @@ Map<String, double?> readNutrientControllers(
     for (final def in nutrientFieldCatalog)
       if (!excludeIds.contains(def.id))
         def.id: () {
-          final text = (controllers[def.id]?.text ?? '')
-              .trim()
-              .replaceAll(',', '.');
-          // fix23 LOD interval "<X": store upper bound, mark id.
-          final lod = detectionLimitUpper(text);
-          if (lod != null) nutrientLodIds.add(def.id);
-          final v = lod ?? double.tryParse(text);
+          final text = (controllers[def.id]?.text ?? '').trim().replaceAll(
+            ',',
+            '.',
+          );
+          // fix23/24 LOD interval "<X"/"≤X": store upper bound,
+          // mark id and open/closed endpoint.
+          final lod = detectionLimitParse(text);
+          if (lod != null) {
+            nutrientLodIds.add(def.id);
+            if (lod.open) {
+              nutrientLodOpenIds.add(def.id);
+            } else {
+              nutrientLodOpenIds.remove(def.id);
+            }
+          } else {
+            nutrientLodIds.remove(def.id);
+            nutrientLodOpenIds.remove(def.id);
+          }
+          final v = lod?.upper ?? double.tryParse(text);
           if (v == null) return null;
           return _toCanonical(
             v,
@@ -851,12 +864,12 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                       : null,
                   helperText:
                       (def.id == 'vitaminE' &&
-                              (_units[def.id] ?? def.unit) == 'IU')
-                          ? vitaminEIuNoteZh(
-                              vitaminEEntryForm,
-                              supplementEntry: widget.supplementEntry,
-                            )
-                          : _saltSodiumHelper(context, def.id) ?? helperText,
+                          (_units[def.id] ?? def.unit) == 'IU')
+                      ? vitaminEIuNoteZh(
+                          vitaminEEntryForm,
+                          supplementEntry: widget.supplementEntry,
+                        )
+                      : _saltSodiumHelper(context, def.id) ?? helperText,
                   // Filled style: with an outline border the floated
                   // label straddles the top edge and reads as cut in
                   // half (GY 2026-12-22); underline border keeps the
@@ -908,7 +921,13 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
   /// IU amount; the value stays estimate-marked.
   Widget? _vitaminEFormChips(BuildContext context, String id) {
     if (id != 'vitaminE' || (_units[id] ?? 'mg') != 'IU') return null;
-    Widget chip(VitaminEForm form, String zh, String hant, String es, String en) {
+    Widget chip(
+      VitaminEForm form,
+      String zh,
+      String hant,
+      String es,
+      String en,
+    ) {
       return Semantics(
         identifier: 'vitamin-e-form-${form.name}',
         child: ChoiceChip(
@@ -929,14 +948,30 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
       child: Wrap(
         spacing: Dimens.spacing8,
         children: [
-          chip(VitaminEForm.natural, '天然0.67', '天然0.67', 'Natural 0,67', 'Natural 0.67'),
-          chip(VitaminEForm.synthetic, '合成0.45', '合成0.45', 'Sintética 0,45', 'Synthetic 0.45'),
+          chip(
+            VitaminEForm.natural,
+            '天然0.67',
+            '天然0.67',
+            'Natural 0,67',
+            'Natural 0.67',
+          ),
+          chip(
+            VitaminEForm.synthetic,
+            '合成0.45',
+            '合成0.45',
+            'Sintética 0,45',
+            'Synthetic 0.45',
+          ),
           chip(
             VitaminEForm.unknown,
             widget.supplementEntry ? '不确定（补剂默认0.45）' : '不确定（食物默认0.67）',
             widget.supplementEntry ? '不確定（補劑預設0.45）' : '不確定（食物預設0.67）',
-            widget.supplementEntry ? 'No sé (suplemento 0,45)' : 'No sé (alimento 0,67)',
-            widget.supplementEntry ? 'Unknown (supplement 0.45)' : 'Unknown (food 0.67)',
+            widget.supplementEntry
+                ? 'No sé (suplemento 0,45)'
+                : 'No sé (alimento 0,67)',
+            widget.supplementEntry
+                ? 'Unknown (supplement 0.45)'
+                : 'Unknown (food 0.67)',
           ),
         ],
       ),

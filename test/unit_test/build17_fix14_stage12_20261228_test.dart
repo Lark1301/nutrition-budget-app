@@ -330,7 +330,7 @@ void main() {
         for (final b in l.nutrients) b.note ?? '',
     ].join('\n');
     expect(notes, contains('植酸未知')); // fix23 four tiers landed
-    expect(notes, contains('β-胡萝卜素单独换算尚未评估（deferred）'));
-    expect(notes, contains('5-MTHF剂型无数据入口，尚未评估（deferred）'));
+    expect(notes, contains('β-胡萝卜素专属字段按6:1计入T4总活性')); // fix24 landed
+    expect(notes, contains('T4 DFE=N+1.7F+1.7G+kS')); // fix24 landed
   });
 }

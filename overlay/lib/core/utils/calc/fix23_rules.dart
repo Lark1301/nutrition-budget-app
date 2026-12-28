@@ -75,12 +75,18 @@ double? detectionLimitUpper(String text) {
 /// Total range label for LOD-inclusive totals: [total] already
 /// counts intervals at their upper bound (judgement caliber,
 /// pending Astra review); lower = total - interval width.
-String lodRangeText(double total, double intervalWidth, String unit) {
+String lodRangeText(
+  double total,
+  double intervalWidth,
+  String unit, {
+  bool upperOpen = false,
+}) {
   if (intervalWidth <= 0) return '';
   final lower = total - intervalWidth;
   String fmt(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-  return '（含检出限区间 ${fmt(lower < 0 ? 0 : lower)}–${fmt(total)}$unit，'
+  return '（含检出限区间 ${fmt(lower < 0 ? 0 : lower)}–'
+      '${upperOpen ? '<' : '≤'}${fmt(total)}$unit，'
       '下界定冲突、上界排除，中点不放行）';
 }
 
