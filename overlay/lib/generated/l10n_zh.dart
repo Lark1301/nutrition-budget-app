@@ -560,8 +560,12 @@ class SZh extends S {
   String get diaryLabel => '日记';
 
   @override
-  String diaryMealKcalConsumedOfTarget(String consumed, String target) {
-    return '$consumed / $target 千卡';
+  String diaryMealKcalConsumedOfTarget(
+    String consumed,
+    String target,
+    String unit,
+  ) {
+    return '$consumed / $target $unit';
   }
 
   @override
@@ -4401,8 +4405,12 @@ class SZhTw extends SZh {
   String get diaryLabel => '日記';
 
   @override
-  String diaryMealKcalConsumedOfTarget(String consumed, String target) {
-    return '$consumed / $target 千卡';
+  String diaryMealKcalConsumedOfTarget(
+    String consumed,
+    String target,
+    String unit,
+  ) {
+    return '$consumed / $target $unit';
   }
 
   @override

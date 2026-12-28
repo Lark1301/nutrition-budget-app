@@ -184,6 +184,10 @@ class _UlWarningLinesState extends State<UlWarningLines> {
   /// plan (TrackedDay.calorieGoal, diary-header source), then the
   /// recomputed goal, with maintenance TDEE as labelled fallback.
   double? _planKcal;
+
+  /// Target day's own personal sodium goal (fix15 dual prompt);
+  /// a past day keeps its stored goal, never today's.
+  double? _personalSodiumGoalMg;
   double? _tdeeKcal;
   BudgetSex _sex = BudgetSex.male;
   int? _ageYears;
@@ -217,8 +221,10 @@ class _UlWarningLinesState extends State<UlWarningLines> {
     final intakes = await loadUlDayIntakes(day);
     final isToday = await ulTargetIsToday(day);
     double? plan;
+    double? sodiumGoal;
     try {
       final tracked = await locator<GetTrackedDayUsecase>().getTrackedDay(day);
+      sodiumGoal = tracked?.sodiumGoal;
       final goal = tracked?.calorieGoal;
       if (goal != null && goal.isFinite && goal > 0) plan = goal;
     } catch (_) {}
@@ -263,6 +269,7 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       _intakesDay = day;
       _targetIsToday = isToday;
       _planKcal = plan;
+      _personalSodiumGoalMg = sodiumGoal;
       _tdeeKcal = tdee;
       _sex = sex;
       _ageYears = age;
@@ -302,6 +309,7 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       ageYears: _ageYears,
       bodyWeightKg: _weightKg,
       softReferenceEnabled: _softReferenceOn,
+      personalSodiumGoalMg: _personalSodiumGoalMg,
     );
     if (warnings.isEmpty) return const SizedBox.shrink();
     return Padding(

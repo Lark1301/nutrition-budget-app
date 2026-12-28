@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 
@@ -87,6 +88,15 @@ enum UlWarningState {
   /// Single portion over the 200 mg single-dose caffeine
   /// reference while the day total is still under 400 mg.
   caffeineSingleDose,
+
+  /// Sodium only (fix15): the portion takes the day over (or
+  /// the day already sits over / near) the user's PERSONAL
+  /// sodium goal while the public <2000 mg line is not itself
+  /// near/crossed. Wording is the dual line （个人目标 beside
+  /// 公共上限）, never 已过量 against the public bound. When the
+  /// public line does warn, that state wins and the dual line
+  /// rides along in its text instead.
+  personalGoal,
 }
 
 /// Severity rank for dedup/sort, independent of enum declaration
@@ -96,6 +106,7 @@ int ulWarningSeverity(UlWarningState state) => switch (state) {
   UlWarningState.over => 5,
   UlWarningState.overUnknownCandidate => 4,
   UlWarningState.crosses => 3,
+  UlWarningState.personalGoal => 2,
   UlWarningState.caffeineSingleDose => 2,
   UlWarningState.near => 1,
   UlWarningState.overZeroCandidate => 0,
@@ -145,6 +156,16 @@ class UlWarning {
   /// 近7天累计/周参考， never 当日/全天.
   final bool weeklyCumulative;
 
+  /// Sodium only (fix15): target day's personal sodium goal.
+  /// When set, [text] always carries the dual line （个人目标
+  /// beside 公共 <2000) for the projected total, whatever state
+  /// fired; public judgement itself is unchanged.
+  final double? personalSodiumGoalMg;
+
+  /// Candidate sodium content is known (incl. explicit 0), for
+  /// the personalGoal state's 本份含0 / 含量未知 wording.
+  final bool candidateKnown;
+
   const UlWarning({
     required this.nutrientId,
     required this.state,
@@ -158,6 +179,8 @@ class UlWarning {
     this.strictBound = false,
     this.softReference = false,
     this.weeklyCumulative = false,
+    this.personalSodiumGoalMg,
+    this.candidateKnown = true,
   });
 
   bool get alreadyOver => state == UlWarningState.over;
@@ -170,6 +193,49 @@ class UlWarning {
   /// the niacin-form caveat stay labelled.
   String text(Locale locale, {required bool isSupplement}) {
     final name = budgetNutrientName(locale, nutrientId);
+    // Fix15 dual line: projected total (day + this portion)
+    // against personal goal AND public <2000, side by side.
+    final dual = nutrientId == 'sodium'
+        ? sodiumDualGoalText(
+            locale,
+            totalMg: todayTotal + candidateAmount,
+            personalMg: personalSodiumGoalMg,
+            projected: true,
+          )
+        : null;
+    final dualSuffix = dual == null
+        ? ''
+        : locale.languageCode == 'zh'
+        ? ' $dual。'
+        : ' $dual.';
+    if (state == UlWarningState.personalGoal && dual != null) {
+      final estimateNote = estimateInvolved
+          ? (locale.languageCode == 'zh'
+                ? '（含估算）'
+                : locale.languageCode == 'es'
+                ? ' (incluye estimaciones)'
+                : ' (includes estimates)')
+          : '';
+      final candidateNote = candidateAmount > 0
+          ? ''
+          : candidateKnown
+          ? (locale.languageCode == 'zh'
+                ? '本份明确含钠 0，不增加此风险，可继续。'
+                : locale.languageCode == 'es'
+                ? 'Esta porción contiene explícitamente 0 de sodio y no añade este riesgo.'
+                : 'This portion explicitly contains 0 sodium and adds none of this risk.')
+          : (locale.languageCode == 'zh'
+                ? '本份钠含量未知，不能判断是否增加风险，不等于安全。'
+                : locale.languageCode == 'es'
+                ? 'El sodio de esta porción es desconocido: no se puede juzgar si añade riesgo, no equivale a seguro.'
+                : "This portion's sodium content is unknown — cannot judge whether it adds risk, which is not the same as safe.");
+      final head = locale.languageCode == 'zh'
+          ? '$name个人目标提示：$dual$estimateNote。'
+          : locale.languageCode == 'es'
+          ? 'Aviso de objetivo personal de $name: $dual$estimateNote.'
+          : '$name personal-goal note: $dual$estimateNote.';
+      return candidateNote.isEmpty ? head : '$head$candidateNote';
+    }
     // P0-02 three-state + caffeine single-dose wording (fix14).
     if (state == UlWarningState.overZeroCandidate ||
         state == UlWarningState.overUnknownCandidate ||
@@ -188,39 +254,42 @@ class UlWarning {
             : targetIsToday
             ? (hant0 ? '今日' : '今日')
             : (hant0 ? '該日' : '该日');
-        return switch (state) {
-          UlWarningState.overZeroCandidate =>
-            hant0
-                ? '$name$dayWord0已過量（已記約 $before0 $unit0，高於參考 $cap0 $unit0）；本份明確含 0，不增加此風險，可繼續。'
-                : '$name$dayWord0已过量（已记约 $before0 $unit0，高于参考 $cap0 $unit0）；本份明确含 0，不增加此风险，可继续。',
-          UlWarningState.overUnknownCandidate =>
-            hant0
-                ? '$name$dayWord0已過量（已記約 $before0 $unit0，高於參考 $cap0 $unit0）；本份$name含量未知，範圍不足、不能判斷是否增加風險，不等於安全。'
-                : '$name$dayWord0已过量（已记约 $before0 $unit0，高于参考 $cap0 $unit0）；本份$name含量未知，范围不足、不能判断是否增加风险，不等于安全。',
-          _ =>
-            hant0
-                ? '本份咖啡因約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）；同次多份合計未分組評估。'
-                : '本份咖啡因约 $cand0 mg，高于单次参考 200 mg（全天参考 400 mg）；同次多份合计未分组评估。',
-        };
+        return (switch (state) {
+              UlWarningState.overZeroCandidate =>
+                hant0
+                    ? '$name$dayWord0已過量（已記約 $before0 $unit0，高於參考 $cap0 $unit0）；本份明確含 0，不增加此風險，可繼續。'
+                    : '$name$dayWord0已过量（已记约 $before0 $unit0，高于参考 $cap0 $unit0）；本份明确含 0，不增加此风险，可继续。',
+              UlWarningState.overUnknownCandidate =>
+                hant0
+                    ? '$name$dayWord0已過量（已記約 $before0 $unit0，高於參考 $cap0 $unit0）；本份$name含量未知，範圍不足、不能判斷是否增加風險，不等於安全。'
+                    : '$name$dayWord0已过量（已记约 $before0 $unit0，高于参考 $cap0 $unit0）；本份$name含量未知，范围不足、不能判断是否增加风险，不等于安全。',
+              _ =>
+                hant0
+                    ? '本份咖啡因約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）；同次多份合計未分組評估。'
+                    : '本份咖啡因约 $cand0 mg，高于单次参考 200 mg（全天参考 400 mg）；同次多份合计未分组评估。',
+            }) +
+            dualSuffix;
       }
       if (locale.languageCode == 'es') {
-        return switch (state) {
-          UlWarningState.overZeroCandidate =>
-            '$name ya supera el límite (unos $before0 $unit0, referencia $cap0 $unit0); esta porción contiene explícitamente 0 y no añade este riesgo.',
-          UlWarningState.overUnknownCandidate =>
-            '$name ya supera el límite (unos $before0 $unit0, referencia $cap0 $unit0); el contenido de $name de esta porción es desconocido: no se puede juzgar si añade riesgo, no equivale a seguro.',
-          _ =>
-            'Esta porción tiene unos $cand0 mg de cafeína, sobre la referencia de dosis única de 200 mg (día 400 mg).',
-        };
+        return (switch (state) {
+              UlWarningState.overZeroCandidate =>
+                '$name ya supera el límite (unos $before0 $unit0, referencia $cap0 $unit0); esta porción contiene explícitamente 0 y no añade este riesgo.',
+              UlWarningState.overUnknownCandidate =>
+                '$name ya supera el límite (unos $before0 $unit0, referencia $cap0 $unit0); el contenido de $name de esta porción es desconocido: no se puede juzgar si añade riesgo, no equivale a seguro.',
+              _ =>
+                'Esta porción tiene unos $cand0 mg de cafeína, sobre la referencia de dosis única de 200 mg (día 400 mg).',
+            }) +
+            dualSuffix;
       }
-      return switch (state) {
-        UlWarningState.overZeroCandidate =>
-          '$name is already over the limit (about $before0 $unit0, reference $cap0 $unit0); this portion explicitly contains 0 and adds none of this risk.',
-        UlWarningState.overUnknownCandidate =>
-          '$name is already over the limit (about $before0 $unit0, reference $cap0 $unit0); this portion\'s $name content is unknown — cannot judge whether it adds risk, which is not the same as safe.',
-        _ =>
-          'This portion has about $cand0 mg caffeine, above the 200 mg single-dose reference (400 mg/day).',
-      };
+      return (switch (state) {
+            UlWarningState.overZeroCandidate =>
+              '$name is already over the limit (about $before0 $unit0, reference $cap0 $unit0); this portion explicitly contains 0 and adds none of this risk.',
+            UlWarningState.overUnknownCandidate =>
+              '$name is already over the limit (about $before0 $unit0, reference $cap0 $unit0); this portion\'s $name content is unknown — cannot judge whether it adds risk, which is not the same as safe.',
+            _ =>
+              'This portion has about $cand0 mg caffeine, above the 200 mg single-dose reference (400 mg/day).',
+          }) +
+          dualSuffix;
     }
     final unit = NutrientUnits.canonical[nutrientId] ?? '';
     String fmt(double v) => v == v.roundToDouble() && v.abs() >= 100
@@ -278,7 +347,8 @@ class UlWarning {
                     : '加入这份后将超周上限：近7天累计$name约 $after $unit，$relation',
               UlWarningState.overZeroCandidate ||
               UlWarningState.overUnknownCandidate ||
-              UlWarningState.caffeineSingleDose => '',
+              UlWarningState.caffeineSingleDose ||
+              UlWarningState.personalGoal => '',
             }
           : switch (state) {
               UlWarningState.over =>
@@ -295,12 +365,13 @@ class UlWarning {
                     : '加入这份后将超上限：全天$name约 $after $unit，$relation',
               UlWarningState.overZeroCandidate ||
               UlWarningState.overUnknownCandidate ||
-              UlWarningState.caffeineSingleDose => '',
+              UlWarningState.caffeineSingleDose ||
+              UlWarningState.personalGoal => '',
             };
       final softNote = softReference
           ? (hant ? '（軟參考：IOM 19+歲，非EFSA硬上限）' : '（软参考：IOM 19+岁，非EFSA硬上限）')
           : '';
-      return '$head$estimateNote$niacinNote$softNote。';
+      return '$head$estimateNote$niacinNote$softNote。$dualSuffix';
     }
     if (locale.languageCode == 'es') {
       final dayWord = targetIsToday ? 'hoy' : 'ese día';
@@ -326,7 +397,8 @@ class UlWarning {
                 'Con esta porción, los últimos 7 días suman unos $after $unit de $name, $relation',
               UlWarningState.overZeroCandidate ||
               UlWarningState.overUnknownCandidate ||
-              UlWarningState.caffeineSingleDose => '',
+              UlWarningState.caffeineSingleDose ||
+              UlWarningState.personalGoal => '',
             }
           : switch (state) {
               UlWarningState.over =>
@@ -337,12 +409,13 @@ class UlWarning {
                 'Con esta porción, el día suma unos $after $unit de $name, $relation',
               UlWarningState.overZeroCandidate ||
               UlWarningState.overUnknownCandidate ||
-              UlWarningState.caffeineSingleDose => '',
+              UlWarningState.caffeineSingleDose ||
+              UlWarningState.personalGoal => '',
             };
       final softNote = softReference
           ? ' (referencia blanda IOM 19+ años, no límite duro EFSA)'
           : '';
-      return '$head$estimateNote$niacinNote$softNote.';
+      return '$head$estimateNote$niacinNote$softNote.$dualSuffix';
     }
     final dayWord = targetIsToday ? "today's" : "that day's";
     final estimateNote = estimateInvolved ? ' (includes estimates)' : '';
@@ -367,7 +440,8 @@ class UlWarning {
               'Adding this portion brings the last 7 days to about $after $unit of $name, $relation',
             UlWarningState.overZeroCandidate ||
             UlWarningState.overUnknownCandidate ||
-            UlWarningState.caffeineSingleDose => '',
+            UlWarningState.caffeineSingleDose ||
+            UlWarningState.personalGoal => '',
           }
         : switch (state) {
             UlWarningState.over =>
@@ -378,12 +452,13 @@ class UlWarning {
               'Adding this portion brings the day to about $after $unit of $name, $relation',
             UlWarningState.overZeroCandidate ||
             UlWarningState.overUnknownCandidate ||
-            UlWarningState.caffeineSingleDose => '',
+            UlWarningState.caffeineSingleDose ||
+            UlWarningState.personalGoal => '',
           };
     final softNote = softReference
         ? ' (soft reference: IOM age 19+, not an EFSA hard limit)'
         : '';
-    return '$head$estimateNote$niacinNote$softNote.';
+    return '$head$estimateNote$niacinNote$softNote.$dualSuffix';
   }
 }
 
@@ -469,6 +544,12 @@ List<UlWarning> ulWarningsForCandidates({
   /// off, vitamin C / choline / phosphorus soft rows never warn
   /// here either — the same not-always-judged rule as the panels.
   bool softReferenceEnabled = false,
+
+  /// Target day's personal sodium goal (fix15): sodium warnings
+  /// carry the dual line, and crossing/near/over the personal
+  /// goal alone (public line untouched) raises a personalGoal
+  /// prompt. Null = not customised, behaviour exactly as before.
+  double? personalSodiumGoalMg,
 }) {
   final usable = [
     for (final c in candidates)
@@ -642,10 +723,27 @@ List<UlWarning> ulWarningsForCandidates({
         : dayTotal >= 0.9 * upperDaily
         ? UlWarningState.near
         : null;
-    if (state == null) return;
+    // Fix15: personal sodium goal prompts on its own even when
+    // the public line is nowhere near (personal 1900, day 1000 +
+    // 950 portion = 1950: over personal by 50, public uncrossed
+    // and not near by the 90% rule). Public states above always
+    // win; this only fills the silent gap. Daily bound only —
+    // the weekly sodium row is deduped against the daily one.
+    final personalGoal = nutrientId == 'sodium' && !weeklyCumulative
+        ? personalSodiumGoalMg
+        : null;
+    final effectiveState =
+        state ??
+        (hasPersonalSodiumGoal(personalGoal) &&
+                (dayTotal > personalGoal! ||
+                    (amount > 0 && dayTotal + amount > personalGoal) ||
+                    (amount > 0 && dayTotal >= 0.9 * personalGoal))
+            ? UlWarningState.personalGoal
+            : null);
+    if (effectiveState == null) return;
     final warning = UlWarning(
       nutrientId: nutrientId,
-      state: state,
+      state: effectiveState,
       candidateEstimated: measured <= 0 && estimate > 0,
       estimateInvolved: dayEstimate || estimate > 0,
       niacinFormAssumed: candidateNiacin || dayNiacin,
@@ -656,6 +754,8 @@ List<UlWarning> ulWarningsForCandidates({
       strictBound: strict,
       softReference: softReference,
       weeklyCumulative: weeklyCumulative,
+      personalSodiumGoalMg: personalGoal,
+      candidateKnown: candidateKnown,
     );
     // Order-independent dedup (P0-02): whichever bound/scope is
     // considered first, the surviving warning is the most severe
@@ -808,6 +908,7 @@ List<UlWarning> ulWarningsForCandidate({
   int? ageYears,
   double? bodyWeightKg,
   bool softReferenceEnabled = false,
+  double? personalSodiumGoalMg,
 }) => ulWarningsForCandidates(
   todayIntakes: todayIntakes,
   candidates: [
@@ -827,4 +928,5 @@ List<UlWarning> ulWarningsForCandidate({
   ageYears: ageYears,
   bodyWeightKg: bodyWeightKg,
   softReferenceEnabled: softReferenceEnabled,
+  personalSodiumGoalMg: personalSodiumGoalMg,
 );

@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -61,7 +62,17 @@ class MealDetailNutrimentsTable extends StatelessWidget {
         ) ??
         const TextStyle();
 
-    final headerText = usesImperialUnits && servingQuantity != null
+    // Per-dose supplement (fix15): stored values are per-dose
+    // amounts x100 in the per-100 fields (1 entry unit = 1
+    // tablet), so the table must read 每粒 and show the per-dose
+    // amount — the old per-100g header displayed a 1.25 g/tablet
+    // salt value as 盐 125g. Applies to every nutrient row
+    // (energy, macros, salt/sodium, all micros/extras), which
+    // all funnel through _adjustValueForServing.
+    final doseUnit = perDoseUnitOf(product);
+    final headerText = doseUnit != null
+        ? _perDoseHeaderLabel(context, doseUnit)
+        : usesImperialUnits && servingQuantity != null
         ? "${S.of(context).perServingLabel} (${servingQuantity!.roundToPrecision(1)}${servingUnit ?? 'g/ml'})"
         : S.of(context).per100gmlLabel;
 
@@ -354,6 +365,11 @@ class MealDetailNutrimentsTable extends StatelessWidget {
   }
 
   double _adjustValueForServing(double value) {
+    // Per-dose: undo the x100 storage scaling, 1 dose = label
+    // amount, whatever the imperial/serving settings say.
+    if (perDoseUnitOf(product) != null) {
+      return perDoseNutrientAmount(value, 1) ?? value;
+    }
     if (!usesImperialUnits || servingQuantity == null) {
       return value;
     }
@@ -521,6 +537,27 @@ extension on MealDetailNutrimentsTable {
             '${hasPlan ? 'day plan ${basisKcal.toStringAsFixed(0)} kcal' : '2000 kcal fallback, no plan'})',
     };
   }
+}
+
+/// Table header for a per-dose supplement: 每粒/每片/每份/每胶囊
+/// (never 每100g — see the doseUnit note in build).
+String _perDoseHeaderLabel(BuildContext context, String doseUnit) {
+  final locale = Localizations.localeOf(context);
+  if (locale.languageCode == 'zh') return '每$doseUnit';
+  if (locale.languageCode == 'es') {
+    return switch (doseUnit) {
+      '片' || 'tablet' => 'Por comprimido',
+      '胶囊' || 'capsule' => 'Por cápsula',
+      '份' => 'Por porción',
+      _ => 'Por unidad',
+    };
+  }
+  return switch (doseUnit) {
+    '片' || 'tablet' => 'Per tablet',
+    '胶囊' || 'capsule' => 'Per capsule',
+    '份' => 'Per serving',
+    _ => 'Per dose',
+  };
 }
 
 String _addedSugarsLabel(BuildContext context) =>

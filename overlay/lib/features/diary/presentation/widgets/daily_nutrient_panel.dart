@@ -15,6 +15,7 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
 import 'package:opennutritracker/core/utils/calc/dri_reference.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
@@ -83,7 +84,10 @@ class DailyNutrientPanel extends StatefulWidget {
   static const double defaultFibreRefG = 25.0;
   static const double defaultSaturatedFatRefG = 20.0;
   static const double defaultSugarRefG = 50.0;
-  static const double defaultSodiumRefMg = 2300.0;
+  // Public sodium line (WHO strict <2000 mg/day), not the old
+  // FDA-style 2300: a personal goal displays beside this line
+  // (sodium_dual_goal.dart), never instead of it (fix15).
+  static const double defaultSodiumRefMg = publicSodiumLimitMg;
   static const double defaultCalciumRefMg = 950.0;
   static const double defaultPotassiumRefMg = 3500.0;
   static const double defaultVitaminDRefUg = 15.0;
@@ -854,6 +858,41 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               ),
             ),
           ),
+          // Personal sodium goal side by side with the public
+          // <2000 line (fix15): the SELECTED day's own stored
+          // goal only — a history day without one shows no dual
+          // line and is never rewritten by today's setting.
+          // Daily window only (a week sum must not compare
+          // against a daily goal); unknown/no-record rows keep
+          // their 暂无法评估/未知 headline with no dual verdict.
+          // Public judgement (status/alarm/bar) is untouched.
+          if (r.nutrientId == 'sodium' &&
+              !_weekly &&
+              r.dataState != BudgetDataState.noRecords &&
+              r.dataState != BudgetDataState.notApplicable &&
+              r.dataState != BudgetDataState.unknown)
+            Builder(
+              builder: (context) {
+                final dual = sodiumDualGoalText(
+                  locale,
+                  totalMg: r.total,
+                  personalMg: widget.trackedDay?.sodiumGoal,
+                  estimateMg: est?.total ?? 0,
+                  incomplete: r.missingRecords > 0,
+                );
+                if (dual == null) return const SizedBox.shrink();
+                return Semantics(
+                  identifier: 'daily-sodium-dual-goal',
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      dual,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                );
+              },
+            ),
           // Empty glass slot kept for unknown/no-record/no-bound
           // rows (GY 2026-12-27): no fill, no percent; estimate
           // striped bars unchanged when showBar.

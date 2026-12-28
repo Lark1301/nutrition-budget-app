@@ -132,10 +132,11 @@ String? goalRowRuleText(
   return switch (rowId) {
     'sodium' => uiText(
       locale,
-      zh: '项目参考：钠严格小于 2000 mg/天（WHO），与日记/守线同一规则。设个人目标后以个人目标显示。',
-      hant: '項目參考：鈉嚴格小於 2000 mg/天（WHO），與日記/守線同一規則。設個人目標後以個人目標顯示。',
-      es: 'Referencia: sodio estrictamente menor de 2000 mg/día (OMS), la misma regla del diario. Un objetivo personal lo sustituye en pantalla.',
-      en: 'Project reference: sodium strictly below 2000 mg/day (WHO), the same rule as the diary. A personal goal replaces it on screen.',
+      zh: '项目参考：钠严格小于 2000 mg/天（WHO），与日记/守线同一规则。设个人目标后在日记/守线/选餐提示与公共上限并列显示（超个人与跨公共分开说），公共判定不变。',
+      hant:
+          '項目參考：鈉嚴格小於 2000 mg/天（WHO），與日記/守線同一規則。設個人目標後在日記/守線/選餐提示與公共上限並列顯示（超個人與跨公共分開說），公共判定不變。',
+      es: 'Referencia: sodio estrictamente menor de 2000 mg/día (OMS), la misma regla del diario. Un objetivo personal se muestra junto al límite público en diario/límites/avisos al añadir; el juicio público no cambia.',
+      en: 'Project reference: sodium strictly below 2000 mg/day (WHO), the same rule as the diary. A personal goal is shown beside the public limit in the diary, Limits and add-time prompts; public judgement is unchanged.',
     ),
     'saturatedFat' => uiText(
       locale,

@@ -582,8 +582,12 @@ class STr extends S {
   String get diaryLabel => 'Günlük';
 
   @override
-  String diaryMealKcalConsumedOfTarget(String consumed, String target) {
-    return '$consumed / $target kcal';
+  String diaryMealKcalConsumedOfTarget(
+    String consumed,
+    String target,
+    String unit,
+  ) {
+    return '$consumed / $target $unit';
   }
 
   @override

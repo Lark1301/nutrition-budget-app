@@ -619,8 +619,12 @@ class SPl extends S {
   String get diaryLabel => 'Dziennik';
 
   @override
-  String diaryMealKcalConsumedOfTarget(String consumed, String target) {
-    return '$consumed / $target kcal';
+  String diaryMealKcalConsumedOfTarget(
+    String consumed,
+    String target,
+    String unit,
+  ) {
+    return '$consumed / $target $unit';
   }
 
   @override

@@ -992,8 +992,12 @@ abstract class S {
   /// No description provided for @diaryMealKcalConsumedOfTarget.
   ///
   /// In en, this message translates to:
-  /// **'{consumed} / {target} kcal'**
-  String diaryMealKcalConsumedOfTarget(String consumed, String target);
+  /// **'{consumed} / {target} {unit}'**
+  String diaryMealKcalConsumedOfTarget(
+    String consumed,
+    String target,
+    String unit,
+  );
 
   /// No description provided for @diaryNutrientPanelDataDisclaimer.
   ///

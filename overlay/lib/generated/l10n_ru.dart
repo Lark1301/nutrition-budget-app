@@ -622,8 +622,12 @@ class SRu extends S {
   String get diaryLabel => 'Дневник';
 
   @override
-  String diaryMealKcalConsumedOfTarget(String consumed, String target) {
-    return '$consumed / $target ккал';
+  String diaryMealKcalConsumedOfTarget(
+    String consumed,
+    String target,
+    String unit,
+  ) {
+    return '$consumed / $target $unit';
   }
 
   @override

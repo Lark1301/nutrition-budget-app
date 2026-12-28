@@ -602,8 +602,12 @@ class SDe extends S {
   String get diaryLabel => 'Tagebuch';
 
   @override
-  String diaryMealKcalConsumedOfTarget(String consumed, String target) {
-    return '$consumed / $target kcal';
+  String diaryMealKcalConsumedOfTarget(
+    String consumed,
+    String target,
+    String unit,
+  ) {
+    return '$consumed / $target $unit';
   }
 
   @override

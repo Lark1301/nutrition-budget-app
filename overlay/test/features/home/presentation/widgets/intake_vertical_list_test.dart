@@ -41,7 +41,7 @@ Completer<void>? _addGate;
 /// Writes like the real blocs: each under the tracked-day lock.
 class _FakeMealDetailBloc extends Fake implements MealDetailBloc {
   @override
-  Future<void> addIntake(
+  Future<IntakeEntity> addIntake(
     BuildContext context,
     String unit,
     String amountText,
@@ -52,6 +52,14 @@ class _FakeMealDetailBloc extends Fake implements MealDetailBloc {
   }) => withTrackedDayLock(() async {
     await _addGate?.future;
     _dropLog.add('add');
+    return IntakeEntity(
+      id: 'fake-added',
+      unit: unit,
+      amount: double.tryParse(amountText) ?? 0,
+      type: type,
+      meal: meal,
+      dateTime: day,
+    );
   });
 }
 
@@ -707,5 +715,37 @@ void main() {
 
     expect(_dropLog, ['add', 'delete']);
     expect(_lastDeleteDayLabel, shownDay);
+  });
+
+  // Fix15: in kJ mode the consumed/target figures are converted,
+  // so the suffix must read kJ — the old l10n string hard-coded
+  // kcal beside kJ numbers.
+  testWidgets('meal header suffix follows kJ unit', (tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<EnergyUnitProvider>(
+        create: (_) => EnergyUnitProvider(usesKilojoules: true),
+        child: MaterialApp(
+          localizationsDelegates: const [S.delegate],
+          supportedLocales: S.supportedLocales,
+          home: Scaffold(
+            body: IntakeVerticalList(
+              day: DateTime(2026, 1, 1),
+              title: 'Breakfast',
+              listIcon: Icons.bakery_dining_outlined,
+              addMealType: AddMealType.breakfastType,
+              intakeList: intakes,
+              usesImperialUnits: false,
+              showMealMacros: false,
+              mealKcalTarget: 583,
+              onDeleteIntakeCallback: (_, _) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    // 200 kcal -> 837 kJ, 583 kcal target -> 2439 kJ.
+    expect(find.text('837 / 2439 kJ'), findsOneWidget);
+    expect(find.textContaining('kcal'), findsNothing);
   });
 }

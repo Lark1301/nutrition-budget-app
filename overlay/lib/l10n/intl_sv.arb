@@ -290,13 +290,16 @@
   "dialogOKLabel": "OK",
   "diaryFutureDateWarning": "Du redigerar ett framtida datum",
   "diaryLabel": "Dagbok",
-  "diaryMealKcalConsumedOfTarget": "{consumed} / {target} kcal",
+  "diaryMealKcalConsumedOfTarget": "{consumed} / {target} {unit}",
   "@diaryMealKcalConsumedOfTarget": {
     "placeholders": {
       "consumed": {
         "type": "String"
       },
       "target": {
+        "type": "String"
+      },
+      "unit": {
         "type": "String"
       }
     }

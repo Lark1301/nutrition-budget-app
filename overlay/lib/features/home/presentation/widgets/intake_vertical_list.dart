@@ -240,12 +240,17 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
           (sum, i) => sum + EnergyDisplay.displayValue(context, i.totalKcal),
         )
         .toString();
+    // Fix15: consumed/target are already converted to the
+    // selected energy unit, so the suffix must be that unit —
+    // the old string hard-coded kcal and read e.g. "4184 / 8368
+    // kcal" in kJ mode.
     final kcalLine = _hasMealKcalTarget
         ? S
               .of(context)
               .diaryMealKcalConsumedOfTarget(
                 consumed,
                 EnergyDisplay.formatValue(context, widget.mealKcalTarget!),
+                EnergyDisplay.unitLabel(context),
               )
         : EnergyDisplay.formatSumWithUnit(
             context,

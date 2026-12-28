@@ -13,6 +13,7 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
@@ -238,24 +239,32 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
     // (TrackedDay.calorieGoal, what the diary header shows) wins;
     // only a day with no stored plan falls back to today's
     // recomputed goal, labelled as not-from-selected-day.
-    Future<(double?, bool)> loadPlan() async {
-      final override = widget.planKcal;
-      if (override != null && override.isFinite && override > 0) {
-        return (override, true);
-      }
+    // Third value: the SELECTED day's own personal sodium goal
+    // (fix15 dual display). Read from that day's row only — a
+    // history day keeps whatever goal it was saved with (or
+    // none); today's setting never rewrites it.
+    Future<(double?, bool, double?)> loadPlan() async {
       final anchor = widget.selectedDay ?? DateTime.now();
+      double? sodiumGoal;
+      double? storedPlan;
       try {
         final tracked = await locator<GetTrackedDayUsecase>().getTrackedDay(
           anchor,
         );
+        sodiumGoal = tracked?.sodiumGoal;
         final goal = tracked?.calorieGoal;
-        if (goal != null && goal.isFinite && goal > 0) return (goal, true);
+        if (goal != null && goal.isFinite && goal > 0) storedPlan = goal;
       } catch (_) {}
+      final override = widget.planKcal;
+      if (override != null && override.isFinite && override > 0) {
+        return (override, true, sodiumGoal);
+      }
+      if (storedPlan != null) return (storedPlan, true, sodiumGoal);
       try {
         final v = await locator<GetKcalGoalUsecase>().getKcalGoal();
-        return ((v.isFinite && v > 0) ? v : null, false);
+        return ((v.isFinite && v > 0) ? v : null, false, sodiumGoal);
       } catch (_) {
-        return (null, false);
+        return (null, false, sodiumGoal);
       }
     }
 
@@ -283,8 +292,9 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       sex: profile.sex,
       ageYears: profile.ageYears,
       quickWaterRecords: loaded[2] as List<IntakeRecord>,
-      planKcal: (loaded[3] as (double?, bool)).$1,
-      planFromSelectedDay: (loaded[3] as (double?, bool)).$2,
+      planKcal: (loaded[3] as (double?, bool, double?)).$1,
+      planFromSelectedDay: (loaded[3] as (double?, bool, double?)).$2,
+      personalSodiumGoalMg: (loaded[3] as (double?, bool, double?)).$3,
       softReferenceOn: loaded[4] as bool,
     );
   }
@@ -734,6 +744,9 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                           child: _BudgetRow(
                             result: r,
                             weekly: _weekly,
+                            personalSodiumGoalMg: r.nutrientId == 'sodium'
+                                ? data?.personalSodiumGoalMg
+                                : null,
                             estimate: estimatesByScope[r.scope]?[r.nutrientId],
                             missingSplit: splitsByScope[r.scope]?[r.nutrientId],
                             // 卡顿治理 (audit §6): measured/missing
@@ -843,6 +856,10 @@ class _BudgetData {
 
   /// Soft-reference judgement switch (P1-07), default off.
   final bool softReferenceOn;
+
+  /// Selected day's own personal sodium goal (fix15), null when
+  /// that day has none stored.
+  final double? personalSodiumGoalMg;
   const _BudgetData({
     required this.weightKg,
     this.heightCm,
@@ -854,6 +871,7 @@ class _BudgetData {
     this.planKcal,
     this.planFromSelectedDay = false,
     this.softReferenceOn = false,
+    this.personalSodiumGoalMg,
   });
 }
 
@@ -884,9 +902,14 @@ class _BudgetRow extends StatefulWidget {
   /// excluded), expandable for error screening. Lazy like
   /// [measuredLoader].
   final List<String> Function() missingDetailsLoader;
+
+  /// Sodium row only: selected day's personal goal for the
+  /// side-by-side dual line (fix15); null on every other row.
+  final double? personalSodiumGoalMg;
   const _BudgetRow({
     required this.result,
     this.weekly = false,
+    this.personalSodiumGoalMg,
     this.estimate,
     this.missingSplit,
     required this.detailsKey,
@@ -1054,6 +1077,37 @@ class _BudgetRowState extends State<_BudgetRow> {
               ),
             ),
           ),
+          // Personal sodium goal beside the public <2000 line
+          // (fix15), same wording as the diary panel. Daily
+          // window only; unknown/no-record rows show no dual
+          // verdict; engine status/alarm above is untouched.
+          if (r.nutrientId == 'sodium' &&
+              !widget.weekly &&
+              r.dataState != BudgetDataState.noRecords &&
+              r.dataState != BudgetDataState.notApplicable &&
+              r.dataState != BudgetDataState.unknown)
+            Builder(
+              builder: (context) {
+                final dual = sodiumDualGoalText(
+                  locale,
+                  totalMg: r.total,
+                  personalMg: widget.personalSodiumGoalMg,
+                  estimateMg: estimate?.total ?? 0,
+                  incomplete: r.missingRecords > 0,
+                );
+                if (dual == null) return const SizedBox.shrink();
+                return Semantics(
+                  identifier: 'budget-sodium-dual-goal',
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      dual,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                );
+              },
+            ),
           // Empty glass slot kept for unknown/no-record/no-bound
           // rows (GY 2026-12-27): no fill, no percent; estimate
           // striped bars unchanged when showBar.

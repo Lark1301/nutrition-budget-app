@@ -270,13 +270,16 @@
   "dialogOKLabel": "確定",
   "diaryFutureDateWarning": "您正在編輯未來的日期",
   "diaryLabel": "日記",
-  "diaryMealKcalConsumedOfTarget": "{consumed} / {target} 千卡",
+  "diaryMealKcalConsumedOfTarget": "{consumed} / {target} {unit}",
   "@diaryMealKcalConsumedOfTarget": {
     "placeholders": {
       "consumed": {
         "type": "String"
       },
       "target": {
+        "type": "String"
+      },
+      "unit": {
         "type": "String"
       }
     }

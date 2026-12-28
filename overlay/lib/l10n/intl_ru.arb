@@ -284,13 +284,16 @@
   "dialogOKLabel": "ОК",
   "diaryFutureDateWarning": "Вы редактируете будущую дату",
   "diaryLabel": "Дневник",
-  "diaryMealKcalConsumedOfTarget": "{consumed} / {target} ккал",
+  "diaryMealKcalConsumedOfTarget": "{consumed} / {target} {unit}",
   "@diaryMealKcalConsumedOfTarget": {
     "placeholders": {
       "consumed": {
         "type": "String"
       },
       "target": {
+        "type": "String"
+      },
+      "unit": {
         "type": "String"
       }
     }
