@@ -350,6 +350,22 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   // follow the records.
   final PanelComputeMemo<_DailyComputed> _computeMemo = PanelComputeMemo();
 
+  void _onSoftReferenceChanged() {
+    if (mounted) setState(() => _panelDataFuture = _loadPanelData());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    softReferenceJudgementNotifier.addListener(_onSoftReferenceChanged);
+  }
+
+  @override
+  void dispose() {
+    softReferenceJudgementNotifier.removeListener(_onSoftReferenceChanged);
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -576,7 +592,18 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                         planKcal != null || personalEnergy != null,
                     softReferenceEnabled: data?.softReferenceOn ?? false,
                   );
+            final anchorDay = DateTime(anchor.year, anchor.month, anchor.day);
+            final windowStart = _weekly
+                ? anchorDay.subtract(const Duration(days: 6))
+                : anchorDay;
+            final quickWaterMl = quickWaterRecords
+                .where((r) {
+                  final d = DateTime(r.date.year, r.date.month, r.date.day);
+                  return !d.isBefore(windowStart) && !d.isAfter(anchorDay);
+                })
+                .fold(0.0, (sum, r) => sum + (r.amounts['water'] ?? 0));
             return _DailyComputed(
+              quickWaterMl: quickWaterMl,
               results: evaluated.first.nutrients,
               estimates: budgetEstimatesFromIntakes(windowIntakes),
               // P1-08 missing split, same memoised compute.
@@ -1284,6 +1311,7 @@ class _DailyComputed {
   final Map<String, BudgetEstimate> estimates;
   final Map<String, BudgetMissingSplit> splits;
   final List<IntakeEntity> windowIntakes;
+  final double quickWaterMl;
 
   final Map<String, BudgetEstimate> _measuredDetails = {};
   final Map<String, ({double total, bool any, bool estimated})> _extraTotals =
@@ -1294,13 +1322,21 @@ class _DailyComputed {
     required this.estimates,
     required this.splits,
     required this.windowIntakes,
+    this.quickWaterMl = 0,
   });
 
   BudgetEstimate measuredDetailsFor(String nutrientId, SourceScope scope) =>
       _measuredDetails.putIfAbsent(
         '$nutrientId|${scope.name}',
         () =>
-            budgetMeasuredDetailsFromIntakes(windowIntakes, nutrientId, scope),
+            budgetMeasuredDetailsFromIntakes(
+              windowIntakes,
+              nutrientId,
+              scope,
+              // R042: diary water contribution includes quick
+              // water, same as the 守线 panel.
+              quickWaterMl: nutrientId == 'water' ? quickWaterMl : 0,
+            ),
       );
 
   ({double total, bool any, bool estimated}) extraTotalFor(List<String> keys) =>

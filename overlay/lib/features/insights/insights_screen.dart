@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/data/dbo/intake_dbo.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
@@ -245,7 +246,15 @@ class _InsightsScreenState extends State<InsightsScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                result == null
+                result == null && kIsWeb
+                    ? _t(
+                        context,
+                        zh: '已触发下载：$name（请在浏览器下载记录确认）',
+                        hant: '已觸發下載：$name（請在瀏覽器下載記錄確認）',
+                        es: 'Descarga iniciada: $name',
+                        en: 'Download started: $name (check browser downloads)',
+                      )
+                    : result == null
                     ? _t(
                         context,
                         zh: '已取消导出',

@@ -4,6 +4,7 @@ import 'package:opennutritracker/core/utils/calc/food_library.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 
 /// Adapter from OpenNutriTracker's [IntakeEntity] to the budget
 /// engine's [IntakeRecord] (1-to-7 level nutrition budget, GY's
@@ -485,7 +486,12 @@ String budgetWeeklyAmountLabelZh(
   if (r.isNotApplicable) return _notApplicableLabelZh(r);
   // 覆盖 = days with a reported value (explicit zero counts),
   // not recorded days and not complete days; say so on the row.
-  final coverage = '覆盖（有有效值）${r.validDays}/7天';
+  // R043: recorded days and valid-value days are different
+  // denominators — a week with records on 7 days but energy known
+  // on only 2 must not read 覆盖7/7 beside a diluted average.
+  final coverage = r.recordedDays > r.validDays
+      ? '记录${r.recordedDays}/7天 · 有效值${r.validDays}/7天（日均按有效${r.validDays}天，未知不算0）'
+      : '覆盖（有有效值）${r.validDays}/7天';
   if (r.weeklyCumulative) {
     return '${budgetAmountLabelZh(r, missingSplit: missingSplit)}（周累计 · $coverage）';
   }
@@ -576,10 +582,10 @@ String _basisSuffix(NutrientResult r, BudgetBasis? basis, double? raw) =>
 /// Institution / population / period of an external soft
 /// reference (P1-07), shown on the bound label whenever the row
 /// is visible, on or off. Amounts are the IOM all-source ULs;
-/// the vitamin C row itself counts supplements only, which the
-/// wording keeps separate from the all-source figure.
+/// the vitamin C row counts all sources (fix14), matching the
+/// all-source figure (R050: wording must not say supplement-only).
 String _softReferenceSourceZh(NutrientResult r) => switch (r.nutrientId) {
-  'vitaminC' => 'IOM 19+岁UL 2000mg/日（全来源；本行只计补剂端）',
+  'vitaminC' => 'IOM 19+岁UL 2000mg/日（全来源；本行计全来源）',
   'choline' => 'IOM 19+岁UL 3500mg/日（全来源）',
   'phosphorus' => 'IOM 19+岁UL 4000mg/日（全来源）',
   _ => '外部机构参考',
@@ -847,7 +853,7 @@ BudgetHeadline budgetHeadlineZh(
       ? (weekly
             ? '日均${energyPlanLineZh(r.dailyAverage ?? 0, r.lowerBudget! / 7, useKj: useKj)}'
                   '${r.highestDayTotal != null && r.highestDay != null ? ' · 最高日 ${r.highestDay!.month}月${r.highestDay!.day}日 ${useKj ? (r.highestDayTotal! * 4.184).round() : _fmtBudgetNum(r.highestDayTotal!)} ${useKj ? 'kJ' : 'kcal'}' : ''}'
-                  ' · 覆盖（有有效值）${r.validDays}/7天'
+                  '${r.recordedDays > r.validDays ? ' · 记录${r.recordedDays}/7天 · 有效能量${r.validDays}/7天（日均按有效${r.validDays}天，未知不算0）' : ' · 覆盖（有有效值）${r.validDays}/7天'}'
             : energyPlanLineZh(r.total, r.lowerBudget!, useKj: useKj))
       : weekly
       ? budgetWeeklyAmountLabelZh(r, missingSplit: missingSplit)
@@ -1085,13 +1091,18 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
     final value = record.amounts[nutrientId];
     if (value == null || !value.isFinite) continue;
     final n = i.meal.nutriments;
-    final amountUnit = i.unit.split('#').first.trim();
+    final rawAmountUnit = i.unit.split('#').first.trim();
+    final doseUnit = perDoseUnitOf(i.meal);
+    final amountUnit = doseUnit ?? rawAmountUnit;
+    final per100Prefix = doseUnit != null ? '每$doseUnit' : '每100$amountUnit';
     // Same liquid rule as home/diary rows (audit item six): milk
     // reads ml here and there, gram-based with the estimate label.
     final amountLabel = intakeAmountLabel(
       amount: i.amount,
       storedUnit: i.unit,
       mealUnit: i.meal.mealUnit,
+      servingUnit: i.meal.servingUnit,
+      servingSize: i.meal.servingSize,
       name: i.meal.name,
       brands: i.meal.brands,
     );
@@ -1108,12 +1119,33 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
         n.salt100 != null &&
         (n.sodium100 == null ||
             n.saltSodiumBasis == SaltSodium.basisSalt ||
+            SaltSodium.hasConflict(
+              sodiumMg: n.sodium100,
+              saltG: n.salt100,
+            ) ||
             n.isEstimated('sodium') ||
             n.isEstimated('salt'))) {
-      basis =
-          '每100$amountUnit 盐 ${fmtN(n.salt100!)}g × $amountLabel'
-          ' ÷ 2.5 换算钠 ${fmtN(value)}mg'
-          '${n.saltSodiumBasis == SaltSodium.basisSalt && n.sodium100 != null ? '（盐/钠标签不一致，按所选盐计，钠原值 ${fmtN(n.sodium100!)}mg/100$amountUnit 保留不计）' : ''}';
+      // R038: every conflict state names both printed originals
+      // and which one counted — chosen salt, chosen sodium, or
+      // an old record with no choice yet (sodium counted by
+      // default, pending the user's check in the edit form).
+      final conflict = n.sodium100 != null &&
+          SaltSodium.hasConflict(sodiumMg: n.sodium100, saltG: n.salt100);
+      final conflictNote = !conflict
+          ? ''
+          : n.saltSodiumBasis == SaltSodium.basisSalt
+          ? '（盐/钠标签不一致：盐原值 ${fmtN(n.salt100!)}g、钠原值 ${fmtN(n.sodium100!)}mg/$per100Prefix，按所选盐计，钠原值保留不计；编辑可改选）'
+          : n.saltSodiumBasis == SaltSodium.basisSodium
+          ? '（盐/钠标签不一致：盐原值 ${fmtN(n.salt100!)}g、钠原值 ${fmtN(n.sodium100!)}mg/$per100Prefix，按所选钠计，盐原值保留不计；编辑可改选）'
+          : '（盐/钠标签不一致：盐原值 ${fmtN(n.salt100!)}g、钠原值 ${fmtN(n.sodium100!)}mg/$per100Prefix，尚未选择，暂按钠原值计；编辑时请核对选择）';
+      basis = n.saltSodiumBasis == SaltSodium.basisSodium && conflict
+          ? '$per100Prefix 钠 ${fmtN(n.sodium100!)}mg × $amountLabel'
+                ' = ${fmtN(value)}mg$conflictNote'
+          : conflict && n.saltSodiumBasis == null
+          ? '$per100Prefix 钠 ${fmtN(n.sodium100!)}mg × $amountLabel'
+                ' = ${fmtN(value)}mg$conflictNote'
+          : '$per100Prefix 盐 ${fmtN(n.salt100!)}g × $amountLabel'
+                ' ÷ 2.5 换算钠 ${fmtN(value)}mg$conflictNote';
     } else if (nutrientId == 'addedSugars') {
       basis =
           '游离糖已知下界（已报添加糖全计，果汁/蜂蜜/糖浆全糖全计，取较大者）'
@@ -1121,20 +1153,20 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
     } else if (nutrientId == 'vitaminD') {
       final parts = <String>[
         if (n.vitaminD100 != null && !n.isEstimated('vitaminD'))
-          '未分型 ${fmtN(n.vitaminD100!)}µg/100$amountUnit',
+          '未分型 ${fmtN(n.vitaminD100!)}µg/$per100Prefix',
         if ((n.extraNutrients100?['vitaminD2'] ?? 0) > 0 &&
             !n.isEstimated('vitaminD2'))
-          'D2 ${fmtN(n.extraNutrients100!['vitaminD2']!)}µg/100$amountUnit',
+          'D2 ${fmtN(n.extraNutrients100!['vitaminD2']!)}µg/$per100Prefix',
         if ((n.extraNutrients100?['vitaminD3'] ?? 0) > 0 &&
             !n.isEstimated('vitaminD3'))
-          'D3 ${fmtN(n.extraNutrients100!['vitaminD3']!)}µg/100$amountUnit',
+          'D3 ${fmtN(n.extraNutrients100!['vitaminD3']!)}µg/$per100Prefix',
       ];
       basis = '${parts.join(' + ')} × $amountLabel';
     } else {
       final per100 = _per100Value(n, nutrientId);
       basis = per100 == null
           ? '标签值 × $amountLabel'
-          : '每100$amountUnit ${fmtN(per100)}$unit × $amountLabel';
+          : '$per100Prefix ${fmtN(per100)}$unit × $amountLabel';
     }
     details.add(
       BudgetEstimateDetail(
@@ -1353,6 +1385,8 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
           amount: intake.amount,
           storedUnit: intake.unit,
           mealUnit: intake.meal.mealUnit,
+          servingUnit: intake.meal.servingUnit,
+          servingSize: intake.meal.servingSize,
           name: intake.meal.name,
           brands: intake.meal.brands,
         ),
@@ -1742,6 +1776,13 @@ double? liquidMlOfIntake(IntakeEntity intake) {
 double beverageWaterRatio(String name) {
   final n = name.toLowerCase();
   bool has(List<String> ks) => ks.any(n.contains);
+  // R042: cooking oil is not water. An ml-logged oil used to fall
+  // through to the unrecognised-liquid default 1.0 and move the
+  // drinking chip millilitre for millilitre. Oils/fats count 0;
+  // honey/syrup are mostly sugar, vinegar mostly water.
+  if (has(['橄榄油','菜籽油','花生油','葵花籽油','玉米油','大豆油','芝麻油','椰子油','食用油','色拉油','调和油','olive oil','sunflower oil','canola oil','corn oil','soybean oil','peanut oil','sesame oil','coconut oil','vegetable oil','cooking oil','aceite'])) return 0;
+  if (has(['蜂蜜','honey','糖浆','syrup','miel'])) return 0.17;
+  if (has(['醋','vinegar','vinagre'])) return 0.95;
   // Order matters: 奶茶 before 茶/奶, 西瓜汁 before 西瓜-as-solid,
   // and plain 水/water last so e.g. watermelon never reads as water.
   if (has(['奶茶', 'milk tea', 'bubble tea'])) return 0.85;
@@ -1780,9 +1821,13 @@ BeverageWaterTotals beverageWaterTotals(List<IntakeEntity> intakes) {
   for (final i in intakes) {
     final ml = liquidMlOfIntake(i);
     if (ml == null) continue;
+    final ratio = beverageWaterRatio(
+      '${i.meal.name ?? ''} ${i.meal.brands ?? ''}',
+    );
+    // Oil (ratio 0) is neither drinking volume nor water (R042).
+    if (ratio <= 0) continue;
     volume += ml;
-    content +=
-        ml * beverageWaterRatio('${i.meal.name ?? ''} ${i.meal.brands ?? ''}');
+    content += ml * ratio;
   }
   return BeverageWaterTotals(volume, content);
 }

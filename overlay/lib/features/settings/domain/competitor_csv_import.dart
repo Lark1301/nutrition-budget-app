@@ -19,10 +19,12 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 ///    one synthetic record (「早餐（MyFitnessPal导入）」 style, name
 ///    supplied by the caller per locale).
 ///
-/// Landing shape: `amount = 100, unit = 'g'`, and the row's nutrient
-/// TOTALS stored in the per-100 slots, so the diary totals reproduce
-/// the source exactly without inventing a food weight. Cronometer's
-/// `Amount` text is kept in `servingSize` for provenance. Records go
+/// Landing shape (R053): a parseable Cronometer `Amount`
+/// (50 g / 1.5 oz / 250 ml) lands at that amount/unit with the
+/// row totals rescaled into per-100 slots, so portion and totals
+/// both reproduce the source. Unparseable amounts keep the old
+/// shape (amount = 100 g, totals in per-100 slots) and the raw
+/// `Amount` text stays in `servingSize` for provenance. Records go
 /// to the intake box only — never into the custom-food library — with
 /// `source = custom` and a deterministic hash id, so re-importing the
 /// same (or an overlapping) export upserts instead of duplicating.
@@ -61,6 +63,8 @@ class CompetitorImportEntry {
   final String? servingSize;
   final String brand;
   final MealNutrimentsEntity nutriments;
+  final double amount;
+  final String unit;
 
   const CompetitorImportEntry({
     required this.id,
@@ -70,12 +74,14 @@ class CompetitorImportEntry {
     required this.servingSize,
     required this.brand,
     required this.nutriments,
+    this.amount = 100,
+    this.unit = 'g',
   });
 
   IntakeDBO toIntakeDBO() => IntakeDBO(
     id: id,
-    unit: 'g',
-    amount: 100,
+    unit: unit,
+    amount: amount,
     type: IntakeTypeDBO.fromIntakeTypeEntity(type),
     meal: MealDBO(
       code: null,
@@ -84,8 +90,10 @@ class CompetitorImportEntry {
       thumbnailImageUrl: null,
       mainImageUrl: null,
       url: null,
-      mealQuantity: '100',
-      mealUnit: 'g',
+      mealQuantity: amount == amount.roundToDouble()
+          ? amount.toInt().toString()
+          : amount.toString(),
+      mealUnit: unit,
       servingQuantity: null,
       servingUnit: null,
       servingSize: servingSize,
@@ -697,6 +705,30 @@ String _hashId(String prefix, String material) {
 /// the dialog can offer the switch.
 ///
 /// [mfpMealNames] names the synthetic MyFitnessPal records per diary
+/// Parse a Cronometer Amount cell into (amount, unit) in g/ml.
+/// Only mass/volume units with an exact conversion; servings,
+/// cups and pieces return null (caller keeps the 100 g shape).
+(double, String)? parseCompetitorAmount(String raw) {
+  final m = RegExp(
+    r'^\s*([0-9]+(?:[.,][0-9]+)?)\s*(g|gram|grams|kg|oz|ounce|ounces|lb|ml|l|liter|liters|litre|litres|fl\s*oz)\s*$',
+    caseSensitive: false,
+  ).firstMatch(raw.trim());
+  if (m == null) return null;
+  final value = double.tryParse(m.group(1)!.replaceAll(',', '.'));
+  if (value == null || !value.isFinite || value <= 0) return null;
+  final unit = m.group(2)!.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  return switch (unit) {
+    'g' || 'gram' || 'grams' => (value, 'g'),
+    'kg' => (value * 1000, 'g'),
+    'oz' || 'ounce' || 'ounces' => (value * 28.349523125, 'g'),
+    'lb' => (value * 453.59237, 'g'),
+    'ml' => (value, 'ml'),
+    'l' || 'liter' || 'liters' || 'litre' || 'litres' => (value * 1000, 'ml'),
+    'fl oz' => (value * 29.5735295625, 'ml'),
+    _ => null,
+  };
+}
+
 /// section (localised by the caller); [mfpUnknownMealName] formats a
 /// custom meal label. Defaults are the Chinese forms.
 CompetitorImportPreview parseCompetitorCsv(
@@ -857,6 +889,8 @@ CompetitorImportPreview parseCompetitorCsv(
 
     final String name;
     final String? servingSize;
+    var entryAmount = 100.0;
+    var entryUnit = 'g';
     if (source == CompetitorSource.cronometer) {
       name = cell(foodNameCol);
       if (name.isEmpty) {
@@ -865,6 +899,11 @@ CompetitorImportPreview parseCompetitorCsv(
       }
       final amount = cell(amountCol);
       servingSize = amount.isEmpty ? null : amount;
+      final parsedAmount = parseCompetitorAmount(amount);
+      if (parsedAmount != null) {
+        entryAmount = parsedAmount.$1;
+        entryUnit = parsedAmount.$2;
+      }
     } else {
       name = competitorMealType(groupLabel) != null
           ? (mfpMealNames[type] ?? groupLabel)
@@ -896,6 +935,16 @@ CompetitorImportPreview parseCompetitorCsv(
     if (fields.isEmpty && extra.isEmpty) {
       skip('noNutrients');
       continue;
+    }
+    // R053: totals -> per-100 at the real portion.
+    if (entryAmount != 100) {
+      final scale = 100 / entryAmount;
+      for (final k in fields.keys.toList()) {
+        fields[k] = fields[k]! * scale;
+      }
+      for (final k in extra.keys.toList()) {
+        extra[k] = extra[k]! * scale;
+      }
     }
     // RAE stamp: a custom-source vitaminA100 reads as preformed to
     // the budget adapter unless this marker says it is total RAE.
@@ -938,6 +987,8 @@ CompetitorImportPreview parseCompetitorCsv(
         brand: source == CompetitorSource.cronometer
             ? 'Cronometer'
             : 'MyFitnessPal',
+        amount: entryAmount,
+        unit: entryUnit,
         nutriments: MealNutrimentsEntity(
           energyKcal100: fields['energyKcal100'],
           carbohydrates100: fields['carbohydrates100'],

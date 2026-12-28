@@ -148,7 +148,25 @@ class _NutrientVisibilityScreenState extends State<NutrientVisibilityScreen> {
                     value: _softReferenceOn,
                     onChanged: (value) async {
                       setState(() => _softReferenceOn = value);
-                      await saveSoftReferenceJudgement(value);
+                      final ok = await saveSoftReferenceJudgement(value);
+                      if (!mounted) return;
+                      if (!ok) {
+                        setState(() => _softReferenceOn = !value);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              uiText(
+                                Localizations.localeOf(context),
+                                zh: '保存失败，软参考判定未更改',
+                                hant: '儲存失敗，軟參考判定未更改',
+                                es: 'No se pudo guardar; sin cambios',
+                                en: 'Save failed; soft-reference judgement unchanged',
+                              ),
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       reloadDiaryAndTrends();
                     },
                   ),

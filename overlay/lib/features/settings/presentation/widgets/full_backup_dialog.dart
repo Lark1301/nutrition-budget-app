@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/data/data_source/custom_activity_template_dbo.dart';
@@ -185,7 +186,18 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     );
     if (mounted) {
       setState(
-        () => _status = result == null
+        // R049: on web saveFile triggers a browser download and
+        // returns null even on success — never report that as
+        // cancelled.
+        () => _status = result == null && kIsWeb
+            ? _t(
+                context,
+                zh: '已触发下载：$_fileName（请在浏览器下载记录确认）',
+                hant: '已觸發下載：$_fileName（請在瀏覽器下載記錄確認）',
+                es: 'Descarga iniciada: $_fileName',
+                en: 'Download started: $_fileName (check browser downloads)',
+              )
+            : result == null
             ? _t(
                 context,
                 zh: '已取消导出',

@@ -146,6 +146,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
 
   @override
   void dispose() {
+    softReferenceJudgementNotifier.removeListener(_onSoftReferenceChanged);
     _trackedDaySub?.cancel();
     super.dispose();
   }
@@ -158,10 +159,16 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   // display-only switch and deliberately not in the key.
   final PanelComputeMemo<_BudgetComputed> _computeMemo = PanelComputeMemo();
 
+  void _onSoftReferenceChanged() {
+    if (mounted) setState(() => _future = _load());
+  }
+
   @override
   void initState() {
     super.initState();
     _loadLargeText();
+    // R049: soft-reference flip reloads immediately.
+    softReferenceJudgementNotifier.addListener(_onSoftReferenceChanged);
   }
 
   Future<void> _loadLargeText() async {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Soft-reference judgement switch (P1-07).
@@ -18,25 +19,37 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// read must never silently start judging by an external figure.
 const String softReferenceJudgementKey = 'soft_reference_judgement_v1';
 
+/// R049: live value of the switch. Panels listen and reload the
+/// moment it flips instead of serving the state they loaded at
+/// first build until a day change / restart.
+final ValueNotifier<bool> softReferenceJudgementNotifier =
+    ValueNotifier<bool>(false);
+
 Future<bool> loadSoftReferenceJudgement() async {
   try {
     final prefs = await SharedPreferences.getInstance().timeout(
       const Duration(seconds: 3),
     );
-    return prefs.getBool(softReferenceJudgementKey) ?? false;
+    final value = prefs.getBool(softReferenceJudgementKey) ?? false;
+    softReferenceJudgementNotifier.value = value;
+    return value;
   } catch (_) {
     return false;
   }
 }
 
-Future<void> saveSoftReferenceJudgement(bool enabled) async {
+/// Returns whether the write landed; callers revert the switch
+/// and tell the user on false instead of silently keeping the
+/// tapped state (R049).
+Future<bool> saveSoftReferenceJudgement(bool enabled) async {
   try {
     final prefs = await SharedPreferences.getInstance().timeout(
       const Duration(seconds: 3),
     );
-    await prefs.setBool(softReferenceJudgementKey, enabled);
+    final ok = await prefs.setBool(softReferenceJudgementKey, enabled);
+    if (ok) softReferenceJudgementNotifier.value = enabled;
+    return ok;
   } catch (_) {
-    // Best effort: the in-screen state already reflects the tap;
-    // a failed write simply keeps the default-off behaviour.
+    return false;
   }
 }

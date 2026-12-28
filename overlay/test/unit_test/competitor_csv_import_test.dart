@@ -32,18 +32,18 @@ void main() {
       expect(preview.skippedReasons, isEmpty);
     });
 
-    test('row totals in per-100 slots, amount 100 g, Amount text kept', () {
+    test('R053 real portion kept, totals rescaled per-100, Amount kept', () {
       final oats = preview.entries.first;
       expect(oats.name, 'Oats, rolled');
       expect(oats.type, IntakeTypeEntity.breakfast);
       expect(oats.dateTime, DateTime(2026, 12, 1, 8, 30));
       expect(oats.servingSize, '80 g');
-      expect(oats.nutriments.energyKcal100, 300);
-      expect(oats.nutriments.proteins100, 10);
-      expect(oats.nutriments.carbohydrates100, 54);
-      expect(oats.nutriments.sugars100, 1);
+      expect(oats.nutriments.energyKcal100, 375);
+      expect(oats.nutriments.proteins100, 12.5);
+      expect(oats.nutriments.carbohydrates100, 67.5);
+      expect(oats.nutriments.sugars100, 1.25);
       final dbo = oats.toIntakeDBO();
-      expect(dbo.amount, 100);
+      expect(dbo.amount, 80);
       expect(dbo.unit, 'g');
       expect(dbo.meal.source.name, 'custom');
       expect(dbo.meal.servingSize, '80 g');
@@ -51,25 +51,25 @@ void main() {
 
     test('added sugars only from its own column; extras mapped', () {
       final choc = preview.entries.last;
-      expect(choc.nutriments.sugars100, 7);
-      expect(choc.nutriments.extraNutrients100?['addedSugars'], 6);
-      expect(choc.nutriments.extraNutrients100?['caffeine'], 25);
+      expect(choc.nutriments.sugars100, closeTo(23.333, 0.001));
+      expect(choc.nutriments.extraNutrients100?['addedSugars'], closeTo(20, 0.001));
+      expect(choc.nutriments.extraNutrients100?['caffeine'], closeTo(83.333, 0.001));
       final oats = preview.entries.first;
       expect(oats.nutriments.extraNutrients100?['addedSugars'], 0);
-      expect(oats.nutriments.extraNutrients100?['folateDFE'], 40);
-      expect(oats.nutriments.extraNutrients100?['vitaminK1'], 2);
+      expect(oats.nutriments.extraNutrients100?['folateDFE'], 50);
+      expect(oats.nutriments.extraNutrients100?['vitaminK1'], 2.5);
       expect(preview.notes, contains('folateDfeAssumed'));
       expect(preview.notes, contains('vitaminKAsK1'));
     });
 
     test('vitamin D IU converts; retinol is preformed, RAE is stamped', () {
       final salmon = preview.entries[1];
-      expect(salmon.nutriments.vitaminD100, 10); // 400 IU / 40
-      expect(salmon.nutriments.vitaminA100, 60);
-      expect(salmon.nutriments.extraNutrients100?['vitaminAPreformed'], 45);
-      expect(salmon.nutriments.extraNutrients100?['vitaminATotalRAE'], 60);
-      expect(salmon.nutriments.niacin100, 14);
-      expect(salmon.nutriments.vitaminB12100, 4.5);
+      expect(salmon.nutriments.vitaminD100, closeTo(6.667, 0.001)); // 400IU/40 at 150g
+      expect(salmon.nutriments.vitaminA100, 40);
+      expect(salmon.nutriments.extraNutrients100?['vitaminAPreformed'], 30);
+      expect(salmon.nutriments.extraNutrients100?['vitaminATotalRAE'], 40);
+      expect(salmon.nutriments.niacin100, closeTo(9.333, 0.001));
+      expect(salmon.nutriments.vitaminB12100, 3);
     });
 
     test(

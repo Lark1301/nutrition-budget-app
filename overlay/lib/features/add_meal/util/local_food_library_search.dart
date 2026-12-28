@@ -1,5 +1,6 @@
 import 'package:opennutritracker/core/utils/calc/food_library.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
 
@@ -325,9 +326,35 @@ String intakeAmountLabel({
   required double amount,
   required String storedUnit,
   String? mealUnit,
+  String? servingUnit,
+  String? servingSize,
   String? name,
   String? brands,
 }) {
+  String fmtNum(double v) {
+    if (v == v.roundToDouble()) return v.toStringAsFixed(0);
+    var t = v.toStringAsFixed(2);
+    while (t.endsWith('0')) {
+      t = t.substring(0, t.length - 1);
+    }
+    if (t.endsWith('.')) t = t.substring(0, t.length - 1);
+    return t;
+  }
+
+  // R035 (Astra 19b): a per-dose supplement keeps its dose unit
+  // everywhere — 1 tablet reads 1粒/1片， never 1g. Legacy rows
+  // (servingSize 1片， unit g) resolve through the same rule as
+  // perDoseUnitOf.
+  final doseUnit = [servingUnit, mealUnit, storedUnit]
+      .map((u) => u?.split('#').first.trim())
+      .whereType<String>()
+      .where(perDoseUnits.contains)
+      .firstOrNull;
+  final legacyDose = servingSize == null
+      ? null
+      : RegExp(r'^\s*1\s*(粒|片|份|胶囊)\s*$').firstMatch(servingSize)?.group(1);
+  final dose = doseUnit ?? legacyDose;
+  if (dose != null) return '${fmtNum(amount)}$dose';
   final liquid = liquidAmountDisplay(
     storedUnit: storedUnit,
     mealUnit: mealUnit,
@@ -335,9 +362,6 @@ String intakeAmountLabel({
     brands: brands,
   );
   final stored = storedUnit.split('#').first.trim().toLowerCase();
-  // A raw litre/fl-oz stored unit still carries its own number;
-  // gram-based liquids already store the canonical gram amount,
-  // which is the ml figure at density ~1.
   final value = switch (stored) {
     'l' => amount * 1000,
     'dl' => amount * 100,
@@ -345,18 +369,10 @@ String intakeAmountLabel({
     'fl oz' || 'fl.oz' => amount * 29.5735,
     _ => amount,
   };
-  // Stored amount is canonical grams (ml for liquids): a stored
-  // unit of oz/kg/mg/serving must not be pasted onto the gram
-  // number (100g read as "100oz", BUILD-13). Show grams.
   final rawUnit = storedUnit.split('#').first.trim().toLowerCase();
   final unit =
       liquid?.unit ?? (const {'g', 'ml'}.contains(rawUnit) ? rawUnit : 'g');
-  final number = value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : (value * 10).roundToDouble() / 10 == value
-      ? value.toStringAsFixed(1)
-      : value.toStringAsFixed(0);
-  return '$number$unit${liquid?.densityEstimated == true ? '（估算）' : ''}';
+  return '${fmtNum(value)}$unit${liquid?.densityEstimated == true ? '（估算）' : ''}';
 }
 
 const double eggPieceGrams = 50;
