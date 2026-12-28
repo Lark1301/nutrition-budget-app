@@ -22,6 +22,31 @@
   return best;
 }
 
+/// fix25: shared locked-weight resolution for every panel /
+/// warning surface (GY 2026-12-28 11:55 ruling: historical day
+/// locks to that day's weight; no update -> profile weight).
+/// Returns (kg, zh label naming the adopted weight and date).
+(double, String) resolveLockedWeight({
+  required Iterable<({DateTime date, double kg})> entries,
+  required DateTime day,
+  required double profileKg,
+}) {
+  final locked = weightForDay(entries, day);
+  if (locked != null) {
+    final d = locked.$2;
+    final ds =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    return (
+      locked.$1,
+      '体重 ${locked.$1.toStringAsFixed(1)}kg（$ds 记录，当日锁定）',
+    );
+  }
+  return (
+    profileKg,
+    '体重 ${profileKg.toStringAsFixed(1)}kg（资料，该日及以前无体重记录）',
+  );
+}
+
 /// Difference text following the raw values' display precision:
 /// both sides rounded to [decimals] first, diff is their
 /// difference, so displayed figures always reconcile

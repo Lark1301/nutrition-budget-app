@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 
 /// Generic import of user-supplied custom foods. No food data is bundled
 /// with the app: the user pastes their own text or JSON, and the entries
@@ -147,6 +148,32 @@ ParsedCustomFoods _parseJson(String input) {
         zincMg: num_(['zincMg', 'zinc']),
         vitaminCMg: num_(['vitaminCMg', 'vitaminC']),
         vitaminDUg: num_(['vitaminDUg', 'vitaminD']),
+        // fix25: caffeineMg/copperMg/"<X" etc. were silently
+        // dropped by this importer too. Per-100 values as given;
+        // dedicated-slot ids already read above are removed so
+        // nothing double-counts.
+        extra: extraNutrientsFromJsonEntry(item)
+          ..removeWhere(
+            (id, _) => const {
+              'energy',
+              'protein',
+              'fat',
+              'carbohydrates',
+              'sugars',
+              'fibre',
+              'salt',
+              'saturatedFat',
+              'sodium',
+              'potassium',
+              'calcium',
+              'magnesium',
+              'phosphorus',
+              'iron',
+              'zinc',
+              'vitaminC',
+              'vitaminD',
+            }.contains(id),
+          ),
         estimatedIds: normalizeEstimatedNutrientIds(
           item['estimatedNutrients'] is List
               ? item['estimatedNutrients'] as List
@@ -266,6 +293,7 @@ MealEntity _meal({
   double? zincMg,
   double? vitaminCMg,
   double? vitaminDUg,
+  Map<String, double> extra = const {},
   Set<String> estimatedIds = const {},
 }) {
   // salt (g) = sodium (g) x 2.5; cross-fill when only one is known.
@@ -299,6 +327,7 @@ MealEntity _meal({
       phosphorus100: phosphorusMg,
       vitaminC100: vitaminCMg,
       vitaminD100: vitaminDUg,
+      extraNutrients100: extra.isEmpty ? null : extra,
       estimatedNutrientIds: estimatedIds.isEmpty
           ? null
           : (estimatedIds.toList()..sort()),

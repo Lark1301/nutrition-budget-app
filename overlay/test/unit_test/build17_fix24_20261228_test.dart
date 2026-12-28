@@ -55,7 +55,7 @@ IntakeEntity _intake(
 
 void main() {
   test('BUILD stamp fix24', () {
-    expect(AppConst.buildTag, '20261227-17.fix24');
+    expect(AppConst.buildTag, '20261227-17.fix25');
   });
 
   test('1 paste JSON caffeineMg/copperMg unit-suffix keys parse', () {

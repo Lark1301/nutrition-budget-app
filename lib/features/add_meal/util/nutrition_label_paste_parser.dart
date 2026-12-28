@@ -976,6 +976,8 @@ const _jsonExtraKeys = <String, String>{
   'k2': 'vitaminK2',
   'menaquinone': 'vitaminK2',
   'menachinone': 'vitaminK2',
+  'vitamind': 'vitaminD',
+  'vitamindug': 'vitaminD',
   'vitamind2': 'vitaminD2',
   'vitamind2ug': 'vitaminD2',
   'd2': 'vitaminD2',
@@ -1093,7 +1095,11 @@ Set<String> _allPresentNutrientIds(
   return normalizeEstimatedNutrientIds(ids);
 }
 
-Map<String, double> _extraFromJson(Map<String, Object?> flat, _VitEIuCtx vitE) {
+Map<String, double> _extraFromJson(
+  Map<String, Object?> flat,
+  _VitEIuCtx vitE, {
+  bool includeLegacy = false,
+}) {
   final extra = <String, double>{};
   // A nested "extra" object was flattened into the same map by
   // _tryExtractJson, so plain key lookup covers both shapes. Bare
@@ -1107,6 +1113,22 @@ Map<String, double> _extraFromJson(Map<String, Object?> flat, _VitEIuCtx vitE) {
     // so they are not silently dropped (retest: 咖啡因/铜导入
     // 未解析）. Bare-number values are already canonical.
     var key = entry.key;
+    // fix25 independent fortification amount:
+    // "fortifiedAmount:magnesium" / "fortifiedMagnesiumMg" declare
+    // the fortified part of the total (adapter splits it out).
+    String? fortifiedId;
+    if (key.startsWith('fortifiedamount:')) {
+      fortifiedId = key.substring('fortifiedamount:'.length);
+      key = fortifiedId;
+    } else if (key.startsWith('fortified') && key.length > 9) {
+      final rest = key.substring(9);
+      if (_jsonExtraKeys.containsKey(rest) ||
+          catalogIds.containsKey(rest) ||
+          _jsonExtraKeys.containsKey('${rest}mg')) {
+        fortifiedId = rest;
+        key = rest;
+      }
+    }
     if (!_jsonExtraKeys.containsKey(key) && !catalogIds.containsKey(key)) {
       for (final suffix in const ['mcg', 'mg', 'ug', 'g']) {
         if (key.length > suffix.length && key.endsWith(suffix)) {
@@ -1120,11 +1142,11 @@ Map<String, double> _extraFromJson(Map<String, Object?> flat, _VitEIuCtx vitE) {
       }
     }
     final id = _jsonExtraKeys[key] ?? catalogIds[key];
-    if (id == null || legacyNutrientFieldIds.contains(id)) {
+    if (id == null) continue;
+    if (!includeLegacy && legacyNutrientFieldIds.contains(id)) {
       // Split/legacy vitamins still ride the extra map when they have
       // no dedicated parser field (B6/B12/A/niacinNE do have slots on
       // the entity; the catalog mapping routes them there).
-      if (id == null) continue;
       if (!const {
         'vitaminB6',
         'vitaminB12',
@@ -1135,9 +1157,56 @@ Map<String, double> _extraFromJson(Map<String, Object?> flat, _VitEIuCtx vitE) {
       }
     }
     final value = _valueWithUnit(entry.value, id, vitE);
-    if (value != null) extra.putIfAbsent(id, () => value);
+    if (value != null) {
+      if (fortifiedId != null) {
+        extra.putIfAbsent('fortifiedAmount:$id', () => value);
+        continue;
+      }
+      extra.putIfAbsent(id, () => value);
+      // fix25: "<X" / "≤X" string values are detection-limit
+      // intervals, not plain amounts — carry the interval markers
+      // (same keys as form/CSV paths) so import does not silently
+      // count the upper bound as a measured amount.
+      final raw = entry.value;
+      if (raw is String) {
+        final t = raw.trim();
+        if (t.startsWith('<') || t.startsWith('≤')) {
+          extra.putIfAbsent('lod:$id', () => value);
+          if (t.startsWith('<')) extra.putIfAbsent('lodOpen:$id', () => 1);
+        }
+      }
+    }
   }
   return extra;
+}
+
+/// fix25: shared extra-nutrient extraction for the settings JSON
+/// meal importer, which previously read only kcal/macros and
+/// silently dropped caffeineMg/copperMg/"<X" etc. (fix24 retest:
+/// paste import did not count them on either site, while the
+/// add-meal paste parser already handled the aliases). [entry] is
+/// one decoded JSON object; nested maps (per100/nutrients/extra)
+/// are flattened like the paste path. Values are returned as
+/// given (canonical units); the caller scales portion totals to
+/// per-100. LOD markers ride along as lod:/lodOpen: keys.
+Map<String, double> extraNutrientsFromJsonEntry(Map<dynamic, dynamic> entry) {
+  final flat = <String, Object?>{};
+  void absorb(Map<dynamic, dynamic> map) {
+    for (final e in map.entries) {
+      final value = e.value;
+      if (value is Map) {
+        absorb(value);
+      } else {
+        flat.putIfAbsent(_normKey(e.key.toString()), () => value);
+      }
+    }
+  }
+
+  absorb(entry);
+  // includeLegacy: the importer has no dedicated-field parser of
+  // its own, so sodiumMg/potassiumMg/... must come through here
+  // and be routed to entity slots by the caller.
+  return _extraFromJson(flat, _VitEIuCtx(false), includeLegacy: true);
 }
 
 /// Unit spellings accepted after a number, longest first so `mg`
@@ -2283,4 +2352,26 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
     );
   }
   return label;
+}
+
+/// fix25 drained-weight default (GY 2026-12-28): edible liquid
+/// (soup/drink) defaults to total weight incl. liquid; generally
+/// inedible liquid (canned in brine/oil) defaults to drained
+/// per-100g. Explicit label text （沥干/drained) wins. Returns
+/// 'drained' or 'total'; the UI shows it as an editable
+/// assumption, never a silent fact.
+String drainedBasisDefault(String label) {
+  final t = label.toLowerCase();
+  if (t.contains('沥干') ||
+      t.contains('drained') ||
+      t.contains('escurrido')) {
+    return 'drained';
+  }
+  const inedible = [
+    '罐头', '油浸', '盐水', '卤水', '金枪鱼', '沙丁鱼', '橄榄', '泡菜',
+    'canned', 'in brine', 'in oil', 'tuna', 'sardine', 'olives',
+    'en conserva', 'en aceite', 'en salmuera', 'atún', 'atun',
+  ];
+  if (inedible.any(t.contains)) return 'drained';
+  return 'total';
 }

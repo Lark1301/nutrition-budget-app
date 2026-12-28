@@ -142,6 +142,10 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   /// supplement-entry default must not override that choice on paste.
   bool _basisTouchedByUser = false;
 
+  /// fix25 drained basis: null = use name-based default
+  /// (assumption, shown); user pick overrides (label wins).
+  String? _drainedBasisPick;
+
   /// Red plausibility errors (macro/alcohol > 100 g per 100 g/ml);
   /// saving is blocked while any exist.
   List<String> _plausibilityErrors = const [];
@@ -658,12 +662,24 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       servingSize: _perDose
           ? '1${doseUnitFromLabel(_doseLabel)}'
           : (portionLabel ?? initial?.servingSize),
-      nutriments: nutrimentsFromNutrientValues(
-        values,
-        base: base,
-        estimatedIds: _estimatedIds,
-        saltSodiumBasis: _saltSodiumBasis,
-      ),
+      nutriments: () {
+        final built = nutrimentsFromNutrientValues(
+          values,
+          base: base,
+          estimatedIds: _estimatedIds,
+          saltSodiumBasis: _saltSodiumBasis,
+        );
+        if (_perDose) return built;
+        final basis =
+            _drainedBasisPick ?? drainedBasisDefault(name);
+        return built.copyWith(
+          extraNutrients100: {
+            ...?built.extraNutrients100,
+            'drainedBasis': basis == 'drained' ? 1 : 0,
+            'drainedBasisAssumed': _drainedBasisPick == null ? 1 : 0,
+          },
+        );
+      }(),
       source: MealSourceEntity.custom,
       localImagePath: initial?.localImagePath,
       detailed: true,
@@ -899,6 +915,37 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               }),
             ),
           ),
+          if (!_perDose) ...[
+            const SizedBox(height: Dimens.spacing8),
+            Semantics(
+              identifier: 'paste-label-drained-basis',
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(
+                    value: 'total',
+                    label: Text('含液体总重'),
+                  ),
+                  ButtonSegment(
+                    value: 'drained',
+                    label: Text('沥干重'),
+                  ),
+                ],
+                selected: {
+                  _drainedBasisPick ??
+                      drainedBasisDefault(_nameController.text),
+                },
+                onSelectionChanged: (selection) => setState(
+                  () => _drainedBasisPick = selection.first,
+                ),
+              ),
+            ),
+            Text(
+              _drainedBasisPick == null
+                  ? '每100$_unit口径为默认假设（可食液体按总重、不可食液体按沥干重），'
+                        '标签明示时请改选；保存时标注为假设。'
+                  : '每100$_unit口径已按你的选择（标签明示优先）。',
+            ),
+          ],
           const SizedBox(height: Dimens.spacing12),
           Row(
             children: [

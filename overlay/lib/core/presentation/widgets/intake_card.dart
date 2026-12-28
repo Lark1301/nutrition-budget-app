@@ -127,6 +127,29 @@ class IntakeCard extends StatelessWidget {
                           color: palette.textMuted,
                         ),
                       ),
+                      // fix25 P1-A22/A23: diary row carries the
+                      // AI-estimate mark (was only in panels).
+                      if ((n.estimatedNutrientIds ?? const []).isNotEmpty ||
+                          (intake.meal.servingSize?.contains('AI估算') ??
+                              false))
+                        Semantics(
+                          identifier: 'intake-card-ai-estimate',
+                          child: Text(
+                            Localizations.localeOf(context).languageCode ==
+                                    'zh'
+                                ? 'AI估量'
+                                : Localizations.localeOf(
+                                        context,
+                                      ).languageCode ==
+                                      'es'
+                                ? 'Estimación IA'
+                                : 'AI estimate',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: palette.textMuted,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),

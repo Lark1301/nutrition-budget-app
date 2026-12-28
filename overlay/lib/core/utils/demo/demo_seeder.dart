@@ -118,7 +118,13 @@ class DemoSeedOptions {
 /// Called from two places: `lib/dev/main_dev.dart` (dev-only, [DemoSeedOptions.dev])
 /// and the onboarding intro page's "try it with sample data" link
 /// ([DemoSeedOptions.onboarding], shipped in every build).
-Future<void> seedDemoData(DemoSeedOptions options) async {
+Future<void> seedDemoData(
+  DemoSeedOptions options, {
+  // fix25 (GY ruling): demo profile is NOT exempt from real
+  // birthday/height/weight — onboarding passes the user's actual
+  // values; only the dev fixture keeps the fictional persona.
+  UserEntity? realUser,
+}) async {
   _log.info('Seeding demo data (${options.daysOfHistory} days)...');
   // Reproducible fixture even when seedDemoData runs more than once in
   // the same process (exit demo → try sample data again, or repeated
@@ -162,7 +168,7 @@ Future<void> seedDemoData(DemoSeedOptions options) async {
 
   final now = DateTime.now();
   final startOfToday = DateTime(now.year, now.month, now.day);
-  final user = _demoUser(startOfToday);
+  final user = realUser ?? _demoUser(startOfToday);
   await locator<AddUserUsecase>().addUser(user);
   await locator<AcknowledgeFastingWarningUseCase>()();
 
@@ -309,7 +315,12 @@ Future<void> seedDemoData(DemoSeedOptions options) async {
     );
   }
 
-  final weightDBOs = _buildWeightLog(startOfToday, user.weightKG, options);
+  final weightDBOs = _buildWeightLog(
+    startOfToday,
+    user.weightKG,
+    options,
+    startWeightKg: realUser == null ? null : user.weightKG + 1.2,
+  );
   final fastingSessions = _buildFastingSessions(now, options.daysOfHistory);
 
   DemoRegistry registry({
@@ -552,8 +563,10 @@ Future<void> _setupActiveProfile() async {
 List<WeightLogDBO> _buildWeightLog(
   DateTime startOfToday,
   double currentWeightKg,
-  DemoSeedOptions options,
-) {
+  DemoSeedOptions options, {
+  double? startWeightKg,
+}) {
+  final startKg = startWeightKg ?? options.startWeightKg;
   final entries = <WeightLogDBO>[];
   final totalDays = options.daysOfHistory - 1;
 
@@ -561,8 +574,7 @@ List<WeightLogDBO> _buildWeightLog(
   while (daysAgo > 0) {
     final progress = totalDays == 0 ? 1.0 : 1 - daysAgo / totalDays;
     final trendWeight =
-        options.startWeightKg +
-        (currentWeightKg - options.startWeightKg) * progress;
+        startKg + (currentWeightKg - startKg) * progress;
     final jitter = (demoRng.nextDouble() - 0.5) * 0.6; // +/- 0.3kg
     entries.add(
       WeightLogDBO.fromWeightLogEntity(

@@ -40,7 +40,7 @@ IntakeEntity _intake(
 
 void main() {
   test('BUILD stamp fix23', () {
-    expect(AppConst.buildTag, '20261227-17.fix24');
+    expect(AppConst.buildTag, '20261227-17.fix25');
   });
 
   test('weight lock: latest on/before day, future ignored', () {

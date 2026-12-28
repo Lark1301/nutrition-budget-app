@@ -39,6 +39,17 @@ class TrackedDayEntity extends Equatable {
   final double? vitaminB12Goal;
   final double? magnesiumGoal;
 
+  /// fix25 R041 per-day macro split snapshot (share of energy).
+  final double? carbsGoalPct;
+  final double? fatGoalPct;
+  final double? proteinGoalPct;
+
+  /// True when a macro goal was derived at read time from the
+  /// default 60/25/15 split because neither grams nor a split
+  /// snapshot were stored (legacy row) — display must label it
+  /// approximate, never as the user's historical split.
+  final bool macroGoalIsApproximate;
+
   const TrackedDayEntity({
     required this.day,
     required this.calorieGoal,
@@ -59,6 +70,10 @@ class TrackedDayEntity extends Equatable {
     this.vitaminDGoal,
     this.vitaminB12Goal,
     this.magnesiumGoal,
+    this.carbsGoalPct,
+    this.fatGoalPct,
+    this.proteinGoalPct,
+    this.macroGoalIsApproximate = false,
   });
 
   factory TrackedDayEntity.fromTrackedDayDBO(TrackedDayDBO trackedDayDBO) {
@@ -76,24 +91,54 @@ class TrackedDayEntity extends Equatable {
     // calorie goal at read time; stored values are untouched and
     // a saved custom split always wins.
     final kcalGoal = trackedDayDBO.calorieGoal;
-    double? macroGoal(double? stored, double share, double kcalPerGram) {
+    var approximate = false;
+    double? macroGoal(
+      double? stored,
+      double? snapshotShare,
+      double defaultShare,
+      double kcalPerGram,
+    ) {
       final v = finite(stored);
       if (v != null && v > 0) return v;
       if (kcalGoal.isFinite && kcalGoal > 0) {
-        return kcalGoal * share / kcalPerGram;
+        final snap = finite(snapshotShare);
+        if (snap != null && snap > 0 && snap <= 1) {
+          return kcalGoal * snap / kcalPerGram;
+        }
+        approximate = true;
+        return kcalGoal * defaultShare / kcalPerGram;
       }
       return v;
     }
+
+    final carbsGoal = macroGoal(
+      trackedDayDBO.carbsGoal,
+      trackedDayDBO.carbsGoalPct,
+      0.60,
+      4,
+    );
+    final fatGoal = macroGoal(
+      trackedDayDBO.fatGoal,
+      trackedDayDBO.fatGoalPct,
+      0.25,
+      9,
+    );
+    final proteinGoal = macroGoal(
+      trackedDayDBO.proteinGoal,
+      trackedDayDBO.proteinGoalPct,
+      0.15,
+      4,
+    );
 
     return TrackedDayEntity(
       day: trackedDayDBO.day,
       calorieGoal: trackedDayDBO.calorieGoal,
       caloriesTracked: finite(trackedDayDBO.caloriesTracked) ?? 0,
-      carbsGoal: macroGoal(trackedDayDBO.carbsGoal, 0.60, 4),
+      carbsGoal: carbsGoal,
       carbsTracked: finite(trackedDayDBO.carbsTracked),
-      fatGoal: macroGoal(trackedDayDBO.fatGoal, 0.25, 9),
+      fatGoal: fatGoal,
       fatTracked: finite(trackedDayDBO.fatTracked),
-      proteinGoal: macroGoal(trackedDayDBO.proteinGoal, 0.15, 4),
+      proteinGoal: proteinGoal,
       proteinTracked: finite(trackedDayDBO.proteinTracked),
       fibreGoal: trackedDayDBO.fibreGoal,
       satFatGoal: trackedDayDBO.satFatGoal,
@@ -105,6 +150,10 @@ class TrackedDayEntity extends Equatable {
       vitaminDGoal: trackedDayDBO.vitaminDGoal,
       vitaminB12Goal: trackedDayDBO.vitaminB12Goal,
       magnesiumGoal: trackedDayDBO.magnesiumGoal,
+      carbsGoalPct: trackedDayDBO.carbsGoalPct,
+      fatGoalPct: trackedDayDBO.fatGoalPct,
+      proteinGoalPct: trackedDayDBO.proteinGoalPct,
+      macroGoalIsApproximate: approximate,
     );
   }
 
@@ -173,5 +222,9 @@ class TrackedDayEntity extends Equatable {
         vitaminDGoal,
         vitaminB12Goal,
         magnesiumGoal,
+        carbsGoalPct,
+        fatGoalPct,
+        proteinGoalPct,
+        macroGoalIsApproximate,
       ];
 }

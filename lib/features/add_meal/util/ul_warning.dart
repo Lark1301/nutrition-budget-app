@@ -313,8 +313,14 @@ class UlWarning {
       final cap0 = fmt0(upperDaily);
       final cand0 = fmt0(candidateAmount);
       final hant0 = locale.languageCode == 'zh' && isTraditionalChinese(locale);
+      // fix25 equality: exactly at a strict bound is 恰达, never
+      // 高于 (overZero/overUnknown branches included).
+      final atLine0 =
+          strictBound && (todayTotal - upperDaily).abs() < 1e-9;
       // R048 bound phrases for the already-over states.
-      final overZh0 = switch (strength) {
+      final overZh0 = atLine0
+          ? (hant0 ? '恰達界限，不滿足嚴格上限' : '恰达界限，不满足严格上限')
+          : switch (strength) {
         BudgetStrength.official => hant0 ? '已過量' : '已过量',
         BudgetStrength.safeLevel => hant0 ? '已高於安全攝入水平，需複核' : '已高于安全摄入水平，需复核',
         BudgetStrength.reference => hant0 ? '已高於參考值' : '已高于参考值',
@@ -326,7 +332,9 @@ class UlWarning {
         BudgetStrength.reference => hant0 ? '參考值' : '参考值',
         BudgetStrength.softLimit => hant0 ? '軟參考' : '软参考',
       };
-      final overEs0 = switch (strength) {
+      final overEs0 = atLine0
+          ? 'está justo en el límite estricto, sin superarlo'
+          : switch (strength) {
         BudgetStrength.official => 'ya supera el límite',
         BudgetStrength.safeLevel =>
           'ya está sobre el nivel seguro de ingesta, conviene revisarlo',
@@ -339,7 +347,9 @@ class UlWarning {
         BudgetStrength.reference => 'valor de referencia',
         BudgetStrength.softLimit => 'referencia blanda',
       };
-      final overEn0 = switch (strength) {
+      final overEn0 = atLine0
+          ? 'is exactly at the strict limit, not above it'
+          : switch (strength) {
         BudgetStrength.official => 'is already over the limit',
         BudgetStrength.safeLevel =>
           'is already above the safe intake level and should be reviewed',
@@ -361,12 +371,12 @@ class UlWarning {
         return (switch (state) {
               UlWarningState.overZeroCandidate =>
                 hant0
-                    ? '$name$dayWord0$overZh0（已記約 $before0 $unit0，高於$refZh0 $cap0 $unit0）；本份明確含 0，不增加此風險，可繼續。'
-                    : '$name$dayWord0$overZh0（已记约 $before0 $unit0，高于$refZh0 $cap0 $unit0）；本份明确含 0，不增加此风险，可继续。',
+                    ? '$name$dayWord0$overZh0（已記約 $before0 $unit0，${atLine0 ? '恰達' : '高於'}$refZh0 $cap0 $unit0）；本份明確含 0，不增加此風險，可繼續。'
+                    : '$name$dayWord0$overZh0（已记约 $before0 $unit0，${atLine0 ? '恰达' : '高于'}$refZh0 $cap0 $unit0）；本份明确含 0，不增加此风险，可继续。',
               UlWarningState.overUnknownCandidate =>
                 hant0
-                    ? '$name$dayWord0$overZh0（已記約 $before0 $unit0，高於$refZh0 $cap0 $unit0）；本份$name含量未知，範圍不足、不能判斷是否增加風險，不等於安全。'
-                    : '$name$dayWord0$overZh0（已记约 $before0 $unit0，高于$refZh0 $cap0 $unit0）；本份$name含量未知，范围不足、不能判断是否增加风险，不等于安全。',
+                    ? '$name$dayWord0$overZh0（已記約 $before0 $unit0，${atLine0 ? '恰達' : '高於'}$refZh0 $cap0 $unit0）；本份$name含量未知，範圍不足、不能判斷是否增加風險，不等於安全。'
+                    : '$name$dayWord0$overZh0（已记约 $before0 $unit0，${atLine0 ? '恰达' : '高于'}$refZh0 $cap0 $unit0）；本份$name含量未知，范围不足、不能判断是否增加风险，不等于安全。',
               _ =>
                 hant0
                     ? '本份咖啡因約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）；同餐多份按累積評估。'
@@ -411,6 +421,20 @@ class UlWarning {
     final afterTotal = todayTotal + candidateAmount;
     final atLine = (afterTotal - upperDaily).abs() <= upperDaily.abs() * 1e-9;
     final aboveLine = !atLine && afterTotal > upperDaily;
+    // fix25 sodium automatic suggestion (2026-12-27 wording,
+    // unclaimed through fix24): maximum whole servings of this
+    // portion that keep the day strictly below the cap.
+    int? maxWholeServings;
+    if (nutrientId == 'sodium' &&
+        candidateAmount > 0 &&
+        todayTotal < upperDaily) {
+      final room = upperDaily - todayTotal;
+      var n = (room / candidateAmount).floor();
+      if (strictBound && todayTotal + n * candidateAmount >= upperDaily) {
+        n -= 1;
+      }
+      if (n >= 0) maxWholeServings = n;
+    }
     if (locale.languageCode == 'zh') {
       final hant = isTraditionalChinese(locale);
       final dayWord = targetIsToday ? '今日' : (hant ? '該日' : '该日');
@@ -436,7 +460,9 @@ class UlWarning {
           ? (hant ? '已過量' : '已过量')
           : '${hant ? '已高於' : '已高于'}$boundZh$reviewZh';
       final nearZh = '${hant ? '已接近' : '已接近'}$boundZh';
-      final crossesZh = strength == BudgetStrength.official
+      final crossesZh = atLine
+          ? (hant ? '恰達$boundZh' : '恰达$boundZh')
+          : strength == BudgetStrength.official
           ? '${hant ? '將超' : '将超'}$boundZh'
           : '${hant ? '將高於' : '将高于'}$boundZh$reviewZh';
       final refWord = strength == BudgetStrength.official
@@ -495,7 +521,12 @@ class UlWarning {
       final softNote = softReference
           ? (hant ? '（軟參考：IOM 19+歲，非EFSA硬上限）' : '（软参考：IOM 19+岁，非EFSA硬上限）')
           : '';
-      return '$head$estimateNote$niacinNote$softNote。$dualSuffix';
+      final servingNote = maxWholeServings == null
+          ? ''
+          : hant
+          ? '按此份量，今日最多還可吃 $maxWholeServings 整份並保持低於 $cap $unit。'
+          : '按此份量，今日最多还可吃 $maxWholeServings 整份并保持低于 $cap $unit。';
+      return '$head$estimateNote$niacinNote$softNote。$servingNote$dualSuffix';
     }
     if (locale.languageCode == 'es') {
       final dayWord = targetIsToday ? 'hoy' : 'ese día';
@@ -577,7 +608,10 @@ class UlWarning {
       final softNote = softReference
           ? ' (referencia blanda IOM 19+ años, no límite duro EFSA)'
           : '';
-      return '$head$estimateNote$niacinNote$softNote.$dualSuffix';
+      final servingNote = maxWholeServings == null
+          ? ''
+          : ' Con esta porción, hoy caben como máximo $maxWholeServings porciones enteras más quedando por debajo de $cap $unit.';
+      return '$head$estimateNote$niacinNote$softNote.$servingNote$dualSuffix';
     }
     final dayWord = targetIsToday ? "today's" : "that day's";
     final estimateNote = splitNote(crosses: state == UlWarningState.crosses);
@@ -635,7 +669,10 @@ class UlWarning {
     final softNote = softReference
         ? ' (soft reference: IOM age 19+, not an EFSA hard limit)'
         : '';
-    return '$head$estimateNote$niacinNote$softNote.$dualSuffix';
+    final servingNote = maxWholeServings == null
+        ? ''
+        : ' At this portion size, at most $maxWholeServings more whole servings fit today while staying below $cap $unit.';
+    return '$head$estimateNote$niacinNote$softNote.$servingNote$dualSuffix';
   }
 }
 

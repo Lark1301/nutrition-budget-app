@@ -21,6 +21,7 @@ import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.d
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_live_totals.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_calc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 /// Static glass gradient for a stacked-bar segment (audit item 5):
 /// a light stripe left of centre over the identity colour, darker
@@ -108,11 +109,14 @@ class _TrendsView extends StatelessWidget {
               days: state.days,
               rangeDays: state.windowDays,
               palette: palette,
+              recordedDayKeys: state.energyCompositionByDay.keys.toSet(),
+              unknownEnergyCount: state.unknownEnergyCount,
             ),
             const SizedBox(height: Dimens.spacing16),
             _WaterTrendCard(
               waterByDay: state.waterByDay,
               goalMl: state.waterGoalMl,
+              goalIsCustom: state.waterGoalIsCustom,
               rangeDays: state.windowDays,
               palette: palette,
               usesImperialUnits: state.usesImperialFoodUnits,
@@ -236,6 +240,28 @@ class _StreakCard extends StatelessWidget {
                   S.of(context).trendsDayStreakLabel,
                   style: text.bodyMedium?.copyWith(color: palette.textMuted),
                 ),
+                // Say what the number counts, so a streak beside
+                // an unfinished today does not read as a
+                // contradiction (Orion BUILD-17), and a 0 does
+                // not read as "missed today" when there are no
+                // records at all (audit residual item 8). Wording
+                // only; streakStats arithmetic is untouched.
+                Text(
+                  uiStreakNoteText(
+                    Localizations.localeOf(context),
+                    current: stats.current,
+                    hasAnyRecord: days.any((d) => d.hasConsumed),
+                    todayRecorded: days.any(
+                      (d) =>
+                          d.hasConsumed &&
+                          d.day.year == today.year &&
+                          d.day.month == today.month &&
+                          d.day.day == today.day,
+                    ),
+                    todayOnTrack: onTrackDays.contains(today),
+                  ),
+                  style: text.bodySmall?.copyWith(color: palette.textMuted),
+                ),
               ],
             ),
           ),
@@ -351,7 +377,17 @@ class _EnergyCompositionCard extends StatelessWidget {
         MacroColors.protein(brightness),
         (c) => conv(c.proteinKcal),
       ),
-      (s.carbsLabel, MacroColors.carbs(brightness), (c) => conv(c.carbsKcal)),
+      (
+        uiText(
+          Localizations.localeOf(context),
+          zh: '净碳水',
+          hant: '淨碳水',
+          es: 'Carbohidratos netos',
+          en: 'Net carbs',
+        ),
+        MacroColors.carbs(brightness),
+        (c) => conv(c.carbsKcal),
+      ),
       (s.fatLabel, MacroColors.fat(brightness), (c) => conv(c.fatKcal)),
       (
         s.alcoholLabel,
@@ -382,7 +418,8 @@ class _EnergyCompositionCard extends StatelessWidget {
       final t = totalOf(c);
       return t > m ? t : m;
     });
-    final maxY = [maxTotal, avgGoal].reduce((a, b) => a > b ? a : b) * 1.15 + 1;
+    // fix25: maxTotal is kcal, avgGoal already converted (kJ).
+    final maxY = [conv(maxTotal), avgGoal].reduce((a, b) => a > b ? a : b) * 1.15 + 1;
     final barWidth = shownDays <= 7
         ? 20.0
         : shownDays <= 30
@@ -500,7 +537,10 @@ class _EnergyCompositionCard extends StatelessWidget {
                               '$label ${valueOf(c).round()} ${EnergyDisplay.unitLabel(context)}',
                         ];
                         return BarTooltipItem(
-                          '$date · ${totalOf(c).round()} ${EnergyDisplay.unitLabel(context)}'
+                          // Total includes the alcohol segment and
+                          // follows the energy unit like the lines
+                          // below (BUILD-13).
+                          '$date · ${conv(totalOf(c)).round()} ${EnergyDisplay.unitLabel(context)}'
                           '${lines.isEmpty ? '' : '\n${lines.join('\n')}'}',
                           text.labelMedium ?? const TextStyle(),
                         );
@@ -573,9 +613,8 @@ class _EnergyCompositionCard extends StatelessWidget {
           ),
           const SizedBox(height: Dimens.spacing8),
           Text(
-            rangeDays > 90
-                ? '${s.trendsEnergyCompositionNote} (90d)'
-                : s.trendsEnergyCompositionNote,
+            '${rangeDays > 90 ? '${s.trendsEnergyCompositionNote} (90d)' : s.trendsEnergyCompositionNote} '
+            '${uiText(Localizations.localeOf(context), zh: '纤维/酒精字段缺失时不估算，碳水不扣减；日记碳水为总碳水。', hant: '纖維/酒精欄位缺失時不估算，碳水不扣減；日記碳水為總碳水。', es: 'Sin datos de fibra/alcohol no se estima y los carbohidratos no se netean; en el diario son totales.', en: 'Missing fibre/alcohol fields are not estimated and carbs stay un-netted; diary carbs are total carbs.')}',
             style: text.bodySmall?.copyWith(color: palette.textMuted),
           ),
         ],
@@ -585,8 +624,14 @@ class _EnergyCompositionCard extends StatelessWidget {
 }
 
 class _WaterTrendCard extends StatelessWidget {
+  // Drinking-source water per logical day (chip numerator: quick
+  // water + meal liquids at water-content ratio, food moisture
+  // excluded) against the drinking goal — not the budget page's
+  // total-water row (EFSA AI, food moisture included). The caption
+  // under the title states both calibers (BUILD-17 residual 2).
   final Map<DateTime, int> waterByDay;
   final int goalMl;
+  final bool goalIsCustom;
   final int rangeDays;
   final AppPalette palette;
   final bool usesImperialUnits;
@@ -595,6 +640,7 @@ class _WaterTrendCard extends StatelessWidget {
     required this.goalMl,
     required this.rangeDays,
     required this.palette,
+    this.goalIsCustom = false,
     this.usesImperialUnits = false,
   });
 
@@ -625,7 +671,10 @@ class _WaterTrendCard extends StatelessWidget {
         loggedDays++;
       }
     }
-    final avgMl = loggedDays == 0 ? 0 : (sum / rangeDays).round();
+    // Average over logged days only, like the macros card:
+    // dividing by the whole window treated unlogged days as
+    // zero-drinking days and disagreed with that denominator.
+    final avgMl = loggedDays == 0 ? 0 : (sum / loggedDays).round();
     final goal = _toUnit(goalMl);
     final maxWater = values.fold<double>(0, (m, v) => (v ?? 0) > m ? v! : m);
     final maxY = [maxWater, goal].reduce((a, b) => a > b ? a : b) * 1.15 + 1;
@@ -661,6 +710,17 @@ class _WaterTrendCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          Text(
+            uiText(
+              Localizations.localeOf(context),
+              zh: '饮水口径（与日记饮水chip同源）：液体折算水量，不含食物水分；上方为有饮水记录的 $loggedDays 天日均（区间 $rangeDays 天，空日不计入），目标为${goalIsCustom ? '自设饮水目标' : 'EFSA总水AI减食物水分约20%'}。守线总水行含食物水分（EFSA AI），口径不同。',
+              hant:
+                  '飲水口徑（與日記飲水chip同源）：液體折算水量，不含食物水分；上方為有飲水記錄的 $loggedDays 天日均（區間 $rangeDays 天，空日不計入），目標為${goalIsCustom ? '自設飲水目標' : 'EFSA總水AI減食物水分約20%'}。守線總水行含食物水分（EFSA AI），口徑不同。',
+              es: 'Agua de bebidas (igual que el chip del diario): por contenido, sin humedad de alimentos; media de $loggedDays días con registro (ventana $rangeDays, días vacíos excluidos), meta ${goalIsCustom ? 'propia' : 'IA total EFSA menos ~20% de alimentos'}. La fila de agua total incluye alimentos (EFSA).',
+              en: 'Drinking caliber (same source as the diary chip): beverage water content, excl. food moisture; average over $loggedDays logged days (window $rangeDays, empty days excluded), goal ${goalIsCustom ? 'your own drinking goal' : 'EFSA total-water AI minus ~20% food moisture'}. The Limits total-water row incl. food (EFSA AI) differs.',
+            ),
+            style: text.bodySmall?.copyWith(color: palette.textMuted),
           ),
           const SizedBox(height: Dimens.spacing20),
           Semantics(
@@ -733,45 +793,99 @@ class _MacrosTrendCard extends StatelessWidget {
   final List<TrackedDayEntity> days;
   final AppPalette palette;
   final int rangeDays;
+
+  /// Logical days that have at least one intake (the energy
+  /// composition map's keys, same live intakes). A recorded day is
+  /// "has entries", not "kcal > 0": a day logged with zero/missing
+  /// energy but real macros used to drop out of both numerator and
+  /// denominator while the diary showed its macros (BUILD-17
+  /// residual 4). Empty when the caller seeded days without
+  /// intakes (tests); then any positive tracked value counts.
+  final Set<DateTime> recordedDayKeys;
+  final int unknownEnergyCount;
   const _MacrosTrendCard({
     required this.days,
     required this.palette,
     required this.rangeDays,
+    this.recordedDayKeys = const {},
+    this.unknownEnergyCount = 0,
   });
 
-  // Empty days (no record) never enter the daily average; the
-  // denominator is the recorded-day count and is shown in the UI.
-  bool _recorded(TrackedDayEntity d) => d.caloriesTracked > 0;
+  bool _recorded(TrackedDayEntity d) {
+    if (recordedDayKeys.isNotEmpty) {
+      return recordedDayKeys.contains(
+        DateTime(d.day.year, d.day.month, d.day.day),
+      );
+    }
+    return d.caloriesTracked > 0 ||
+        (d.carbsTracked ?? 0) > 0 ||
+        (d.fatTracked ?? 0) > 0 ||
+        (d.proteinTracked ?? 0) > 0;
+  }
 
-  double _avg(double? Function(TrackedDayEntity) pick) => recordedDailyAverage([
-    for (final d in days) (value: pick(d) ?? 0, recorded: _recorded(d)),
-  ]).average;
+  // Intake average over recorded days only (empty days excluded
+  // from numerator and denominator, denominator shown in the UI).
+  // Same source as the diary macro card: every logged entry summed
+  // live, supplements included, estimate-labelled entries at their
+  // recorded grams — the budget page's measured rows exclude
+  // estimates, which the caption states.
+  double _avgIntake(double? Function(TrackedDayEntity) pick) =>
+      recordedDailyAverage([
+        for (final d in days) (value: pick(d) ?? 0, recorded: _recorded(d)),
+      ]).average;
+
+  // Goal average over recorded days that actually carry a goal: a
+  // recorded day with no stored goal used to enter as 0 and drag
+  // the average goal below every diary day's goal. Returns the
+  // denominator too so the UI can state it when it differs.
+  ({double average, int denominator}) _avgGoal(
+    double? Function(TrackedDayEntity) pick,
+  ) => recordedDailyAverage([
+    for (final d in days)
+      (value: pick(d) ?? 0, recorded: _recorded(d) && (pick(d) ?? 0) > 0),
+  ]);
 
   int get _recordedDays => days.where(_recorded).length;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final locale = Localizations.localeOf(context);
     final rows = [
       (
         S.of(context).carbsLabel,
-        _avg((d) => d.carbsTracked),
-        _avg((d) => d.carbsGoal),
+        _avgIntake((d) => d.carbsTracked),
+        _avgGoal((d) => d.carbsGoal),
         palette.carbs,
       ),
       (
         S.of(context).fatLabel,
-        _avg((d) => d.fatTracked),
-        _avg((d) => d.fatGoal),
+        _avgIntake((d) => d.fatTracked),
+        _avgGoal((d) => d.fatGoal),
         palette.fat,
       ),
       (
         S.of(context).proteinLabel,
-        _avg((d) => d.proteinTracked),
-        _avg((d) => d.proteinGoal),
+        _avgIntake((d) => d.proteinTracked),
+        _avgGoal((d) => d.proteinGoal),
         palette.protein,
       ),
     ];
+    final goalDays = rows.map((r) => r.$3.denominator).toSet();
+    // Same-day reconciliation line: today's live totals in the
+    // diary card's own truncation, so the average above can be
+    // checked against the diary for the same day at a glance.
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    TrackedDayEntity? todayRow;
+    for (final d in days) {
+      if (DateTime(d.day.year, d.day.month, d.day.day) == today &&
+          _recorded(d)) {
+        todayRow = d;
+      }
+    }
+    String todayPart(String label, double? intake, double? goal) =>
+        '$label ${(intake ?? 0).toInt()}/${(goal ?? 0).toInt()}';
     return AppCard(
       padding: const EdgeInsets.all(Dimens.spacing20),
       child: Column(
@@ -780,9 +894,39 @@ class _MacrosTrendCard extends StatelessWidget {
           // Average intake vs goal over the window — daily-average macros.
           Text(S.of(context).trendsDailyAverageLabel, style: text.titleMedium),
           Text(
-            '按有记录的 $_recordedDays 天平均（区间 $rangeDays 天，空日不计入）',
+            uiText(
+              locale,
+              zh: '按有饮食记录的 $_recordedDays 天平均（区间 $rangeDays 天，空日不计入）；与日记宏量卡同源：全部条目（含补剂）实时求和，估算标注条目按记录值计入（守线实测行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目标按有目标记录的 ${goalDays.first} 天平均。' : ''}',
+              hant:
+                  '按有飲食記錄的 $_recordedDays 天平均（區間 $rangeDays 天，空日不計入）；與日記宏量卡同源：全部條目（含補劑）即時求和，估算標註條目按記錄值計入（守線實測行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目標按有目標記錄的 ${goalDays.first} 天平均。' : ''}',
+              es: 'Media de $_recordedDays días con registro (ventana $rangeDays, días vacíos excluidos); misma fuente que la tarjeta del diario: todas las entradas (incl. suplementos) en vivo, estimaciones por su valor registrado (las filas medidas de Límites las excluyen).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Meta promediada en ${goalDays.first} días con meta.' : ''}',
+              en: 'Average over $_recordedDays recorded days (window $rangeDays, empty days excluded); same source as the diary macro card: all entries (incl. supplements) summed live, estimate-labelled entries at recorded grams (Limits measured rows exclude estimates).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Goal averaged over ${goalDays.first} days with a goal.' : ''}',
+            ),
             style: text.bodySmall?.copyWith(color: palette.textMuted),
           ),
+          if (unknownEnergyCount > 0)
+            Text(
+              uiText(
+                locale,
+                zh: '区间内 $unknownEnergyCount 项能量未知：能量合计为已知下界，未知不按 0 计。',
+                hant: '區間內 $unknownEnergyCount 項能量未知：能量合計為已知下界，未知不按 0 計。',
+                es: '$unknownEnergyCount entradas sin energía conocida: el total es una cota inferior conocida, no cero.',
+                en: '$unknownEnergyCount entries with unknown energy: totals are known lower bounds, unknown is not counted as 0.',
+              ),
+              style: text.bodySmall?.copyWith(color: palette.textMuted),
+            ),
+          if (todayRow != null)
+            Text(
+              uiText(
+                locale,
+                zh: '今日（与日记同日对账，g）：${todayPart(S.of(context).carbsLabel, todayRow.carbsTracked, todayRow.carbsGoal)} · ${todayPart(S.of(context).fatLabel, todayRow.fatTracked, todayRow.fatGoal)} · ${todayPart(S.of(context).proteinLabel, todayRow.proteinTracked, todayRow.proteinGoal)}',
+                hant:
+                    '今日（與日記同日對賬，g）：${todayPart(S.of(context).carbsLabel, todayRow.carbsTracked, todayRow.carbsGoal)} · ${todayPart(S.of(context).fatLabel, todayRow.fatTracked, todayRow.fatGoal)} · ${todayPart(S.of(context).proteinLabel, todayRow.proteinTracked, todayRow.proteinGoal)}',
+                es: 'Hoy (concilia con el diario, g): ${todayPart(S.of(context).carbsLabel, todayRow.carbsTracked, todayRow.carbsGoal)} · ${todayPart(S.of(context).fatLabel, todayRow.fatTracked, todayRow.fatGoal)} · ${todayPart(S.of(context).proteinLabel, todayRow.proteinTracked, todayRow.proteinGoal)}',
+                en: 'Today (reconciles with diary, g): ${todayPart(S.of(context).carbsLabel, todayRow.carbsTracked, todayRow.carbsGoal)} · ${todayPart(S.of(context).fatLabel, todayRow.fatTracked, todayRow.fatGoal)} · ${todayPart(S.of(context).proteinLabel, todayRow.proteinTracked, todayRow.proteinGoal)}',
+              ),
+              style: text.bodySmall?.copyWith(color: palette.textMuted),
+            ),
           const SizedBox(height: Dimens.spacing16),
           for (final (label, intake, goal, color) in rows) ...[
             Row(
@@ -797,7 +941,9 @@ class _MacrosTrendCard extends StatelessWidget {
                 ),
                 const SizedBox(width: Dimens.spacing8),
                 Text(
-                  '${intake.toInt()} / ${goal.toInt()} g',
+                  goal.denominator == 0
+                      ? '${intake.toInt()} / — g'
+                      : '${intake.toInt()} / ${goal.average.toInt()} g',
                   style: text.bodySmall?.copyWith(
                     color: palette.textStrong,
                     fontWeight: FontWeight.w700,
@@ -809,7 +955,9 @@ class _MacrosTrendCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: LinearProgressIndicator(
-                value: goal <= 0 ? 0 : (intake / goal).clamp(0.0, 1.0),
+                value: goal.average <= 0
+                    ? 0
+                    : (intake / goal.average).clamp(0.0, 1.0),
                 minHeight: 8,
                 backgroundColor: palette.surfaceMuted,
                 valueColor: AlwaysStoppedAnimation(color),

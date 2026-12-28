@@ -152,6 +152,8 @@ IntakeRecord budgetRecordFromIntake(
           // Storage markers, not nutrients (fix23/24).
           e.key.startsWith('lod:') ||
           e.key.startsWith('lodOpen:') ||
+          e.key.startsWith('fortifiedAmount:') ||
+          e.key.startsWith('drainedBasis') ||
           e.key == caffeineEventExtraKey) {
         continue;
       }
@@ -173,7 +175,12 @@ IntakeRecord budgetRecordFromIntake(
   // potency-estimate row only.
   final dSplit = (amounts['vitaminD2'] ?? 0) + (amounts['vitaminD3'] ?? 0);
   if (dSplit > 0) {
-    amounts['vitaminD'] = (amounts['vitaminD'] ?? 0) + dSplit;
+    // fix25: a declared total that already contains the split
+    // (total >= D2+D3) must not double-count; only an
+    // unspecified remainder below the split is superseded by it.
+    final declaredTotal = amounts['vitaminD'] ?? 0;
+    amounts['vitaminD'] =
+        declaredTotal >= dSplit ? declaredTotal : dSplit;
   }
   // fix24 synthesis (Astra): folate T4/T2, beta-carotene T4,
   // supplemental DHA screening, vitamin E free-alpha UL.
@@ -298,14 +305,47 @@ List<IntakeRecord> budgetRecordsFromIntakes(List<IntakeEntity> intakes) {
     final day = DateTime(i.dateTime.year, i.dateTime.month, i.dateTime.day);
     dayS[day] = (dayS[day] ?? 0) + per100 * i.amount / 100;
   }
-  return [
-    for (final i in intakes)
-      budgetRecordFromIntake(
-        i,
-        daySupplement5MthfTotal:
-            dayS[DateTime(i.dateTime.year, i.dateTime.month, i.dateTime.day)],
-      ),
-  ];
+  final records = <IntakeRecord>[];
+  for (final i in intakes) {
+    final record = budgetRecordFromIntake(
+      i,
+      daySupplement5MthfTotal:
+          dayS[DateTime(i.dateTime.year, i.dateTime.month, i.dateTime.day)],
+    );
+    records.add(record);
+    // fix25 independent fortification amount: extra keys
+    // fortifiedAmount:<id> (per-100) declare how much of the
+    // total came from fortification. Split that part into a
+    // fortified-source record and subtract it from the main
+    // record, so supplement+fortified caps count it once and
+    // all-source totals never double-count.
+    final extra = i.meal.nutriments.extraNutrients100;
+    if (extra == null) continue;
+    final fortifiedAmounts = <String, double>{};
+    for (final e in extra.entries) {
+      if (!e.key.startsWith('fortifiedAmount:')) continue;
+      final id = e.key.substring('fortifiedAmount:'.length);
+      if (i.meal.nutriments.isEstimated(id)) continue;
+      final total = record.amounts[id];
+      if (total == null) continue;
+      final part = e.value * i.amount / 100;
+      if (!part.isFinite || part <= 0) continue;
+      final counted = part > total ? total : part;
+      fortifiedAmounts[id] = counted;
+      record.amounts[id] = total - counted;
+    }
+    if (fortifiedAmounts.isNotEmpty) {
+      records.add(
+        IntakeRecord(
+          date: i.dateTime,
+          amounts: fortifiedAmounts,
+          source: IntakeSource.fortifiedFood,
+          unknownNutrientIds: const {},
+        ),
+      );
+    }
+  }
+  return records;
 }
 
 /// fix24 meal-event id stamped at log time, null on old
@@ -932,12 +972,21 @@ BudgetHeadline budgetHeadlineZh(
     );
   }
 
+  // fix25 zinc phytate tier on the row itself (was only in the
+  // expandable 明细说明； dual-site retest saw no tier text).
+  String zincTierText() {
+    if (r.nutrientId != 'zinc') return '';
+    final note = r.note ?? '';
+    if (!note.contains('植酸')) return '';
+    return '；$note';
+  }
+
   if (state == BudgetDataState.unknown) {
     final main = weekly
         ? budgetWeeklyAmountLabelZh(r, missingSplit: missingSplit)
         : budgetAmountLabelZh(r, missingSplit: missingSplit);
     final amount =
-        '$main$boundSuffix$deferredSuffix${secondaryText()}${lodText()}'
+        '$main$boundSuffix$deferredSuffix${secondaryText()}${lodText()}${zincTierText()}'
         '${r.nutrientId == 'sulfite' && bound == null ? '；无数值额度（EFSA撤回临时ADI）' : ''}';
     // Unknown measured + estimate: the only percent is the
     // estimate-inclusive one, labelled as such (copper case).
@@ -990,6 +1039,7 @@ BudgetHeadline budgetHeadlineZh(
     amount += weekly ? '；最高日高于当日参考' : '；高于当日参考';
   }
   amount += lodText();
+  amount += zincTierText();
   if (r.nutrientId == 'sulfite' && bound == null) {
     // Withdrawn ADI: no numeric quota, no percent, no bar (M16);
     // the source note stays in 明细说明 / official info.

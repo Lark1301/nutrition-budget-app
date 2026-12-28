@@ -1794,6 +1794,23 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         scope: SourceScope.supplementAndFortified,
         note: '原文周表未给补剂单独剂量，上限计入3级总量（100µg/天均）',
       ),
+      // fix25 niacin cross-page: weekly table had no niacin rows
+      // at all (daily T2/T4 only) — daily ULs judged on the
+      // highest day, same caliber as the daily table.
+      NutrientBudget(
+        nutrientId: 'nicotinamide',
+        upper: BudgetBound(900),
+        scope: SourceScope.supplementAndFortified,
+        dailyRuleInWeekly: true,
+        note: '烟酰胺，只计补剂+强化食品；周表按最高日判日UL 900mg',
+      ),
+      NutrientBudget(
+        nutrientId: 'nicotinicAcid',
+        upper: BudgetBound(10),
+        scope: SourceScope.supplementAndFortified,
+        dailyRuleInWeekly: true,
+        note: '烟酸（形式）EFSA UL 10mg/天，只计补剂+强化食品；周表按最高日判，未分型NE待核不计入',
+      ),
       NutrientBudget(
         nutrientId: 'vitaminAPreformed',
         upperLimitKind: UpperLimitKind.bounded,
@@ -1915,6 +1932,15 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(490), // µg/week = 70/day
         note: 'AI只针对叶绿醌K1，K2不并入；未设上限；服抗凝药者不要自行补充',
+      ),
+      // fix25 S10-3: K2 gets its own weekly row (was missing from
+      // the weekly table entirely). No official AI/UL for K2 —
+      // no bound is invented; explicit 0.0 vs unknown stays
+      // distinct via the three-state known/missing counts.
+      NutrientBudget(
+        nutrientId: 'vitaminK2',
+        upperLimitKind: UpperLimitKind.noUpperLimitSafe,
+        note: 'K2无官方推荐量/上限（EFSA AI只针对K1），只列已知摄入不判定；显式0与未知分开计',
       ),
       NutrientBudget(
         nutrientId: 'vitaminB12',

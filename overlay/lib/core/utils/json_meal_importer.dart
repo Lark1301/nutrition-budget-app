@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 
 /// Result of parsing a pasted JSON blob. [intakes] holds the entries that
 /// will be written; [errors] holds a one-line reason for each entry that
@@ -259,14 +260,78 @@ class JsonMealImporter {
       // sums multiply per-unit values by the logged amount, so this
       // keeps the displayed kcal/macros faithful to what was pasted.
       final factor = 100.0 / amount;
+      // fix25: extra nutrients (caffeineMg, copperMg, cadmium:"<1",
+      // ...) were silently dropped here — only kcal/macros were
+      // read, so imported caffeine/copper never counted (fix24
+      // dual-site retest). Values are portion totals like the
+      // macros, back-projected with the same factor; LOD markers
+      // scale with the interval width. Ids with a dedicated
+      // entity slot go to that slot instead of extra (no double
+      // count in the adapter).
+      final extraRaw = extraNutrientsFromJsonEntry(entry);
+      double? dedicated(String id) {
+        final v = extraRaw.remove(id);
+        return v == null ? null : v * factor;
+      }
+
+      final sugars = _asDouble(entry['sugars']) ?? _asDouble(entry['sugar']);
+      final saturatedFat =
+          _asDouble(entry['saturatedFat']) ??
+          _asDouble(entry['saturated_fat']);
+      final fiber = _asDouble(entry['fiber']) ?? _asDouble(entry['fibre']);
+      final salt = _asDouble(entry['salt']);
+      // Macros already landed in dedicated slots above; a second
+      // copy riding extra would overwrite adapter amounts.
+      for (final legacy in const [
+        'energy',
+        'protein',
+        'fat',
+        'carbohydrates',
+        'sugars',
+        'fibre',
+        'salt',
+        'saturatedFat',
+      ]) {
+        extraRaw.remove(legacy);
+      }
       final nutriments = MealNutrimentsEntity(
         energyKcal100: kcalTotal * factor,
         carbohydrates100: carbsTotal * factor,
         fat100: fatTotal * factor,
         proteins100: proteinTotal * factor,
-        sugars100: null,
-        saturatedFat100: null,
-        fiber100: null,
+        sugars100: sugars == null ? null : sugars * factor,
+        saturatedFat100: saturatedFat == null
+            ? null
+            : saturatedFat * factor,
+        fiber100: fiber == null ? null : fiber * factor,
+        salt100: salt == null ? null : salt * factor,
+        sodium100: dedicated('sodium'),
+        potassium100: dedicated('potassium'),
+        magnesium100: dedicated('magnesium'),
+        calcium100: dedicated('calcium'),
+        iron100: dedicated('iron'),
+        zinc100: dedicated('zinc'),
+        phosphorus100: dedicated('phosphorus'),
+        vitaminC100: dedicated('vitaminC'),
+        vitaminD100: dedicated('vitaminD'),
+        vitaminB6100: dedicated('vitaminB6'),
+        vitaminB12100: dedicated('vitaminB12'),
+        niacin100: dedicated('niacinNE'),
+        chloride100: dedicated('chloride'),
+        dryResidue100: dedicated('dryResidue'),
+        bicarbonate100: dedicated('bicarbonate'),
+        monounsaturatedFat100: dedicated('monounsaturatedFat'),
+        polyunsaturatedFat100: dedicated('polyunsaturatedFat'),
+        transFat100: dedicated('transFat'),
+        cholesterol100: dedicated('cholesterol'),
+        extraNutrients100: extraRaw.isEmpty
+            ? null
+            : {
+                for (final e in extraRaw.entries)
+                  e.key: e.key.startsWith('lodOpen:')
+                      ? e.value
+                      : e.value * factor,
+              },
       );
 
       final meal = MealEntity(

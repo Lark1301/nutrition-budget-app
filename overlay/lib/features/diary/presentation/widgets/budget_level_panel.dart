@@ -270,11 +270,16 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
             anchor,
           );
         } catch (_) {}
+        final resolved = resolveLockedWeight(
+          entries: locked == null
+              ? const []
+              : [(date: locked.$2, kg: locked.$1)],
+          day: anchor,
+          profileKg: user.weightKG,
+        );
         return (
-          weightKg: locked?.$1 ?? user.weightKG,
-          weightLabel: locked != null
-              ? '体重 ${locked.$1.toStringAsFixed(1)}kg（${locked.$2.year}-${locked.$2.month.toString().padLeft(2, '0')}-${locked.$2.day.toString().padLeft(2, '0')} 记录，当日锁定）'
-              : '体重 ${user.weightKG.toStringAsFixed(1)}kg（资料，无当日体重记录）',
+          weightKg: resolved.$1,
+          weightLabel: resolved.$2,
           // Existing profile fields, read-only: height + PAL
           // category complete the Mifflin-St Jeor TDEE inputs.
           heightCm: user.heightCM,
@@ -899,7 +904,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                           ),
                         ),
                     ],
-                    if (split.hasAny) ...[
+                    if (split.hasAny || split.k2Known || windowIntakes.isNotEmpty) ...[
                       const SizedBox(height: Dimens.spacing12),
                       Text(
                         '维生素D分型与K2（单独累计）',

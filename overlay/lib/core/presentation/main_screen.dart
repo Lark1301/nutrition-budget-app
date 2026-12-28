@@ -17,6 +17,7 @@ import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/meal_type_suggester.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/core/utils/profile_completeness.dart';
 import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
 import 'package:opennutritracker/features/budget_levels/budget_day_sync.dart';
 import 'package:opennutritracker/features/budget_levels/budget_levels_page.dart';
@@ -97,6 +98,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     DemoDataSignal.cleared.addListener(_onDemoCleared);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeShowBubbleGuide();
+      // fix25: legacy profile with invalid birthday/height/
+      // weight gets guided completion (never locked out).
+      unawaited(maybePromptProfileCompletion(context));
     });
   }
 

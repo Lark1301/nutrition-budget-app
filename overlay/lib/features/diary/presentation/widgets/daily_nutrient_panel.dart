@@ -14,7 +14,9 @@ import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
+import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/utils/calc/dri_reference.dart';
@@ -426,6 +428,23 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       }
     }
 
+    // fix25 weight lock (GY 11:55 ruling): historical day uses
+    // that day's locked weight here too, not current profile.
+    Future<(double, String)?> loadLockedWeight() async {
+      try {
+        final user = await loadUser();
+        if (user == null) return null;
+        final logs = await locator<WeightLogRepository>().getAllEntries();
+        return resolveLockedWeight(
+          entries: logs.map((e) => (date: e.date, kg: e.weightKg)),
+          day: widget.selectedDay ?? DateTime.now(),
+          profileKg: user.weightKG,
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+
     final loaded = await Future.wait<Object?>([
       loadUser(),
       loadWeek(),
@@ -436,6 +455,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       // loader); P1-07: soft-reference judgement switch.
       loadQuickWaterRecords(widget.selectedDay ?? DateTime.now()),
       loadSoftReferenceJudgement(),
+      loadLockedWeight(),
     ]);
     return _PanelData(
       user: loaded[0] as UserEntity?,
@@ -444,6 +464,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       fallbackPlanKcal: loaded[3] as double?,
       quickWaterRecords: loaded[4] as List<IntakeRecord>,
       softReferenceOn: loaded[5] as bool,
+      lockedWeight: loaded[6] as (double, String)?,
     );
   }
 
@@ -505,7 +526,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             inputs: {
               'sex': sex.name,
               'ageYears': user?.age,
-              'weightKg': user?.weightKG,
+              'weightKg': data?.lockedWeight?.$1 ?? user?.weightKG,
               'heightCm': user?.heightCM,
               'pal': user?.pal.name,
               // A04: plan in the key, or the first frame's
@@ -525,7 +546,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                 : estimatePersonalEnergy(
                     sex: sex,
                     ageYears: user.age,
-                    weightKg: user.weightKG,
+                    weightKg: data?.lockedWeight?.$1 ?? user.weightKG,
                     heightCm: user.heightCM,
                     activity: switch (user.pal) {
                       UserPALEntity.sedentary => BudgetActivityLevel.sedentary,
@@ -576,7 +597,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     levelDefs,
                     records,
                     anchor,
-                    bodyWeightKg: user?.weightKG,
+                    bodyWeightKg: data?.lockedWeight?.$1 ?? user?.weightKG,
                     referenceEnergyKcal: refE,
                     referenceEnergyIsPersonal:
                         planKcal != null || personalEnergy != null,
@@ -586,7 +607,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     levelDefs,
                     records,
                     anchor,
-                    bodyWeightKg: user?.weightKG,
+                    bodyWeightKg: data?.lockedWeight?.$1 ?? user?.weightKG,
                     referenceEnergyKcal: refE,
                     referenceEnergyIsPersonal:
                         planKcal != null || personalEnergy != null,
@@ -705,6 +726,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                       ),
                     ],
                   ),
+                  if (data?.lockedWeight != null)
+                    Text(
+                      data!.lockedWeight!.$2,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   Text(
                     budgetPanelText(
                       locale,
@@ -1359,6 +1385,9 @@ class _PanelData {
   /// Soft-reference judgement switch (P1-07), default off.
   final bool softReferenceOn;
 
+  /// fix25: (locked kg, label) for the selected day.
+  final (double, String)? lockedWeight;
+
   _PanelData({
     required this.user,
     required this.visibility,
@@ -1366,5 +1395,6 @@ class _PanelData {
     this.fallbackPlanKcal,
     this.quickWaterRecords = const [],
     this.softReferenceOn = false,
+    this.lockedWeight,
   });
 }

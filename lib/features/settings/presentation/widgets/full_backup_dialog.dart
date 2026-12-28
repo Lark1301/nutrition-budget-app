@@ -66,7 +66,6 @@ class FullBackupDialog extends StatefulWidget {
 
 class _FullBackupDialogState extends State<FullBackupDialog> {
   final _pasteController = TextEditingController();
-  String? _exportJson;
   String? _status;
   bool _busy = false;
 
@@ -140,14 +139,17 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     );
   }
 
-  Future<String> _ensureExport() async =>
-      _exportJson ??= await _gatherExportJson();
+  // fix25: no export cache. The cached JSON never invalidated,
+  // so export -> import in the same dialog -> export again
+  // downloaded the pre-import file (Astra reproduced twice).
+  // Export is a rare manual action; gather fresh every time.
+  Future<String> _ensureExport() => _gatherExportJson();
 
   String get _fileName {
     final now = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
     return 'nutrition-backup-${now.year}${two(now.month)}${two(now.day)}'
-        '-${two(now.hour)}${two(now.minute)}.json';
+        '-${two(now.hour)}${two(now.minute)}${two(now.second)}.json';
   }
 
   Future<void> _run(Future<void> Function() action) async {

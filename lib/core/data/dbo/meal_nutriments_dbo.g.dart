@@ -45,19 +45,16 @@ class MealNutrimentsDBOAdapter extends TypeAdapter<MealNutrimentsDBO> {
       dryResidue100: (fields[25] as num?)?.toDouble(),
       bicarbonate100: (fields[26] as num?)?.toDouble(),
       chloride100: (fields[27] as num?)?.toDouble(),
-      extraNutrients100: (fields[28] as Map?)?.map(
-        (k, v) => MapEntry(k as String, (v as num).toDouble()),
-      ),
-      estimatedNutrientIds: (fields[29] as List?)
-          ?.map((e) => e as String)
-          .toList(),
+      extraNutrients100: (fields[28] as Map?)?.cast<String, double>(),
+      estimatedNutrientIds: (fields[29] as List?)?.cast<String>(),
+      saltSodiumBasis: fields[30] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, MealNutrimentsDBO obj) {
     writer
-      ..writeByte(30)
+      ..writeByte(31)
       ..writeByte(0)
       ..write(obj.energyKcal100)
       ..writeByte(1)
@@ -117,7 +114,9 @@ class MealNutrimentsDBOAdapter extends TypeAdapter<MealNutrimentsDBO> {
       ..writeByte(28)
       ..write(obj.extraNutrients100)
       ..writeByte(29)
-      ..write(obj.estimatedNutrientIds);
+      ..write(obj.estimatedNutrientIds)
+      ..writeByte(30)
+      ..write(obj.saltSodiumBasis);
   }
 
   @override
@@ -167,11 +166,12 @@ MealNutrimentsDBO _$MealNutrimentsDBOFromJson(
   bicarbonate100: (json['bicarbonate100'] as num?)?.toDouble(),
   chloride100: (json['chloride100'] as num?)?.toDouble(),
   extraNutrients100: (json['extraNutrients100'] as Map<String, dynamic>?)?.map(
-    (k, v) => MapEntry(k, (v as num).toDouble()),
+    (k, e) => MapEntry(k, (e as num).toDouble()),
   ),
   estimatedNutrientIds: (json['estimatedNutrientIds'] as List<dynamic>?)
       ?.map((e) => e as String)
       .toList(),
+  saltSodiumBasis: json['saltSodiumBasis'] as String?,
 );
 
 Map<String, dynamic> _$MealNutrimentsDBOToJson(MealNutrimentsDBO instance) =>
@@ -206,4 +206,5 @@ Map<String, dynamic> _$MealNutrimentsDBOToJson(MealNutrimentsDBO instance) =>
       'chloride100': instance.chloride100,
       'extraNutrients100': instance.extraNutrients100,
       'estimatedNutrientIds': instance.estimatedNutrientIds,
+      'saltSodiumBasis': instance.saltSodiumBasis,
     };

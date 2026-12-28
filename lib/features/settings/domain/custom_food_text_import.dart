@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 
 /// Generic import of user-supplied custom foods. No food data is bundled
 /// with the app: the user pastes their own text or JSON, and the entries
@@ -113,7 +114,12 @@ ParsedCustomFoods _parseJson(String input) {
         final v = item[k];
         if (v is num) return v.toDouble();
         if (v is String) {
-          final p = double.tryParse(v.replaceAll(RegExp(r'[^0-9.\-]'), ''));
+          // Decimal comma (fix14): "1,25" is 1.25, never 125 or 1.
+          final cleaned = v
+              .trim()
+              .replaceAll(RegExp(r'[^0-9.,\-]'), '')
+              .replaceAll(',', '.');
+          final p = double.tryParse(cleaned);
           if (p != null) return p;
         }
       }
@@ -142,6 +148,32 @@ ParsedCustomFoods _parseJson(String input) {
         zincMg: num_(['zincMg', 'zinc']),
         vitaminCMg: num_(['vitaminCMg', 'vitaminC']),
         vitaminDUg: num_(['vitaminDUg', 'vitaminD']),
+        // fix25: caffeineMg/copperMg/"<X" etc. were silently
+        // dropped by this importer too. Per-100 values as given;
+        // dedicated-slot ids already read above are removed so
+        // nothing double-counts.
+        extra: extraNutrientsFromJsonEntry(item)
+          ..removeWhere(
+            (id, _) => const {
+              'energy',
+              'protein',
+              'fat',
+              'carbohydrates',
+              'sugars',
+              'fibre',
+              'salt',
+              'saturatedFat',
+              'sodium',
+              'potassium',
+              'calcium',
+              'magnesium',
+              'phosphorus',
+              'iron',
+              'zinc',
+              'vitaminC',
+              'vitaminD',
+            }.contains(id),
+          ),
         estimatedIds: normalizeEstimatedNutrientIds(
           item['estimatedNutrients'] is List
               ? item['estimatedNutrients'] as List
@@ -194,17 +226,19 @@ ParsedCustomFoods _parseLines(String input) {
     double? value(String key) {
       // kcal may appear as a bare "100 kcal".
       if (key == 'kcal') {
-        final m = RegExp(r'(\d+(?:\.\d+)?)\s*kcal').firstMatch(lower);
-        if (m != null) return double.parse(m.group(1)!);
+        final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*kcal').firstMatch(lower);
+        if (m != null) return double.parse(m.group(1)!.replaceAll(',', '.'));
       }
       for (final label in _labelPatterns[key]!) {
         // Avoid 糖 matching inside 碳水化合物（糖）style nesting is fine;
         // require the number right after the label (optional ~ / < / =).
+        // Decimal comma accepted (fix14): salt 1,25g = 1.25 g
+        // (sodium 500 mg), not 1 g / 400 mg.
         final re = RegExp(
-          '${RegExp.escape(label)}\\s*[~<≈=:]?\\s*(\\d+(?:\\.\\d+)?)',
+          '${RegExp.escape(label)}\\s*[~<≈=:]?\\s*(\\d+(?:[.,]\\d+)?)',
         );
         final m = re.firstMatch(lower);
-        if (m != null) return double.parse(m.group(1)!);
+        if (m != null) return double.parse(m.group(1)!.replaceAll(',', '.'));
       }
       return null;
     }
@@ -259,6 +293,7 @@ MealEntity _meal({
   double? zincMg,
   double? vitaminCMg,
   double? vitaminDUg,
+  Map<String, double> extra = const {},
   Set<String> estimatedIds = const {},
 }) {
   // salt (g) = sodium (g) x 2.5; cross-fill when only one is known.
@@ -292,6 +327,7 @@ MealEntity _meal({
       phosphorus100: phosphorusMg,
       vitaminC100: vitaminCMg,
       vitaminD100: vitaminDUg,
+      extraNutrients100: extra.isEmpty ? null : extra,
       estimatedNutrientIds: estimatedIds.isEmpty
           ? null
           : (estimatedIds.toList()..sort()),

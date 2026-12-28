@@ -13,6 +13,8 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/demo/demo_registry.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
+import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/util/ul_warning.dart';
@@ -252,11 +254,21 @@ class _UlWarningLinesState extends State<UlWarningLines> {
           ? BudgetSex.female
           : BudgetSex.male;
       age = user.age;
+      // fix25 weight lock: warnings for a historical target day
+      // use that day's locked weight, not current profile.
       weight = user.weightKG;
+      try {
+        final logs = await locator<WeightLogRepository>().getAllEntries();
+        weight = resolveLockedWeight(
+          entries: logs.map((e) => (date: e.date, kg: e.weightKg)),
+          day: day,
+          profileKg: user.weightKG,
+        ).$1;
+      } catch (_) {}
       tdee = estimatePersonalEnergy(
         sex: sex,
         ageYears: user.age,
-        weightKg: user.weightKG,
+        weightKg: weight,
         heightCm: user.heightCM,
         activity: switch (user.pal) {
           UserPALEntity.sedentary => BudgetActivityLevel.sedentary,

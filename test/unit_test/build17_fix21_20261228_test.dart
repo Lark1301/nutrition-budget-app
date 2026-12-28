@@ -89,7 +89,7 @@ IntakeEntity _intake(
 
 void main() {
   test('BUILD stamp fix21', () {
-    expect(AppConst.buildTag, '20261227-17.fix24');
+    expect(AppConst.buildTag, '20261227-17.fix25');
   });
 
   group('R035 dose unit label', () {

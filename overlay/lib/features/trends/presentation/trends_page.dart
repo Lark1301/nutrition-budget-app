@@ -418,7 +418,8 @@ class _EnergyCompositionCard extends StatelessWidget {
       final t = totalOf(c);
       return t > m ? t : m;
     });
-    final maxY = [maxTotal, avgGoal].reduce((a, b) => a > b ? a : b) * 1.15 + 1;
+    // fix25: maxTotal is kcal, avgGoal already converted (kJ).
+    final maxY = [conv(maxTotal), avgGoal].reduce((a, b) => a > b ? a : b) * 1.15 + 1;
     final barWidth = shownDays <= 7
         ? 20.0
         : shownDays <= 30
