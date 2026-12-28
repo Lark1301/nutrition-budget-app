@@ -231,6 +231,21 @@ IntakeRecord budgetRecordFromIntake(
     amounts['supplementalDha'] = dhaResult.countedMg!;
   }
   if (dhaResult.pending) unknownIds.add('supplementalDha');
+  // fix26: omega3EpaDha synthesis from dha+epa (single-known =
+  // known floor + unknown mark); pure-DHA declaration counts.
+  if (!amounts.containsKey('omega3EpaDha') &&
+      (amounts['dha'] != null || amounts['epa'] != null)) {
+    amounts['omega3EpaDha'] = (amounts['dha'] ?? 0) + (amounts['epa'] ?? 0);
+    if (amounts['dha'] == null || amounts['epa'] == null) {
+      unknownIds.add('omega3EpaDha');
+    }
+  }
+  if ((n.extraNutrients100?['pureDha'] ?? 0) > 0 &&
+      amounts['dha'] != null &&
+      source != IntakeSource.food) {
+    amounts['supplementalDha'] = amounts['dha']!;
+    unknownIds.remove('supplementalDha');
+  }
   // Vitamin E UL judges free alpha; supplement/fortified
   // total without the free-alpha split is 待核， not known.
   final vitE = vitaminEFreeAlphaAmount(
@@ -463,7 +478,19 @@ String budgetStatusLabelZh(NutrientResult r) => r.deferred
         BudgetStatus.warning =>
           r.upperStrength == BudgetStrength.official ? '接近上限' : '接近参考上限',
         BudgetStatus.over =>
-          r.upperStrength == BudgetStrength.official ? '超上限' : '超参考值',
+          // fix26: strict-bound equality is 恰达, not 超/高于.
+          (r.upperComparator == BudgetComparator.lt &&
+                  r.upperBudget != null &&
+                  ((r.dailyRuleInWeekly
+                              ? (r.highestDayTotal ?? r.total)
+                              : r.total) -
+                          r.upperBudget!)
+                      .abs() <=
+                      1e-9)
+              ? '恰达参考上限，不满足严格上限'
+              : r.upperStrength == BudgetStrength.official
+              ? '超上限'
+              : '超参考值',
         BudgetStatus.belowTarget =>
           (r.lowerBudget != null && r.upperBudget != null) ? '低于区间下限' : '未达推荐量',
         BudgetStatus.notSet => '上限计入总量判定',
@@ -908,9 +935,24 @@ BudgetHeadline budgetHeadlineZh(
       // bar (striped segment) or the headline percent — a near-
       // full stripe beside a 0% known floor read as a contradiction
       // (17残项1). Bar fill and % are the known floor only.
+      final combined = numerator(combined: true);
+      final crossing = (dailyBound == null || dailyBound <= 0)
+          ? BudgetEstimateCrossing.none
+          : budgetEstimateCrossing(
+              measuredTotal: numerator(combined: false),
+              combinedTotal: combined,
+              upper: dailyBound,
+              comparator: r.upperComparator,
+            );
+      final note = switch (crossing) {
+        BudgetEstimateCrossing.none => '',
+        BudgetEstimateCrossing.mayExceed => '，含估算可能超过参考上限',
+        BudgetEstimateCrossing.mayReachStrictLine =>
+          '，含估算恰达参考上限，不满足严格上限',
+      };
       return '；估算另计${weekly ? '周合计' : ''}'
           '${_withUnit(r.nutrientId, estimateTotal)}'
-          '（类别比例估算，非已确认游离糖，不混入下界；条形与%只计已知下界）';
+          '（类别比例估算，非已确认游离糖，不混入下界；条形与%只计已知下界）$note';
     }
     final combined = numerator(combined: true);
     final pct = (dailyBound == null || dailyBound <= 0)
@@ -976,9 +1018,14 @@ BudgetHeadline budgetHeadlineZh(
   // expandable 明细说明； dual-site retest saw no tier text).
   String zincTierText() {
     if (r.nutrientId != 'zinc') return '';
+    // fix26: scope caliber on the row itself.
+    if (r.scope == SourceScope.supplementAndFortified) {
+      return '；本行只计补剂+强化食品，普通食物锌不计入本行，'
+          '计入各来源合计行判定PRI植酸档位与UL';
+    }
     final note = r.note ?? '';
-    if (!note.contains('植酸')) return '';
-    return '；$note';
+    if (!note.contains('植酸')) return '；各来源合计（含普通食物）';
+    return '；$note（含普通食物）';
   }
 
   if (state == BudgetDataState.unknown) {
@@ -1040,6 +1087,12 @@ BudgetHeadline budgetHeadlineZh(
   }
   amount += lodText();
   amount += zincTierText();
+  if (r.nutrientId == 'supplementalDha' && r.missingRecords > 0) {
+    amount += '；DHA已记录但EPA未知待核，填EPA或声明纯DHA后计入专项';
+  }
+  if (r.nutrientId == 'vitaminK2' && r.total == 0 && r.missingRecords > 0) {
+    amount += '；已知0.0（显式0），另有未知项未计';
+  }
   if (r.nutrientId == 'sulfite' && bound == null) {
     // Withdrawn ADI: no numeric quota, no percent, no bar (M16);
     // the source note stays in 明细说明 / official info.

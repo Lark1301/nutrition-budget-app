@@ -32,6 +32,7 @@ import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/drained_basis_selector.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
@@ -109,6 +110,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
   /// P1-01 chosen counting basis for a conflicting printed
   /// salt/sodium pair (form notice / save dialog).
   String? _saltSodiumBasis;
+  String? _drainedBasisPick;
 
   // g, ml and L are separate options; g/ml stays the unknown-unit
   // fallback at index 2 (existing code references it by index).
@@ -947,6 +949,14 @@ class _EditMealScreenState extends State<EditMealScreen> {
             label: const Text('从已有食物/食物库导入全部营养素'),
           ),
           const SizedBox(height: 8),
+          DrainedBasisSelector(
+            name: _mealEntity.name ?? '',
+            pick: _drainedBasisPick ??
+                ((_mealEntity.nutriments.extraNutrients100?['drainedBasis'] ?? 0) > 0
+                    ? 'drained'
+                    : null),
+            onChanged: (v) => setState(() => _drainedBasisPick = v),
+          ),
           NutrientGroupsForm(
             controllers: _nutrientControllers,
             excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},
@@ -1380,6 +1390,15 @@ class _EditMealScreenState extends State<EditMealScreen> {
       // choice yet prompts here (simple mode never shows the
       // pair; advanced users may have skipped the form notice).
       // Both originals stay stored; only the chosen one counts.
+      if (_drainedBasisPick != null) {
+        newMealEntity = mealWithNutriments(
+          newMealEntity,
+          newMealEntity.nutriments.copyWith(extraNutrients100: {
+            ...?newMealEntity.nutriments.extraNutrients100,
+            'drainedBasis': _drainedBasisPick == 'drained' ? 1 : 0,
+          }..remove('drainedBasisAssumed')),
+        );
+      }
       final builtNutriments = newMealEntity.nutriments;
       if (_saltSodiumBasis == null &&
           SaltSodium.hasConflict(

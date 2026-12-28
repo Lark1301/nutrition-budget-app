@@ -550,6 +550,18 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   /// read at all. Only an empty box falls back to the clipboard
   /// (2 s timeout, see [_readClipboardText]).
   Future<void> _pasteAndParse() async {
+    try {
+      await _pasteAndParseInner();
+    } catch (e) {
+      // fix26: parse/apply failure must not grey-screen the page.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('解析失败，未改动表单：$e')),
+      );
+    }
+  }
+
+  Future<void> _pasteAndParseInner() async {
     final boxText = _pasteController.text;
     if (boxText.trim().isNotEmpty) {
       _applyParsed(parseNutritionLabelPaste(boxText, supplementEntry: widget.intakeTypeEntity == IntakeTypeEntity.supplement));

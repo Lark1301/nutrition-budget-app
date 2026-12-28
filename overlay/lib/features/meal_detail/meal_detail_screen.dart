@@ -606,6 +606,10 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                       ),
                     ),
                   const SizedBox(height: Dimens.spacing16),
+                  Text(
+                    '每100口径：${(meal.nutriments.extraNutrients100?['drainedBasis'] ?? 0) > 0 ? '沥干重' : '含液体总重'}'
+                    '${(meal.nutriments.extraNutrients100?['drainedBasisAssumed'] ?? 0) > 0 ? '（默认假设，标签明示时在补充/修正中改选）' : ''}',
+                  ),
                   Semantics(
                     identifier: 'meal-detail-supplement-nutrients',
                     child: OutlinedButton.icon(

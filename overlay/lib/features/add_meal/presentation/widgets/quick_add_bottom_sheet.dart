@@ -22,6 +22,8 @@ import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/drained_basis_selector.dart';
+import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
 import 'package:opennutritracker/features/add_meal/util/ul_warning.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
@@ -92,6 +94,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
 
   /// P1-01 chosen counting basis for a conflicting salt/sodium pair.
   String? _saltSodiumBasis;
+  String? _drainedBasisPick;
 
   /// False: values are totals for this entry (the original Quick Add
   /// meaning). True: values are per 100 g/ml as printed on a label —
@@ -326,11 +329,16 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     values['fat'] = fat;
     values['protein'] = protein;
     values.updateAll((_, v) => per100(v));
-    final nutriments = nutrimentsFromNutrientValues(
+    var nutriments = nutrimentsFromNutrientValues(
       values,
       estimatedIds: _estimatedIds,
       saltSodiumBasis: _saltSodiumBasis,
     );
+    nutriments = nutriments.copyWith(extraNutrients100: {
+      ...?nutriments.extraNutrients100,
+      'drainedBasis': (_drainedBasisPick ?? drainedBasisDefault(title)) == 'drained' ? 1 : 0,
+      if (_drainedBasisPick == null) 'drainedBasisAssumed': 1,
+    });
     final meal = MealEntity(
       code: IdGenerator.getUniqueID(),
       name: title,
@@ -558,6 +566,11 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
                 es: 'Todos los nutrientes (grupos plegables, niveles 1–7)',
                 en: 'All nutrients (grouped, aligned with tiers 1–7)',
               ),
+            ),
+            DrainedBasisSelector(
+              name: _titleController.text,
+              pick: _drainedBasisPick,
+              onChanged: (v) => setState(() => _drainedBasisPick = v),
             ),
             NutrientGroupsForm(
               controllers: _nutrientControllers,

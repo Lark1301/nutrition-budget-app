@@ -18,6 +18,7 @@ import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/barcode_validator.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
@@ -25,13 +26,15 @@ import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/food_name_validator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/core/utils/numeric_input_guard.dart';
 import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_groups_form.dart';
-import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/drained_basis_selector.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/bloc/edit_meal_bloc.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/widgets/default_meal_image.dart';
@@ -104,6 +107,11 @@ class _EditMealScreenState extends State<EditMealScreen> {
   /// grouped form); seeded from the meal, saved back with it.
   Set<String> _estimatedIds = {};
 
+  /// P1-01 chosen counting basis for a conflicting printed
+  /// salt/sodium pair (form notice / save dialog).
+  String? _saltSodiumBasis;
+  String? _drainedBasisPick;
+
   // g, ml and L are separate options; g/ml stays the unknown-unit
   // fallback at index 2 (existing code references it by index).
   final _units = ['g', 'ml', 'g/ml', 'l'];
@@ -124,6 +132,50 @@ class _EditMealScreenState extends State<EditMealScreen> {
   bool _initialised = false;
 
   String baseQuantity = "100";
+
+  /// P0-01 (fix14): per-dose supplement basis （粒/片/份） when this
+  /// form edits a per-tablet entry. Form values then read as
+  /// per-dose amounts (stored x100), quantity 1 = 1 dose, and the
+  /// detail screen defaults to 1 dose — never 100 g.
+  String? _perDoseUnit;
+  MealEntity? _perDoseMeal;
+
+  List<TextEditingController> get _allNutrientControllers => [
+    _kcalTextController,
+    _carbsTextController,
+    _fatTextController,
+    _proteinTextController,
+    _fiberTextController,
+    _sugarsTextController,
+    _sodiumTextController,
+    _calciumTextController,
+    _ironTextController,
+    _potassiumTextController,
+    _magnesiumTextController,
+    _vitaminDTextController,
+    _vitaminB12TextController,
+    _dryResidueTextController,
+    _bicarbonateTextController,
+    _chlorideTextController,
+    ..._nutrientControllers.values,
+  ];
+
+  /// Stored per-100 fields hold per-dose x100; the form shows the
+  /// label's per-dose figure, so seeded controllers divide by 100
+  /// and saving with base quantity 1 multiplies back.
+  void _divideNutrientControllersBy100() {
+    for (final c in _allNutrientControllers) {
+      final v = double.tryParse(c.text.trim().replaceAll(',', '.'));
+      if (v == null) continue;
+      var text = (v / 100).toStringAsFixed(6);
+      if (text.contains('.')) {
+        text = text
+            .replaceFirst(RegExp(r'0+$'), '')
+            .replaceFirst(RegExp(r'\.$'), '');
+      }
+      c.text = text;
+    }
+  }
 
   /// Tracks the unit the energy field was last rendered in, so that when
   /// the user flips between kcal and kJ in Settings mid-edit we can
@@ -239,26 +291,39 @@ class _EditMealScreenState extends State<EditMealScreen> {
     _chlorideTextController.text = _mealEntity.nutriments.chloride100
         .toStringOrEmpty();
     fillNutrientControllers(_nutrientControllers, _mealEntity.nutriments);
+    _perDoseUnit = perDoseUnitOf(_mealEntity);
+    if (_perDoseUnit == null) {
+      // fix18 C1: show the basis the values are read against.
+      // Stored nutriments are per-100 and the save path already
+      // treated a blank base as 100; leaving it blank hid the
+      // basis (1 g/ml proxy supplement reopened with no basis
+      // and B6 reading 500 with no context).
+      _baseQuantityTextController.text = '100';
+      baseQuantity = '100';
+    }
+    if (_perDoseUnit != null) {
+      _perDoseMeal = normalizePerDoseMeal(_mealEntity);
+      _mealQuantityTextController.text = '1';
+      _servingQuantityTextController.text = '1';
+      _baseQuantityTextController.text = '1';
+      baseQuantity = '1';
+      _divideNutrientControllersBy100();
+    }
     _estimatedIds = {...?_mealEntity.nutriments.estimatedNutrientIds};
+    _saltSodiumBasis = _mealEntity.nutriments.saltSodiumBasis;
     // Sodium helper shows the salt equivalent live (display only).
     _nutrientControllers['sodium']!.addListener(() {
       if (mounted) setState(() {});
     });
     _localImagePath = _mealEntity.localImagePath;
-    // Plain water whose record omits macros: they are 0, not unknown.
-    // Prefill 0 so saving is not locked by "missing" values.
-    if (looksLikeWater(_mealEntity.name, _mealEntity.brands)) {
-      if (_kcalTextController.text.isEmpty) _kcalTextController.text = '0';
-      if (_carbsTextController.text.isEmpty) _carbsTextController.text = '0';
-      if (_fatTextController.text.isEmpty) _fatTextController.text = '0';
-      if (_proteinTextController.text.isEmpty) {
-        _proteinTextController.text = '0';
-      }
-    }
+    // Plain water whose record omits macros: they stay unknown
+    // (P0-05). Name-based inference must not write an explicit 0
+    // the label never printed; unknown macros save and log fine.
     selectedUnit = _switchButtonUnit(_mealEntity.mealUnit);
 
-    // Convert meal size to imperial units if necessary
-    if (_usesImperialUnits) {
+    // Convert meal size to imperial units if necessary (never for
+    // per-dose entries: 1 粒 is 1 粒 in every unit system).
+    if (_usesImperialUnits && _perDoseUnit == null) {
       _mealQuantityTextController.text = _convertToImperial(
         _mealQuantityTextController.text,
         _mealEntity.mealUnit ?? "0",
@@ -417,8 +482,10 @@ class _EditMealScreenState extends State<EditMealScreen> {
     // The mass unit every Advanced field is read in, following the unit
     // selector (now the first Advanced field) so the labels and the per-100
     // helper all track the user's choice (#495).
-    final unitSuffix = _massUnitSuffix(context);
-    final String advancedHelper = _isTotal
+    final unitSuffix = _perDoseUnit ?? _massUnitSuffix(context);
+    final String advancedHelper = _perDoseUnit != null
+        ? '每$_perDoseUnit含量'
+        : _isTotal
         ? S.of(context).mealNutrientsTotalLabel
         : S
               .of(context)
@@ -694,8 +761,43 @@ class _EditMealScreenState extends State<EditMealScreen> {
               ],
               selected: {_isTotal},
               onSelectionChanged: (Set<bool> newSelection) {
+                final toTotal = newSelection.first;
+                if (toTotal == _isTotal) return;
+                // fix18 C1: switching 每100/总量 must rescale the
+                // typed values, or the same figure is re-read
+                // against the other basis (B6 500mg per-100 read
+                // as a 500mg total, saved x100). Refuse when the
+                // portion/base needed for the factor is missing.
+                final factor = basisRescaleFactor(
+                  toTotal: toTotal,
+                  mealQty: double.tryParse(
+                    _mealQuantityTextController.text
+                        .trim()
+                        .replaceAll(',', '.'),
+                  ),
+                  baseQty: double.tryParse(
+                    _baseQuantityTextController.text
+                        .trim()
+                        .replaceAll(',', '.'),
+                  ),
+                );
+                if (factor == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('先填份量与营养基准，才能切换每100/总量（数值会按比例换算）。'),
+                    ),
+                  );
+                  return;
+                }
                 setState(() {
-                  _isTotal = newSelection.first;
+                  for (final c in _allNutrientControllers) {
+                    final v = double.tryParse(
+                      c.text.trim().replaceAll(',', '.'),
+                    );
+                    if (v == null) continue;
+                    c.text = formatRescaledValue(v * factor);
+                  }
+                  _isTotal = toTotal;
                 });
               },
             ),
@@ -711,7 +813,17 @@ class _EditMealScreenState extends State<EditMealScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        const Text('能量、碳水、脂肪、蛋白质留空将按 0 保存，不会锁死添加。'),
+        if (_perDoseUnit != null) ...[
+          Text(
+            '每$_perDoseUnit基准（补剂）：下方数值是每$_perDoseUnit含量，'
+            '数量 1 = 1$_perDoseUnit，保存后详情默认 1$_perDoseUnit，不按克计。',
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+        ],
+        const Text('能量、碳水、脂肪、蛋白质留空=未知（不按 0 保存），确为 0 请填 0；未知也可添加。'),
         const SizedBox(height: 16),
         TextFormField(
           controller: _kcalTextController,
@@ -827,7 +939,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           const SizedBox(height: 8),
           Text(
             '与1–7级守线定义对齐（64项）：宏量/矿物质/维生素/其他分组折叠，'
-            'K1与K2、D2与D3分开填；留空=未知，不会按0算。钠为判定值，盐自动换算显示。',
+            'K1与K2、D2与D3分开填；留空=未知，不会按0算。盐/钠按标签原值填，只算一次；两值不一致会提示核对选用。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
@@ -837,12 +949,25 @@ class _EditMealScreenState extends State<EditMealScreen> {
             label: const Text('从已有食物/食物库导入全部营养素'),
           ),
           const SizedBox(height: 8),
+          DrainedBasisSelector(
+            name: _mealEntity.name ?? '',
+            pick: _drainedBasisPick ??
+                ((_mealEntity.nutriments.extraNutrients100?['drainedBasis'] ?? 0) > 0
+                    ? 'drained'
+                    : null),
+            onChanged: (v) => setState(() => _drainedBasisPick = v),
+          ),
           NutrientGroupsForm(
             controllers: _nutrientControllers,
             excludeIds: const {'energy', 'carbohydrates', 'fat', 'protein'},
             helperText: perQtyHelper,
             estimatedIds: _estimatedIds,
             onEstimatedChanged: (ids) => _estimatedIds = ids,
+            saltSodiumBasis: _saltSodiumBasis,
+            onSaltSodiumBasisChanged: (basis) =>
+                setState(() => _saltSodiumBasis = basis),
+            supplementEntry:
+                _intakeTypeEntity == IntakeTypeEntity.supplement,
           ),
         ],
         if (!_editOnly) ...[
@@ -858,14 +983,6 @@ class _EditMealScreenState extends State<EditMealScreen> {
         ],
       ],
     );
-  }
-
-  /// Returns "0" for empty / whitespace-only text, otherwise the original
-  /// string. Used on the Simple-mode save path so a blank macro field is
-  /// stored as an explicit 0 — see the surrounding comment at the call
-  /// site for why "empty means zero" is the right default in Simple mode.
-  String _simpleFieldOrZero(String text) {
-    return text.trim().isEmpty ? '0' : text;
   }
 
   String _getDisplayQuantity() {
@@ -928,6 +1045,32 @@ class _EditMealScreenState extends State<EditMealScreen> {
         return;
       }
 
+      // fix18 C4: non-numeric nutrient input ("<1" detection
+      // limit spellings etc.) blocks saving explicitly instead
+      // of silently dropping to unknown. Blank stays unknown,
+      // explicit 0 stays 0.
+      final invalidField = firstInvalidNumericField({
+        '能量': _kcalTextController.text,
+        '碳水': _carbsTextController.text,
+        '脂肪': _fatTextController.text,
+        '蛋白质': _proteinTextController.text,
+        '份量': _mealQuantityTextController.text,
+        '每份量': _servingQuantityTextController.text,
+        '营养基准': _baseQuantityTextController.text,
+        for (final e in _nutrientControllers.entries) e.key: e.value.text,
+      });
+      if (invalidField != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '「$invalidField」不是数值：低于检出限写法（如 <1）暂不支持，'
+              '请填确切数值、明确的0，或留空表示未知。未保存。',
+            ),
+          ),
+        );
+        return;
+      }
+
       // Validate barcode shape if the user typed or scanned one (#167).
       // Empty is fine — the field is optional. 8-14 digits required;
       // EAN-13 check digit must verify for codes of that exact length.
@@ -949,7 +1092,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
         }
       }
 
-      final MealEntity newMealEntity;
+      MealEntity newMealEntity;
       if (_formMode == CustomMealFormMode.simple) {
         // Simple mode (#232): the user typed totals for one serving. Convert
         // kJ → kcal if needed, then store using baseQuantity="100" so the
@@ -965,28 +1108,22 @@ class _EditMealScreenState extends State<EditMealScreen> {
         final kcalTextForSimple = (enteredEnergyRaw != null && usesKjOnSave)
             ? UnitCalc.kjToKcal(enteredEnergyRaw).toStringAsFixed(1)
             : _kcalTextController.text;
-        // Treat empty Simple-mode macro fields as an explicit zero rather
-        // than null. A user filling out a custom meal in Simple mode is the
-        // source of truth for that food — many real foods genuinely have
-        // zero of one macro (oil, plain meat, egg whites) and leaving the
-        // field blank should mean "this food has none", not "I don't know".
-        // The previous behaviour persisted null on the per-100g slot, which
-        // the meal-detail sheet's _hasRequiredProductInfoMissing() then
-        // blocked at log time with a "Product missing required kcal or
-        // macronutrients information" message that contradicted the on-
-        // screen 0.0 display.
+        // P0-05: blank macro fields stay unknown (null), never an
+        // explicit 0 — oil/meat/egg-white users who mean zero type
+        // 0, and that explicit 0 is kept. Unknown macros no longer
+        // lock logging in meal detail, so blank is safe to save.
         newMealEntity = _editMealBloc.createNewMealEntity(
-          _mealEntity,
+          _perDoseMeal ?? _mealEntity,
           _nameTextController.text,
           _brandsTextController.text,
-          "100",
-          "100",
-          "100",
-          _units[2], // g/ml
-          _simpleFieldOrZero(kcalTextForSimple),
-          _simpleFieldOrZero(_carbsTextController.text),
-          _simpleFieldOrZero(_fatTextController.text),
-          _simpleFieldOrZero(_proteinTextController.text),
+          _perDoseUnit != null ? "1" : "100",
+          _perDoseUnit != null ? "1" : "100",
+          _perDoseUnit != null ? "1" : "100",
+          _perDoseUnit ?? _units[2], // g/ml
+          kcalTextForSimple,
+          _carbsTextController.text,
+          _fatTextController.text,
+          _proteinTextController.text,
           barcodeOverride: rawBarcode,
           localImagePathOverride: _localImagePath,
           clearLocalImagePath: _localImageCleared && _localImagePath == null,
@@ -1024,7 +1161,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
           'Fat': enteredFat,
           'Protein': enteredProtein,
         }.entries) {
-          if (entry.value != null && entry.value! > effectiveBaseQty) {
+          if (_perDoseUnit == null &&
+              entry.value != null &&
+              entry.value! > effectiveBaseQty) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
@@ -1036,7 +1175,8 @@ class _EditMealScreenState extends State<EditMealScreen> {
           }
         }
 
-        if (enteredCarbs != null &&
+        if (_perDoseUnit == null &&
+            enteredCarbs != null &&
             enteredFat != null &&
             enteredProtein != null) {
           final totalMacros = enteredCarbs + enteredFat + enteredProtein;
@@ -1052,7 +1192,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
           }
         }
 
-        if (enteredKcal != null && enteredKcal > effectiveBaseQty * 9) {
+        if (_perDoseUnit == null &&
+            enteredKcal != null &&
+            enteredKcal > effectiveBaseQty * 9) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -1063,14 +1205,26 @@ class _EditMealScreenState extends State<EditMealScreen> {
           return;
         }
 
-        // Atwater consistency check (#213): warn if entered kcal disagrees
-        // with 4·carbs + 4·protein + 9·fat by more than 5%. Non-blocking.
+        // Atwater consistency check (#213): warn if entered kcal
+        // disagrees with the macro-implied energy by more than 5%.
+        // Non-blocking. BUILD-13: alcohol (7 kcal/g) and fibre
+        // (2 kcal/g, netted out of carbs) count — wine and
+        // high-fibre foods used to false-alarm on every save.
         if (enteredKcal != null &&
             enteredCarbs != null &&
             enteredFat != null &&
             enteredProtein != null) {
+          final enteredFibre =
+              double.tryParse(_nutrientControllers['fibre']?.text ?? '') ?? 0;
+          final enteredAlcohol =
+              double.tryParse(_nutrientControllers['alcohol']?.text ?? '') ?? 0;
+          final netCarbs = enteredCarbs - enteredFibre;
           final expectedKcal =
-              4 * enteredCarbs + 4 * enteredProtein + 9 * enteredFat;
+              4 * (netCarbs > 0 ? netCarbs : 0) +
+              2 * enteredFibre +
+              4 * enteredProtein +
+              9 * enteredFat +
+              7 * enteredAlcohol;
           final delta = (enteredKcal - expectedKcal).abs();
           final ceiling = math.max(enteredKcal.abs(), expectedKcal.abs());
           if (ceiling > 0 && delta > 0.05 * ceiling) {
@@ -1113,7 +1267,21 @@ class _EditMealScreenState extends State<EditMealScreen> {
         String fatText = _fatTextController.text;
         String proteinText = _proteinTextController.text;
         // Legacy fields mirror the grouped catalog form.
-        String catalogText(String id) => _nutrientControllers[id]!.text;
+        // fix19: convert the entered text from the field's selected
+        // entry unit to canonical before saving — raw text stored
+        // 10000 IU vitamin D3 as 10000 µg (parent 250 + D3 10000 =
+        // 10250 on reopen). Same conversion readNutrientControllers
+        // applies on the quick-add/paste paths.
+        String catalogText(String id) {
+          final text = _nutrientControllers[id]!.text;
+          final v = double.tryParse(text.trim().replaceAll(',', '.'));
+          if (v == null) return text;
+          final def = nutrientFieldCatalog.firstWhere((d) => d.id == id);
+          final entry = nutrientEntryUnits[id] ?? def.unit;
+          if (entry == def.unit) return text;
+          return nutrientEntryToCanonical(id, v, entry, def.unit)
+              .toString();
+        }
         String fiberText = catalogText('fibre');
         String saturatedFatText = catalogText('saturatedFat');
         String sugarsText = catalogText('sugars');
@@ -1179,21 +1347,23 @@ class _EditMealScreenState extends State<EditMealScreen> {
         }
 
         newMealEntity = _editMealBloc.createNewMealEntity(
-          _mealEntity,
+          _perDoseMeal ?? _mealEntity,
           _nameTextController.text,
           _brandsTextController.text,
-          scaleLitres(mealQuantity),
-          scaleLitres(servingQuantity),
-          scaleLitres(
-            _baseQuantityTextController.text.isEmpty
-                ? '100'
-                : _baseQuantityTextController.text,
-          ),
-          selectedUnit == 'l' ? 'ml' : selectedUnit,
-          _simpleFieldOrZero(kcalText),
-          _simpleFieldOrZero(carbsText),
-          _simpleFieldOrZero(fatText),
-          _simpleFieldOrZero(proteinText),
+          _perDoseUnit != null ? '1' : scaleLitres(mealQuantity),
+          _perDoseUnit != null ? '1' : scaleLitres(servingQuantity),
+          _perDoseUnit != null
+              ? '1'
+              : scaleLitres(
+                  _baseQuantityTextController.text.isEmpty
+                      ? '100'
+                      : _baseQuantityTextController.text,
+                ),
+          _perDoseUnit ?? (selectedUnit == 'l' ? 'ml' : selectedUnit),
+          kcalText,
+          carbsText,
+          fatText,
+          proteinText,
           fiberText: fiberText,
           saturatedFatText: saturatedFatText,
           sugarsText: sugarsText,
@@ -1209,9 +1379,43 @@ class _EditMealScreenState extends State<EditMealScreen> {
           chlorideText: chlorideText,
           nutrientTexts: nutrientTexts,
           estimatedIds: _estimatedIds,
+          saltSodiumBasis: _saltSodiumBasis,
           barcodeOverride: rawBarcode,
           localImagePathOverride: _localImagePath,
           clearLocalImagePath: _localImageCleared && _localImagePath == null,
+        );
+      }
+
+      // P1-01: a conflicting printed salt/sodium pair with no
+      // choice yet prompts here (simple mode never shows the
+      // pair; advanced users may have skipped the form notice).
+      // Both originals stay stored; only the chosen one counts.
+      if (_drainedBasisPick != null) {
+        newMealEntity = mealWithNutriments(
+          newMealEntity,
+          newMealEntity.nutriments.copyWith(extraNutrients100: {
+            ...?newMealEntity.nutriments.extraNutrients100,
+            'drainedBasis': _drainedBasisPick == 'drained' ? 1 : 0,
+          }..remove('drainedBasisAssumed')),
+        );
+      }
+      final builtNutriments = newMealEntity.nutriments;
+      if (_saltSodiumBasis == null &&
+          SaltSodium.hasConflict(
+            sodiumMg: builtNutriments.sodium100,
+            saltG: builtNutriments.salt100,
+          )) {
+        final chosen = await showSaltSodiumConflictDialog(
+          context,
+          saltG: builtNutriments.salt100!,
+          sodiumMg: builtNutriments.sodium100!,
+        );
+        if (!mounted) return;
+        if (chosen == null) return; // back to verify/correct
+        _saltSodiumBasis = chosen;
+        newMealEntity = mealWithNutriments(
+          newMealEntity,
+          builtNutriments.copyWith(saltSodiumBasis: chosen),
         );
       }
 
@@ -1299,6 +1503,30 @@ class _EditMealScreenState extends State<EditMealScreen> {
         _barcodeTextController.text = filled.code!;
       }
       selectedUnit = _switchButtonUnit(filled.mealUnit);
+      // P0-01 (fix14): 填入表单 must carry the dose basis and the
+      // 1-dose quantities, not just nutrient values — dropping them
+      // left a blank serving that defaulted to 100 g in detail.
+      _perDoseUnit = perDoseUnitOf(filled);
+      _perDoseMeal = _perDoseUnit == null ? null : normalizePerDoseMeal(filled);
+      if (_perDoseUnit != null) {
+        _mealQuantityTextController.text = '1';
+        _servingQuantityTextController.text = '1';
+        _baseQuantityTextController.text = '1';
+        baseQuantity = '1';
+      } else {
+        // fix18 C1: filled values are per-100; a leftover 总量
+        // mode or typed base would rescale them on save.
+        _isTotal = false;
+        _baseQuantityTextController.text = '100';
+        baseQuantity = '100';
+        if (filled.mealQuantity != null) {
+          _mealQuantityTextController.text = filled.mealQuantity!;
+        }
+        if (filled.servingQuantity != null) {
+          _servingQuantityTextController.text = filled.servingQuantity
+              .toStringOrEmpty();
+        }
+      }
       _kcalTextController.text = _formatStoredKcalForDisplay(
         filled.nutriments.energyKcal100,
         usesKj,
@@ -1334,7 +1562,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
       _chlorideTextController.text = filled.nutriments.chloride100
           .toStringOrEmpty();
       fillNutrientControllers(_nutrientControllers, filled.nutriments);
+      if (_perDoseUnit != null) _divideNutrientControllersBy100();
       _estimatedIds = {...?filled.nutriments.estimatedNutrientIds};
+      _saltSodiumBasis = filled.nutriments.saltSodiumBasis;
     });
   }
 
@@ -1445,6 +1675,14 @@ class _EditMealScreenState extends State<EditMealScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    // fix14: never pour per-100g food values into a per-dose form
+    // (they would be saved x100 as per-capsule amounts).
+    if (_perDoseUnit != null && !isPerDoseMeal(picked)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('每粒基准下只能导入补剂（每粒）记录，普通食物的每100g数值不能直接套用。')),
+      );
+      return;
+    }
     final n = picked.nutriments;
     final usesKj = Provider.of<EnergyUnitProvider>(
       context,
@@ -1453,8 +1691,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
     setState(() {
       // Imported values are per-100; reset the base quantity so a
       // previously typed base does not rescale them on save.
-      _baseQuantityTextController.text = '100';
-      baseQuantity = '100';
+      _baseQuantityTextController.text = _perDoseUnit != null ? '1' : '100';
+      baseQuantity = _perDoseUnit != null ? '1' : '100';
+      _isTotal = false;
       _kcalTextController.text = _formatStoredKcalForDisplay(
         n.energyKcal100,
         usesKj,
@@ -1476,7 +1715,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
       _bicarbonateTextController.text = n.bicarbonate100.toStringOrEmpty();
       _chlorideTextController.text = n.chloride100.toStringOrEmpty();
       fillNutrientControllers(_nutrientControllers, n);
+      if (_perDoseUnit != null) _divideNutrientControllersBy100();
       _estimatedIds = {...?n.estimatedNutrientIds};
+      _saltSodiumBasis = n.saltSodiumBasis;
     });
   }
 

@@ -61,6 +61,48 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 /// identity, so a fresh list per build would re-resolve on every rebuild).
 final _appLocales = appLocales(S.supportedLocales);
 
+/// Browser-tab / task-switcher title (BUILD-14 P1-B): Chinese
+/// keeps 营养守线 (Traditional 營養守線), every other locale
+/// NutriTier — the arb appTitle is NutriTier everywhere, which
+/// lost the Chinese name on web.
+String appTitleForLocale(Locale locale) {
+  if (locale.languageCode != 'zh') return 'NutriTier';
+  final traditional =
+      locale.scriptCode == 'Hant' ||
+      const {'TW', 'HK', 'MO'}.contains(locale.countryCode);
+  return traditional ? '營養守線' : '营养守线';
+}
+
+/// Routes whose screen casts `settings.arguments` to a concrete
+/// type in didChangeDependencies. A deep link / refresh landing
+/// directly on one (web hash #mealDetail) arrives with no
+/// arguments and the cast grey-screens; the guard below sends
+/// those to main instead. Optional-argument routes (settings,
+/// onboarding, import scanners, recipe builder) are not listed:
+/// they already tolerate null.
+bool routeArgumentsValid(String? name, Object? arguments) => switch (name) {
+  NavigationOptions.mealDetailRoute => arguments is MealDetailScreenArguments,
+  NavigationOptions.addMealRoute => arguments is AddMealScreenArguments,
+  NavigationOptions.bulkAddRoute => arguments is BulkAddScreenArguments,
+  NavigationOptions.editMealRoute => arguments is EditMealScreenArguments,
+  NavigationOptions.scannerRoute => arguments is ScannerScreenArguments,
+  NavigationOptions.recipeDetailRoute => arguments is RecipeDetailArguments,
+  NavigationOptions.addActivityRoute => arguments is AddActivityScreenArguments,
+  NavigationOptions.activityDetailRoute =>
+    arguments is ActivityDetailScreenArguments,
+  NavigationOptions.imageFullScreenRoute =>
+    arguments is ImageFullScreenArguments,
+  NavigationOptions.importMealScannerRoute =>
+    arguments == null || arguments is ImportMealScannerArguments,
+  NavigationOptions.importActivityScannerRoute =>
+    arguments == null || arguments is ImportActivityScannerArguments,
+  NavigationOptions.importRecipeScannerRoute =>
+    arguments == null || arguments is ImportRecipeScannerArguments,
+  NavigationOptions.recipeBuilderRoute =>
+    arguments == null || arguments is RecipeBuilderArguments,
+  _ => true,
+};
+
 /// Best-effort: a notification plugin that fails is logged, never allowed to
 /// keep the app from opening or to escape a language change.
 Future<void> _refreshDailyReminder(Locale? locale) =>
@@ -101,7 +143,7 @@ Future<void> _bootstrapApp() async {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SelectableText('应用启动失败，请截图发给 Muse：\n\n$error'),
+                  SelectableText('应用启动失败，请截图发给 Luces：\n\n$error'),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _bootstrapApp,
@@ -157,7 +199,7 @@ Future<void> _bootstrapApp() async {
       markLocaleSyncSeeded: configRepo.setLocaleSyncSeeded,
       clearLocaleSyncSeeded: configRepo.clearLocaleSyncSeeded,
     );
-    final savedLocale = localeCode != null ? Locale(localeCode) : null;
+    final savedLocale = localeCode != null ? parseLocaleCode(localeCode) : null;
 
     // #312: Restore scheduled notifications after app start / device reboot,
     // in the user's language. Android re-applies the channel name/description
@@ -210,7 +252,7 @@ Future<void> _bootstrapApp() async {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SelectableText('应用启动失败，请截图发给 Muse：\n\n$error'),
+                  SelectableText('应用启动失败，请截图发给 Luces：\n\n$error'),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _bootstrapApp,
@@ -377,7 +419,9 @@ class _NutriTierAppState extends State<NutriTierApp>
       return;
     }
 
-    localeProvider.updateLocale(localeCode != null ? Locale(localeCode) : null);
+    localeProvider.updateLocale(
+      localeCode != null ? parseLocaleCode(localeCode) : null,
+    );
     // The config was rewritten above, and the singleton SettingsBloc only
     // reloads on LoadSettingsEvent: without this the Language tile and the
     // picker's preselection keep the pre-reconcile value, and confirming the
@@ -418,8 +462,46 @@ class _NutriTierAppState extends State<NutriTierApp>
     AppPalette lightPalette,
     AppPalette darkPalette,
   ) {
+    final routes = <String, WidgetBuilder>{
+      NavigationOptions.splashRoute: (context) =>
+          SplashScreen(userInitialized: widget.userInitialized),
+      NavigationOptions.mainRoute: (context) => const MainScreen(),
+      NavigationOptions.onboardingRoute: (context) => const OnboardingScreen(),
+      NavigationOptions.settingsRoute: (context) => const SettingsScreen(),
+      NavigationOptions.accentColourRoute: (context) =>
+          const AccentColourScreen(),
+      NavigationOptions.healthSyncRoute: (context) => const HealthSyncScreen(),
+      NavigationOptions.addMealRoute: (context) => const AddMealScreen(),
+      NavigationOptions.bulkAddRoute: (context) => const BulkAddScreen(),
+      NavigationOptions.scannerRoute: (context) => const ScannerScreen(),
+      NavigationOptions.mealDetailRoute: (context) => const MealDetailScreen(),
+      NavigationOptions.editMealRoute: (context) => const EditMealScreen(),
+      NavigationOptions.addActivityRoute: (context) =>
+          const AddActivityScreen(),
+      NavigationOptions.activityDetailRoute: (context) =>
+          const ActivityDetailScreen(),
+      NavigationOptions.imageFullScreenRoute: (context) =>
+          const ImageFullScreen(),
+      NavigationOptions.importMealScannerRoute: (context) =>
+          const ImportMealScannerScreen(),
+      NavigationOptions.importActivityScannerRoute: (context) =>
+          const ImportActivityScannerScreen(),
+      NavigationOptions.recipesRoute: (context) => const RecipesPage(),
+      NavigationOptions.recipeBuilderRoute: (context) =>
+          const RecipeBuilderScreen(),
+      NavigationOptions.recipeDetailRoute: (context) =>
+          const RecipeDetailScreen(),
+      NavigationOptions.importRecipeScannerRoute: (context) =>
+          const ImportRecipeScannerScreen(),
+      NavigationOptions.weightHistoryRoute: (context) =>
+          const WeightHistoryScreen(),
+      NavigationOptions.fastingRoute: (context) => const FastingScreen(),
+      NavigationOptions.manageProfilesRoute: (context) =>
+          const ManageProfilesScreen(),
+    };
     return MaterialApp(
-      onGenerateTitle: (context) => S.of(context).appTitle,
+      onGenerateTitle: (context) =>
+          appTitleForLocale(Localizations.localeOf(context)),
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(lightPalette),
       darkTheme: buildAppTheme(darkPalette),
@@ -433,49 +515,38 @@ class _NutriTierAppState extends State<NutriTierApp>
       ],
       supportedLocales: _appLocales,
       // Above the Navigator, so dialogs and sheets are covered too.
-      builder: (context, child) =>
-          KeyboardDismisser(child: child ?? const SizedBox.shrink()),
-      initialRoute: NavigationOptions.splashRoute,
-      routes: {
-        NavigationOptions.splashRoute: (context) =>
-            SplashScreen(userInitialized: widget.userInitialized),
-        NavigationOptions.mainRoute: (context) => const MainScreen(),
-        NavigationOptions.onboardingRoute: (context) =>
-            const OnboardingScreen(),
-        NavigationOptions.settingsRoute: (context) => const SettingsScreen(),
-        NavigationOptions.accentColourRoute: (context) =>
-            const AccentColourScreen(),
-        NavigationOptions.healthSyncRoute: (context) =>
-            const HealthSyncScreen(),
-        NavigationOptions.addMealRoute: (context) => const AddMealScreen(),
-        NavigationOptions.bulkAddRoute: (context) => const BulkAddScreen(),
-        NavigationOptions.scannerRoute: (context) => const ScannerScreen(),
-        NavigationOptions.mealDetailRoute: (context) =>
-            const MealDetailScreen(),
-        NavigationOptions.editMealRoute: (context) => const EditMealScreen(),
-        NavigationOptions.addActivityRoute: (context) =>
-            const AddActivityScreen(),
-        NavigationOptions.activityDetailRoute: (context) =>
-            const ActivityDetailScreen(),
-        NavigationOptions.imageFullScreenRoute: (context) =>
-            const ImageFullScreen(),
-        NavigationOptions.importMealScannerRoute: (context) =>
-            const ImportMealScannerScreen(),
-        NavigationOptions.importActivityScannerRoute: (context) =>
-            const ImportActivityScannerScreen(),
-        NavigationOptions.recipesRoute: (context) => const RecipesPage(),
-        NavigationOptions.recipeBuilderRoute: (context) =>
-            const RecipeBuilderScreen(),
-        NavigationOptions.recipeDetailRoute: (context) =>
-            const RecipeDetailScreen(),
-        NavigationOptions.importRecipeScannerRoute: (context) =>
-            const ImportRecipeScannerScreen(),
-        NavigationOptions.weightHistoryRoute: (context) =>
-            const WeightHistoryScreen(),
-        NavigationOptions.fastingRoute: (context) => const FastingScreen(),
-        NavigationOptions.manageProfilesRoute: (context) =>
-            const ManageProfilesScreen(),
+      builder: (context, child) {
+        // fix26: build errors show a card, not a grey page.
+        ErrorWidget.builder = (details) => Material(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text('页面出错，请返回重试。\n${details.exception}'),
+            ),
+          ),
+        );
+        return KeyboardDismisser(child: child ?? const SizedBox.shrink());
       },
+      initialRoute: NavigationOptions.splashRoute,
+      // Route guard (BUILD-14 P1-B): unknown names and
+      // argument-requiring routes reached without (or with
+      // wrong-typed) arguments fall back to main instead of
+      // grey-screening on a cast in didChangeDependencies.
+      onGenerateRoute: (settings) {
+        final builder = routes[settings.name];
+        if (builder == null ||
+            !routeArgumentsValid(settings.name, settings.arguments)) {
+          return MaterialPageRoute<void>(
+            settings: const RouteSettings(name: NavigationOptions.mainRoute),
+            builder: (context) => const MainScreen(),
+          );
+        }
+        return MaterialPageRoute<void>(settings: settings, builder: builder);
+      },
+      onUnknownRoute: (settings) => MaterialPageRoute<void>(
+        settings: const RouteSettings(name: NavigationOptions.mainRoute),
+        builder: (context) => const MainScreen(),
+      ),
     );
   }
 }

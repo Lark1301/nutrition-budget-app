@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
 import 'package:opennutritracker/core/presentation/widgets/meal_value_unit_text.dart';
 import 'package:opennutritracker/core/presentation/widgets/image_full_screen.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -17,6 +18,7 @@ import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/favourite_toggle_button.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/edit_meal_screen.dart';
@@ -58,10 +60,16 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
   late bool _usesImperialUnits;
   LogTray? _logTray;
   bool _showMicronutrients = false;
+  // BUILD-15: logical-today verdict for the target day (day-start
+  // offset aware), so the day-total header can say 今日（M月D日）
+  // vs 补记M月D日. Null until resolved; the header then falls
+  // back to a calendar comparison.
+  bool? _targetIsToday;
   // #1126: preloaded from `ConfigEntity.defaultToRawFoodUnits`. False keeps
   // the pre-existing "serving wins whenever one exists" default; true
   // steers `_applyInitialSelection` to grams/oz (or ml/fl oz) instead.
   bool _defaultToRawFoodUnits = false;
+  bool _isDemoData = false;
 
   String _initialUnit = "";
   String _initialQuantity = "";
@@ -120,6 +128,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     setState(() {
       _showMicronutrients = config.showMicronutrients;
       _defaultToRawFoodUnits = config.defaultToRawFoodUnits;
+      _isDemoData = config.isDemoData;
     });
     // #1126: the config read is async, so `_applyInitialSelection` may have
     // already run with the fallback default of "prefer serving". Re-pick
@@ -147,12 +156,17 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
       final args =
           ModalRoute.of(context)?.settings.arguments
               as MealDetailScreenArguments;
-      meal = args.mealEntity;
+      // P0-01 (fix14): legacy per-dose records (servingSize 1片，
+      // unit g) are normalised so the default is 1 粒/片/份.
+      meal = normalizePerDoseMeal(args.mealEntity);
       _day = args.day;
       intakeTypeEntity = args.intakeTypeEntity;
       _usesImperialUnits = args.usesImperialUnits;
       _logTray = args.logTray;
       _argumentsRead = true;
+      ulTargetIsToday(_day).then((isToday) {
+        if (mounted) setState(() => _targetIsToday = isToday);
+      });
 
       // Thin OFF search results get hydrated to the full product record
       // (serving fields + micronutrients) once, in the background; the
@@ -182,8 +196,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     final isEggPiece =
         isWholeEggFoodName(meal.name) && meal.servingQuantity != 1;
     final preferServing =
-        (meal.scalableServingQuantity != null || isEggPiece) &&
-        !_defaultToRawFoodUnits;
+        isPerDoseMeal(meal) ||
+        ((meal.scalableServingQuantity != null || isEggPiece) &&
+            !_defaultToRawFoodUnits);
 
     _applyingInitialSelection = true;
     try {
@@ -346,11 +361,34 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
           ),
           bottom: PreferredSize(
             preferredSize: Size.fromHeight(dayKcalGoal > 0 ? 68 : 0),
-            child: DailyKcalOverview(
-              dayKcalConsumed: dayKcalConsumed,
-              dayKcalGoal: dayKcalGoal,
-              currentSelectionKcal: totalKcal,
-            ),
+            // BUILD-16: whole-meal trial — the header counts the
+            // queued tray ("待记") on top of logged + this food.
+            // ListenableBuilder so a tray change under this screen
+            // re-reads instead of showing a stale queue total.
+            child: _logTray == null
+                ? DailyKcalOverview(
+                    dayKcalConsumed: dayKcalConsumed,
+                    dayKcalGoal: dayKcalGoal,
+                    currentSelectionKcal: totalKcal,
+                    targetDay: _day,
+                    intakeType: intakeTypeEntity,
+                    targetIsToday: _targetIsToday,
+                    demoMode: _isDemoData,
+                  )
+                : ListenableBuilder(
+                    listenable: _logTray!,
+                    builder: (context, _) => DailyKcalOverview(
+                      dayKcalConsumed: dayKcalConsumed,
+                      dayKcalGoal: dayKcalGoal,
+                      currentSelectionKcal: totalKcal,
+                      trayKcal: _logTray!.totalKcal,
+                      trayCount: _logTray!.length,
+                      targetDay: _day,
+                      intakeType: intakeTypeEntity,
+                      targetIsToday: _targetIsToday,
+                      demoMode: _isDemoData,
+                    ),
+                  ),
           ),
           flexibleSpace: FlexibleSpaceBar(
             background: Padding(
@@ -403,6 +441,31 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                   ),
                 ),
               ),
+            // Add-time UL warning (BUILD-13/14): red reminder
+            // only, never blocks adding. Shared UlWarningLines
+            // loads the target day, counts declared estimates
+            // and queued tray items, and words the day as
+            // 今日/该日 by the selected target day.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: UlWarningLines(
+                day: _day,
+                candidates: [
+                  (
+                    meal: meal,
+                    grams: double.tryParse(totalQuantity) ?? 0,
+                    isSupplement:
+                        intakeTypeEntity == IntakeTypeEntity.supplement,
+                  ),
+                ],
+                queuedIntakes: ulQueuedIntakesFromTray(
+                  _logTray,
+                  type: intakeTypeEntity,
+                  day: _day,
+                ),
+                isSupplement: intakeTypeEntity == IntakeTypeEntity.supplement,
+              ),
+            ),
             Center(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(80),
@@ -463,6 +526,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                   const SizedBox(height: Dimens.spacing16),
                   MealEnergyRing(
                     totalKcal: totalKcal,
+                    energyKnown: meal.nutriments.energyKcal100 != null,
                     proteinG: meal.nutriments.proteins100 == null
                         ? null
                         : totalProtein,
@@ -542,6 +606,10 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                       ),
                     ),
                   const SizedBox(height: Dimens.spacing16),
+                  Text(
+                    '每100口径：${(meal.nutriments.extraNutrients100?['drainedBasis'] ?? 0) > 0 ? '沥干重' : '含液体总重'}'
+                    '${(meal.nutriments.extraNutrients100?['drainedBasisAssumed'] ?? 0) > 0 ? '（默认假设，标签明示时在补充/修正中改选）' : ''}',
+                  ),
                   Semantics(
                     identifier: 'meal-detail-supplement-nutrients',
                     child: OutlinedButton.icon(
@@ -576,6 +644,11 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                     servingQuantity: meal.servingQuantity,
                     servingUnit: meal.servingUnit,
                     showMicronutrients: _showMicronutrients,
+                    isSupplement:
+                        intakeTypeEntity == IntakeTypeEntity.supplement,
+                    // Same selected-day plan source as the diary
+                    // header (TrackedDay.calorieGoal via bloc).
+                    planKcal: dayKcalGoal > 0 ? dayKcalGoal : null,
                   ),
                   const SizedBox(height: 32.0),
                   MealInfoButton(

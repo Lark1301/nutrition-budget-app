@@ -1045,6 +1045,11 @@ const _jsonExtraKeys = <String, String>{
   'water': 'water',
   'monounsaturatedfat': 'monounsaturatedFat',
   'polyunsaturatedfat': 'polyunsaturatedFat',
+  'sulfite': 'sulfite', 'sulfitemg': 'sulfite', 'sulphite': 'sulfite',
+  '亚硫酸盐': 'sulfite', 'phytate': 'phytate', 'chromium': 'chromium',
+  'nitrite': 'nitrite', 'cadmium': 'cadmium', 'lead': 'lead',
+  'methylmercury': 'methylmercury', 'inorganicarsenic': 'inorganicArsenic',
+  'acrylamide': 'acrylamide', 'waterml': 'water',
 };
 
 /// Declared estimated ids from `estimatedNutrients: [...]`
@@ -1342,6 +1347,11 @@ double? _parseNumberToken(String raw) {
   final match = RegExp(r'\d[\d.,]*').firstMatch(text);
   if (match == null) return null;
   var token = match.group(0)!;
+  // fix26: grouped thousands 1,500 / 1.500 / 1,500,000 are not
+  // decimals (sodium 1,500mg was read as 1.5).
+  if (RegExp(r'^\d{1,3}([.,]\d{3})+$').hasMatch(token)) {
+    return double.tryParse(token.replaceAll(RegExp(r'[.,]'), ''));
+  }
   if (token.contains(',') && token.contains('.')) {
     // 1.234,5 → thousands dot, decimal comma.
     token = token.replaceAll('.', '').replaceAll(',', '.');
@@ -1426,6 +1436,18 @@ const _textLabels = <String, List<String>>{
 /// on the right nutrient. This is one generic mechanism, not a patch
 /// per label.
 const _supplementAliases = <String, List<String>>{
+  'dha': ['dha', 'docosahexaenoic'],
+  'epa': ['epa', 'eicosapentaenoic'],
+  'sulfite': ['sulfite', 'sulphite', '亚硫酸盐', 'sulfito'],
+  'phytate': ['phytate', 'phytic acid', '植酸'],
+  'chromium': ['chromium', 'cromo', '铬'],
+  'betaCarotene': ['beta-carotene', 'betacarotene', 'β-胡萝卜素', 'β胡萝卜素'],
+  'nitrite': ['nitrite', '亚硝酸盐'],
+  'cadmium': ['cadmium', '镉'],
+  'lead': ['lead', '铅'],
+  'methylmercury': ['methylmercury', '甲基汞'],
+  'inorganicArsenic': ['inorganic arsenic', '无机砷'],
+  'acrylamide': ['acrylamide', '丙烯酰胺'],
   'vitaminK2': [
     'vitamina k2',
     'vitamin k2',
@@ -1640,6 +1662,9 @@ Map<String, double> _scanSupplementNutrients(String lower, _VitEIuCtx vitE) {
         final afterOk =
             end >= text.length ||
             !RegExp(r'[a-zà-ÿ]').hasMatch(text[end]) ||
+            // fix26: glued unit suffix key (caffeineMg: 80)
+            RegExp(r'^(mcg|mg|ug|µg|ml|g)(?![a-zà-ÿ])')
+                .hasMatch(text.substring(end)) ||
             // "vitamina d3" must not also count as generic vitamin D.
             (entry.key == 'vitaminD' && RegExp(r'[0-9]').hasMatch(text[end])
                 ? false

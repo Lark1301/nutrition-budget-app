@@ -305,6 +305,7 @@ const _extraTargets = <String, _Target>{
   '咖啡因': _Target('caffeine', true, 'mg'),
   '咖啡因mg': _Target('caffeine', true, 'mg'),
   'dha': _Target('dha', true, 'mg'),
+  'sulfite': _Target('sulfite', true, 'mg'),
   'epa': _Target('epa', true, 'mg'),
   'betacarotene': _Target('betaCarotene', true, 'µg'),
   'addedsugars': _Target('addedSugars', true, 'g'),
@@ -810,7 +811,17 @@ CompetitorImportPreview parseCompetitorCsv(
   for (var i = 0; i < headers.length; i++) {
     if (structural.contains(i)) continue;
     final (key, unit) = keys[i];
-    final target = _fieldTargets[key] ?? _extraTargets[key];
+    var target = _fieldTargets[key] ?? _extraTargets[key];
+    if (target == null) {
+      // fix26: canonical suffix headers (sodiumMg, sulfiteMg...)
+      for (final suf in const ['mcg', 'mg', 'ug', 'ml', 'g']) {
+        if (key.endsWith(suf) && key.length > suf.length) {
+          final base = key.substring(0, key.length - suf.length);
+          target = _fieldTargets[base] ?? _extraTargets[base];
+          if (target != null) break;
+        }
+      }
+    }
     if (target == null || claimed.contains(target.key)) {
       dropped.add(headers[i].trim());
       continue;

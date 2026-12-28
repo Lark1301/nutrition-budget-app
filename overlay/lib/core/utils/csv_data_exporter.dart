@@ -87,6 +87,7 @@ class CsvDataExporter {
     'extra_nutrients_per_100g_json',
     'estimated_nutrient_ids',
     'salt_sodium_basis',
+    'added_sugars_per_100g', // fix26 label added sugar, not free-sugar floor
   ];
 
   static const userActivityColumns = <String>[
@@ -128,6 +129,9 @@ class CsvDataExporter {
     'vitamin_d_goal',
     'vitamin_b12_goal',
     'magnesium_goal',
+    'carbs_goal_pct',
+    'fat_goal_pct',
+    'protein_goal_pct',
   ];
 
   /// Build the intakes CSV string from a list of [IntakeDBO]. Each row
@@ -201,6 +205,7 @@ class CsvDataExporter {
               : n.estimatedNutrientIds!.join('|'),
         ),
         _cell(n.saltSodiumBasis),
+        _num(n.extraNutrients100?['addedSugars']),
       ];
       buf.writeln(cells.join(','));
     }
@@ -262,6 +267,9 @@ class CsvDataExporter {
         _num(d.vitaminDGoal),
         _num(d.vitaminB12Goal),
         _num(d.magnesiumGoal),
+        _num(d.carbsGoalPct),
+        _num(d.fatGoalPct),
+        _num(d.proteinGoalPct),
       ];
       buf.writeln(cells.join(','));
     }
@@ -306,9 +314,7 @@ class CsvDataExporter {
         dryResidue100: _double(row['dry_residue_per_100g']),
         bicarbonate100: _double(row['bicarbonate_per_100g']),
         chloride100: _double(row['chloride_per_100g']),
-        extraNutrients100: _extraFromJson(
-          row['extra_nutrients_per_100g_json'],
-        ),
+        extraNutrients100: _extraWithAddedSugars(row),
         estimatedNutrientIds: _idsFromCell(row['estimated_nutrient_ids']),
         saltSodiumBasis: _nullable(row['salt_sodium_basis']),
       );
@@ -407,10 +413,22 @@ class CsvDataExporter {
           vitaminDGoal: _double(row['vitamin_d_goal']),
           vitaminB12Goal: _double(row['vitamin_b12_goal']),
           magnesiumGoal: _double(row['magnesium_goal']),
+          carbsGoalPct: _double(row['carbs_goal_pct']),
+          fatGoalPct: _double(row['fat_goal_pct']),
+          proteinGoalPct: _double(row['protein_goal_pct']),
         ),
       );
     }
     return out;
+  }
+
+  static Map<String, double>? _extraWithAddedSugars(
+    Map<String, String> row,
+  ) {
+    final extra = _extraFromJson(row['extra_nutrients_per_100g_json']);
+    final added = _double(row['added_sugars_per_100g']);
+    if (added == null) return extra;
+    return {...?extra, 'addedSugars': added};
   }
 
   // --- Internals -----------------------------------------------------------

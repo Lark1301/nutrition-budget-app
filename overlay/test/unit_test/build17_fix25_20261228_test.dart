@@ -25,7 +25,7 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 
 void main() {
   test('BUILD stamp fix25', () {
-    expect(AppConst.buildTag, '20261227-17.fix25');
+    expect(AppConst.buildTag, '20261227-17.fix26');
   });
 
   test('1 settings JSON import counts caffeineMg/copperMg end to end', () {

@@ -266,7 +266,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
         try {
           final logs = await locator<WeightLogRepository>().getAllEntries();
           locked = weightForDay(
-            logs.map((e) => (date: e.date, kg: e.weightKg)),
+            logs.map((e) => (date: e.filedDay ?? e.date, kg: e.weightKg)),
             anchor,
           );
         } catch (_) {}

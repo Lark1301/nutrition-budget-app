@@ -515,8 +515,18 @@ class _NutriTierAppState extends State<NutriTierApp>
       ],
       supportedLocales: _appLocales,
       // Above the Navigator, so dialogs and sheets are covered too.
-      builder: (context, child) =>
-          KeyboardDismisser(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) {
+        // fix26: build errors show a card, not a grey page.
+        ErrorWidget.builder = (details) => Material(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text('页面出错，请返回重试。\n${details.exception}'),
+            ),
+          ),
+        );
+        return KeyboardDismisser(child: child ?? const SizedBox.shrink());
+      },
       initialRoute: NavigationOptions.splashRoute,
       // Route guard (BUILD-14 P1-B): unknown names and
       // argument-requiring routes reached without (or with

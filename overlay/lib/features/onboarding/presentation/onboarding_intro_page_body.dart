@@ -144,7 +144,10 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  S.of(context).onboardingTryDemoSubtitle,
+                  // fix26: accepted -> drop the accept-policy tail.
+                  _acceptedPolicy
+                      ? S.of(context).onboardingTryDemoSubtitle.split('。').first
+                      : S.of(context).onboardingTryDemoSubtitle,
                   style: Theme.of(context).textTheme.bodySmall,
                   textAlign: TextAlign.center,
                 ),
@@ -173,6 +176,9 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
   }
 
   void _togglePolicy() {
+    if (!_acceptedPolicy) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    }
     setState(() {
       _acceptedPolicy = !_acceptedPolicy;
       widget.setPageContent(_acceptedPolicy, _acceptedDataCollection);

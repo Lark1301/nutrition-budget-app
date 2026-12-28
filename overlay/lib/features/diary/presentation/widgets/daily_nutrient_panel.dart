@@ -436,7 +436,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         if (user == null) return null;
         final logs = await locator<WeightLogRepository>().getAllEntries();
         return resolveLockedWeight(
-          entries: logs.map((e) => (date: e.date, kg: e.weightKg)),
+          entries: logs.map((e) => (date: e.filedDay ?? e.date, kg: e.weightKg)),
           day: widget.selectedDay ?? DateTime.now(),
           profileKg: user.weightKG,
         );

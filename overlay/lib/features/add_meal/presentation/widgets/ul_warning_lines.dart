@@ -260,7 +260,7 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       try {
         final logs = await locator<WeightLogRepository>().getAllEntries();
         weight = resolveLockedWeight(
-          entries: logs.map((e) => (date: e.date, kg: e.weightKg)),
+          entries: logs.map((e) => (date: e.filedDay ?? e.date, kg: e.weightKg)),
           day: day,
           profileKg: user.weightKG,
         ).$1;

@@ -471,7 +471,20 @@ Set<String> normalizeEstimatedNutrientIds(Iterable<Object?> raw) {
   final out = <String>{};
   for (final v in raw) {
     if (v is! String) continue;
-    final id = estimatedNutrientIdAliases[v.trim()] ?? v.trim();
+    var id = estimatedNutrientIdAliases[v.trim()] ?? v.trim();
+    if (!catalogIds.contains(id)) {
+      // fix26: canonical suffix keys (caffeineMg, vitaminK2Ug...)
+      final norm = id.replaceAll('µ', 'u').replaceAll('μ', 'u');
+      for (final suf in const ['Mcg', 'Mg', 'Ug', 'Ml', 'G']) {
+        if (norm.endsWith(suf)) {
+          final base = norm.substring(0, norm.length - suf.length);
+          final hit = catalogIds.where(
+              (c) => c.toLowerCase() == base.toLowerCase());
+          if (hit.isNotEmpty) id = hit.first;
+          break;
+        }
+      }
+    }
     if (catalogIds.contains(id)) out.add(id);
   }
   return out;
