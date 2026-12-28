@@ -564,6 +564,11 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
     TrackedDayEntity trackedDay,
   ) {
     final actualKcal = _allIntakes.fold(0.0, (sum, i) => sum + i.totalKcal);
+    // P0-02 (fix14): unknown-energy entries make the day total a
+    // known lower bound, never a plain figure (and never 0).
+    final unknownEnergy = _allIntakes
+        .where((i) => i.meal.nutriments.energyKcal100 == null)
+        .length;
     final usesKilojoules = context.watch<EnergyUnitProvider>().usesKilojoules;
     final clampedKcal = actualKcal < 0 ? 0.0 : actualKcal;
     final displayActual = usesKilojoules
@@ -575,7 +580,25 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
     final unit = usesKilojoules
         ? S.of(context).kjLabel
         : S.of(context).kcalLabel;
-    return '$displayActual/$displayGoal $unit';
+    final prefix = unknownEnergy == 0
+        ? ''
+        : uiText(
+            Localizations.localeOf(context),
+            zh: '已知至少 ',
+            hant: '已知至少 ',
+            es: 'al menos ',
+            en: 'at least ',
+          );
+    final suffix = unknownEnergy == 0
+        ? ''
+        : uiText(
+            Localizations.localeOf(context),
+            zh: '（$unknownEnergy项能量未知）',
+            hant: '（$unknownEnergy項能量未知）',
+            es: ' ($unknownEnergy sin energía conocida)',
+            en: ' ($unknownEnergy unknown-energy)',
+          );
+    return '$prefix$displayActual/$displayGoal $unit$suffix';
   }
 
   bool get _showsCurrentDay =>

@@ -230,6 +230,78 @@ const Map<String, List<String>> panelParentChildIds = {
 bool panelChildRowSuppressed(String childId, Set<String> renderedIds) =>
     renderedIds.contains(childId);
 
+/// Dedupe definitions by nutrientId for the diary summary panel,
+/// preferring entries that carry a lower bound.
+///
+/// fix14 (niacin cross-page caliber): supplement-scoped caps
+/// (nicotinic acid / nicotinamide / synthetic folate) keep their
+/// scope — forcing allSources judged an ordinary breakfast's
+/// 11 mg niacin against the 10 mg supplement nicotinic-acid UL
+/// (110% in Diary, not-applicable in Limits). Vitamin C merges
+/// its EFSA floor with the all-source IOM soft reference so food
+/// + supplement compare against 2000 mg together.
+List<NutrientBudget> summaryBudgetsForPanel(List<LevelDefinition> defs) {
+  final byId = <String, NutrientBudget>{};
+  int score(NutrientBudget nb) =>
+      (nb.deferred ? 0 : 4) +
+      (nb.lower != null ? 2 : 0) +
+      (nb.upper != null ? 1 : 0);
+  NutrientBudget copyWithScope(NutrientBudget nb, SourceScope scope) =>
+      NutrientBudget(
+        nutrientId: nb.nutrientId,
+        lower: nb.lower,
+        upper: nb.upper,
+        scope: scope,
+        pureUpperLimit: nb.pureUpperLimit,
+        upperLimitKind: nb.upperLimitKind,
+        referencePoint: nb.referencePoint,
+        kcalPerGram: nb.kcalPerGram,
+        note: nb.note,
+        ruleId: nb.ruleId,
+        ruleVersion: nb.ruleVersion,
+        purpose: nb.purpose,
+        deferred: nb.deferred,
+        weeklyCumulative: nb.weeklyCumulative,
+        dailyRuleInWeekly: nb.dailyRuleInWeekly,
+      );
+  for (final level in defs) {
+    for (final nb in level.nutrients) {
+      final existing = byId[nb.nutrientId];
+      if (existing == null || score(nb) > score(existing)) {
+        final keepScope =
+            nb.lower == null &&
+            nb.upper != null &&
+            (nb.scope == SourceScope.supplementOnly ||
+                nb.scope == SourceScope.supplementAndFortified);
+        byId[nb.nutrientId] = copyWithScope(
+          nb,
+          keepScope ? nb.scope : SourceScope.allSources,
+        );
+      }
+    }
+  }
+  // Vitamin C: floor row (food) + all-source soft upper (T6).
+  NutrientBudget? vitCFloor;
+  NutrientBudget? vitCUpper;
+  for (final level in defs) {
+    for (final nb in level.nutrients) {
+      if (nb.nutrientId != 'vitaminC') continue;
+      if (nb.lower != null) vitCFloor = nb;
+      if (nb.upper?.strength == BudgetStrength.softLimit) vitCUpper = nb;
+    }
+  }
+  if (vitCFloor != null && vitCUpper != null) {
+    byId['vitaminC'] = NutrientBudget(
+      nutrientId: 'vitaminC',
+      lower: vitCFloor.lower,
+      upper: vitCUpper.upper,
+      scope: SourceScope.allSources,
+      note: vitCUpper.note,
+    );
+  }
+  return byId.values.toList();
+}
+
 /// EFSA summary panel (GY 2026-12-22): same position/style as the
 /// upstream IOM panel, but references are EFSA PRI/AI from the
 /// budget definitions, coverage is the full daily (30) + weekly
@@ -357,40 +429,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     );
   }
 
-  /// Dedupe definitions by nutrientId (all-source scope for the
-  /// summary), preferring entries that carry a lower bound.
-  List<NutrientBudget> _summaryBudgets(List<LevelDefinition> defs) {
-    final byId = <String, NutrientBudget>{};
-    int score(NutrientBudget nb) =>
-        (nb.deferred ? 0 : 4) +
-        (nb.lower != null ? 2 : 0) +
-        (nb.upper != null ? 1 : 0);
-    for (final level in defs) {
-      for (final nb in level.nutrients) {
-        final existing = byId[nb.nutrientId];
-        if (existing == null || score(nb) > score(existing)) {
-          byId[nb.nutrientId] = NutrientBudget(
-            nutrientId: nb.nutrientId,
-            lower: nb.lower,
-            upper: nb.upper,
-            scope: SourceScope.allSources,
-            pureUpperLimit: nb.pureUpperLimit,
-            upperLimitKind: nb.upperLimitKind,
-            referencePoint: nb.referencePoint,
-            kcalPerGram: nb.kcalPerGram,
-            note: nb.note,
-            ruleId: nb.ruleId,
-            ruleVersion: nb.ruleVersion,
-            purpose: nb.purpose,
-            deferred: nb.deferred,
-            weeklyCumulative: nb.weeklyCumulative,
-            dailyRuleInWeekly: nb.dailyRuleInWeekly,
-          );
-        }
-      }
-    }
-    return byId.values.toList();
-  }
+  List<NutrientBudget> _summaryBudgets(List<LevelDefinition> defs) =>
+      summaryBudgetsForPanel(defs);
 
   @override
   Widget build(BuildContext context) {
@@ -795,9 +835,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                   Row(
                     children: [
                       Flexible(child: Text(name)),
-                      Text(
-                        '（${budgetScopeLabel(locale, SourceScope.allSources)}）',
-                      ),
+                      Text('（${budgetScopeLabel(locale, r.scope)}）'),
                       Icon(
                         showContribution
                             ? Icons.expand_more_rounded
@@ -842,7 +880,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               nutrientId: r.nutrientId,
               // Computed on tap only, then memoised per nutrient
               // in the cached window result.
-              measured: computed.measuredDetailsFor(r.nutrientId),
+              measured: computed.measuredDetailsFor(r.nutrientId, r.scope),
               estimate: est,
               windowLabel: _weekly
                   ? budgetPanelText(
@@ -858,8 +896,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           if (showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,
-              scopeLabel: budgetScopeLabel(locale, SourceScope.allSources),
-              measured: computed.measuredDetailsFor(r.nutrientId),
+              scopeLabel: budgetScopeLabel(locale, r.scope),
+              measured: computed.measuredDetailsFor(r.nutrientId, r.scope),
               estimate: est,
             ),
           // Parent/child display hierarchy (values only, dashed
@@ -1194,14 +1232,11 @@ class _DailyComputed {
     required this.windowIntakes,
   });
 
-  BudgetEstimate measuredDetailsFor(String nutrientId) =>
+  BudgetEstimate measuredDetailsFor(String nutrientId, SourceScope scope) =>
       _measuredDetails.putIfAbsent(
-        nutrientId,
-        () => budgetMeasuredDetailsFromIntakes(
-          windowIntakes,
-          nutrientId,
-          SourceScope.allSources,
-        ),
+        '$nutrientId|${scope.name}',
+        () =>
+            budgetMeasuredDetailsFromIntakes(windowIntakes, nutrientId, scope),
       );
 
   ({double total, bool any, bool estimated}) extraTotalFor(List<String> keys) =>

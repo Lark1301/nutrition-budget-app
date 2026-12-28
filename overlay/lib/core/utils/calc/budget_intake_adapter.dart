@@ -594,8 +594,12 @@ String budgetBoundLabelZh(NutrientResult r) {
           : '下限为EFSA成人PRI（生效参考）';
       return '区间 $range（$source；个人目标如1000mg只作参考，不双判定）';
     }
+    // fix14: iron/manganese upper is an EFSA safe level, not a
+    // UL — the main row must say so, not plain 区间.
     return r.upperStrength == BudgetStrength.reference
         ? '参考区间 $range（非硬上限）'
+        : r.upperStrength == BudgetStrength.safeLevel
+        ? '区间 $range（上限为安全水平，非硬上限/非UL）'
         : '区间 $range';
   }
   if (upper != null) {
@@ -2426,11 +2430,17 @@ class VitaminSplitTotals {
   final double d3Ug;
   final double dUnspecifiedUg;
   final double k2Ug;
+
+  /// Any record actually carries vitamin K2 data (explicit 0
+  /// counts). Without it K2 is unknown — never displayed 0.0
+  /// (fix14 K2疑点）.
+  final bool k2Known;
   const VitaminSplitTotals({
     required this.d2Ug,
     required this.d3Ug,
     required this.dUnspecifiedUg,
     required this.k2Ug,
+    this.k2Known = false,
   });
   double get dTotalEfsaUg => d2Ug + d3Ug + dUnspecifiedUg;
 
@@ -2445,13 +2455,17 @@ class VitaminSplitTotals {
 
 VitaminSplitTotals vitaminSplitTotals(List<IntakeEntity> intakes) {
   var d2 = 0.0, d3 = 0.0, unspecified = 0.0, k2 = 0.0;
+  var k2Known = false;
   for (final i in intakes) {
     final factor = i.amount / 100.0;
     final n = i.meal.nutriments;
     final extra = n.extraNutrients100 ?? const <String, double>{};
     if (!n.isEstimated('vitaminD2')) d2 += (extra['vitaminD2'] ?? 0) * factor;
     if (!n.isEstimated('vitaminD3')) d3 += (extra['vitaminD3'] ?? 0) * factor;
-    if (!n.isEstimated('vitaminK2')) k2 += (extra['vitaminK2'] ?? 0) * factor;
+    if (!n.isEstimated('vitaminK2') && extra['vitaminK2'] != null) {
+      k2Known = true;
+      k2 += extra['vitaminK2']! * factor;
+    }
     if (!n.isEstimated('vitaminD') &&
         n.vitaminD100 != null &&
         n.vitaminD100!.isFinite) {
@@ -2463,6 +2477,7 @@ VitaminSplitTotals vitaminSplitTotals(List<IntakeEntity> intakes) {
     d3Ug: d3,
     dUnspecifiedUg: unspecified,
     k2Ug: k2,
+    k2Known: k2Known,
   );
 }
 

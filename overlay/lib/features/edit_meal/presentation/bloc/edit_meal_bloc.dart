@@ -16,6 +16,7 @@ import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 
 part 'edit_meal_state.dart';
 
@@ -439,16 +440,25 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
       url: oldMealEntity.url,
       thumbnailImageUrl: oldMealEntity.thumbnailImageUrl,
       mainImageUrl: oldMealEntity.mainImageUrl,
-      mealQuantity: mealQuantityText.toStringOrNull(),
-      mealUnit: unitText,
-      servingQuantity: servingQuantityText.toDoubleOrNull(),
+      // P0-01 (fix14): a per-dose supplement keeps its dose basis
+      // through editing — quantity 1 = 1 粒/片/份， unit is the dose
+      // unit, never a blank serving that defaults to 100 g later.
+      mealQuantity: perDoseUnitOf(oldMealEntity) != null
+          ? '1'
+          : mealQuantityText.toStringOrNull(),
+      mealUnit: perDoseUnitOf(oldMealEntity) ?? unitText,
+      servingQuantity: perDoseUnitOf(oldMealEntity) != null
+          ? 1
+          : servingQuantityText.toDoubleOrNull(),
       // The custom-meal form has a single unit selector shared by the meal
       // size and the serving size, so the serving unit is that selected unit
       // — not the serving *quantity* text, which used to land here and made
       // the meal-detail serving option read "Serving (50.0 50)" instead of
       // "Serving (50 g)" (#495).
-      servingUnit: unitText,
-      servingSize: oldMealEntity.servingSize,
+      servingUnit: perDoseUnitOf(oldMealEntity) ?? unitText,
+      servingSize: perDoseUnitOf(oldMealEntity) != null
+          ? '1${perDoseUnitOf(oldMealEntity)}'
+          : oldMealEntity.servingSize,
       nutriments: newMealNutriments,
       // Editing a scanned/searched product makes it the user's own
       // version: saved as a custom meal under the same barcode, so the

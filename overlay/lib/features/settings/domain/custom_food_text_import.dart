@@ -113,7 +113,12 @@ ParsedCustomFoods _parseJson(String input) {
         final v = item[k];
         if (v is num) return v.toDouble();
         if (v is String) {
-          final p = double.tryParse(v.replaceAll(RegExp(r'[^0-9.\-]'), ''));
+          // Decimal comma (fix14): "1,25" is 1.25, never 125 or 1.
+          final cleaned = v
+              .trim()
+              .replaceAll(RegExp(r'[^0-9.,\-]'), '')
+              .replaceAll(',', '.');
+          final p = double.tryParse(cleaned);
           if (p != null) return p;
         }
       }
@@ -194,17 +199,19 @@ ParsedCustomFoods _parseLines(String input) {
     double? value(String key) {
       // kcal may appear as a bare "100 kcal".
       if (key == 'kcal') {
-        final m = RegExp(r'(\d+(?:\.\d+)?)\s*kcal').firstMatch(lower);
-        if (m != null) return double.parse(m.group(1)!);
+        final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*kcal').firstMatch(lower);
+        if (m != null) return double.parse(m.group(1)!.replaceAll(',', '.'));
       }
       for (final label in _labelPatterns[key]!) {
         // Avoid 糖 matching inside 碳水化合物（糖）style nesting is fine;
         // require the number right after the label (optional ~ / < / =).
+        // Decimal comma accepted (fix14): salt 1,25g = 1.25 g
+        // (sodium 500 mg), not 1 g / 400 mg.
         final re = RegExp(
-          '${RegExp.escape(label)}\\s*[~<≈=:]?\\s*(\\d+(?:\\.\\d+)?)',
+          '${RegExp.escape(label)}\\s*[~<≈=:]?\\s*(\\d+(?:[.,]\\d+)?)',
         );
         final m = re.firstMatch(lower);
-        if (m != null) return double.parse(m.group(1)!);
+        if (m != null) return double.parse(m.group(1)!.replaceAll(',', '.'));
       }
       return null;
     }

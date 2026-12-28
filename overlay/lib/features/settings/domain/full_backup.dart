@@ -1,5 +1,9 @@
 import 'dart:convert';
 
+import 'package:opennutritracker/core/data/dbo/tracked_day_dbo.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
+
 /// Full local-data backup as one JSON document: diary records,
 /// custom foods, activities, recipes, favourites, weight/water logs,
 /// activity templates and settings. This is the web-friendly
@@ -178,3 +182,63 @@ List<Map<String, dynamic>> _rowList(Object? raw, String label) {
 
 Map<String, dynamic>? _mapOrNull(Object? raw) =>
     raw is Map ? raw.cast<String, dynamic>() : null;
+
+/// Recompute daily summaries for intake days that have no
+/// tracked-day row (fix14, stage-12 A25): a minimal backup with
+/// intakes but no trackedDays used to import into a diary whose
+/// header read "Nothing added" / 0 while meals and sodium were
+/// present, and adding 100 kcal showed 100 instead of the day
+/// total. Totals are summed from [allIntakes] (backup rows merged
+/// with what is already stored, deduped by id by the caller);
+/// goals come from the existing row for that day when there is
+/// one, else [fallbackCalorieGoal] (the current plan), else the
+/// nearest existing goal. Days that already have a row in
+/// [existingDays] are returned with recomputed tracked totals
+/// only when [recomputeExisting] — import passes false for days
+/// the backup itself supplied, true is never needed there.
+List<TrackedDayDBO> recomputeMissingTrackedDays({
+  required List<IntakeEntity> allIntakes,
+  required List<TrackedDayEntity> existingDays,
+  required Set<DateTime> daysToRecompute,
+  double? fallbackCalorieGoal,
+}) {
+  DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
+  final existingByDay = {for (final d in existingDays) dayOf(d.day): d};
+  final out = <TrackedDayDBO>[];
+  for (final day in daysToRecompute.map(dayOf).toSet()) {
+    final dayIntakes = allIntakes.where((i) => dayOf(i.dateTime) == day);
+    if (dayIntakes.isEmpty) continue;
+    double sum(double Function(IntakeEntity) pick) =>
+        dayIntakes.fold(0.0, (a, i) => a + pick(i));
+    final existing = existingByDay[day];
+    final goal =
+        existing?.calorieGoal ??
+        fallbackCalorieGoal ??
+        (existingDays.isEmpty ? 2000.0 : existingDays.last.calorieGoal);
+    out.add(
+      TrackedDayDBO(
+        day: day,
+        calorieGoal: goal,
+        caloriesTracked: sum((i) => i.totalKcal),
+        carbsGoal: existing?.carbsGoal,
+        carbsTracked: sum((i) => i.totalCarbsGram),
+        fatGoal: existing?.fatGoal,
+        fatTracked: sum((i) => i.totalFatsGram),
+        proteinGoal: existing?.proteinGoal,
+        proteinTracked: sum((i) => i.totalProteinsGram),
+        fibreGoal: existing?.fibreGoal,
+        satFatGoal: existing?.satFatGoal,
+        sugarsGoal: existing?.sugarsGoal,
+        sodiumGoal: existing?.sodiumGoal,
+        calciumGoal: existing?.calciumGoal,
+        ironGoal: existing?.ironGoal,
+        potassiumGoal: existing?.potassiumGoal,
+        vitaminDGoal: existing?.vitaminDGoal,
+        vitaminB12Goal: existing?.vitaminB12Goal,
+        magnesiumGoal: existing?.magnesiumGoal,
+      ),
+    );
+  }
+  out.sort((a, b) => a.day.compareTo(b.day));
+  return out;
+}

@@ -18,6 +18,7 @@ import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/favourite_toggle_button.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/edit_meal_screen.dart';
@@ -155,7 +156,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
       final args =
           ModalRoute.of(context)?.settings.arguments
               as MealDetailScreenArguments;
-      meal = args.mealEntity;
+      // P0-01 (fix14): legacy per-dose records (servingSize 1片，
+      // unit g) are normalised so the default is 1 粒/片/份.
+      meal = normalizePerDoseMeal(args.mealEntity);
       _day = args.day;
       intakeTypeEntity = args.intakeTypeEntity;
       _usesImperialUnits = args.usesImperialUnits;
@@ -193,8 +196,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     final isEggPiece =
         isWholeEggFoodName(meal.name) && meal.servingQuantity != 1;
     final preferServing =
-        (meal.scalableServingQuantity != null || isEggPiece) &&
-        !_defaultToRawFoodUnits;
+        isPerDoseMeal(meal) ||
+        ((meal.scalableServingQuantity != null || isEggPiece) &&
+            !_defaultToRawFoodUnits);
 
     _applyingInitialSelection = true;
     try {

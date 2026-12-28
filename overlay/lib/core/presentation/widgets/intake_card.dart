@@ -56,14 +56,28 @@ class IntakeCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final radius = BorderRadius.circular(Dimens.radiusM);
     final s = S.of(context);
+    final n = intake.meal.nutriments;
+    // P0-02 (fix14): unknown energy/macro reads —, never 0;
+    // explicit 0 still reads 0.
     final macro = switch (sortType) {
-      DiarySortType.protein => (intake.totalProteinsGram, s.proteinLabel),
-      DiarySortType.carbs => (intake.totalCarbsGram, s.carbsLabel),
-      DiarySortType.fat => (intake.totalFatsGram, s.fatLabel),
+      DiarySortType.protein => (
+        n.proteins100 == null ? null : intake.totalProteinsGram,
+        s.proteinLabel,
+      ),
+      DiarySortType.carbs => (
+        n.carbohydrates100 == null ? null : intake.totalCarbsGram,
+        s.carbsLabel,
+      ),
+      DiarySortType.fat => (
+        n.fat100 == null ? null : intake.totalFatsGram,
+        s.fatLabel,
+      ),
       _ => null,
     };
     final macroValue = macro == null
         ? null
+        : macro.$1 == null
+        ? '—'
         : NumberFormat.decimalPatternDigits(
             locale: Localizations.localeOf(context).toString(),
             decimalDigits: 1,
@@ -136,7 +150,12 @@ class IntakeCard extends StatelessWidget {
                           ),
                         ),
                       Text(
-                        EnergyDisplay.formatWithUnit(context, intake.totalKcal),
+                        intake.meal.nutriments.energyKcal100 == null
+                            ? '— ${EnergyDisplay.unitLabel(context)}'
+                            : EnergyDisplay.formatWithUnit(
+                                context,
+                                intake.totalKcal,
+                              ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: macro == null

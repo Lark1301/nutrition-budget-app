@@ -23,7 +23,12 @@ import 'package:opennutritracker/core/data/repository/tracked_day_repository.dar
 import 'package:opennutritracker/core/data/repository/user_activity_repository.dart';
 import 'package:opennutritracker/core/data/repository/water_intake_repository.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/core/utils/reload_diary_and_trends.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/settings/domain/full_backup.dart';
@@ -354,8 +359,28 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
       for (final row in backup.datasets[key] ?? const []) fromJson(row),
     ];
 
-    final intakes = rows('intakes', IntakeDBO.fromJson);
-    final customMeals = rows('customMeals', MealDBO.fromJson);
+    // P0-01 (fix14): legacy per-dose rows (servingSize 1片， unit
+    // g) normalise to dose units on import, so re-importing an
+    // old backup cannot resurrect the 100 g default.
+    final intakes = [
+      for (final row in rows('intakes', IntakeDBO.fromJson))
+        IntakeDBO.fromIntakeEntity(
+          IntakeEntity(
+            id: row.id,
+            unit: row.unit,
+            amount: row.amount,
+            type: IntakeEntity.fromIntakeDBO(row).type,
+            meal: normalizePerDoseMeal(IntakeEntity.fromIntakeDBO(row).meal),
+            dateTime: row.dateTime,
+          ),
+        ),
+    ];
+    final customMeals = [
+      for (final row in rows('customMeals', MealDBO.fromJson))
+        MealDBO.fromMealEntity(
+          normalizePerDoseMeal(MealEntity.fromMealDBO(row)),
+        ),
+    ];
     final activities = rows('activities', UserActivityDBO.fromJson);
     final trackedDays = rows('trackedDays', TrackedDayDBO.fromJson);
     final recipes = rows('recipes', RecipeDBO.fromJson);
@@ -384,6 +409,44 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     }
     if (trackedDays.isNotEmpty) {
       await locator<TrackedDayRepository>().addAllTrackedDays(trackedDays);
+    }
+    // fix14 (A25): intake days the backup supplied no summary
+    // for get one recomputed from the merged intake set, so the
+    // diary header/trends agree with the meals immediately.
+    if (intakes.isNotEmpty) {
+      DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
+      final suppliedDays = trackedDays.map((d) => dayOf(d.day)).toSet();
+      final missingDays = intakes
+          .map((i) => dayOf(i.dateTime))
+          .where((d) => !suppliedDays.contains(d))
+          .toSet();
+      if (missingDays.isNotEmpty) {
+        final allIntakes = [
+          for (final row
+              in await locator<IntakeRepository>().getAllIntakesDBO())
+            IntakeEntity.fromIntakeDBO(row),
+        ];
+        final existingDays = [
+          for (final row
+              in await locator<TrackedDayRepository>().getAllTrackedDaysDBO())
+            TrackedDayEntity.fromTrackedDayDBO(row),
+        ];
+        double? fallbackGoal;
+        try {
+          fallbackGoal = await locator<GetKcalGoalUsecase>().getKcalGoal();
+        } catch (_) {
+          fallbackGoal = null;
+        }
+        final recomputed = recomputeMissingTrackedDays(
+          allIntakes: allIntakes,
+          existingDays: existingDays,
+          daysToRecompute: missingDays,
+          fallbackCalorieGoal: fallbackGoal,
+        );
+        if (recomputed.isNotEmpty) {
+          await locator<TrackedDayRepository>().addAllTrackedDays(recomputed);
+        }
+      }
     }
     if (recipes.isNotEmpty) {
       await locator<RecipeRepository>().addAllRecipeDBOs(recipes);

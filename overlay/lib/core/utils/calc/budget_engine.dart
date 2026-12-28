@@ -1348,7 +1348,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'caffeine',
         upper: BudgetBound(400), // mg/day
         pureUpperLimit: true,
-        note: '单次参考200mg、全天400mg；同次分组尚未评估，单条>200提示，单次未核全',
+        note: '单次参考200mg、全天400mg；添加时单份>200mg提示单次参考，同次多份分组尚未评估',
       ),
       NutrientBudget(
         nutrientId: 'alcohol',
@@ -1435,7 +1435,8 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'folateDFE',
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         lower: BudgetBound(330), // µg DFE
-        note: 'DFE=食物叶酸+1.7×合成叶酸（自动合成）；上限只计合成叶酸，见5级',
+        note:
+            'DFE=食物叶酸+1.7×合成叶酸（自动合成）；上限只计合成叶酸，见5级；5-MTHF剂型无数据入口，尚未评估（deferred）',
       ),
       NutrientBudget(
         nutrientId: 'choline',
@@ -1543,8 +1544,11 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'vitaminC',
         // 补剂软上限1–2g（美国IOM，非EFSA）；原文"日摄入量不要过2g"。
         upper: BudgetBound(2000, strength: BudgetStrength.softLimit),
-        scope: SourceScope.supplementOnly,
-        note: 'EFSA未设上限；外部参考（IOM 19+岁2000mg/日全来源）默认关，开启后标注机构人群周期',
+        // fix14: IOM UL is all-source — food 250 + supplement 1800
+        // compares as 2050, not supplement-only 1800.
+        scope: SourceScope.allSources,
+        note:
+            'EFSA未设上限；外部参考（IOM 19+岁2000mg/日全来源，食物+补剂合计）默认关，开启后标注机构人群周期；本行计全来源，非补剂单独上限',
       ),
       NutrientBudget(
         nutrientId: 'vitaminB1',
@@ -1740,7 +1744,8 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         // PRI按植酸摄入分档11.7–14.0mg/天（全范围9.4–16.3），取分档下限。
         lower: BudgetBound(81.9),
         upper: BudgetBound(175), // 25/day
-        note: 'PRI 11.7–14.0mg/天按植酸分档，此处取下限；已含吸收假设',
+        note:
+            'PRI按植酸分档（600/900/1200/1800mg植酸→女性9.3/10.4/11.5/12.6、男性11.7/13.0/14.0/16.3mg/天）；无植酸数据入口，四档尚未评估（deferred），此处取600mg档下限；已含吸收假设',
       ),
       NutrientBudget(
         nutrientId: 'copper',
@@ -1917,7 +1922,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         scope: SourceScope.foodOnly,
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
         note:
-            '无推荐量，EFSA/IOM未设UL（官方未设）；β-胡萝卜素补剂<15mg/天EFSA 2012认为无安全顾虑（非UL），吸烟者慎用补剂；不计入维生素A上限',
+            '无推荐量，EFSA/IOM未设UL（官方未设）；β-胡萝卜素补剂<15mg/天EFSA 2012认为无安全顾虑（非UL），吸烟者慎用补剂；不计入维生素A上限；无β-胡萝卜素专属数据入口，β-胡萝卜素单独换算尚未评估（deferred），泛类胡萝卜素不等价于β-胡萝卜素',
       ),
     ],
   ),

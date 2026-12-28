@@ -192,7 +192,7 @@ class _LogTrayRow extends StatelessWidget {
                   ),
                   Text(
                     '${item.amountLabel} · '
-                    '${logTrayKcalLabel(context, item.kcal)}',
+                    '${logTrayKcalLabel(context, item.kcal, known: item.kcalKnown)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodyMedium?.copyWith(
@@ -237,10 +237,15 @@ class LogTrayLogButton extends StatelessWidget {
     final label = S.of(context).bulkAddSubmitLabel(tray.length);
     // The sum of the rows as shown above it, not the rounded exact sum,
     // so the list adds up on screen (#1469).
-    final kcal = EnergyDisplay.formatSumWithUnit(
-      context,
-      tray.items.map((item) => item.kcal),
-    );
+    // P0-02: unknown-energy items are not 0 — the total is the
+    // known lower bound and says how many are unknown.
+    final unknownKcal = tray.items.where((i) => !i.kcalKnown).length;
+    final kcal =
+        EnergyDisplay.formatSumWithUnit(
+          context,
+          tray.items.where((i) => i.kcalKnown).map((item) => item.kcal),
+        ) +
+        (unknownKcal > 0 ? ' +$unknownKcal项未知' : '');
     return Semantics(
       identifier: 'add-meal-tray-log',
       container: true,

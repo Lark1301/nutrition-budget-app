@@ -3,6 +3,7 @@ import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 class MealValueUnitText extends StatelessWidget {
@@ -26,6 +27,16 @@ class MealValueUnitText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
+    // P0-01 (fix14): per-dose entries read in doses (1 粒）, never g.
+    final doseUnit = perDoseUnitOf(meal);
+    if (doseUnit != null && displayUnit == null) {
+      return Text(
+        '$prefix${_formatValue(value)} $doseUnit',
+        style: textStyle,
+        overflow: TextOverflow.ellipsis,
+        maxLines: 1,
+      );
+    }
     // Single-food page: [value] is the canonical base amount and
     // [displayUnit] the unit the user picked, so convert base ->
     // picked (250 base in litres reads 0.25 l, never 250 l).
@@ -155,7 +166,7 @@ class MealValueUnitText extends StatelessWidget {
     return formattedValue.endsWith('.00')
         ? formattedValue.substring(0, formattedValue.length - 3)
         : formattedValue.endsWith('0')
-            ? formattedValue.substring(0, formattedValue.length - 1)
-            : formattedValue;
+        ? formattedValue.substring(0, formattedValue.length - 1)
+        : formattedValue;
   }
 }

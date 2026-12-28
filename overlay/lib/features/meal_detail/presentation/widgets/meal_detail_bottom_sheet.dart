@@ -15,6 +15,7 @@ import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/screens/paste_nutrition_label_screen.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
@@ -234,10 +235,13 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       // typing. Uses the food's own serving when it has one and 100 g
       // for solids. Computed once so the collection-if below can drop
       // the row entirely when nothing applies (no orphan SizedBox).
+      // P0-01 (fix14): per-dose supplements get no 100 g shortcut
+      // and no hand/bowl portion references — quantity is doses.
+      final perDose = isPerDoseMeal(widget.product);
       final quickOptions = quickServingOptionsFor(
         widget.product,
         S.of(context).gramUnit,
-      );
+      ).where((o) => !perDose || o.id != '100g').toList();
       final unitOptions = _unitOptions(context);
       return Container(
         decoration: BoxDecoration(
@@ -327,50 +331,51 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                           ),
                         ),
                       ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: Dimens.spacing12),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            Chip(
-                              label: Text(
-                                _t(
-                                  context,
-                                  zh: '份量参考（估算）',
-                                  hant: '份量參考（估算）',
-                                  es: 'Porciones de referencia (estimadas)',
-                                  en: 'Portion references (estimated)',
+                    if (!perDose)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Dimens.spacing12),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              Chip(
+                                label: Text(
+                                  _t(
+                                    context,
+                                    zh: '份量参考（估算）',
+                                    hant: '份量參考（估算）',
+                                    es: 'Porciones de referencia (estimadas)',
+                                    en: 'Portion references (estimated)',
+                                  ),
                                 ),
                               ),
-                            ),
-                            for (final ref in portionReferences)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  left: Dimens.spacing8,
+                              for (final ref in portionReferences)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: Dimens.spacing8,
+                                  ),
+                                  child: ActionChip(
+                                    label: Text(ref.label),
+                                    onPressed: () {
+                                      setState(() => _portionEstimated = true);
+                                      final text = _formatQuantity(ref.amount);
+                                      widget.quantityTextController
+                                          .removeListener(_onQuantityChanged);
+                                      widget.quantityTextController.text = text;
+                                      widget.quantityTextController.addListener(
+                                        _onQuantityChanged,
+                                      );
+                                      widget.onQuantityOrUnitChanged(
+                                        text,
+                                        ref.unit,
+                                      );
+                                    },
+                                  ),
                                 ),
-                                child: ActionChip(
-                                  label: Text(ref.label),
-                                  onPressed: () {
-                                    setState(() => _portionEstimated = true);
-                                    final text = _formatQuantity(ref.amount);
-                                    widget.quantityTextController
-                                        .removeListener(_onQuantityChanged);
-                                    widget.quantityTextController.text = text;
-                                    widget.quantityTextController.addListener(
-                                      _onQuantityChanged,
-                                    );
-                                    widget.onQuantityOrUnitChanged(
-                                      text,
-                                      ref.unit,
-                                    );
-                                  },
-                                ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
                     if (_portionEstimated)
                       Padding(
                         padding: const EdgeInsets.only(top: Dimens.spacing4),
@@ -786,6 +791,12 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
   /// (value, label) pairs for the unit wheel, in the same order and
   /// with the same conditions the old dropdown used.
   List<(String, String)> _unitOptions(BuildContext context) {
+    // P0-01 (fix14): a per-dose supplement is counted in doses
+    // only — offering g/ml here is how 100 g became the default.
+    final doseUnit = perDoseUnitOf(widget.product);
+    if (doseUnit != null) {
+      return [(UnitDropdownItem.serving.toString(), doseUnit)];
+    }
     return [
       // #629: a serving the app cannot scale is a no-op dressed as a unit.
       if (isWholeEggFoodName(widget.product.name) &&

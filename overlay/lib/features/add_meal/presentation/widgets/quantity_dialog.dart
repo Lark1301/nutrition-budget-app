@@ -178,7 +178,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
             const SizedBox(height: 12),
             Text(
               '${preview.amountLabel} · '
-              '${logTrayKcalLabel(context, preview.kcal)}',
+              '${logTrayKcalLabel(context, preview.kcal, known: preview.kcalKnown)}',
             ),
           ],
           // UL reminder at the quantity submit point (BUILD-14),

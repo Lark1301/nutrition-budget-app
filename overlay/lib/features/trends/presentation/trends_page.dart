@@ -110,6 +110,7 @@ class _TrendsView extends StatelessWidget {
               rangeDays: state.windowDays,
               palette: palette,
               recordedDayKeys: state.energyCompositionByDay.keys.toSet(),
+              unknownEnergyCount: state.unknownEnergyCount,
             ),
             const SizedBox(height: Dimens.spacing16),
             _WaterTrendCard(
@@ -713,7 +714,8 @@ class _WaterTrendCard extends StatelessWidget {
             uiText(
               Localizations.localeOf(context),
               zh: '饮水口径（与日记饮水chip同源）：液体折算水量，不含食物水分；上方为有饮水记录的 $loggedDays 天日均（区间 $rangeDays 天，空日不计入），目标为${goalIsCustom ? '自设饮水目标' : 'EFSA总水AI减食物水分约20%'}。守线总水行含食物水分（EFSA AI），口径不同。',
-              hant: '飲水口徑（與日記飲水chip同源）：液體折算水量，不含食物水分；上方為有飲水記錄的 $loggedDays 天日均（區間 $rangeDays 天，空日不計入），目標為${goalIsCustom ? '自設飲水目標' : 'EFSA總水AI減食物水分約20%'}。守線總水行含食物水分（EFSA AI），口徑不同。',
+              hant:
+                  '飲水口徑（與日記飲水chip同源）：液體折算水量，不含食物水分；上方為有飲水記錄的 $loggedDays 天日均（區間 $rangeDays 天，空日不計入），目標為${goalIsCustom ? '自設飲水目標' : 'EFSA總水AI減食物水分約20%'}。守線總水行含食物水分（EFSA AI），口徑不同。',
               es: 'Agua de bebidas (igual que el chip del diario): por contenido, sin humedad de alimentos; media de $loggedDays días con registro (ventana $rangeDays, días vacíos excluidos), meta ${goalIsCustom ? 'propia' : 'IA total EFSA menos ~20% de alimentos'}. La fila de agua total incluye alimentos (EFSA).',
               en: 'Drinking caliber (same source as the diary chip): beverage water content, excl. food moisture; average over $loggedDays logged days (window $rangeDays, empty days excluded), goal ${goalIsCustom ? 'your own drinking goal' : 'EFSA total-water AI minus ~20% food moisture'}. The Limits total-water row incl. food (EFSA AI) differs.',
             ),
@@ -799,11 +801,13 @@ class _MacrosTrendCard extends StatelessWidget {
   /// residual 4). Empty when the caller seeded days without
   /// intakes (tests); then any positive tracked value counts.
   final Set<DateTime> recordedDayKeys;
+  final int unknownEnergyCount;
   const _MacrosTrendCard({
     required this.days,
     required this.palette,
     required this.rangeDays,
     this.recordedDayKeys = const {},
+    this.unknownEnergyCount = 0,
   });
 
   bool _recorded(TrackedDayEntity d) {
@@ -899,6 +903,17 @@ class _MacrosTrendCard extends StatelessWidget {
             ),
             style: text.bodySmall?.copyWith(color: palette.textMuted),
           ),
+          if (unknownEnergyCount > 0)
+            Text(
+              uiText(
+                locale,
+                zh: '区间内 $unknownEnergyCount 项能量未知：能量合计为已知下界，未知不按 0 计。',
+                hant: '區間內 $unknownEnergyCount 項能量未知：能量合計為已知下界，未知不按 0 計。',
+                es: '$unknownEnergyCount entradas sin energía conocida: el total es una cota inferior conocida, no cero.',
+                en: '$unknownEnergyCount entries with unknown energy: totals are known lower bounds, unknown is not counted as 0.',
+              ),
+              style: text.bodySmall?.copyWith(color: palette.textMuted),
+            ),
           if (todayRow != null)
             Text(
               uiText(

@@ -38,6 +38,9 @@ class TrendsLoaded extends TrendsState {
   // record (never zero-filled). Display only: streak and daily
   // averages do not read this.
   final Map<DateTime, DailyEnergyComposition> energyCompositionByDay;
+  // Entries in the window whose energy is unknown (P0-02): trend
+  // totals are known lower bounds, never plain zeros.
+  final int unknownEnergyCount;
 
   const TrendsLoaded({
     required this.rangeDays,
@@ -52,23 +55,25 @@ class TrendsLoaded extends TrendsState {
     this.waterGoalIsCustom = false,
     this.usesImperialFoodUnits = false,
     this.energyCompositionByDay = const {},
+    this.unknownEnergyCount = 0,
   });
 
   @override
   List<Object?> get props => [
-        rangeDays,
-        windowDays,
-        days,
-        priorWeek,
-        weight,
-        bodyWeightUnit,
-        targetWeightKg,
-        waterByDay,
-        waterGoalMl,
-        waterGoalIsCustom,
-        usesImperialFoodUnits,
-        energyCompositionByDay,
-      ];
+    rangeDays,
+    windowDays,
+    days,
+    priorWeek,
+    weight,
+    bodyWeightUnit,
+    targetWeightKg,
+    waterByDay,
+    waterGoalMl,
+    waterGoalIsCustom,
+    usesImperialFoodUnits,
+    energyCompositionByDay,
+    unknownEnergyCount,
+  ];
 }
 
 class TrendsFailed extends TrendsState {

@@ -13,6 +13,7 @@ import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
@@ -647,10 +648,15 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       mealQuantity: _perDose
           ? '1'
           : (portion == null ? initial?.mealQuantity : _trimNumber(portion)),
-      mealUnit: _unit,
+      // P0-01 (fix14): the dose basis rides in the unit fields
+      // （粒/片/份）, never 'g' — a 'g' unit made the detail screen
+      // default to 100 g, a 100x dose candidate.
+      mealUnit: _perDose ? doseUnitFromLabel(_doseLabel) : _unit,
       servingQuantity: _perDose ? 1 : (portion ?? initial?.servingQuantity),
-      servingUnit: _unit,
-      servingSize: _perDose ? '1片' : (portionLabel ?? initial?.servingSize),
+      servingUnit: _perDose ? doseUnitFromLabel(_doseLabel) : _unit,
+      servingSize: _perDose
+          ? '1${doseUnitFromLabel(_doseLabel)}'
+          : (portionLabel ?? initial?.servingSize),
       nutriments: nutrimentsFromNutrientValues(
         values,
         base: base,

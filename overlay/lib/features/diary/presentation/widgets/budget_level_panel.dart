@@ -789,8 +789,11 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                       // EFSA set no reference value for K2 and it is
                       // never merged into the K1 verdict.
                       Text(
-                        '维生素K2 ${split.k2Ug.toStringAsFixed(1)}µg · 无官方参考值'
-                        '（EFSA未设，不并入K1判定）',
+                        split.k2Known
+                            ? '维生素K2 ${split.k2Ug.toStringAsFixed(1)}µg · 无官方参考值'
+                                  '（EFSA未设，不并入K1判定）'
+                            : '维生素K2 未知（无记录含K2数据）· 无官方参考值'
+                                  '（EFSA未设，不并入K1判定）',
                       ),
                     ],
                   ],
@@ -1261,7 +1264,11 @@ class _BudgetRowState extends State<_BudgetRow> {
                         'No biotin estimate in the food library (judged on measured, not incomplete data)',
                         hant: '食物庫暫無生物素估算（判定按實測，不算資料不完整）',
                       )
-                    : r.status == BudgetStatus.incompleteData && missing.isEmpty
+                    : r.status == BudgetStatus.incompleteData &&
+                          missing.isEmpty &&
+                          estimate != null &&
+                          estimate!.records > 0 &&
+                          (split?.unknownRecords ?? 0) == 0
                     ? _panelText(
                         locale,
                         '估算已补齐缺项（判定按实测）',
@@ -1279,7 +1286,9 @@ class _BudgetRowState extends State<_BudgetRow> {
                           : () => setState(() => _showMissing = !_showMissing),
                       child: Text(
                         statusText +
-                            (r.pureUpperLimit
+                            (r.pureUpperLimit &&
+                                    r.nutrientId != 'sulfite' &&
+                                    bound != null
                                 ? _panelText(
                                     locale,
                                     ' · 纯上限，到线即止，不用凑足',

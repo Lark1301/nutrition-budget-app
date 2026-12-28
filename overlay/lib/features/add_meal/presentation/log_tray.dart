@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_label.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
@@ -43,7 +44,10 @@ class LogTrayItem {
   });
 
   /// Energy for this amount, or 0 when the food carries none.
+  /// [kcalKnown] distinguishes explicit 0 from unknown (P0-02):
+  /// unknown must never render as 0 kcal.
   double get kcal => amount * (meal.nutriments.energyPerUnit ?? 0);
+  bool get kcalKnown => meal.nutriments.energyKcal100 != null;
 }
 
 /// The "To log" list of the add-food screen.
@@ -161,6 +165,11 @@ LogTrayItem? defaultLogTrayItem(
   required bool usesImperialUnits,
   required bool defaultToRawFoodUnits,
 }) {
+  // P0-01 (fix14): per-dose supplements always open at 1 dose,
+  // even when raw units are preferred for ordinary foods.
+  if (isPerDoseMeal(meal)) {
+    return (1, UnitDropdownItem.serving.toString());
+  }
   if (isWholeEggFoodName(meal.name) && !defaultToRawFoodUnits) {
     return (1, UnitDropdownItem.piece.toString());
   }
@@ -190,6 +199,7 @@ LogTrayItem? defaultLogTrayItem(
 /// ml/l for liquids. Never empty, blank, or duplicated: the wheel
 /// renders exactly this list.
 List<String> quantityUnitOptions(MealEntity meal) {
+  if (isPerDoseMeal(meal)) return [UnitDropdownItem.serving.toString()];
   final units = <String>[];
   if (isWholeEggFoodName(meal.name)) {
     units.add(UnitDropdownItem.piece.toString());
@@ -310,7 +320,8 @@ String logTrayUnitLabel(BuildContext context, String unit, MealEntity meal) {
     UnitDropdownItem.flOz => s.flOzUnit,
     UnitDropdownItem.piece => '颗（1颗≈50g）',
     UnitDropdownItem.serving =>
-      householdPortionLabel(
+      perDoseUnitOf(meal) ??
+          householdPortionLabel(
             meal.servingSize,
             languageCode: languageCode,
             textIsLocalized: meal.servingSizeIsLocalized,
@@ -320,8 +331,14 @@ String logTrayUnitLabel(BuildContext context, String unit, MealEntity meal) {
 }
 
 /// The energy of [item] as the rest of the app writes it — kcal or kJ.
-String logTrayKcalLabel(BuildContext context, double kcal) =>
-    EnergyDisplay.formatWithUnit(context, kcal);
+/// Unknown energy ([known] false) reads —, never 0 (P0-02).
+String logTrayKcalLabel(
+  BuildContext context,
+  double kcal, {
+  bool known = true,
+}) => known
+    ? EnergyDisplay.formatWithUnit(context, kcal)
+    : '— ${EnergyDisplay.unitLabel(context)}';
 
 String _formatQuantity(double value) {
   final rounded = (value * 100).round() / 100;

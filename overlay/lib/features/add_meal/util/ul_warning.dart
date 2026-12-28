@@ -74,15 +74,31 @@ enum UlWarningState {
   /// not merely near (P0-02: 1800mg + 100g bread at 4mg/g = 2200mg
   /// against the strict <2000mg sodium line).
   crosses,
+
+  /// Day already over, candidate explicitly contains 0 of the
+  /// nutrient: existing risk stays, this portion adds none
+  /// (P0-02 three-state, fix14).
+  overZeroCandidate,
+
+  /// Day already over, candidate content unknown: cannot judge
+  /// whether it adds risk — never worded as safe (P0-02).
+  overUnknownCandidate,
+
+  /// Single portion over the 200 mg single-dose caffeine
+  /// reference while the day total is still under 400 mg.
+  caffeineSingleDose,
 }
 
 /// Severity rank for dedup/sort, independent of enum declaration
 /// order and of the order bounds are considered in: a crossing
 /// always outranks near, an already-over day outranks both.
 int ulWarningSeverity(UlWarningState state) => switch (state) {
-  UlWarningState.over => 3,
-  UlWarningState.crosses => 2,
+  UlWarningState.over => 5,
+  UlWarningState.overUnknownCandidate => 4,
+  UlWarningState.crosses => 3,
+  UlWarningState.caffeineSingleDose => 2,
   UlWarningState.near => 1,
+  UlWarningState.overZeroCandidate => 0,
 };
 
 /// One candidate portion being added (a tray/bulk batch passes
@@ -154,6 +170,58 @@ class UlWarning {
   /// the niacin-form caveat stay labelled.
   String text(Locale locale, {required bool isSupplement}) {
     final name = budgetNutrientName(locale, nutrientId);
+    // P0-02 three-state + caffeine single-dose wording (fix14).
+    if (state == UlWarningState.overZeroCandidate ||
+        state == UlWarningState.overUnknownCandidate ||
+        state == UlWarningState.caffeineSingleDose) {
+      final unit0 = NutrientUnits.canonical[nutrientId] ?? '';
+      String fmt0(double v) => v == v.roundToDouble() && v.abs() >= 100
+          ? v.round().toString()
+          : v.toStringAsFixed(1);
+      final before0 = fmt0(todayTotal);
+      final cap0 = fmt0(upperDaily);
+      final cand0 = fmt0(candidateAmount);
+      final hant0 = locale.languageCode == 'zh' && isTraditionalChinese(locale);
+      if (locale.languageCode == 'zh') {
+        final dayWord0 = weeklyCumulative
+            ? (hant0 ? '近7天累計' : '近7天累计')
+            : targetIsToday
+            ? (hant0 ? '今日' : '今日')
+            : (hant0 ? '該日' : '该日');
+        return switch (state) {
+          UlWarningState.overZeroCandidate =>
+            hant0
+                ? '$name$dayWord0已過量（已記約 $before0 $unit0，高於參考 $cap0 $unit0）；本份明確含 0，不增加此風險，可繼續。'
+                : '$name$dayWord0已过量（已记约 $before0 $unit0，高于参考 $cap0 $unit0）；本份明确含 0，不增加此风险，可继续。',
+          UlWarningState.overUnknownCandidate =>
+            hant0
+                ? '$name$dayWord0已過量（已記約 $before0 $unit0，高於參考 $cap0 $unit0）；本份$name含量未知，範圍不足、不能判斷是否增加風險，不等於安全。'
+                : '$name$dayWord0已过量（已记约 $before0 $unit0，高于参考 $cap0 $unit0）；本份$name含量未知，范围不足、不能判断是否增加风险，不等于安全。',
+          _ =>
+            hant0
+                ? '本份咖啡因約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）；同次多份合計未分組評估。'
+                : '本份咖啡因约 $cand0 mg，高于单次参考 200 mg（全天参考 400 mg）；同次多份合计未分组评估。',
+        };
+      }
+      if (locale.languageCode == 'es') {
+        return switch (state) {
+          UlWarningState.overZeroCandidate =>
+            '$name ya supera el límite (unos $before0 $unit0, referencia $cap0 $unit0); esta porción contiene explícitamente 0 y no añade este riesgo.',
+          UlWarningState.overUnknownCandidate =>
+            '$name ya supera el límite (unos $before0 $unit0, referencia $cap0 $unit0); el contenido de $name de esta porción es desconocido: no se puede juzgar si añade riesgo, no equivale a seguro.',
+          _ =>
+            'Esta porción tiene unos $cand0 mg de cafeína, sobre la referencia de dosis única de 200 mg (día 400 mg).',
+        };
+      }
+      return switch (state) {
+        UlWarningState.overZeroCandidate =>
+          '$name is already over the limit (about $before0 $unit0, reference $cap0 $unit0); this portion explicitly contains 0 and adds none of this risk.',
+        UlWarningState.overUnknownCandidate =>
+          '$name is already over the limit (about $before0 $unit0, reference $cap0 $unit0); this portion\'s $name content is unknown — cannot judge whether it adds risk, which is not the same as safe.',
+        _ =>
+          'This portion has about $cand0 mg caffeine, above the 200 mg single-dose reference (400 mg/day).',
+      };
+    }
     final unit = NutrientUnits.canonical[nutrientId] ?? '';
     String fmt(double v) => v == v.roundToDouble() && v.abs() >= 100
         ? v.round().toString()
@@ -208,6 +276,9 @@ class UlWarning {
                 hant
                     ? '加入這份後將超周上限：近7天累計$name約 $after $unit，$relation'
                     : '加入这份后将超周上限：近7天累计$name约 $after $unit，$relation',
+              UlWarningState.overZeroCandidate ||
+              UlWarningState.overUnknownCandidate ||
+              UlWarningState.caffeineSingleDose => '',
             }
           : switch (state) {
               UlWarningState.over =>
@@ -222,6 +293,9 @@ class UlWarning {
                 hant
                     ? '加入這份後將超上限：全天$name約 $after $unit，$relation'
                     : '加入这份后将超上限：全天$name约 $after $unit，$relation',
+              UlWarningState.overZeroCandidate ||
+              UlWarningState.overUnknownCandidate ||
+              UlWarningState.caffeineSingleDose => '',
             };
       final softNote = softReference
           ? (hant ? '（軟參考：IOM 19+歲，非EFSA硬上限）' : '（软参考：IOM 19+岁，非EFSA硬上限）')
@@ -250,6 +324,9 @@ class UlWarning {
                 '$name está cerca del límite semanal: los últimos 7 días llevan unos $before $unit y con esta porción unos $after $unit ($relation)',
               UlWarningState.crosses =>
                 'Con esta porción, los últimos 7 días suman unos $after $unit de $name, $relation',
+              UlWarningState.overZeroCandidate ||
+              UlWarningState.overUnknownCandidate ||
+              UlWarningState.caffeineSingleDose => '',
             }
           : switch (state) {
               UlWarningState.over =>
@@ -258,6 +335,9 @@ class UlWarning {
                 '$name está cerca del límite de $dayWord: el día lleva unos $before $unit y con esta porción unos $after $unit ($relation)',
               UlWarningState.crosses =>
                 'Con esta porción, el día suma unos $after $unit de $name, $relation',
+              UlWarningState.overZeroCandidate ||
+              UlWarningState.overUnknownCandidate ||
+              UlWarningState.caffeineSingleDose => '',
             };
       final softNote = softReference
           ? ' (referencia blanda IOM 19+ años, no límite duro EFSA)'
@@ -285,6 +365,9 @@ class UlWarning {
               '$name is close to the weekly limit: the last 7 days are at about $before $unit, and about $after $unit with this portion ($relation)',
             UlWarningState.crosses =>
               'Adding this portion brings the last 7 days to about $after $unit of $name, $relation',
+            UlWarningState.overZeroCandidate ||
+            UlWarningState.overUnknownCandidate ||
+            UlWarningState.caffeineSingleDose => '',
           }
         : switch (state) {
             UlWarningState.over =>
@@ -293,6 +376,9 @@ class UlWarning {
               '$name is close to $dayWord limit: the day is at about $before $unit, and about $after $unit with this portion ($relation)',
             UlWarningState.crosses =>
               'Adding this portion brings the day to about $after $unit of $name, $relation',
+            UlWarningState.overZeroCandidate ||
+            UlWarningState.overUnknownCandidate ||
+            UlWarningState.caffeineSingleDose => '',
           };
     final softNote = softReference
         ? ' (soft reference: IOM age 19+, not an EFSA hard limit)'
@@ -465,18 +551,26 @@ List<UlWarning> ulWarningsForCandidates({
   }
 
   // Candidate amount in [scope]: (total, measured, estimate,
-  // niacinAssumed).
-  (double, double, double, bool) candidateAmount(
+  // niacinAssumed, known). Known = a measured value (incl.
+  // explicit 0) or a declared estimate exists in scope; unknown
+  // candidates must not read as zero (P0-02).
+  (double, double, double, bool, bool) candidateAmount(
     String nutrientId,
     SourceScope scope,
   ) {
     var measured = 0.0;
     var estimate = 0.0;
     var niacin = false;
+    var known = false;
     for (var i = 0; i < candidateIntakes.length; i++) {
       if (!_scopeIncludes(scope, candidateRecords[i].source)) continue;
+      if (candidateRecords[i].amounts.containsKey(nutrientId)) {
+        known = true;
+      }
       measured += candidateRecords[i].amounts[nutrientId] ?? 0;
-      estimate += declaredEstimateAmount(candidateIntakes[i], nutrientId);
+      final estAmount = declaredEstimateAmount(candidateIntakes[i], nutrientId);
+      if (estAmount > 0) known = true;
+      estimate += estAmount;
       if (nutrientId == 'nicotinicAcid') {
         final (amount, estimated) = _assumedNicotinicAcid(candidateIntakes[i]);
         if (amount > 0) {
@@ -489,7 +583,7 @@ List<UlWarning> ulWarningsForCandidates({
         }
       }
     }
-    return (measured + estimate, measured, estimate, niacin);
+    return (measured + estimate, measured, estimate, niacin, known);
   }
 
   final referenceEnergyKcal =
@@ -513,11 +607,8 @@ List<UlWarning> ulWarningsForCandidates({
   }) {
     if (_excludedIds.contains(nutrientId)) return;
     if (upperDaily <= 0 || !upperDaily.isFinite) return;
-    final (amount, measured, estimate, candidateNiacin) = candidateAmount(
-      nutrientId,
-      scope,
-    );
-    if (amount <= 0) return;
+    final (amount, measured, estimate, candidateNiacin, candidateKnown) =
+        candidateAmount(nutrientId, scope);
     final (extra, dayEstimate, dayNiacin) = extraDayTotal(
       nutrientId,
       scope,
@@ -532,10 +623,22 @@ List<UlWarning> ulWarningsForCandidates({
     // portion pushes over (or, strict bound, exactly onto) the
     // line is a crossing; near is only for portions that stay
     // under the line.
+    // P0-02 three-state when already over: positive adds risk
+    // (over), explicit 0 adds none, unknown cannot be judged.
+    // Caffeine: a single portion over 200 mg warns even under
+    // the 400 mg day line.
     final state = overLine(dayTotal)
-        ? UlWarningState.over
+        ? amount > 0
+              ? UlWarningState.over
+              : candidateKnown
+              ? UlWarningState.overZeroCandidate
+              : UlWarningState.overUnknownCandidate
+        : amount <= 0
+        ? null
         : overLine(dayTotal + amount)
         ? UlWarningState.crosses
+        : nutrientId == 'caffeine' && amount > 200
+        ? UlWarningState.caffeineSingleDose
         : dayTotal >= 0.9 * upperDaily
         ? UlWarningState.near
         : null;
