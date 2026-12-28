@@ -147,6 +147,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   /// (assumption, shown); user pick overrides (label wins).
   String? _drainedBasisPick;
   double? _drainedRatio;
+  double? _drainedNetGrams, _drainedGrams;
 
   /// Caliber the field values currently read against; a pick
   /// change rescales fields immediately (fix26.3), save only
@@ -228,6 +229,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       _estimatedIds = {...?meal.nutriments.estimatedNutrientIds};
       _saltSodiumBasis = meal.nutriments.saltSodiumBasis;
       _drainedRatio = drainedRatioOf(meal.nutriments.extraNutrients100);
+      _drainedNetGrams = meal.nutriments.extraNutrients100?['drainedNetGrams'];
+      _drainedGrams = meal.nutriments.extraNutrients100?['drainedGrams'];
       if (!drainedBasisIsAssumed(meal.nutriments.extraNutrients100)) {
         _drainedBasisPick = drainedBasisPickFor(
           meal.nutriments.extraNutrients100,
@@ -755,6 +758,8 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
                 _drainedRatio! > 0 &&
                 _drainedRatio! < 100)
               'drainedRatio': _drainedRatio!,
+            'drainedNetGrams': ?_drainedNetGrams,
+            'drainedGrams': ?_drainedGrams,
           },
         );
       }(),
@@ -1004,6 +1009,12 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               onChanged: _onDrainedPick,
               drainedRatio: _drainedRatio,
               onRatioChanged: _onDrainedRatio,
+              drainedNetGrams: _drainedNetGrams,
+              drainedGrams: _drainedGrams,
+              onGramsChanged: (n, d) => setState(() {
+                _drainedNetGrams = n;
+                _drainedGrams = d;
+              }),
             ),
           ],
           const SizedBox(height: Dimens.spacing12),

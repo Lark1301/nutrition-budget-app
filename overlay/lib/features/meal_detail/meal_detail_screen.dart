@@ -625,6 +625,27 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                     drainedRatio: drainedRatioOf(
                       meal.nutriments.extraNutrients100,
                     ),
+                    drainedNetGrams:
+                        meal.nutriments.extraNutrients100?['drainedNetGrams'],
+                    drainedGrams:
+                        meal.nutriments.extraNutrients100?['drainedGrams'],
+                    onGramsChanged: (n, d) async {
+                      final updated = applyDrainedBasis(
+                        meal,
+                        drainedBasisPickFor(
+                          meal.nutriments.extraNutrients100,
+                          meal.name ?? '',
+                        ),
+                        drainedNetGrams: n,
+                        drainedGrams: d,
+                      );
+                      setState(() => meal = updated);
+                      if (updated.source == MealSourceEntity.custom) {
+                        await locator<CustomMealDataSource>().saveCustomMeal(
+                          MealDBO.fromMealEntity(updated),
+                        );
+                      }
+                    },
                     onRatioChanged: (ratio) async {
                       final updated = applyDrainedBasis(
                         meal,

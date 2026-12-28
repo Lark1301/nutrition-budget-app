@@ -264,23 +264,22 @@ class NutrientAmountLine extends StatelessWidget {
     // pushed out, the amount is Flexible and wraps inside the
     // remaining width (never ellipsised), and the whole line
     // keeps an 8dp right inset inside the card padding.
+    // fix26.6: stack amount over percent — side-by-side Row with
+    // centered percent collided with wrapped amount lines
+    // (weekly sodium row screenshot).
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Flexible(
-            child: Text(
-              amountText,
-              textAlign: TextAlign.right,
-              softWrap: true,
-              overflow: TextOverflow.visible,
-              style: TextStyle(color: muted),
-            ),
+          Text(
+            amountText,
+            textAlign: TextAlign.right,
+            softWrap: true,
+            overflow: TextOverflow.visible,
+            style: TextStyle(color: muted),
           ),
-          if (percentValue != null) ...[
-            const SizedBox(width: 8),
+          if (percentValue != null)
             Text.rich(
               TextSpan(
                 children: [
@@ -299,10 +298,9 @@ class NutrientAmountLine extends StatelessWidget {
                 ],
               ),
               textAlign: TextAlign.right,
-              softWrap: false,
+              softWrap: true,
               overflow: TextOverflow.visible,
             ),
-          ],
         ],
       ),
     );

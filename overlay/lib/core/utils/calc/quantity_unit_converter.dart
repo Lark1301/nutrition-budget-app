@@ -108,7 +108,9 @@ double? convertQuantityBetweenUnits(
 String _trimFixed(double value, int decimals) {
   var text = value.toStringAsFixed(decimals);
   if (text.contains('.')) {
-    text = text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+    text = text
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
   }
   return text;
 }
@@ -158,4 +160,46 @@ String formatQuantityForEdit(double value, String unit) {
     return _trimFixed(value, 4);
   }
   return _trimFixed(value, 2);
+}
+
+/// fix26.6 quantity-drift guard: unit-switch display rounding
+/// (100 g -> '3.53' oz) must not become a new stored amount
+/// (3.53 oz = 100.0737 g, sodium 4400 -> 4402.8 mg). Switching
+/// back with the text unedited restores the exact original;
+/// edited text converts for real.
+class QuantitySwitchMemory {
+  String? _fromText;
+  String? _fromUnit;
+  String? _toText;
+  String? _toUnit;
+
+  String? convert(
+    String text,
+    String fromUnit,
+    String toUnit, {
+    double? servingGrams,
+    double? pieceGrams,
+  }) {
+    if (text == _toText && fromUnit == _toUnit && toUnit == _fromUnit) {
+      final restored = _fromText;
+      _fromText = _toText = _fromUnit = _toUnit = null;
+      return restored;
+    }
+    final value = double.tryParse(text.trim().replaceAll(',', '.'));
+    if (value == null) return null;
+    final converted = convertQuantityBetweenUnits(
+      value,
+      fromUnit,
+      toUnit,
+      servingGrams: servingGrams,
+      pieceGrams: pieceGrams,
+    );
+    if (converted == null) return null;
+    final formatted = formatQuantityForEdit(converted, toUnit);
+    _fromText = text;
+    _fromUnit = fromUnit;
+    _toText = formatted;
+    _toUnit = toUnit;
+    return formatted;
+  }
 }

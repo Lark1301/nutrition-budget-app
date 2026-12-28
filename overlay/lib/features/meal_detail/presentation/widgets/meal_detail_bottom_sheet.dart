@@ -86,6 +86,7 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
   /// a second tap would pass the duplicate check again and log the meal
   /// twice.
   bool _submitting = false;
+  final _switchMemory = QuantitySwitchMemory();
 
   /// Portion-reference estimate (borrowed feature 3): the amount
   /// came from a hand/bowl anchor, so the whole entry is marked
@@ -176,17 +177,15 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
 
     final converted = current == null
         ? null
-        : convertQuantityBetweenUnits(
-            current,
+        : _switchMemory.convert(
+            widget.quantityTextController.text,
             widget.selectedUnit,
             value,
             servingGrams:
                 servingGramsFor(widget.selectedUnit) ?? servingGramsFor(value),
             pieceGrams: eggPieceGrams,
           );
-    final text = converted == null
-        ? widget.quantityTextController.text
-        : formatQuantityForEdit(converted, value);
+    final text = converted ?? widget.quantityTextController.text;
     if (text != widget.quantityTextController.text) {
       // Detach like the quick-serving chips: the write would echo
       // the new number back with the OLD unit first.

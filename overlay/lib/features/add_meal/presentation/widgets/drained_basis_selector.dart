@@ -19,6 +19,16 @@ bool drainedBasisIsAssumed(Map<String, double>? extra) =>
 
 /// Drained grams per 100 g total weight, when the label/user
 /// supplied it. Null = unknown; no factor is invented.
+/// fix26.6 GY: user enters label net + drained grams; app
+/// computes ratio. Either missing/invalid -> null, never invented.
+double? drainedRatioFromGrams(double? netGrams, double? drainedGrams) {
+  if (netGrams == null || drainedGrams == null) return null;
+  if (netGrams <= 0 || drainedGrams <= 0 || drainedGrams >= netGrams) {
+    return null;
+  }
+  return drainedGrams / netGrams * 100;
+}
+
 double? drainedRatioOf(Map<String, double>? extra) {
   final r = extra?['drainedRatio'];
   return (r != null && r > 0 && r < 100) ? r : null;
@@ -26,7 +36,13 @@ double? drainedRatioOf(Map<String, double>? extra) {
 
 MealNutrimentsEntity _scaled(MealNutrimentsEntity n, double f) {
   double? s(double? v) => v == null ? null : v * f;
-  const markers = {'drainedBasis', 'drainedBasisAssumed', 'drainedRatio'};
+  const markers = {
+    'drainedBasis',
+    'drainedBasisAssumed',
+    'drainedRatio',
+    'drainedNetGrams',
+    'drainedGrams',
+  };
   return MealNutrimentsEntity(
     energyKcal100: s(n.energyKcal100),
     carbohydrates100: s(n.carbohydrates100),
@@ -107,7 +123,6 @@ String scaleDrainedFieldText(String text, double factor) {
   return '$prefix$s';
 }
 
-
 /// fix26.4 single source for form rescaling: field values are
 /// always derived from the ORIGIN caliber by one applied factor.
 /// transition() returns the relative factor to apply to the
@@ -140,6 +155,8 @@ MealEntity applyDrainedBasis(
   MealEntity meal,
   String pick, {
   double? drainedRatio,
+  double? drainedNetGrams,
+  double? drainedGrams,
 }) {
   final extra = meal.nutriments.extraNutrients100;
   final current = drainedBasisPickFor(extra, meal.name ?? '');
@@ -158,6 +175,8 @@ MealEntity applyDrainedBasis(
       ...?nutriments.extraNutrients100,
       'drainedBasis': pick == 'drained' ? 1.0 : 0.0,
       'drainedRatio': ?ratio,
+      'drainedNetGrams': ?drainedNetGrams,
+      'drainedGrams': ?drainedGrams,
     }..remove('drainedBasisAssumed'),
   );
   return MealEntity(
@@ -193,6 +212,9 @@ class DrainedBasisSelector extends StatefulWidget {
   final ValueChanged<String> onChanged;
   final double? drainedRatio;
   final ValueChanged<double?>? onRatioChanged;
+  final double? drainedNetGrams;
+  final double? drainedGrams;
+  final void Function(double?, double?)? onGramsChanged;
   const DrainedBasisSelector({
     super.key,
     required this.name,
@@ -200,63 +222,95 @@ class DrainedBasisSelector extends StatefulWidget {
     required this.onChanged,
     this.drainedRatio,
     this.onRatioChanged,
+    this.drainedNetGrams,
+    this.drainedGrams,
+    this.onGramsChanged,
   });
   @override
   State<DrainedBasisSelector> createState() => _DrainedBasisSelectorState();
 }
 
 class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
-  late final TextEditingController _ratioController = TextEditingController(
-    text: widget.drainedRatio == null
-        ? ''
-        : widget.drainedRatio!.toStringAsFixed(
-            widget.drainedRatio! % 1 == 0 ? 0 : 1,
-          ),
+  late final _netController = TextEditingController(
+    text: _fmt(widget.drainedNetGrams),
   );
+  late final _drainedController = TextEditingController(
+    text: _fmt(widget.drainedGrams),
+  );
+  Timer? _debounce;
+  final _netFocus = FocusNode();
+  final _drainedFocus = FocusNode();
 
-  Timer? _ratioDebounce;
-  final FocusNode _ratioFocus = FocusNode();
+  static String _fmt(double? v) =>
+      v == null ? '' : v.toStringAsFixed(v % 1 == 0 ? 0 : 1);
+
+  double? get _net =>
+      double.tryParse(_netController.text.trim().replaceAll(',', '.'));
+  double? get _drained =>
+      double.tryParse(_drainedController.text.trim().replaceAll(',', '.'));
+  double? get _ratio => drainedRatioFromGrams(_net, _drained);
 
   @override
   void initState() {
     super.initState();
-    // Emit the settled ratio on focus loss, not per keystroke:
-    // "7" on the way to "70" must not persist/rescale as ratio 7.
-    _ratioFocus.addListener(() {
-      if (!_ratioFocus.hasFocus) _emitRatio();
-    });
-  }
-
-  void _emitRatio() {
-    _ratioDebounce?.cancel();
-    widget.onRatioChanged?.call(
-      double.tryParse(_ratioController.text.trim().replaceAll(',', '.')),
-    );
-  }
-
-  @override
-  void didUpdateWidget(DrainedBasisSelector old) {
-    super.didUpdateWidget(old);
-    if (widget.drainedRatio != old.drainedRatio &&
-        !_ratioFocus.hasFocus) {
-      _ratioController.text = widget.drainedRatio == null
-          ? ''
-          : widget.drainedRatio!.toStringAsFixed(
-              widget.drainedRatio! % 1 == 0 ? 0 : 1,
-            );
+    for (final f in [_netFocus, _drainedFocus]) {
+      f.addListener(() {
+        if (!f.hasFocus) _emit();
+      });
     }
+  }
+
+  void _emit() {
+    _debounce?.cancel();
+    // Missing either gram value: ratio unknown, never invented.
+    // Old stored drainedRatio stays compatible via widget value
+    // until both grams are entered.
+    if (_netController.text.trim().isEmpty &&
+        _drainedController.text.trim().isEmpty) {
+      return;
+    }
+    widget.onGramsChanged?.call(_net, _drained);
+    widget.onRatioChanged?.call(_ratio);
+  }
+
+  void _changed() {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 800), _emit);
   }
 
   @override
   void dispose() {
-    _ratioDebounce?.cancel();
-    _ratioFocus.dispose();
-    _ratioController.dispose();
+    _debounce?.cancel();
+    _netFocus.dispose();
+    _drainedFocus.dispose();
+    _netController.dispose();
+    _drainedController.dispose();
     super.dispose();
+  }
+
+  Widget _gramsField(
+    TextEditingController c,
+    FocusNode f,
+    String label,
+    String id,
+  ) {
+    return Semantics(
+      identifier: id,
+      child: TextField(
+        controller: c,
+        focusNode: f,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label),
+        onChanged: (_) => _changed(),
+        onEditingComplete: _emit,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final ratio = _ratio ?? widget.drainedRatio;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -292,31 +346,38 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
               : '每100口径已按你的选择（标签明示优先）。',
           softWrap: true,
         ),
-        const SizedBox(height: 8),
-        if (widget.onRatioChanged != null)
-          Semantics(
-            identifier: 'drained-ratio-input',
-            child: TextField(
-              controller: _ratioController,
-              focusNode: _ratioFocus,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+        if (widget.onRatioChanged != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _gramsField(
+                  _netController,
+                  _netFocus,
+                  '净含量 g',
+                  'drained-net-grams-input',
+                ),
               ),
-              decoration: const InputDecoration(
-                labelText: '沥干率 g/100g总重',
-                helperText: '标签有才填；填了改选时按因子重算，不填不臆造',
-                helperMaxLines: 2,
+              const SizedBox(width: 12),
+              Expanded(
+                child: _gramsField(
+                  _drainedController,
+                  _drainedFocus,
+                  '沥干重 g',
+                  'drained-grams-input',
+                ),
               ),
-              onChanged: (_) {
-                _ratioDebounce?.cancel();
-                _ratioDebounce = Timer(
-                  const Duration(milliseconds: 800),
-                  _emitRatio,
-                );
-              },
-              onEditingComplete: _emitRatio,
-            ),
+            ],
           ),
+          const SizedBox(height: 4),
+          Text(
+            ratio == null
+                ? '标签有净含量和沥干重才填；缺一不编沥干率'
+                : '沥干率 ${ratio.toStringAsFixed(1)} g/100g总重（自动算）',
+            softWrap: true,
+          ),
+        ],
       ],
     );
   }

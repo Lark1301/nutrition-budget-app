@@ -112,6 +112,11 @@ class _EditMealScreenState extends State<EditMealScreen> {
   String? _saltSodiumBasis;
   String? _drainedBasisPick;
   double? _drainedRatio;
+  double? _drainedNetGrams, _drainedGrams;
+  // fix26.6 imperial roundtrip guard: original metric texts +
+  // imperial display texts; unedited save keeps metric exact.
+  String? _origMealQtyMetric, _origServingQtyMetric;
+  String? _dispMealQtyImperial, _dispServingQtyImperial;
 
   /// Caliber field values currently read against (fix26.3):
   /// pick change rescales fields immediately; save must not
@@ -131,8 +136,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
     );
     final factor = _drainedForm!.transition(
       pick,
-      _drainedRatio ??
-          drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
+      _drainedRatio ?? drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
     );
     _drainedFieldsBasis = _drainedForm!.fieldsBasis;
     if (factor != 1) {
@@ -368,6 +372,8 @@ class _EditMealScreenState extends State<EditMealScreen> {
     // Convert meal size to imperial units if necessary (never for
     // per-dose entries: 1 粒 is 1 粒 in every unit system).
     if (_usesImperialUnits && _perDoseUnit == null) {
+      _origMealQtyMetric = _mealQuantityTextController.text;
+      _origServingQtyMetric = _servingQuantityTextController.text;
       _mealQuantityTextController.text = _convertToImperial(
         _mealQuantityTextController.text,
         _mealEntity.mealUnit ?? "0",
@@ -376,6 +382,8 @@ class _EditMealScreenState extends State<EditMealScreen> {
         _servingQuantityTextController.text,
         _mealEntity.mealUnit ?? "0",
       );
+      _dispMealQtyImperial = _mealQuantityTextController.text;
+      _dispServingQtyImperial = _servingQuantityTextController.text;
     }
 
     _mealUnitButtonSegment = [
@@ -1010,6 +1018,16 @@ class _EditMealScreenState extends State<EditMealScreen> {
                 _drainedRatio ??
                 drainedRatioOf(_mealEntity.nutriments.extraNutrients100),
             onRatioChanged: _onDrainedRatio,
+            drainedNetGrams:
+                _drainedNetGrams ??
+                _mealEntity.nutriments.extraNutrients100?['drainedNetGrams'],
+            drainedGrams:
+                _drainedGrams ??
+                _mealEntity.nutriments.extraNutrients100?['drainedGrams'],
+            onGramsChanged: (n, d) => setState(() {
+              _drainedNetGrams = n;
+              _drainedGrams = d;
+            }),
           ),
           NutrientGroupsForm(
             controllers: _nutrientControllers,
@@ -1293,10 +1311,13 @@ class _EditMealScreenState extends State<EditMealScreen> {
         final mealUnitForConversion =
             selectedUnit ?? _mealEntity.mealUnit ?? '0';
         final mealQuantity = usesImperialUnits
-            ? _convertToMetric(
-                _mealQuantityTextController.text,
-                mealUnitForConversion,
-              )
+            ? (_mealQuantityTextController.text == _dispMealQtyImperial &&
+                      _origMealQtyMetric != null
+                  ? _origMealQtyMetric!
+                  : _convertToMetric(
+                      _mealQuantityTextController.text,
+                      mealUnitForConversion,
+                    ))
             : _mealQuantityTextController.text;
         // The serving quantity is loaded and edited in imperial too (see the
         // initial _convertToImperial above), so it has to fold back to metric
@@ -1304,10 +1325,13 @@ class _EditMealScreenState extends State<EditMealScreen> {
         // serving value is stored raw into a metric field and drifts further
         // on every reopen (#495).
         final servingQuantity = usesImperialUnits
-            ? _convertToMetric(
-                _servingQuantityTextController.text,
-                mealUnitForConversion,
-              )
+            ? (_servingQuantityTextController.text == _dispServingQtyImperial &&
+                      _origServingQtyMetric != null
+                  ? _origServingQtyMetric!
+                  : _convertToMetric(
+                      _servingQuantityTextController.text,
+                      mealUnitForConversion,
+                    ))
             : _servingQuantityTextController.text;
 
         // Convert total → per-base-qty if in total input mode. kcalText
@@ -1474,6 +1498,8 @@ class _EditMealScreenState extends State<EditMealScreen> {
                 newMealEntity.name ?? '',
               ),
           drainedRatio: _drainedRatio,
+          drainedNetGrams: _drainedNetGrams,
+          drainedGrams: _drainedGrams,
         );
       }
       final builtNutriments = newMealEntity.nutriments;

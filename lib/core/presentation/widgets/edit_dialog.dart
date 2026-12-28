@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
+import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -33,6 +34,8 @@ class EditDialog extends StatefulWidget {
 class _EditDialogState extends State<EditDialog> {
   late TextEditingController amountEditingController;
   late String _unit;
+  late final String _initialText;
+  final _switchMemory = QuantitySwitchMemory();
 
   bool get _isEgg =>
       isWholeEggFoodName(widget.intakeEntity.meal.name) &&
@@ -106,7 +109,10 @@ class _EditDialogState extends State<EditDialog> {
         : '${(amountBase * per100 / 100).toStringAsFixed(digits)}$unit';
     final kcal = n.energyKcal100 == null
         ? '—'
-        : '${(amountBase * n.energyKcal100! / 100).round()} kcal';
+        : EnergyDisplay.formatWithUnit(
+            context,
+            amountBase * n.energyKcal100! / 100,
+          );
     return '$kcal · 蛋白 ${v(n.proteins100, 'g')}'
         ' · 碳水 ${v(n.carbohydrates100, 'g')} · 脂肪 ${v(n.fat100, 'g')}'
         ' · 纤维 ${v(n.fiber100, 'g')} · 钠 ${v(n.sodium100, 'mg', digits: 0)}';
@@ -116,12 +122,11 @@ class _EditDialogState extends State<EditDialog> {
   void initState() {
     super.initState();
     _unit = _initialUnit;
-    amountEditingController = TextEditingController(
-      text: formatQuantityForUnit(
-        _displayAmount(widget.intakeEntity.amount, _unit),
-        _converterUnit(_unit),
-      ),
+    _initialText = formatQuantityForEdit(
+      _displayAmount(widget.intakeEntity.amount, _unit),
+      _converterUnit(_unit),
     );
+    amountEditingController = TextEditingController(text: _initialText);
   }
 
   @override
@@ -152,21 +157,18 @@ class _EditDialogState extends State<EditDialog> {
                       ],
                       onChanged: (u) {
                         if (u == null || u == _unit) return;
-                        final current = double.tryParse(
-                          amountEditingController.text.replaceAll(',', '.'),
-                        );
                         setState(() {
-                          if (current != null) {
-                            // Convert the number, not just the label:
-                            // 200 g -> 7.05 oz -> 200 g.
-                            amountEditingController.text =
-                                formatQuantityForUnit(
-                                  _displayAmount(
-                                    _storedAmount(current, _unit),
-                                    u,
-                                  ),
-                                  _converterUnit(u),
-                                );
+                          // fix26.6: unedited switch-back restores
+                          // exact original (100g->3.53oz->100g, not
+                          // 100.0737g).
+                          final converted = _switchMemory.convert(
+                            amountEditingController.text,
+                            _converterUnit(_unit),
+                            _converterUnit(u),
+                            pieceGrams: eggPieceGrams,
+                          );
+                          if (converted != null) {
+                            amountEditingController.text = converted;
                           }
                           _unit = u;
                         });
@@ -193,7 +195,16 @@ class _EditDialogState extends State<EditDialog> {
               amountEditingController.text.replaceAll(',', '.'),
             );
             if (entered == null) return;
-            Navigator.of(context).pop(_storedAmount(entered, _unit));
+            // fix26.6: confirming unedited imperial display
+            // (3.53 oz) must not rewrite 100 g as 100.0737 g.
+            final unchanged =
+                amountEditingController.text == _initialText &&
+                _unit == _initialUnit;
+            Navigator.of(context).pop(
+              unchanged
+                  ? widget.intakeEntity.amount
+                  : _storedAmount(entered, _unit),
+            );
           },
           child: Text(S.of(context).dialogOKLabel),
         ),

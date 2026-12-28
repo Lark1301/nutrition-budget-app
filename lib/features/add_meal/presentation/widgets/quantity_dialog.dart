@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
 import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
+import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
 
@@ -16,6 +18,16 @@ Future<LogTrayItem?> showQuantityDialog(
   required MealEntity meal,
   required double initialQuantity,
   required String initialUnit,
+
+  /// UL-warning context (BUILD-14): target [day], the section
+  /// being added to, and the tray whose queued items already
+  /// count into the day total. [excludeQueued] is the tray row
+  /// being edited, so it is not counted twice. All optional —
+  /// without a day the dialog shows no warning lines.
+  DateTime? day,
+  IntakeTypeEntity? intakeType,
+  LogTray? logTray,
+  LogTrayItem? excludeQueued,
 }) {
   return showDialog<LogTrayItem>(
     context: context,
@@ -23,6 +35,10 @@ Future<LogTrayItem?> showQuantityDialog(
       meal: meal,
       initialQuantity: initialQuantity,
       initialUnit: initialUnit,
+      day: day,
+      intakeType: intakeType,
+      logTray: logTray,
+      excludeQueued: excludeQueued,
     ),
   );
 }
@@ -31,11 +47,19 @@ class _QuantityDialog extends StatefulWidget {
   final MealEntity meal;
   final double initialQuantity;
   final String initialUnit;
+  final DateTime? day;
+  final IntakeTypeEntity? intakeType;
+  final LogTray? logTray;
+  final LogTrayItem? excludeQueued;
 
   const _QuantityDialog({
     required this.meal,
     required this.initialQuantity,
     required this.initialUnit,
+    this.day,
+    this.intakeType,
+    this.logTray,
+    this.excludeQueued,
   });
 
   @override
@@ -45,6 +69,7 @@ class _QuantityDialog extends StatefulWidget {
 class _QuantityDialogState extends State<_QuantityDialog> {
   late final TextEditingController _controller;
   late String _unit;
+  final _switchMemory = QuantitySwitchMemory();
   late final List<String> _units;
 
   @override
@@ -77,17 +102,15 @@ class _QuantityDialogState extends State<_QuantityDialog> {
     final current = _quantity;
     final converted = current == null
         ? null
-        : convertQuantityBetweenUnits(
-            current,
+        : _switchMemory.convert(
+            _controller.text,
             _unit,
             unit,
             servingGrams: widget.meal.scalableServingQuantity,
             pieceGrams: eggPieceGrams,
           );
     setState(() {
-      if (converted != null) {
-        _controller.text = formatQuantityForUnit(converted, unit);
-      }
+      if (converted != null) _controller.text = converted;
       _unit = unit;
     });
   }
@@ -154,7 +177,32 @@ class _QuantityDialogState extends State<_QuantityDialog> {
             const SizedBox(height: 12),
             Text(
               '${preview.amountLabel} · '
-              '${logTrayKcalLabel(context, preview.kcal)}',
+              '${logTrayKcalLabel(context, preview.kcal, known: preview.kcalKnown)}',
+            ),
+          ],
+          // UL reminder at the quantity submit point (BUILD-14),
+          // live with the typed amount and counting queued tray
+          // items. Red lines only; 添加 stays enabled.
+          if (preview != null && widget.day != null) ...[
+            const SizedBox(height: 12),
+            UlWarningLines(
+              day: widget.day!,
+              candidates: [
+                (
+                  meal: preview.meal,
+                  grams: preview.amount,
+                  isSupplement:
+                      widget.intakeType == IntakeTypeEntity.supplement,
+                ),
+              ],
+              queuedIntakes: ulQueuedIntakesFromTray(
+                widget.logTray,
+                type: widget.intakeType ?? IntakeTypeEntity.snack,
+                day: widget.day!,
+                exclude: widget.excludeQueued,
+              ),
+              isSupplement: widget.intakeType == IntakeTypeEntity.supplement,
+              padding: EdgeInsets.zero,
             ),
           ],
         ],

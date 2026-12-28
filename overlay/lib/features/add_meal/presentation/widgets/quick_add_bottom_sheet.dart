@@ -96,6 +96,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   String? _saltSodiumBasis;
   String? _drainedBasisPick;
   double? _drainedRatio;
+  double? _drainedNetGrams, _drainedGrams;
   DrainedBasisFormState? _drainedForm;
 
   void _applyDrainedTransition() {
@@ -325,9 +326,9 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       Sentry.captureException(e, stackTrace: st);
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('保存失败，未记录，请重试')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('保存失败，未记录，请重试')));
     }
   }
 
@@ -359,13 +360,20 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       estimatedIds: _estimatedIds,
       saltSodiumBasis: _saltSodiumBasis,
     );
-    nutriments = nutriments.copyWith(extraNutrients100: {
-      ...?nutriments.extraNutrients100,
-      'drainedBasis': (_drainedBasisPick ?? drainedBasisDefault(title)) == 'drained' ? 1 : 0,
-      if (_drainedBasisPick == null) 'drainedBasisAssumed': 1,
-      if (_drainedRatio != null && _drainedRatio! > 0 && _drainedRatio! < 100)
-        'drainedRatio': _drainedRatio!,
-    });
+    nutriments = nutriments.copyWith(
+      extraNutrients100: {
+        ...?nutriments.extraNutrients100,
+        'drainedBasis':
+            (_drainedBasisPick ?? drainedBasisDefault(title)) == 'drained'
+            ? 1
+            : 0,
+        if (_drainedBasisPick == null) 'drainedBasisAssumed': 1,
+        if (_drainedRatio != null && _drainedRatio! > 0 && _drainedRatio! < 100)
+          'drainedRatio': _drainedRatio!,
+        'drainedNetGrams': ?_drainedNetGrams,
+        'drainedGrams': ?_drainedGrams,
+      },
+    );
     final meal = MealEntity(
       code: IdGenerator.getUniqueID(),
       name: title,
@@ -606,6 +614,12 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
                 _drainedRatio = r;
                 _applyDrainedTransition();
               }),
+              drainedNetGrams: _drainedNetGrams,
+              drainedGrams: _drainedGrams,
+              onGramsChanged: (n, d) => setState(() {
+                _drainedNetGrams = n;
+                _drainedGrams = d;
+              }),
             ),
             NutrientGroupsForm(
               controllers: _nutrientControllers,
@@ -615,8 +629,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
               saltSodiumBasis: _saltSodiumBasis,
               onSaltSodiumBasisChanged: (basis) =>
                   setState(() => _saltSodiumBasis = basis),
-              supplementEntry:
-                  widget.intakeType == IntakeTypeEntity.supplement,
+              supplementEntry: widget.intakeType == IntakeTypeEntity.supplement,
             ),
             const SizedBox(height: 16),
             // UL reminder in the form before submit (BUILD-14),

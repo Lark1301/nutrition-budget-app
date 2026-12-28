@@ -608,20 +608,36 @@ String _withUnit(
 String budgetAmountLabelZh(
   NutrientResult r, {
   BudgetMissingSplit? missingSplit,
-}) => switch (r.dataState) {
-  BudgetDataState.noRecords => _noRecordsLabelZh(r),
-  BudgetDataState.notApplicable => _notApplicableLabelZh(r),
-  // Free-sugar lower bound always shows its number, even 0g.
-  BudgetDataState.unknown =>
-    r.nutrientId == 'addedSugars'
-        ? '至少 ${_withUnit(r.nutrientId, 0)}${_missingNoteZh(r, missingSplit)}'
-        : '未知${_missingNoteZh(r, missingSplit)}',
-  BudgetDataState.partialKnown =>
-    knownAtLeastText(_withUnit(r.nutrientId, r.total)) + _missingNoteZh(r, missingSplit),
-  BudgetDataState.explicitZero || BudgetDataState.known =>
-    '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
-        '${_withUnit(r.nutrientId, r.total)}',
-};
+  double lodIntervalWidth = 0,
+  bool lodUpperOpen = false,
+}) =>
+    lodIntervalWidth > 0 &&
+        r.dataState != BudgetDataState.noRecords &&
+        r.dataState != BudgetDataState.notApplicable &&
+        r.dataState != BudgetDataState.unknown
+    // fix26.6: interval IS the amount: [measured, measured+width).
+    ? lodTotalIntervalText(
+            r.total - lodIntervalWidth,
+            lodIntervalWidth,
+            NutrientUnits.canonical[r.nutrientId] ?? '',
+            upperOpen: lodUpperOpen,
+          ) +
+          _missingNoteZh(r, missingSplit)
+    : switch (r.dataState) {
+        BudgetDataState.noRecords => _noRecordsLabelZh(r),
+        BudgetDataState.notApplicable => _notApplicableLabelZh(r),
+        // Free-sugar lower bound always shows its number, even 0g.
+        BudgetDataState.unknown =>
+          r.nutrientId == 'addedSugars'
+              ? '至少 ${_withUnit(r.nutrientId, 0)}${_missingNoteZh(r, missingSplit)}'
+              : '未知${_missingNoteZh(r, missingSplit)}',
+        BudgetDataState.partialKnown =>
+          knownAtLeastText(_withUnit(r.nutrientId, r.total)) +
+              _missingNoteZh(r, missingSplit),
+        BudgetDataState.explicitZero || BudgetDataState.known =>
+          '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
+              '${_withUnit(r.nutrientId, r.total)}',
+      };
 
 /// Weekly row amount (BUILD-17): daily-derived rows read
 /// 有效日均 X · 最高日 Y（M月D日）· 覆盖 N/7天 against the DAILY
@@ -631,6 +647,8 @@ String budgetAmountLabelZh(
 String budgetWeeklyAmountLabelZh(
   NutrientResult r, {
   BudgetMissingSplit? missingSplit,
+  double lodIntervalWidth = 0,
+  bool lodUpperOpen = false,
 }) {
   if (r.isNoRecords) return _noRecordsLabelZh(r);
   if (r.isNotApplicable) return _notApplicableLabelZh(r);
@@ -643,7 +661,15 @@ String budgetWeeklyAmountLabelZh(
       ? '记录${r.recordedDays}/7天 · 有效值${r.validDays}/7天（日均按有效${r.validDays}天，未知不算0）'
       : '覆盖（有有效值）${r.validDays}/7天';
   if (r.weeklyCumulative) {
-    return '${budgetAmountLabelZh(r, missingSplit: missingSplit)}（周累计 · $coverage）';
+    final amt = budgetAmountLabelZh(
+      r,
+      missingSplit: missingSplit,
+      lodIntervalWidth: lodIntervalWidth,
+      lodUpperOpen: lodUpperOpen,
+    );
+    return lodIntervalWidth > 0
+        ? '周累计 $amt · $coverage'
+        : '$amt（周累计 · $coverage）';
   }
   final avg = r.dailyAverage;
   if (avg == null || r.isUnknown) {
@@ -653,8 +679,9 @@ String budgetWeeklyAmountLabelZh(
   }
   final highest = r.highestDayTotal;
   final day = r.highestDay;
+  final days = r.validDays == 0 ? 1 : r.validDays;
   return '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
-      '日均 ${_withUnit(r.nutrientId, avg)}'
+      '日均 ${lodIntervalWidth > 0 ? lodTotalIntervalText(avg - lodIntervalWidth / days, lodIntervalWidth / days, NutrientUnits.canonical[r.nutrientId] ?? '', upperOpen: lodUpperOpen) : _withUnit(r.nutrientId, avg)}'
       '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${_withUnit(r.nutrientId, highest)}' : ''}'
       ' · $coverage'
       '${_missingNoteZh(r, missingSplit)}';
@@ -1028,8 +1055,18 @@ BudgetHeadline budgetHeadlineZh(
 
   if (state == BudgetDataState.unknown) {
     final main = weekly
-        ? budgetWeeklyAmountLabelZh(r, missingSplit: missingSplit)
-        : budgetAmountLabelZh(r, missingSplit: missingSplit);
+        ? budgetWeeklyAmountLabelZh(
+            r,
+            missingSplit: missingSplit,
+            lodIntervalWidth: lodIntervalWidth,
+            lodUpperOpen: lodUpperOpen,
+          )
+        : budgetAmountLabelZh(
+            r,
+            missingSplit: missingSplit,
+            lodIntervalWidth: lodIntervalWidth,
+            lodUpperOpen: lodUpperOpen,
+          );
     final amount =
         '$main$boundSuffix$deferredSuffix${secondaryText()}${lodText()}${zincTierText()}'
         '${r.nutrientId == 'sulfite' && bound == null ? '；无数值额度（EFSA撤回临时ADI）' : ''}';
@@ -1062,8 +1099,18 @@ BudgetHeadline budgetHeadlineZh(
                   '${r.recordedDays > r.validDays ? ' · 记录${r.recordedDays}/7天 · 有效能量${r.validDays}/7天（日均按有效${r.validDays}天，未知不算0）' : ' · 覆盖（有有效值）${r.validDays}/7天'}'
             : energyPlanLineZh(r.total, r.lowerBudget!, useKj: useKj))
       : weekly
-      ? budgetWeeklyAmountLabelZh(r, missingSplit: missingSplit)
-      : budgetAmountLabelZh(r, missingSplit: missingSplit);
+      ? budgetWeeklyAmountLabelZh(
+          r,
+          missingSplit: missingSplit,
+          lodIntervalWidth: lodIntervalWidth,
+          lodUpperOpen: lodUpperOpen,
+        )
+      : budgetAmountLabelZh(
+          r,
+          missingSplit: missingSplit,
+          lodIntervalWidth: lodIntervalWidth,
+          lodUpperOpen: lodUpperOpen,
+        );
   final hasSecondary = estimateTotal > 0 && r.nutrientId != 'addedSugars';
   if (hasSecondary && !isEnergyPlan) {
     // Main caliber is explicitly the known one (water: 已知0.90L).
@@ -1074,25 +1121,6 @@ BudgetHeadline budgetHeadlineZh(
         state == BudgetDataState.explicitZero) {
       main = '已知$main';
     }
-  }
-  // fix26.1: LOD rows headline the interval itself
-  // ([0, 1)µg), never the bare upper bound as a measured total.
-  if (lodIntervalWidth > 0 && !isEnergyPlan) {
-    final weeklyAvg = weekly && !r.weeklyCumulative && !r.dailyRuleInWeekly;
-    final days = r.validDays == 0 ? 1 : r.validDays;
-    final upper = weeklyAvg ? (r.dailyAverage ?? 0) : r.total;
-    final width = weeklyAvg ? lodIntervalWidth / days : lodIntervalWidth;
-    final lower = upper - width < 0 ? 0.0 : upper - width;
-    final unit = NutrientUnits.canonical[r.nutrientId] ?? '';
-    String fmtI(double v) =>
-        v == v.roundToDouble() ? v.toStringAsFixed(0) : _fmtBudgetNum(v);
-    final interval =
-        '[${fmtI(lower)}, ${fmtI(upper)}'
-        '${lodUpperOpen ? ')' : ']'}'
-        '$unit';
-    main = weekly
-        ? '${weeklyAvg ? '日均' : '周累计'} $interval · $main'
-        : '$interval · $main';
   }
   var amount = isEnergyPlan
       ? '$main${secondaryText()}'
@@ -1135,12 +1163,16 @@ BudgetHeadline budgetHeadlineZh(
       ? '占计划'
       : r.dailyRuleInWeekly
       ? '最高日占当日参考'
+      : lodIntervalWidth > 0
+      ? '区间上界$percentLabelBase'
       : state == BudgetDataState.partialKnown
       ? '${hasSecondary ? knownAtLeastPrefix() : '至少'}$percentLabelBase'
       : hasSecondary
       ? '已知$percentLabelBase'
       : (weekly && r.validDays < 7)
-      ? (r.weeklyCumulative ? '${knownAtLeastPrefix()}$percentLabelBase' : '有效日均$percentLabelBase')
+      ? (r.weeklyCumulative
+            ? '${knownAtLeastPrefix()}$percentLabelBase'
+            : '有效日均$percentLabelBase')
       : percentLabelBase;
   return BudgetHeadline(
     amountText: amount,

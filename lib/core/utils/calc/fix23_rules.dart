@@ -101,20 +101,31 @@ String lodRangeText(
   bool upperOpen = false,
 }) {
   if (intervalWidth <= 0) return '';
-  final lower = total - intervalWidth;
-  String fmt(double v) =>
-      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-  // fix26.3: one interval notation everywhere — [0, 2)µg —
-  // daily total and weekly daily-average alike.
-  return '（含检出限区间 [${fmt(lower < 0 ? 0 : lower)}, '
-      '${fmt(total)}${upperOpen ? ')' : ']'}$unit，'
-      '下界定冲突、上界排除，中点不放行）'; // sole interval literal
+  return '（含检出限区间 '
+      '${lodTotalIntervalText(total - intervalWidth, intervalWidth, unit, upperOpen: upperOpen)}，'
+      '下界定冲突、上界排除，中点不放行）';
 }
 
 /// fix26.5: THE single wording for partial-known / interval
 /// amounts. Every surface (daily, weekly, diary header, percent
 /// label) goes through here so 已知至少/区间 phrasing cannot
 /// drift between pages again.
+/// fix26.6 THE interval semantics: total = [measured, measured+LOD
+/// width). Pure measured (width 0) is a point; pure LOD measured=0.
+/// Never pair [0,upper) with 已知至少 upper (upper is excluded).
+String lodTotalIntervalText(
+  double measured,
+  double width,
+  String unit, {
+  bool upperOpen = false,
+}) {
+  String fmt(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  if (width <= 0) return '${fmt(measured)}$unit';
+  return '[${fmt(measured < 0 ? 0 : measured)}, '
+      '${fmt(measured + width)}${upperOpen ? ')' : ']'}$unit';
+}
+
 String knownAtLeastText(String amountWithUnit) => '已知至少 $amountWithUnit';
 String knownAtLeastPrefix() => '已知至少';
 String lodIntervalNoteText() => '（含检出限区间，下界定冲突、上界排除，中点不放行）';

@@ -69,6 +69,7 @@ class _QuantityDialog extends StatefulWidget {
 class _QuantityDialogState extends State<_QuantityDialog> {
   late final TextEditingController _controller;
   late String _unit;
+  final _switchMemory = QuantitySwitchMemory();
   late final List<String> _units;
 
   @override
@@ -101,17 +102,15 @@ class _QuantityDialogState extends State<_QuantityDialog> {
     final current = _quantity;
     final converted = current == null
         ? null
-        : convertQuantityBetweenUnits(
-            current,
+        : _switchMemory.convert(
+            _controller.text,
             _unit,
             unit,
             servingGrams: widget.meal.scalableServingQuantity,
             pieceGrams: eggPieceGrams,
           );
     setState(() {
-      if (converted != null) {
-        _controller.text = formatQuantityForEdit(converted, unit);
-      }
+      if (converted != null) _controller.text = converted;
       _unit = unit;
     });
   }
