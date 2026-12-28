@@ -153,6 +153,14 @@ class UlWarning {
   /// 上限， never 高于 (P1-05 equality wording).
   final bool strictBound;
 
+  /// Strength of the bound behind this warning (R048): official
+  /// UL wording （将超上限/已过量） is only for
+  /// [BudgetStrength.official]; a safe level (iron/manganese/
+  /// fluoride) reads 高于安全摄入水平需复核， a reference value
+  /// 高于参考值， a soft limit 高于软参考. Null on hand-built
+  /// warnings (tests) keeps the legacy official wording.
+  final BudgetStrength? upperStrength;
+
   /// External soft reference (P1-07): only ever warned when the
   /// user turned soft-reference judgement on; wording labels it
   /// as an IOM soft reference, never an EFSA hard limit.
@@ -188,6 +196,7 @@ class UlWarning {
     this.estimateTotal,
     this.strictBound = false,
     this.softReference = false,
+    this.upperStrength,
     this.weeklyCumulative = false,
     this.personalSodiumGoalMg,
     this.candidateKnown = true,
@@ -203,6 +212,16 @@ class UlWarning {
   /// the niacin-form caveat stay labelled.
   String text(Locale locale, {required bool isSupplement}) {
     final name = budgetNutrientName(locale, nutrientId);
+    // R048: bound-strength wording. Null = official (legacy).
+    final strength = upperStrength ?? BudgetStrength.official;
+    final isSafeLevel = strength == BudgetStrength.safeLevel;
+    // zh "may cross" fragment for estimate notes, per strength.
+    String mayCrossZh(bool hant) => switch (strength) {
+      BudgetStrength.official => hant ? '可能超上限' : '可能超上限',
+      BudgetStrength.safeLevel => hant ? '可能高於安全水平' : '可能高于安全水平',
+      BudgetStrength.reference => hant ? '可能高於參考值' : '可能高于参考值',
+      BudgetStrength.softLimit => hant ? '可能高於軟參考' : '可能高于软参考',
+    };
     // Fix15 dual line: projected total (day + this portion)
     // against personal goal AND public <2000, side by side.
     final dual = nutrientId == 'sodium'
@@ -235,7 +254,9 @@ class UlWarning {
             ? ''
             : locale.languageCode == 'zh'
             ? (crosses
-                  ? (candidateEstimated ? '（估算含，可能超上限）' : '（含估算，可能超上限）')
+                  ? (candidateEstimated
+                        ? '（估算含，${mayCrossZh(isTraditionalChinese(locale))}）'
+                        : '（含估算，${mayCrossZh(isTraditionalChinese(locale))}）')
                   : '（含估算）')
             : locale.languageCode == 'es'
             ? ' (incluye estimaciones)'
@@ -247,8 +268,8 @@ class UlWarning {
         final hant = isTraditionalChinese(locale);
         return crosses
             ? (hant
-                  ? '（實測$m+估算$e $splitUnit，含估算可能超上限）'
-                  : '（实测$m+估算$e $splitUnit，含估算可能超上限）')
+                  ? '（實測$m+估算$e $splitUnit，含估算${mayCrossZh(true)}）'
+                  : '（实测$m+估算$e $splitUnit，含估算${mayCrossZh(false)}）')
             : (hant ? '（實測$m+估算$e $splitUnit）' : '（实测$m+估算$e $splitUnit）');
       }
       if (locale.languageCode == 'es') {
@@ -256,6 +277,7 @@ class UlWarning {
       }
       return ' (measured $m + estimated $e $splitUnit)';
     }
+
     if (state == UlWarningState.personalGoal && dual != null) {
       final estimateNote = splitNote(crosses: false);
       final candidateNote = candidateAmount > 0
@@ -290,6 +312,45 @@ class UlWarning {
       final cap0 = fmt0(upperDaily);
       final cand0 = fmt0(candidateAmount);
       final hant0 = locale.languageCode == 'zh' && isTraditionalChinese(locale);
+      // R048 bound phrases for the already-over states.
+      final overZh0 = switch (strength) {
+        BudgetStrength.official => hant0 ? '已過量' : '已过量',
+        BudgetStrength.safeLevel => hant0 ? '已高於安全攝入水平，需複核' : '已高于安全摄入水平，需复核',
+        BudgetStrength.reference => hant0 ? '已高於參考值' : '已高于参考值',
+        BudgetStrength.softLimit => hant0 ? '已高於軟參考' : '已高于软参考',
+      };
+      final refZh0 = switch (strength) {
+        BudgetStrength.official => hant0 ? '參考' : '参考',
+        BudgetStrength.safeLevel => hant0 ? '安全攝入水平' : '安全摄入水平',
+        BudgetStrength.reference => hant0 ? '參考值' : '参考值',
+        BudgetStrength.softLimit => hant0 ? '軟參考' : '软参考',
+      };
+      final overEs0 = switch (strength) {
+        BudgetStrength.official => 'ya supera el límite',
+        BudgetStrength.safeLevel =>
+          'ya está sobre el nivel seguro de ingesta, conviene revisarlo',
+        BudgetStrength.reference => 'ya supera el valor de referencia',
+        BudgetStrength.softLimit => 'ya supera la referencia blanda',
+      };
+      final refEs0 = switch (strength) {
+        BudgetStrength.official => 'referencia',
+        BudgetStrength.safeLevel => 'nivel seguro de ingesta',
+        BudgetStrength.reference => 'valor de referencia',
+        BudgetStrength.softLimit => 'referencia blanda',
+      };
+      final overEn0 = switch (strength) {
+        BudgetStrength.official => 'is already over the limit',
+        BudgetStrength.safeLevel =>
+          'is already above the safe intake level and should be reviewed',
+        BudgetStrength.reference => 'is already above the reference value',
+        BudgetStrength.softLimit => 'is already above the soft reference',
+      };
+      final refEn0 = switch (strength) {
+        BudgetStrength.official => 'reference',
+        BudgetStrength.safeLevel => 'safe intake level',
+        BudgetStrength.reference => 'reference value',
+        BudgetStrength.softLimit => 'soft reference',
+      };
       if (locale.languageCode == 'zh') {
         final dayWord0 = weeklyCumulative
             ? (hant0 ? '近7天累計' : '近7天累计')
@@ -299,12 +360,12 @@ class UlWarning {
         return (switch (state) {
               UlWarningState.overZeroCandidate =>
                 hant0
-                    ? '$name$dayWord0已過量（已記約 $before0 $unit0，高於參考 $cap0 $unit0）；本份明確含 0，不增加此風險，可繼續。'
-                    : '$name$dayWord0已过量（已记约 $before0 $unit0，高于参考 $cap0 $unit0）；本份明确含 0，不增加此风险，可继续。',
+                    ? '$name$dayWord0$overZh0（已記約 $before0 $unit0，高於$refZh0 $cap0 $unit0）；本份明確含 0，不增加此風險，可繼續。'
+                    : '$name$dayWord0$overZh0（已记约 $before0 $unit0，高于$refZh0 $cap0 $unit0）；本份明确含 0，不增加此风险，可继续。',
               UlWarningState.overUnknownCandidate =>
                 hant0
-                    ? '$name$dayWord0已過量（已記約 $before0 $unit0，高於參考 $cap0 $unit0）；本份$name含量未知，範圍不足、不能判斷是否增加風險，不等於安全。'
-                    : '$name$dayWord0已过量（已记约 $before0 $unit0，高于参考 $cap0 $unit0）；本份$name含量未知，范围不足、不能判断是否增加风险，不等于安全。',
+                    ? '$name$dayWord0$overZh0（已記約 $before0 $unit0，高於$refZh0 $cap0 $unit0）；本份$name含量未知，範圍不足、不能判斷是否增加風險，不等於安全。'
+                    : '$name$dayWord0$overZh0（已记约 $before0 $unit0，高于$refZh0 $cap0 $unit0）；本份$name含量未知，范围不足、不能判断是否增加风险，不等于安全。',
               _ =>
                 hant0
                     ? '本份咖啡因約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）；同次多份合計未分組評估。'
@@ -316,9 +377,9 @@ class UlWarning {
       if (locale.languageCode == 'es') {
         return (switch (state) {
               UlWarningState.overZeroCandidate =>
-                '$name ya supera el límite (unos $before0 $unit0, referencia $cap0 $unit0); esta porción contiene explícitamente 0 y no añade este riesgo.',
+                '$name $overEs0 (unos $before0 $unit0, $refEs0 $cap0 $unit0); esta porción contiene explícitamente 0 y no añade este riesgo.',
               UlWarningState.overUnknownCandidate =>
-                '$name ya supera el límite (unos $before0 $unit0, referencia $cap0 $unit0); el contenido de $name de esta porción es desconocido: no se puede juzgar si añade riesgo, no equivale a seguro.',
+                '$name $overEs0 (unos $before0 $unit0, $refEs0 $cap0 $unit0); el contenido de $name de esta porción es desconocido: no se puede juzgar si añade riesgo, no equivale a seguro.',
               _ =>
                 'Esta porción tiene unos $cand0 mg de cafeína, sobre la referencia de dosis única de 200 mg (día 400 mg).',
             }) +
@@ -327,9 +388,9 @@ class UlWarning {
       }
       return (switch (state) {
             UlWarningState.overZeroCandidate =>
-              '$name is already over the limit (about $before0 $unit0, reference $cap0 $unit0); this portion explicitly contains 0 and adds none of this risk.',
+              '$name $overEn0 (about $before0 $unit0, $refEn0 $cap0 $unit0); this portion explicitly contains 0 and adds none of this risk.',
             UlWarningState.overUnknownCandidate =>
-              '$name is already over the limit (about $before0 $unit0, reference $cap0 $unit0); this portion\'s $name content is unknown — cannot judge whether it adds risk, which is not the same as safe.',
+              '$name $overEn0 (about $before0 $unit0, $refEn0 $cap0 $unit0); this portion\'s $name content is unknown — cannot judge whether it adds risk, which is not the same as safe.',
             _ =>
               'This portion has about $cand0 mg caffeine, above the 200 mg single-dose reference (400 mg/day).',
           }) +
@@ -352,23 +413,44 @@ class UlWarning {
     if (locale.languageCode == 'zh') {
       final hant = isTraditionalChinese(locale);
       final dayWord = targetIsToday ? '今日' : (hant ? '該日' : '该日');
-      final estimateNote = splitNote(
-        crosses: state == UlWarningState.crosses,
-      );
+      final estimateNote = splitNote(crosses: state == UlWarningState.crosses);
       final niacinNote = niacinFormAssumed
           ? (hant ? '（未分型，待核）' : '（未分型，待核）')
           : '';
-      final refWord = weeklyCumulative
-          ? (hant ? '周參考' : '周参考')
-          : (hant ? '當日參考' : '当日参考');
+      // R048: bound noun per strength; official keeps legacy
+      // 上限/当日参考 wording byte-for-byte.
+      final boundZh = switch (strength) {
+        BudgetStrength.official => weeklyCumulative ? '周上限' : '上限',
+        BudgetStrength.safeLevel =>
+          weeklyCumulative
+              ? (hant ? '周安全攝入水平' : '周安全摄入水平')
+              : (hant ? '安全攝入水平' : '安全摄入水平'),
+        BudgetStrength.reference =>
+          weeklyCumulative ? (hant ? '周參考值' : '周参考值') : (hant ? '參考值' : '参考值'),
+        BudgetStrength.softLimit =>
+          weeklyCumulative ? (hant ? '周軟參考' : '周软参考') : (hant ? '軟參考' : '软参考'),
+      };
+      final reviewZh = isSafeLevel ? (hant ? '，需複核' : '，需复核') : '';
+      final overZh = strength == BudgetStrength.official
+          ? (hant ? '已過量' : '已过量')
+          : '${hant ? '已高於' : '已高于'}$boundZh$reviewZh';
+      final nearZh = '${hant ? '已接近' : '已接近'}$boundZh';
+      final crossesZh = strength == BudgetStrength.official
+          ? '${hant ? '將超' : '将超'}$boundZh'
+          : '${hant ? '將高於' : '将高于'}$boundZh$reviewZh';
+      final refWord = strength == BudgetStrength.official
+          ? (weeklyCumulative
+                ? (hant ? '周參考' : '周参考')
+                : (hant ? '當日參考' : '当日参考'))
+          : boundZh;
       final relation = atLine
           ? (strictBound
                 ? (hant
-                      ? '恰達$refWord $cap $unit，不滿足嚴格上限（須低於 $cap $unit）'
-                      : '恰达$refWord $cap $unit，不满足严格上限（须低于 $cap $unit）')
+                      ? '恰達$refWord $cap $unit，不滿足嚴格${strength == BudgetStrength.official ? '上限' : boundZh}（須低於 $cap $unit）'
+                      : '恰达$refWord $cap $unit，不满足严格${strength == BudgetStrength.official ? '上限' : boundZh}（须低于 $cap $unit）')
                 : (hant
-                      ? '恰達$refWord $cap $unit，未高於參考'
-                      : '恰达$refWord $cap $unit，未高于参考'))
+                      ? '恰達$refWord $cap $unit，未高於${strength == BudgetStrength.official ? '參考' : boundZh}'
+                      : '恰达$refWord $cap $unit，未高于${strength == BudgetStrength.official ? '参考' : boundZh}'))
           : aboveLine
           ? (hant ? '高於$refWord $cap $unit' : '高于$refWord $cap $unit')
           : '$refWord $cap $unit';
@@ -376,16 +458,16 @@ class UlWarning {
           ? switch (state) {
               UlWarningState.over =>
                 hant
-                    ? '$name近7天累計已過量：加入這份後約 $after $unit，$relation'
-                    : '$name近7天累计已过量：加入这份后约 $after $unit，$relation',
+                    ? '$name近7天累計$overZh：加入這份後約 $after $unit，$relation'
+                    : '$name近7天累计$overZh：加入这份后约 $after $unit，$relation',
               UlWarningState.near =>
                 hant
-                    ? '$name近7天累計已接近周上限：已記約 $before $unit，加入這份後約 $after $unit，$relation'
-                    : '$name近7天累计已接近周上限：已记约 $before $unit，加入这份后约 $after $unit，$relation',
+                    ? '$name近7天累計$nearZh：已記約 $before $unit，加入這份後約 $after $unit，$relation'
+                    : '$name近7天累计$nearZh：已记约 $before $unit，加入这份后约 $after $unit，$relation',
               UlWarningState.crosses =>
                 hant
-                    ? '加入這份後將超周上限：近7天累計$name約 $after $unit，$relation'
-                    : '加入这份后将超周上限：近7天累计$name约 $after $unit，$relation',
+                    ? '加入這份後$crossesZh：近7天累計$name約 $after $unit，$relation'
+                    : '加入这份后$crossesZh：近7天累计$name约 $after $unit，$relation',
               UlWarningState.overZeroCandidate ||
               UlWarningState.overUnknownCandidate ||
               UlWarningState.caffeineSingleDose ||
@@ -394,16 +476,16 @@ class UlWarning {
           : switch (state) {
               UlWarningState.over =>
                 hant
-                    ? '$name$dayWord已過量：加入這份後全天約 $after $unit，$relation'
-                    : '$name$dayWord已过量：加入这份后全天约 $after $unit，$relation',
+                    ? '$name$dayWord$overZh：加入這份後全天約 $after $unit，$relation'
+                    : '$name$dayWord$overZh：加入这份后全天约 $after $unit，$relation',
               UlWarningState.near =>
                 hant
-                    ? '$name$dayWord已接近上限：全天已記約 $before $unit，加入這份後約 $after $unit，$relation'
-                    : '$name$dayWord已接近上限：全天已记约 $before $unit，加入这份后约 $after $unit，$relation',
+                    ? '$name$dayWord$nearZh：全天已記約 $before $unit，加入這份後約 $after $unit，$relation'
+                    : '$name$dayWord$nearZh：全天已记约 $before $unit，加入这份后约 $after $unit，$relation',
               UlWarningState.crosses =>
                 hant
-                    ? '加入這份後將超上限：全天$name約 $after $unit，$relation'
-                    : '加入这份后将超上限：全天$name约 $after $unit，$relation',
+                    ? '加入這份後$crossesZh：全天$name約 $after $unit，$relation'
+                    : '加入这份后$crossesZh：全天$name约 $after $unit，$relation',
               UlWarningState.overZeroCandidate ||
               UlWarningState.overUnknownCandidate ||
               UlWarningState.caffeineSingleDose ||
@@ -416,28 +498,58 @@ class UlWarning {
     }
     if (locale.languageCode == 'es') {
       final dayWord = targetIsToday ? 'hoy' : 'ese día';
-      final estimateNote = splitNote(
-        crosses: state == UlWarningState.crosses,
-      );
+      final estimateNote = splitNote(crosses: state == UlWarningState.crosses);
       final niacinNote = niacinFormAssumed
           ? ' (forma no especificada; contado como ácido nicotínico)'
           : '';
       final refKind = weeklyCumulative ? 'semanal ' : '';
+      // R048 bound phrases (es).
+      final boundEs = switch (strength) {
+        BudgetStrength.official =>
+          weeklyCumulative ? 'límite semanal' : 'límite',
+        BudgetStrength.safeLevel =>
+          weeklyCumulative
+              ? 'nivel seguro semanal de ingesta'
+              : 'nivel seguro de ingesta',
+        BudgetStrength.reference =>
+          weeklyCumulative
+              ? 'valor de referencia semanal'
+              : 'valor de referencia',
+        BudgetStrength.softLimit =>
+          weeklyCumulative ? 'referencia blanda semanal' : 'referencia blanda',
+      };
+      final refEs = switch (strength) {
+        BudgetStrength.official => 'referencia',
+        BudgetStrength.safeLevel => 'nivel seguro de ingesta',
+        BudgetStrength.reference => 'valor de referencia',
+        BudgetStrength.softLimit => 'referencia blanda',
+      };
+      // Article-bearing forms (gender: referencia f., rest m.).
+      final boundEsArt =
+          '${strength == BudgetStrength.softLimit ? 'la' : 'el'} $boundEs';
+      final nearEs =
+          '${strength == BudgetStrength.softLimit ? 'de la' : 'del'} $boundEs';
+      final refEsArt =
+          '${strength == BudgetStrength.official || strength == BudgetStrength.softLimit ? 'la' : 'el'} $refEs';
       final relation = atLine
           ? (strictBound
-                ? 'justo en la referencia ${refKind}de $cap $unit, sin cumplir el límite estricto (debe quedar por debajo de $cap $unit)'
-                : 'justo en la referencia ${refKind}de $cap $unit, sin superarla')
+                ? 'justo en $refEsArt ${refKind}de $cap $unit, sin cumplir ${strength == BudgetStrength.official ? 'el límite estricto' : boundEsArt} (debe quedar por debajo de $cap $unit)'
+                : 'justo en $refEsArt ${refKind}de $cap $unit, sin superarla')
           : aboveLine
-          ? 'sobre la referencia ${refKind}de $cap $unit'
-          : 'referencia ${refKind}$cap $unit';
+          ? 'sobre $refEsArt ${refKind}de $cap $unit'
+          : '$refEs ${refKind}$cap $unit';
       final head = weeklyCumulative
           ? switch (state) {
               UlWarningState.over =>
-                '$name ya supera el límite semanal: con esta porción los últimos 7 días suman unos $after $unit, $relation',
+                strength == BudgetStrength.official
+                    ? '$name ya supera el límite semanal: con esta porción los últimos 7 días suman unos $after $unit, $relation'
+                    : '$name ya está sobre $boundEsArt${isSafeLevel ? ', conviene revisarlo' : ''}: con esta porción los últimos 7 días suman unos $after $unit, $relation',
               UlWarningState.near =>
-                '$name está cerca del límite semanal: los últimos 7 días llevan unos $before $unit y con esta porción unos $after $unit ($relation)',
+                '$name está cerca $nearEs: los últimos 7 días llevan unos $before $unit y con esta porción unos $after $unit ($relation)',
               UlWarningState.crosses =>
-                'Con esta porción, los últimos 7 días suman unos $after $unit de $name, $relation',
+                isSafeLevel
+                    ? 'Con esta porción se supera $boundEsArt y conviene revisarlo: los últimos 7 días suman unos $after $unit de $name, $relation'
+                    : 'Con esta porción, los últimos 7 días suman unos $after $unit de $name, $relation',
               UlWarningState.overZeroCandidate ||
               UlWarningState.overUnknownCandidate ||
               UlWarningState.caffeineSingleDose ||
@@ -445,11 +557,17 @@ class UlWarning {
             }
           : switch (state) {
               UlWarningState.over =>
-                '$name ya supera el límite de $dayWord: con esta porción el día suma unos $after $unit, $relation',
+                strength == BudgetStrength.official
+                    ? '$name ya supera el límite de $dayWord: con esta porción el día suma unos $after $unit, $relation'
+                    : '$name ya está sobre $boundEsArt de $dayWord${isSafeLevel ? ', conviene revisarlo' : ''}: con esta porción el día suma unos $after $unit, $relation',
               UlWarningState.near =>
-                '$name está cerca del límite de $dayWord: el día lleva unos $before $unit y con esta porción unos $after $unit ($relation)',
+                strength == BudgetStrength.official
+                    ? '$name está cerca del límite de $dayWord: el día lleva unos $before $unit y con esta porción unos $after $unit ($relation)'
+                    : '$name está cerca $nearEs de $dayWord: el día lleva unos $before $unit y con esta porción unos $after $unit ($relation)',
               UlWarningState.crosses =>
-                'Con esta porción, el día suma unos $after $unit de $name, $relation',
+                isSafeLevel
+                    ? 'Con esta porción se supera $boundEsArt y conviene revisarlo: el día suma unos $after $unit de $name, $relation'
+                    : 'Con esta porción, el día suma unos $after $unit de $name, $relation',
               UlWarningState.overZeroCandidate ||
               UlWarningState.overUnknownCandidate ||
               UlWarningState.caffeineSingleDose ||
@@ -466,21 +584,32 @@ class UlWarning {
         ? ' (form unspecified; counted as nicotinic acid)'
         : '';
     final refKind = weeklyCumulative ? 'weekly ' : '';
+    // R048 bound phrases (en).
+    final boundEn = switch (strength) {
+      BudgetStrength.official => 'limit',
+      BudgetStrength.safeLevel => 'safe intake level',
+      BudgetStrength.reference => 'reference value',
+      BudgetStrength.softLimit => 'soft reference',
+    };
     final relation = atLine
         ? (strictBound
-              ? 'exactly at the $cap $unit ${refKind}reference, which does not satisfy the strict limit (must stay below $cap $unit)'
-              : 'exactly at the $cap $unit ${refKind}reference, not above it')
+              ? 'exactly at the $cap $unit ${refKind}${strength == BudgetStrength.official ? 'reference' : boundEn}, which does not satisfy the strict ${strength == BudgetStrength.official ? 'limit' : boundEn} (must stay below $cap $unit)'
+              : 'exactly at the $cap $unit ${refKind}${strength == BudgetStrength.official ? 'reference' : boundEn}, not above it')
         : aboveLine
-        ? 'above the $cap $unit ${refKind}reference'
-        : '${refKind}reference $cap $unit';
+        ? 'above the $cap $unit ${refKind}${strength == BudgetStrength.official ? 'reference' : boundEn}'
+        : '${refKind}${strength == BudgetStrength.official ? 'reference' : boundEn} $cap $unit';
     final head = weeklyCumulative
         ? switch (state) {
             UlWarningState.over =>
-              '$name is already over the weekly limit: with this portion the last 7 days total about $after $unit, $relation',
+              strength == BudgetStrength.official
+                  ? '$name is already over the weekly limit: with this portion the last 7 days total about $after $unit, $relation'
+                  : '$name is already above the weekly $boundEn${isSafeLevel ? ' and should be reviewed' : ''}: with this portion the last 7 days total about $after $unit, $relation',
             UlWarningState.near =>
-              '$name is close to the weekly limit: the last 7 days are at about $before $unit, and about $after $unit with this portion ($relation)',
+              '$name is close to the weekly $boundEn: the last 7 days are at about $before $unit, and about $after $unit with this portion ($relation)',
             UlWarningState.crosses =>
-              'Adding this portion brings the last 7 days to about $after $unit of $name, $relation',
+              isSafeLevel
+                  ? 'Adding this portion goes above the weekly $boundEn and should be reviewed: the last 7 days total about $after $unit of $name, $relation'
+                  : 'Adding this portion brings the last 7 days to about $after $unit of $name, $relation',
             UlWarningState.overZeroCandidate ||
             UlWarningState.overUnknownCandidate ||
             UlWarningState.caffeineSingleDose ||
@@ -488,11 +617,15 @@ class UlWarning {
           }
         : switch (state) {
             UlWarningState.over =>
-              '$name is already over $dayWord limit: with this portion the day totals about $after $unit, $relation',
+              strength == BudgetStrength.official
+                  ? '$name is already over $dayWord limit: with this portion the day totals about $after $unit, $relation'
+                  : '$name is already above $dayWord $boundEn${isSafeLevel ? ' and should be reviewed' : ''}: with this portion the day totals about $after $unit, $relation',
             UlWarningState.near =>
-              '$name is close to $dayWord limit: the day is at about $before $unit, and about $after $unit with this portion ($relation)',
+              '$name is close to $dayWord $boundEn: the day is at about $before $unit, and about $after $unit with this portion ($relation)',
             UlWarningState.crosses =>
-              'Adding this portion brings the day to about $after $unit of $name, $relation',
+              isSafeLevel
+                  ? 'Adding this portion goes above the $boundEn and should be reviewed: the day totals about $after $unit of $name, $relation'
+                  : 'Adding this portion brings the day to about $after $unit of $name, $relation',
             UlWarningState.overZeroCandidate ||
             UlWarningState.overUnknownCandidate ||
             UlWarningState.caffeineSingleDose ||
@@ -734,6 +867,7 @@ List<UlWarning> ulWarningsForCandidates({
     required double upperDaily,
     BudgetComparator comparator = BudgetComparator.lte,
     bool softReference = false,
+    BudgetStrength? upperStrength,
     bool weeklyCumulative = false,
   }) {
     if (_excludedIds.contains(nutrientId)) return;
@@ -741,11 +875,7 @@ List<UlWarning> ulWarningsForCandidates({
     final (amount, measured, estimate, candidateNiacin, candidateKnown) =
         candidateAmount(nutrientId, scope);
     final (queuedMeasured, dayEstimateAmount, dayEstimate, dayNiacin) =
-        extraDayTotal(
-          nutrientId,
-          scope,
-          includePriorWeek: weeklyCumulative,
-        );
+        extraDayTotal(nutrientId, scope, includePriorWeek: weeklyCumulative);
     final dayTotal = measuredDayTotal + queuedMeasured + dayEstimateAmount;
     // Strict bounds (sodium / free sugars <): reaching the line
     // is already over; <= bounds (saturated fat) cross only past it.
@@ -806,6 +936,7 @@ List<UlWarning> ulWarningsForCandidates({
       estimateTotal: dayEstimateAmount + estimate,
       strictBound: strict,
       softReference: softReference,
+      upperStrength: upperStrength,
       weeklyCumulative: weeklyCumulative,
       personalSodiumGoalMg: personalGoal,
       candidateKnown: candidateKnown,
@@ -857,6 +988,7 @@ List<UlWarning> ulWarningsForCandidates({
         upperDaily: r.upperBudget!,
         comparator: r.upperComparator,
         softReference: r.softReference,
+        upperStrength: r.upperStrength,
       );
     }
   }
@@ -927,6 +1059,7 @@ List<UlWarning> ulWarningsForCandidates({
             : r.upperBudget! / 7,
         comparator: r.upperComparator,
         softReference: r.softReference,
+        upperStrength: r.upperStrength,
         weeklyCumulative: r.weeklyCumulative,
       );
     }

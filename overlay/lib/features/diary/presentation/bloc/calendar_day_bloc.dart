@@ -69,6 +69,17 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
         await _loadCalendarDay(_currentDay!, emit);
       }
     });
+
+    // fix20 R036: profile switch / onboarding exit. Clearing
+    // _currentDay also suppresses any in-flight load of the old
+    // profile's day (its `day != _currentDay` check in
+    // _loadCalendarDay), and returning to Initial makes the
+    // recreated DiaryPage load its selected day (today) instead of
+    // rendering the stale Loaded state under today's calendar.
+    on<ResetCalendarDayEvent>((event, emit) {
+      _currentDay = null;
+      emit(CalendarDayInitial());
+    });
   }
 
   /// The Diary cell [day] names, as the midnight label the tracked-day

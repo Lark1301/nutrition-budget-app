@@ -121,7 +121,7 @@ class _EditDialogState extends State<EditDialog> {
     super.initState();
     _unit = _initialUnit;
     amountEditingController = TextEditingController(
-      text: formatQuantityForUnit(
+      text: formatQuantityForEdit(
         _displayAmount(widget.intakeEntity.amount, _unit),
         _converterUnit(_unit),
       ),
@@ -164,7 +164,7 @@ class _EditDialogState extends State<EditDialog> {
                             // Convert the number, not just the label:
                             // 200 g -> 7.05 oz -> 200 g.
                             amountEditingController
-                                .text = formatQuantityForUnit(
+                                .text = formatQuantityForEdit(
                               _displayAmount(_storedAmount(current, _unit), u),
                               _converterUnit(u),
                             );

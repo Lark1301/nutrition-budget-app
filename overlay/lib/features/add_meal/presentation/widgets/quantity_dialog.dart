@@ -110,7 +110,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
           );
     setState(() {
       if (converted != null) {
-        _controller.text = formatQuantityForUnit(converted, unit);
+        _controller.text = formatQuantityForEdit(converted, unit);
       }
       _unit = unit;
     });

@@ -186,7 +186,7 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
           );
     final text = converted == null
         ? widget.quantityTextController.text
-        : formatQuantityForUnit(converted, value);
+        : formatQuantityForEdit(converted, value);
     if (text != widget.quantityTextController.text) {
       // Detach like the quick-serving chips: the write would echo
       // the new number back with the OLD unit first.

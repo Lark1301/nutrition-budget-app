@@ -105,19 +105,57 @@ double? convertQuantityBetweenUnits(
   );
 }
 
-/// How a converted quantity reads in the input field. g/ml round to
-/// whole numbers at 10 and up, so 200 g -> 7.05 oz -> 200 g exactly
-/// (round-trip error well under 1 g); oz/fl.oz/l/serving/piece keep
-/// two decimals, trimmed (250 ml -> 0.25 l, 200 g -> 7.05 oz).
-String formatQuantityForUnit(double value, String unit) {
-  final u = _norm(unit);
-  if ((u == 'g' || u == 'ml' || u == 'g/ml' || u == 'gml') &&
-      value.abs() >= 10) {
-    return value.round().toString();
-  }
-  var text = value.toStringAsFixed(2);
+String _trimFixed(double value, int decimals) {
+  var text = value.toStringAsFixed(decimals);
   if (text.contains('.')) {
     text = text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
   }
   return text;
+}
+
+bool _isGramOrMl(String u) =>
+    u == 'g' || u == 'ml' || u == 'g/ml' || u == 'gml';
+
+/// DISPLAY-ONLY rounding: how a converted quantity reads. g/ml round
+/// to whole numbers at 10 and up, so 200 g -> 7.05 oz -> 200 g reads
+/// cleanly; oz/fl.oz/l/serving/piece keep two decimals, trimmed
+/// (250 ml -> 0.25 l, 200 g -> 7.05 oz).
+///
+/// Never seed an edit field with this and never parse it back into a
+/// stored amount (R047): 62.5 g would prefill as '63' and confirming
+/// without touching anything would rewrite the record — at a strict
+/// bound (sodium 400 mg/100 g, limit <2000 mg) 499.9 g prefilling as
+/// '500' flips 1999.6 mg to 2000 mg. Edit fields use
+/// [formatQuantityForEdit]; this stays for pure display only.
+String formatQuantityForUnit(double value, String unit) {
+  final u = _norm(unit);
+  if (_isGramOrMl(u) && value.abs() >= 10) {
+    return value.round().toString();
+  }
+  return _trimFixed(value, 2);
+}
+
+/// How a quantity reads in an EDIT field whose text is parsed back
+/// and stored on confirm (edit-dialog initial value and unit switch,
+/// quantity dialog, meal-detail sheet). Must preserve the amount:
+/// confirming without changes must not change the record (R047).
+///
+/// g/ml keep full precision — shortest round-trip text, so 62.5 ->
+/// '62.5', 499.9 -> '499.9', 500 -> '500', 500.1 -> '500.1', and
+/// parsing the text returns the identical double. Litres keep four
+/// decimals (0.4999 l = 499.9 ml, so the strict-bound side survives
+/// a ml -> l switch; 0.25 l still reads '0.25'), serving/piece four
+/// decimals trimmed. oz/fl.oz keep the accepted two-decimal
+/// conversion reading (200 g -> '7.05' oz); that is conversion
+/// rounding on an explicit unit switch, not stored-value rounding.
+String formatQuantityForEdit(double value, String unit) {
+  final u = _norm(unit);
+  if (_isGramOrMl(u)) {
+    if (value == value.roundToDouble()) return value.round().toString();
+    return value.toString();
+  }
+  if (u == 'l' || u == 'serving' || u == 'piece') {
+    return _trimFixed(value, 4);
+  }
+  return _trimFixed(value, 2);
 }

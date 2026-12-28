@@ -262,9 +262,13 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
                   '${fmt(row.per100Kcal)}$unit/100kcal（${_t(locale, '估算', 'estimado', 'est.')}）',
                   textAlign: TextAlign.right,
                 ),
+                // Food rows log under the parent meal the user
+                // entered from (fix20 R045): hardcoding snack here
+                // sent e.g. a lunch density-search pick to 零食 on
+                // the detail/direct-add path.
                 onTap: () => _openMeal(
                   mealFromFoodLibraryEntry(row.entry),
-                  IntakeTypeEntity.snack,
+                  widget.intakeType,
                 ),
               );
             },
@@ -361,14 +365,18 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
     );
   }
 
+  /// [type] is decided by the row: food-library rows pass the
+  /// parent meal ([widget.intakeType], all five sections), the
+  /// supplement tab passes [IntakeTypeEntity.supplement] because
+  /// the item itself is a supplement. Day and tray ride along
+  /// unchanged, so detail/direct-add lands in the same section
+  /// and day the tray path already logged under (fix20 R045).
   void _openMeal(MealEntity meal, IntakeTypeEntity type) {
     Navigator.of(context).pushNamed(
       NavigationOptions.mealDetailRoute,
       arguments: MealDetailScreenArguments(
         meal,
-        widget.intakeType == IntakeTypeEntity.supplement
-            ? IntakeTypeEntity.supplement
-            : type,
+        type,
         widget.day,
         widget.usesImperialUnits,
         logTray: widget.logTray,
