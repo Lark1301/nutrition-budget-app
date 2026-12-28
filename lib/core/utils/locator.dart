@@ -29,7 +29,10 @@ import 'package:opennutritracker/core/data/repository/user_activity_repository.d
 import 'package:opennutritracker/core/data/repository/user_repository.dart';
 import 'package:opennutritracker/core/data/repository/water_intake_repository.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
+import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_config_usecase.dart';
+import 'package:opennutritracker/core/utils/demo/demo_registry.dart';
+import 'package:opennutritracker/core/utils/user_image_storage.dart';
 import 'package:opennutritracker/core/domain/usecase/add_custom_activity_template_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_tracked_day_usecase.dart';
@@ -147,6 +150,41 @@ import 'package:opennutritracker/features/settings/presentation/bloc/tip_jar_cub
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 final locator = GetIt.instance;
+
+/// First real intake/activity while demo data is active (P0-01):
+/// delete exactly the registered sample rows before the real record
+/// is stored, restore the pre-demo profile identity if the demo
+/// persona is still in place, then clear the demo flag. Real rows
+/// added during the demo and the shared libraries are untouched.
+Future<void> _clearDemoOnFirstRealRecord() async {
+  final db = locator<HiveDBProvider>();
+  await clearDemoOnFirstRealRecord(
+    db: db,
+    profileId: db.activeProfileId,
+    readIsDemoData: () async =>
+        (await locator<GetConfigUsecase>().getConfig()).isDemoData,
+    writeIsDemoData: locator<AddConfigUsecase>().setConfigIsDemoData,
+    isDemoPersona:
+        locator<GetProfilesUsecase>().getActiveProfile()?.name == 'Alex Demo',
+    restoreProfile: (registry) async {
+      final active = locator<GetProfilesUsecase>().getActiveProfile();
+      if (active == null || active.name != 'Alex Demo') return;
+      if (active.imagePath != null &&
+          active.imagePath != registry.previousProfileImagePath) {
+        await UserImageStorage.delete(active.imagePath!);
+      }
+      await locator<UpdateProfileUsecase>().updateProfile(
+        ProfileEntity(
+          id: active.id,
+          name: registry.previousProfileName ?? '',
+          createdAt: active.createdAt,
+          boxSuffix: active.boxSuffix,
+          imagePath: registry.previousProfileImagePath,
+        ),
+      );
+    },
+  );
+}
 
 Future<void> initLocator() async {
   // Init secure storage and Hive database;
@@ -506,7 +544,8 @@ Future<void> initLocator() async {
     () => GetIntakeUsecase(locator(), locator()),
   );
   locator.registerLazySingleton<AddIntakeUsecase>(
-    () => AddIntakeUsecase(locator()),
+    () =>
+        AddIntakeUsecase(locator(), onRealRecord: _clearDemoOnFirstRealRecord),
   );
   locator.registerLazySingleton<DeleteIntakeUsecase>(
     () => DeleteIntakeUsecase(locator()),
@@ -518,7 +557,10 @@ Future<void> initLocator() async {
     () => GetUserActivityUsecase(locator()),
   );
   locator.registerLazySingleton<AddUserActivityUsecase>(
-    () => AddUserActivityUsecase(locator()),
+    () => AddUserActivityUsecase(
+      locator(),
+      onRealRecord: _clearDemoOnFirstRealRecord,
+    ),
   );
   locator.registerLazySingleton<LogUserActivityUsecase>(
     () => LogUserActivityUsecase(locator(), locator(), locator(), locator()),
@@ -562,7 +604,8 @@ Future<void> initLocator() async {
     () => GetWeightLogUsecase(locator()),
   );
   locator.registerLazySingleton<AddWeightLogUsecase>(
-    () => AddWeightLogUsecase(locator(), locator()),
+    () => AddWeightLogUsecase(locator(), locator(),
+        onRealRecord: _clearDemoOnFirstRealRecord),
   );
   locator.registerLazySingleton<DeleteWeightLogUsecase>(
     () => DeleteWeightLogUsecase(locator()),
@@ -574,7 +617,8 @@ Future<void> initLocator() async {
     () => ToggleFavouriteMealUsecase(locator()),
   );
   locator.registerLazySingleton<AddWaterIntakeUsecase>(
-    () => AddWaterIntakeUsecase(locator()),
+    () => AddWaterIntakeUsecase(locator(),
+        onRealRecord: _clearDemoOnFirstRealRecord),
   );
   locator.registerLazySingleton<GetWaterIntakeUsecase>(
     () => GetWaterIntakeUsecase(locator()),
@@ -644,7 +688,7 @@ Future<void> initLocator() async {
   locator.registerLazySingleton(() => ImportRecipesJsonUsecase(locator()));
 
   // Fasting use cases (#84)
-  locator.registerFactory(() => StartFastingUseCase(locator()));
+  locator.registerFactory(() => StartFastingUseCase(locator(), onRealRecord: _clearDemoOnFirstRealRecord));
   locator.registerFactory(() => CancelFastingUseCase(locator()));
   locator.registerFactory(() => CompleteFastingUseCase(locator()));
   locator.registerFactory(() => GetActiveFastingSessionUseCase(locator()));

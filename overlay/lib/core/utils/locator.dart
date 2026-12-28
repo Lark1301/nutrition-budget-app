@@ -604,7 +604,8 @@ Future<void> initLocator() async {
     () => GetWeightLogUsecase(locator()),
   );
   locator.registerLazySingleton<AddWeightLogUsecase>(
-    () => AddWeightLogUsecase(locator(), locator()),
+    () => AddWeightLogUsecase(locator(), locator(),
+        onRealRecord: _clearDemoOnFirstRealRecord),
   );
   locator.registerLazySingleton<DeleteWeightLogUsecase>(
     () => DeleteWeightLogUsecase(locator()),
@@ -616,7 +617,8 @@ Future<void> initLocator() async {
     () => ToggleFavouriteMealUsecase(locator()),
   );
   locator.registerLazySingleton<AddWaterIntakeUsecase>(
-    () => AddWaterIntakeUsecase(locator()),
+    () => AddWaterIntakeUsecase(locator(),
+        onRealRecord: _clearDemoOnFirstRealRecord),
   );
   locator.registerLazySingleton<GetWaterIntakeUsecase>(
     () => GetWaterIntakeUsecase(locator()),
@@ -686,7 +688,7 @@ Future<void> initLocator() async {
   locator.registerLazySingleton(() => ImportRecipesJsonUsecase(locator()));
 
   // Fasting use cases (#84)
-  locator.registerFactory(() => StartFastingUseCase(locator()));
+  locator.registerFactory(() => StartFastingUseCase(locator(), onRealRecord: _clearDemoOnFirstRealRecord));
   locator.registerFactory(() => CancelFastingUseCase(locator()));
   locator.registerFactory(() => CompleteFastingUseCase(locator()));
   locator.registerFactory(() => GetActiveFastingSessionUseCase(locator()));

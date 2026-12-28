@@ -14,9 +14,12 @@ class AddWeightLogUsecase {
   final WeightLogRepository _weightLogRepository;
   final UserRepository _userRepository;
 
-  AddWeightLogUsecase(this._weightLogRepository, this._userRepository);
+  final Future<void> Function()? onRealRecord;
+  AddWeightLogUsecase(this._weightLogRepository, this._userRepository,
+      {this.onRealRecord});
 
   Future<void> addEntry(WeightLogEntity entry) async {
+    await onRealRecord?.call();
     final today = DateTime.now().toParsedDay();
     if (entry.date.toParsedDay() == today) {
       // fix26: preserve the previous profile weight as a log for
