@@ -15,7 +15,7 @@ class AppConst {
   /// tell it apart from the first 17 build (audit-20261227-17
   /// residual item 6). Display/cache stamp only — no version,
   /// storage or record-format change rides on it.
-  static const buildTag = "20261227-17.fix26.11";
+  static const buildTag = "20261227-17.fix26.12";
   static const platformNameAndroid = "Android";
   static const platformNameIOS = "iOS";
   static const reportErrorEmail = "zgy2544@gmail.com";
