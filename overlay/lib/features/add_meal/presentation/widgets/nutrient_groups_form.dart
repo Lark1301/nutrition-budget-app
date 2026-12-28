@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -145,6 +146,7 @@ Map<String, TextEditingController> createNutrientControllers(
   MealNutrimentsEntity? initial,
 ) {
   nutrientEntryUnits.clear();
+  nutrientLodIds.clear();
   vitaminEEntryForm = VitaminEForm.unknown;
   final values = initial == null
       ? const <String, double?>{}
@@ -188,9 +190,13 @@ Map<String, double?> readNutrientControllers(
     for (final def in nutrientFieldCatalog)
       if (!excludeIds.contains(def.id))
         def.id: () {
-          final v = double.tryParse(
-            (controllers[def.id]?.text ?? '').trim().replaceAll(',', '.'),
-          );
+          final text = (controllers[def.id]?.text ?? '')
+              .trim()
+              .replaceAll(',', '.');
+          // fix23 LOD interval "<X": store upper bound, mark id.
+          final lod = detectionLimitUpper(text);
+          if (lod != null) nutrientLodIds.add(def.id);
+          final v = lod ?? double.tryParse(text);
           if (v == null) return null;
           return _toCanonical(
             v,

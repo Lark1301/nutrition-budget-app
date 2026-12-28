@@ -3,6 +3,7 @@ import 'dart:ui' show Locale;
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
@@ -368,8 +369,8 @@ class UlWarning {
                     : '$name$dayWord0$overZh0（已记约 $before0 $unit0，高于$refZh0 $cap0 $unit0）；本份$name含量未知，范围不足、不能判断是否增加风险，不等于安全。',
               _ =>
                 hant0
-                    ? '本份咖啡因約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）；同次多份合計未分組評估。'
-                    : '本份咖啡因约 $cand0 mg，高于单次参考 200 mg（全天参考 400 mg）；同次多份合计未分组评估。',
+                    ? '本份咖啡因約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）；同餐多份按累積評估。'
+                    : '本份咖啡因约 $cand0 mg，高于单次参考 200 mg（全天参考 400 mg）；同餐多份按累积评估。',
             }) +
             splitNote(crosses: false) +
             dualSuffix;
@@ -859,6 +860,20 @@ List<UlWarning> ulWarningsForCandidates({
       ? personalTdeeKcal
       : BudgetEngine.referenceDailyEnergyKcal;
 
+  // fix23 caffeine same-meal cumulative: candidate + same
+  // IntakeType already-logged + queued (measured + declared
+  // estimate via budget record amounts).
+  double _caffeineMealCumulative(double candidateAmount) {
+    final types = {for (final c in candidateIntakes) c.type};
+    var total = candidateAmount;
+    for (final intake in [...todayIntakes, ...queuedIntakes]) {
+      if (!types.contains(intake.type)) continue;
+      total += budgetRecordFromIntake(intake).amounts['caffeine'] ?? 0;
+      total += declaredEstimateAmount(intake, 'caffeine');
+    }
+    return total;
+  }
+
   final warnings = <String, UlWarning>{};
   void consider({
     required String nutrientId,
@@ -899,7 +914,8 @@ List<UlWarning> ulWarningsForCandidates({
         ? null
         : overLine(dayTotal + amount)
         ? UlWarningState.crosses
-        : nutrientId == 'caffeine' && amount > 200
+        : nutrientId == 'caffeine' &&
+              caffeineMealOverReference(_caffeineMealCumulative(amount))
         ? UlWarningState.caffeineSingleDose
         : dayTotal >= 0.9 * upperDaily
         ? UlWarningState.near

@@ -40,6 +40,8 @@
 ///    an empty day) onwards.
 library;
 
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
+
 /// Which table a level belongs to. Daily levels are checked per day,
 /// weekly levels per week (habitual average, not single-day spikes —
 /// except vitamin A / iodine / selenium, whose notes flag spikes).
@@ -1204,17 +1206,17 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         nutrientId: 'phosphorus',
         ruleId: 'phosphates-adi',
         purpose: RulePurpose.exposure,
-        deferred: true,
-        upperLimitKind: UpperLimitKind.lowerIsBetter,
-        note: '磷酸盐组ADI 40mg/kg/日（元素磷）：尚未评估，数据覆盖待验证',
+        upper: BudgetBound(40, basis: BudgetBasis.perKgBodyWeight),
+        pureUpperLimit: true,
+        note: '磷酸盐组ADI（按膳食总磷估算）40mg元素磷/kg体重/日（EFSA 2019，天然+添加）；添加磷另列明细，未知不妨碍总磷判断；中重度肾功能下降不套用',
       ),
       NutrientBudget(
         nutrientId: 'copper',
         ruleId: 'copper-adi',
         purpose: RulePurpose.exposure,
-        deferred: true,
-        upperLimitKind: UpperLimitKind.lowerIsBetter,
-        note: '铜ADI 0.07mg/kg/日：尚未评估（UL/AI见周表）',
+        upper: BudgetBound(0.07, basis: BudgetBasis.perKgBodyWeight),
+        pureUpperLimit: true,
+        note: '铜ADI 0.07mg/kg体重/日（EFSA 2023，全来源元素铜）；成人UL 5mg/日与AI见周表，三视图并列不相加；无体重只暂停本行',
       ),
       NutrientBudget(
         nutrientId: 'nitrite',
@@ -1745,7 +1747,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         lower: BudgetBound(81.9),
         upper: BudgetBound(175), // 25/day
         note:
-            'PRI按植酸分档（600/900/1200/1800mg植酸→女性9.3/10.4/11.5/12.6、男性11.7/13.0/14.0/16.3mg/天）；无植酸数据入口，四档尚未评估（deferred），此处取600mg档下限；已含吸收假设',
+            'PRI按植酸四档（300/600/900/1200mg→女性7.5/9.3/11.0/12.7、男性9.4/11.7/14.0/16.3mg/天）',
       ),
       NutrientBudget(
         nutrientId: 'copper',
@@ -2152,12 +2154,71 @@ class _ProfileBound {
 /// the same TDEE via the evaluate call's `referenceEnergyKcal`.
 /// Null/invalid = profile incomplete: EFSA reference range stays
 /// and percent bounds fall back to 2000 kcal, labelled as such.
+
+/// fix23 zinc phytate tiers: replace zinc lower bound + note
+/// where a zinc lower exists (weekly table); UL 25mg/day
+/// (weekly 175) untouched, independent of tier.
+List<LevelDefinition> _withZincPhytateTier(
+  List<LevelDefinition> defs, {
+  required bool weekly,
+  required bool female,
+  double? phytateMgPerDay,
+}) {
+  final tier = zincPhytateTier(
+    female: female,
+    phytateMgPerDay: phytateMgPerDay,
+  );
+  final days = weekly ? 7 : 1;
+  final note = tier.unknown
+      ? 'EFSA锌PRI按植酸四档（300/600/900/1200mg）；植酸未知，覆盖四档待核，'
+            '暂按最低档${tier.tierPhytateMg}mg（PRI ${tier.priMg}mg/天），可能低估；'
+            'UL 25mg/天独立不变'
+      : 'EFSA锌PRI植酸${phytateMgPerDay!.toStringAsFixed(0)}mg/天→'
+            '${tier.tierPhytateMg}mg档（PRI ${tier.priMg}mg/天）；'
+            'UL 25mg/天独立不变';
+  return [
+    for (final level in defs)
+      LevelDefinition(
+        level: level.level,
+        window: level.window,
+        name: level.name,
+        nutrients: [
+          for (final nb in level.nutrients)
+            if (nb.nutrientId == 'zinc' &&
+                nb.scope == SourceScope.allSources &&
+                nb.lower != null)
+              NutrientBudget(
+                nutrientId: nb.nutrientId,
+                lower: BudgetBound(tier.priMg * days),
+                upper: nb.upper,
+                scope: nb.scope,
+                pureUpperLimit: nb.pureUpperLimit,
+                upperLimitKind: nb.upperLimitKind,
+                kcalPerGram: nb.kcalPerGram,
+                ruleId: nb.ruleId,
+                ruleVersion: nb.ruleVersion,
+                purpose: nb.purpose,
+                weeklyCumulative: nb.weeklyCumulative,
+                dailyRuleInWeekly: nb.dailyRuleInWeekly,
+                note: note,
+              )
+            else
+              nb,
+        ],
+      ),
+  ];
+}
+
 List<LevelDefinition> budgetDefinitionsFor({
   required bool weekly,
   BudgetSex sex = BudgetSex.male,
   int? ageYears,
   double? personalTdeeKcal,
   double? planKcal,
+
+  /// fix23 zinc phytate tier: window phytate mg/day, null =
+  /// unknown (lowest tier, labelled possibly underestimated).
+  double? phytateMgPerDay,
 }) {
   final base = weekly
       ? defaultWeeklyLevelDefinitions
@@ -2174,7 +2235,8 @@ List<LevelDefinition> budgetDefinitionsFor({
       ? planKcal
       : null;
   List<LevelDefinition> finish(List<LevelDefinition> defs) =>
-      (plan ?? tdee) != null
+      _withZincPhytateTier(
+        (plan ?? tdee) != null
       ? _withPersonalEnergyBand(
           defs,
           plan ?? tdee!,
@@ -2182,7 +2244,11 @@ List<LevelDefinition> budgetDefinitionsFor({
           maintenanceKcal: tdee,
           windowDays: weekly ? 7 : 1,
         )
-      : defs;
+        : defs,
+        weekly: weekly,
+        female: female,
+        phytateMgPerDay: phytateMgPerDay,
+      );
   if (!female && age < 65) return finish(base);
 
   // key: nutrientId|scopeName. Weekly amounts are week totals.

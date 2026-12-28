@@ -1,4 +1,5 @@
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/food_library.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
@@ -393,7 +394,7 @@ String energyPlanLineZh(
   final factor = useKj ? 4.184 : 1.0;
   final shownTotal = (totalKcal * factor).round();
   final shownPlan = (planKcal * factor).round();
-  final diff = shownPlan - shownTotal;
+  final diff = int.parse(diffDisplayText(shownPlan.toDouble(), shownTotal.toDouble()));
   final approx =
       (totalKcal * factor != shownTotal || planKcal * factor != shownPlan)
       ? '约'
@@ -717,6 +718,10 @@ BudgetHeadline budgetHeadlineZh(
   required String percentLabelBase,
   BudgetMissingSplit? missingSplit,
   bool useKj = false,
+
+  /// fix23 LOD interval width included in r.total at upper
+  /// bound; range shown, judgement at upper (pending Astra).
+  double lodIntervalWidth = 0,
 }) {
   final state = r.dataState;
   if (state == BudgetDataState.noRecords) {
@@ -876,6 +881,13 @@ BudgetHeadline budgetHeadlineZh(
       bound != null &&
       numerator(combined: false) > bound) {
     amount += weekly ? '；最高日高于当日参考' : '；高于当日参考';
+  }
+  if (lodIntervalWidth > 0) {
+    amount += lodRangeText(
+      r.total,
+      lodIntervalWidth,
+      NutrientUnits.canonical[r.nutrientId] ?? '',
+    );
   }
   if (r.nutrientId == 'sulfite' && bound == null) {
     // Withdrawn ADI: no numeric quota, no percent, no bar (M16);

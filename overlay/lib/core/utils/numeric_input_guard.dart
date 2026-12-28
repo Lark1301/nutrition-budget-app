@@ -9,6 +9,12 @@
 bool isInvalidNumericInput(String text) {
   final raw = text.trim().replaceAll(',', '.').replaceAll(' ', '');
   if (raw.isEmpty) return false;
+  // fix23 LOD interval: "<5"/"≤0.5" is valid interval entry
+  // (0..upper, judgement at upper bound pending Astra review).
+  if ((raw.startsWith('<') || raw.startsWith('≤')) &&
+      double.tryParse(raw.substring(1)) != null) {
+    return false;
+  }
   final value = double.tryParse(raw);
   return value == null || !value.isFinite;
 }

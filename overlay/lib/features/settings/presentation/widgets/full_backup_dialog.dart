@@ -27,6 +27,7 @@ import 'package:opennutritracker/core/data/repository/weight_log_repository.dart
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
@@ -347,17 +348,17 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     );
     if (confirmed != true || !mounted) return;
     await _run(() async {
-      await _applyBackup(backup);
+      final result = await _applyBackup(backup);
       reloadDiaryAndTrends();
       locator<HomeBloc>().add(const LoadItemsEvent());
       if (mounted) {
         setState(
           () => _status = _t(
             context,
-            zh: '导入完成：${backup.summaryLines.join('、')}。如界面未刷新，切换页面或重开 app。',
+            zh: '导入完成：${importResultLabelZh(result.added, result.duplicates)}（文件含 ${backup.summaryLines.join('、')}）。如界面未刷新，切换页面或重开 app。',
             hant: '匯入完成：${backup.summaryLines.join('、')}。如介面未刷新，切換頁面或重開 app。',
             es: 'Importación completa: ${backup.summaryLines.join(', ')}. Si no se actualiza, cambia de pestaña o reabre la app.',
-            en: 'Import complete: ${backup.summaryLines.join(', ')}. If the screen does not refresh, switch tabs or reopen the app.',
+            en: 'Import complete: ${result.added} added, ${result.duplicates} duplicates skipped${result.added == 0 ? ', record count unchanged' : ''} (${backup.summaryLines.join(', ')}). If the screen does not refresh, switch tabs or reopen the app.',
           ),
         );
       }
@@ -366,7 +367,9 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
 
   /// Decode every row first (a malformed row aborts before any
   /// write), then upsert dataset by dataset.
-  Future<void> _applyBackup(FullBackupData backup) async {
+  Future<({int added, int duplicates})> _applyBackup(
+    FullBackupData backup,
+  ) async {
     List<T> rows<T>(String key, T Function(Map<String, dynamic>) fromJson) => [
       for (final row in backup.datasets[key] ?? const []) fromJson(row),
     ];
@@ -407,6 +410,17 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         ? null
         : GoalSettingsBackup.fromJson(backup.goalSettings);
 
+    // fix23 import result: new vs duplicate by intake id,
+    // counted before upsert so re-import reports 0 added.
+    final existingIds = {
+      for (final row
+          in await locator<IntakeRepository>().getAllIntakesDBO())
+        row.id,
+    };
+    final result = importResultCounts(
+      existingIds,
+      intakes.map((i) => i.id),
+    );
     if (intakes.isNotEmpty) {
       await locator<IntakeRepository>().upsertAllIntakeDBOs(intakes);
     }
@@ -514,6 +528,7 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
       final formMode = prefs['customMealFormMode'];
       if (formMode is String) await config.setCustomMealFormMode(formMode);
     }
+    return result;
   }
 
   @override

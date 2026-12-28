@@ -153,9 +153,9 @@ void main() {
   });
 
   group('C4 numeric input guard', () {
-    test('detection-limit spellings are invalid, blank/0/comma ok', () {
-      expect(isInvalidNumericInput('<1'), isTrue);
-      expect(isInvalidNumericInput('≤0.5'), isTrue);
+    test('detection-limit spellings are interval-valid (fix23), blank/0/comma ok', () {
+      expect(isInvalidNumericInput('<1'), isFalse);
+      expect(isInvalidNumericInput('≤0.5'), isFalse);
       expect(isInvalidNumericInput('约5'), isTrue);
       expect(isInvalidNumericInput('NaN'), isTrue);
       expect(isInvalidNumericInput(''), isFalse);
@@ -164,7 +164,7 @@ void main() {
       expect(isInvalidNumericInput('1,25'), isFalse);
       expect(isInvalidNumericInput('2.5'), isFalse);
       expect(
-        firstInvalidNumericField({'镉': '<1', '钠': '500'}),
+        firstInvalidNumericField({'镉': '约1', '钠': '500'}),
         '镉',
       );
       expect(firstInvalidNumericField({'镉': '', '钠': '0'}), isNull);
@@ -172,6 +172,6 @@ void main() {
   });
 
   test('BUILD stamp is fix18 (fix17 + C1-C4)', () {
-    expect(AppConst.buildTag, '20261227-17.fix22');
+    expect(AppConst.buildTag, '20261227-17.fix23');
   });
 }

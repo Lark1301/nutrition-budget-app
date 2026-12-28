@@ -12,7 +12,9 @@ import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dar
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
+import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
@@ -86,6 +88,34 @@ String _panelText(
   String en, {
   String? hant,
 }) => budgetPanelText(locale, zh, es, en, hant: hant);
+
+
+/// fix23 LOD interval width for [nutrientId] in [intakes]
+/// (extra['lod:<id>'] per-100 x amount/100).
+double _lodWidth(List<IntakeEntity> intakes, String nutrientId) {
+  var total = 0.0;
+  for (final intake in intakes) {
+    final per100 =
+        intake.meal.nutriments.extraNutrients100?['lod:$nutrientId'];
+    if (per100 != null) total += per100 * intake.amount / 100;
+  }
+  return total;
+}
+
+/// fix23 window phytate mg/day, null when no phytate recorded
+/// (zinc tier then lowest + labelled possibly underestimated).
+double? _phytateMgPerDay(List<IntakeEntity> intakes, int days) {
+  var total = 0.0;
+  var seen = false;
+  for (final intake in intakes) {
+    final per100 = intake.meal.nutriments.extraNutrients100?['phytate'];
+    if (per100 != null) {
+      seen = true;
+      total += per100 * intake.amount / 100;
+    }
+  }
+  return seen ? total / days : null;
+}
 
 class BudgetLevelPanel extends StatefulWidget {
   final List<IntakeEntity> intakes;
@@ -214,6 +244,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
     Future<
       ({
         double? weightKg,
+        String? weightLabel,
         double? heightCm,
         BudgetActivityLevel? activity,
         BudgetSex sex,
@@ -223,8 +254,23 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
     loadProfile() async {
       try {
         final user = await locator<GetUserUsecase>().getUserData();
+        // fix23 weight lock: selected day uses latest weight
+        // log on/before it; profile only as labelled fallback.
+        final anchor = widget.selectedDay ?? DateTime.now();
+        (double, DateTime)? locked;
+        try {
+          final logs = await locator<WeightLogRepository>()
+              .getAllEntries();
+          locked = weightForDay(
+            logs.map((e) => (date: e.date, kg: e.weightKg)),
+            anchor,
+          );
+        } catch (_) {}
         return (
-          weightKg: user.weightKG,
+          weightKg: locked?.$1 ?? user.weightKG,
+          weightLabel: locked != null
+              ? '体重 ${locked.$1.toStringAsFixed(1)}kg（${locked.$2.year}-${locked.$2.month.toString().padLeft(2, '0')}-${locked.$2.day.toString().padLeft(2, '0')} 记录，当日锁定）'
+              : '体重 ${user.weightKG.toStringAsFixed(1)}kg（资料，无当日体重记录）',
           // Existing profile fields, read-only: height + PAL
           // category complete the Mifflin-St Jeor TDEE inputs.
           heightCm: user.heightCM,
@@ -247,6 +293,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       } catch (_) {
         return (
           weightKg: null,
+          weightLabel: null,
           heightCm: null,
           activity: null,
           sex: BudgetSex.male,
@@ -326,6 +373,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
         loaded[0]
             as ({
               double? weightKg,
+              String? weightLabel,
               double? heightCm,
               BudgetActivityLevel? activity,
               BudgetSex sex,
@@ -333,6 +381,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
             });
     return _BudgetData(
       weightKg: profile.weightKg,
+      weightLabel: profile.weightLabel,
       heightCm: profile.heightCm,
       activity: profile.activity,
       weekIntakes: loaded[1] as List<IntakeEntity>,
@@ -412,6 +461,10 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
             ageYears: data?.ageYears,
             personalTdeeKcal: personalEnergy?.tdeeKcal,
             planKcal: data?.planKcal,
+            phytateMgPerDay: _phytateMgPerDay(
+              windowIntakes,
+              _weekly ? 7 : 1,
+            ),
           );
           final records = [
             ...budgetRecordsFromIntakes(windowIntakes),
@@ -645,6 +698,14 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                         ),
                       ],
                     ),
+                    if (data?.weightLabel != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          data!.weightLabel!,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
                     const SizedBox(height: Dimens.spacing8),
                     // 计算说明默认折叠 (GY 2026-12-22): one tap to expand.
                     ExpansionTile(
@@ -797,6 +858,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                                 : null,
                             estimate: estimatesByScope[r.scope]?[r.nutrientId],
                             missingSplit: splitsByScope[r.scope]?[r.nutrientId],
+                            lodIntervalWidth: _lodWidth(displayedIntakes, r.nutrientId),
                             // 卡顿治理 (audit §6): measured/missing
                             // details are lazy loaders, not build-
                             // time scans. The old build ran both
@@ -894,6 +956,9 @@ class _BudgetComputed {
 class _BudgetData {
   final bool planFromSelectedDay;
   final double? weightKg;
+
+  /// fix23 weight source label (locked log date / profile).
+  final String? weightLabel;
   final double? heightCm;
   final BudgetActivityLevel? activity;
   final List<IntakeEntity> weekIntakes;
@@ -910,6 +975,7 @@ class _BudgetData {
   final double? personalSodiumGoalMg;
   const _BudgetData({
     required this.weightKg,
+    this.weightLabel,
     this.heightCm,
     this.activity,
     required this.weekIntakes,
@@ -931,6 +997,9 @@ class _BudgetRow extends StatefulWidget {
   /// P1-08 missing split for this row (estimate-covered vs
   /// truly unknown), computed once per window in the memo.
   final BudgetMissingSplit? missingSplit;
+
+  /// fix23 LOD interval width in this row total.
+  final double lodIntervalWidth;
 
   /// Identity of the panel computation these details belong to
   /// (the memo key). When it changes, lazily loaded details are
@@ -960,6 +1029,7 @@ class _BudgetRow extends StatefulWidget {
     this.personalSodiumGoalMg,
     this.estimate,
     this.missingSplit,
+    this.lodIntervalWidth = 0,
     required this.detailsKey,
     required this.measuredLoader,
     this.waterTotals,
@@ -1040,6 +1110,7 @@ class _BudgetRowState extends State<_BudgetRow> {
       estimate: estimate,
       percentLabelBase: budgetPercentLabel(locale, r),
       missingSplit: widget.missingSplit,
+      lodIntervalWidth: widget.lodIntervalWidth,
       useKj: EnergyDisplay.usesKj(context),
     );
     final referenceLabel = bound == null && headline.showBar

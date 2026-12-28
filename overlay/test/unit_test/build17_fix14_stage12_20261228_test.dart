@@ -329,7 +329,7 @@ void main() {
       for (final l in [...daily, ...weekly])
         for (final b in l.nutrients) b.note ?? '',
     ].join('\n');
-    expect(notes, contains('四档尚未评估（deferred）'));
+    expect(notes, contains('植酸未知')); // fix23 four tiers landed
     expect(notes, contains('β-胡萝卜素单独换算尚未评估（deferred）'));
     expect(notes, contains('5-MTHF剂型无数据入口，尚未评估（deferred）'));
   });

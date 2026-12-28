@@ -58,6 +58,10 @@ class NutrientFieldDef {
   String get fieldLabel => '$labelZh ($unit)';
 }
 
+/// fix23: ids entered as detection-limit intervals ("<X") in
+/// the current form read; consumed by nutrimentsFromNutrientValues.
+final nutrientLodIds = <String>{};
+
 const nutrientFieldCatalog = <NutrientFieldDef>[
   // ---- 宏量与能量 ----
   NutrientFieldDef('energy', '能量', 'kcal', NutrientFieldGroup.macro),
@@ -105,6 +109,7 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('magnesium', '镁', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('iron', '铁', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('zinc', '锌', 'mg', NutrientFieldGroup.mineral),
+  NutrientFieldDef('phytate', '植酸', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('copper', '铜', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('manganese', '锰', 'mg', NutrientFieldGroup.mineral),
   NutrientFieldDef('molybdenum', '钼', 'µg', NutrientFieldGroup.mineral),
@@ -124,6 +129,12 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
     NutrientFieldGroup.vitamin,
   ),
   NutrientFieldDef('carotenoids', '类胡萝卜素', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('betaCarotene', 'β-胡萝卜素', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('folate5MthfSupplement', '5-MTHF（补剂）', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('folate5MthfFortified', '5-MTHF（强化）', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef('dha', 'DHA', 'mg', NutrientFieldGroup.other),
+  NutrientFieldDef('epa', 'EPA', 'mg', NutrientFieldGroup.other),
+  NutrientFieldDef('vitaminEFreeAlpha', '维E游离α-生育酚', 'mg', NutrientFieldGroup.vitamin),
   NutrientFieldDef('vitaminC', '维生素C', 'mg', NutrientFieldGroup.vitamin),
   NutrientFieldDef(
     'vitaminD',
@@ -282,6 +293,12 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   /// value ends up unknown are pruned.
   Set<String>? estimatedIds,
 
+  /// fix23 detection-limit ids: value stored is the interval
+  /// upper bound; extra['lod:<id>'] records the interval width
+  /// (per-100) so totals can show the range. Null = use the
+  /// form-global [nutrientLodIds] populated on read.
+  Set<String>? lodIds,
+
   /// P1-01 salt/sodium counting basis ('salt' / 'sodium') chosen
   /// for a conflicting printed pair. Null preserves [base]'s
   /// choice; the stored basis is pruned unless both printed
@@ -305,6 +322,11 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   }
   // Legacy ids must not linger as duplicates in the extra map.
   extra.removeWhere((id, _) => legacyNutrientFieldIds.contains(id));
+  // fix23 LOD markers (not catalog ids, survive the prune above).
+  for (final id in (lodIds ?? nutrientLodIds)) {
+    final value = values[id];
+    if (value != null && value > 0) extra['lod:$id'] = value;
+  }
 
   // vitaminD storage = unspecified remainder only; D2/D3 live in
   // extra and the adapter sums them once (parent auto-sum in form).
