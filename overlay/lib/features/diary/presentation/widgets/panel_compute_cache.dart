@@ -46,7 +46,7 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 /// Cache-key impact is one in-memory miss per panel — the memo
 /// is panel-State only, nothing persisted is keyed by this tag,
 /// so no stored data is invalidated or migrated.
-const String panelComputeBuildTag = '20261227-17.fix26.16';
+const String panelComputeBuildTag = '20261227-17.fix26.17';
 
 /// Two-lane content fingerprint. Two independent hash lanes make
 /// an accidental collision (which would serve stale numbers)
