@@ -749,6 +749,13 @@ abstract final class SaltSodium {
   static const String basisSalt = 'salt';
   static const String basisSodium = 'sodium';
 
+  /// Only the two markers above are a recorded choice. Anything
+  /// else (null, '' from a cleared paste, a junk cell in an old or
+  /// third-party CSV) is unresolved and must prompt / note as such
+  /// everywhere, never bypass the choice dialog (fix26.20 row7).
+  static String? normalizeBasis(String? basis) =>
+      (basis == basisSalt || basis == basisSodium) ? basis : null;
+
   /// Sodium in mg from salt in g.
   static double sodiumMgFromSaltG(double saltG) => saltG / factor * 1000;
 

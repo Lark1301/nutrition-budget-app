@@ -842,7 +842,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     // to one twin. Both originals are kept either way.
     final candidate = _buildMeal();
     final cn = candidate.nutriments;
-    if (_saltSodiumBasis == null &&
+    if (SaltSodium.normalizeBasis(_saltSodiumBasis) == null &&
         SaltSodium.hasConflict(sodiumMg: cn.sodium100, saltG: cn.salt100)) {
       final chosen = await showSaltSodiumConflictDialog(
         context,

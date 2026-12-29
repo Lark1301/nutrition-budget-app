@@ -1511,7 +1511,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
         );
       }
       final builtNutriments = newMealEntity.nutriments;
-      if (_saltSodiumBasis == null &&
+      if (SaltSodium.normalizeBasis(_saltSodiumBasis) == null &&
           SaltSodium.hasConflict(
             sodiumMg: builtNutriments.sodium100,
             saltG: builtNutriments.salt100,

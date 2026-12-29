@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/meal_nutriments_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/physical_activity_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/tracked_day_dbo.dart';
+import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/csv_row_parser.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/web_url.dart';
@@ -316,7 +317,8 @@ class CsvDataExporter {
         chloride100: _double(row['chloride_per_100g']),
         extraNutrients100: _extraWithAddedSugars(row),
         estimatedNutrientIds: _idsFromCell(row['estimated_nutrient_ids']),
-        saltSodiumBasis: _nullable(row['salt_sodium_basis']),
+        saltSodiumBasis: SaltSodium.normalizeBasis(
+            _nullable(row['salt_sodium_basis'])),
       );
       final meal = MealDBO(
         code: _nullable(row['meal_code']),

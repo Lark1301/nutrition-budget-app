@@ -1401,20 +1401,21 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
       // and which one counted — chosen salt, chosen sodium, or
       // an old record with no choice yet (sodium counted by
       // default, pending the user's check in the edit form).
+      final chosenBasis = SaltSodium.normalizeBasis(n.saltSodiumBasis);
       final conflict =
           n.sodium100 != null &&
           SaltSodium.hasConflict(sodiumMg: n.sodium100, saltG: n.salt100);
       final conflictNote = !conflict
           ? ''
-          : n.saltSodiumBasis == SaltSodium.basisSalt
+          : chosenBasis == SaltSodium.basisSalt
           ? '（盐/钠标签不一致：盐原值 ${fmtN(n.salt100!)}g、钠原值 ${fmtN(n.sodium100!)}mg/$per100Prefix，按所选盐计，钠原值保留不计；编辑可改选）'
-          : n.saltSodiumBasis == SaltSodium.basisSodium
+          : chosenBasis == SaltSodium.basisSodium
           ? '（盐/钠标签不一致：盐原值 ${fmtN(n.salt100!)}g、钠原值 ${fmtN(n.sodium100!)}mg/$per100Prefix，按所选钠计，盐原值保留不计；编辑可改选）'
           : '（盐/钠标签不一致：盐原值 ${fmtN(n.salt100!)}g、钠原值 ${fmtN(n.sodium100!)}mg/$per100Prefix，尚未选择，暂按钠原值计；编辑时请核对选择）';
-      basis = n.saltSodiumBasis == SaltSodium.basisSodium && conflict
+      basis = chosenBasis == SaltSodium.basisSodium && conflict
           ? '$per100Prefix 钠 ${fmtN(n.sodium100!)}mg × $amountLabel'
                 ' = ${fmtN(value)}mg$conflictNote'
-          : conflict && n.saltSodiumBasis == null
+          : conflict && chosenBasis == null
           ? '$per100Prefix 钠 ${fmtN(n.sodium100!)}mg × $amountLabel'
                 ' = ${fmtN(value)}mg$conflictNote'
           : '$per100Prefix 盐 ${fmtN(n.salt100!)}g × $amountLabel'

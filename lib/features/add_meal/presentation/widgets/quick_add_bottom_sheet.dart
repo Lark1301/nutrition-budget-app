@@ -218,7 +218,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     // P1-01: prompt on a conflicting salt/sodium pair before
     // saving; both originals are kept, only the chosen counts.
     final pair = saltSodiumFromControllers(_nutrientControllers);
-    if (_saltSodiumBasis == null &&
+    if (SaltSodium.normalizeBasis(_saltSodiumBasis) == null &&
         SaltSodium.hasConflict(sodiumMg: pair.sodiumMg, saltG: pair.saltG)) {
       final chosen = await showSaltSodiumConflictDialog(
         context,
