@@ -17,7 +17,9 @@ import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 /// the startup reconciler still owns repairing it on disk.
 ///
 /// Days that have intakes but no snapshot row yet are synthesised
-/// with the most recent snapshot row's goals (0 when there is none),
+/// with the nearest prior snapshot row's goals (fix26.36 row18:
+/// a later goal change must not rewrite an earlier day; 0/unknown
+/// when no prior row exists),
 /// so a first log of the day still appears and counts for the
 /// streak. Days with a snapshot row but no intakes keep the row
 /// (goals/activity history) with live totals of 0.
@@ -85,15 +87,21 @@ List<TrackedDayEntity> liveTrackedDays({
     result.add(withLiveTotals(entry.value, totals[entry.key]));
   }
 
-  // Intake days with no snapshot row: synthesise from the latest
-  // row's goals so rating/streak use a real goal when one exists.
-  final template = snapshotDays.isEmpty
-      ? null
-      : (snapshotDays.toList()..sort((a, b) => a.day.compareTo(b.day))).last;
+  // Intake days with no snapshot row: synthesise from the nearest
+  // PRIOR row's goals (historical goal locking, fix26.36 row18).
+  // Never borrow a later row: changing today's goal must not
+  // recalculate an earlier day's summary.
+  final sortedRows = snapshotDays.toList()
+    ..sort((a, b) => a.day.compareTo(b.day));
   for (final entry in totals.entries) {
     if (covered.contains(entry.key)) continue;
     final parts = entry.key.split('-').map(int.parse).toList();
     final day = DateTime(parts[0], parts[1], parts[2]);
+    TrackedDayEntity? template;
+    for (final row in sortedRows) {
+      final rowDay = DateTime(row.day.year, row.day.month, row.day.day);
+      if (rowDay.isBefore(day)) template = row;
+    }
     result.add(
       withLiveTotals(
         TrackedDayEntity(

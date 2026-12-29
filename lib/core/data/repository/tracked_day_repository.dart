@@ -86,6 +86,52 @@ class TrackedDayRepository {
     double totalFatGoal,
     double totalProteinGoal,
   ) async {
+    // fix26.36 (row18 historical goal locking): backfilling a past
+    // blank day must not stamp it with today's recomputed goal.
+    // Inherit the nearest prior stored day's goals (calorie/macro/
+    // personal nutrient/split snapshot); today/future days and a
+    // past day with no prior row keep the caller-supplied goals.
+    final dayLabel = DateTime(day.year, day.month, day.day);
+    final now = DateTime.now();
+    final todayLabel = DateTime(now.year, now.month, now.day);
+    if (dayLabel.isBefore(todayLabel)) {
+      TrackedDayDBO? prior;
+      for (final row in await _trackedDayDataSource.getAllTrackedDays()) {
+        final rowDay = DateTime(row.day.year, row.day.month, row.day.day);
+        if (rowDay.isBefore(dayLabel) &&
+            (prior == null || rowDay.isAfter(prior.day))) {
+          prior = row;
+        }
+      }
+      if (prior != null) {
+        return await _trackedDayDataSource.saveTrackedDayIfAbsent(
+          TrackedDayDBO(
+            day: day,
+            calorieGoal: prior.calorieGoal,
+            caloriesTracked: 0,
+            carbsGoal: prior.carbsGoal,
+            carbsTracked: 0,
+            fatGoal: prior.fatGoal,
+            fatTracked: 0,
+            proteinGoal: prior.proteinGoal,
+            proteinTracked: 0,
+            fibreGoal: prior.fibreGoal,
+            satFatGoal: prior.satFatGoal,
+            sugarsGoal: prior.sugarsGoal,
+            sodiumGoal: prior.sodiumGoal,
+            calciumGoal: prior.calciumGoal,
+            ironGoal: prior.ironGoal,
+            potassiumGoal: prior.potassiumGoal,
+            vitaminDGoal: prior.vitaminDGoal,
+            vitaminB12Goal: prior.vitaminB12Goal,
+            magnesiumGoal: prior.magnesiumGoal,
+            carbsGoalPct: prior.carbsGoalPct,
+            fatGoalPct: prior.fatGoalPct,
+            proteinGoalPct: prior.proteinGoalPct,
+          ),
+        );
+      }
+    }
     return await _trackedDayDataSource.saveTrackedDayIfAbsent(
       _emptyTrackedDay(
         day,

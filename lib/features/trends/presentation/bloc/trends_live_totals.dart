@@ -1,5 +1,8 @@
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
+import 'package:opennutritracker/core/domain/entity/water_intake_entity.dart';
+import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart'
+    show mealLiquidWaterMl;
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 
 /// Trend totals recomputed live from intakes (GY 2026-12-24).
@@ -14,7 +17,9 @@ import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 /// the startup reconciler still owns repairing it on disk.
 ///
 /// Days that have intakes but no snapshot row yet are synthesised
-/// with the most recent snapshot row's goals (0 when there is none),
+/// with the nearest prior snapshot row's goals (fix26.36 row18:
+/// a later goal change must not rewrite an earlier day; 0/unknown
+/// when no prior row exists),
 /// so a first log of the day still appears and counts for the
 /// streak. Days with a snapshot row but no intakes keep the row
 /// (goals/activity history) with live totals of 0.
@@ -69,21 +74,34 @@ List<TrackedDayEntity> liveTrackedDays({
 
   final result = <TrackedDayEntity>[];
   final covered = <String>{};
+  // One row per logical day: duplicate snapshot rows for the same
+  // day (repair/import artefacts) would each take the day's live
+  // totals and double-count it in the averages, so the last row
+  // for a day wins and earlier duplicates are dropped.
+  final rowByKey = <String, TrackedDayEntity>{};
   for (final row in snapshotDays) {
-    final key = keyOf(DateTime(row.day.year, row.day.month, row.day.day));
-    covered.add(key);
-    result.add(withLiveTotals(row, totals[key]));
+    rowByKey[keyOf(DateTime(row.day.year, row.day.month, row.day.day))] = row;
+  }
+  for (final entry in rowByKey.entries) {
+    covered.add(entry.key);
+    result.add(withLiveTotals(entry.value, totals[entry.key]));
   }
 
-  // Intake days with no snapshot row: synthesise from the latest
-  // row's goals so rating/streak use a real goal when one exists.
-  final template = snapshotDays.isEmpty
-      ? null
-      : (snapshotDays.toList()..sort((a, b) => a.day.compareTo(b.day))).last;
+  // Intake days with no snapshot row: synthesise from the nearest
+  // PRIOR row's goals (historical goal locking, fix26.36 row18).
+  // Never borrow a later row: changing today's goal must not
+  // recalculate an earlier day's summary.
+  final sortedRows = snapshotDays.toList()
+    ..sort((a, b) => a.day.compareTo(b.day));
   for (final entry in totals.entries) {
     if (covered.contains(entry.key)) continue;
     final parts = entry.key.split('-').map(int.parse).toList();
     final day = DateTime(parts[0], parts[1], parts[2]);
+    TrackedDayEntity? template;
+    for (final row in sortedRows) {
+      final rowDay = DateTime(row.day.year, row.day.month, row.day.day);
+      if (rowDay.isBefore(day)) template = row;
+    }
     result.add(
       withLiveTotals(
         TrackedDayEntity(
@@ -189,4 +207,44 @@ Map<DateTime, DailyEnergyComposition> dailyEnergyComposition({
     );
   }
   return byDay;
+}
+
+/// Drinking-source water per logical day, in ml — the same
+/// numerator as the diary drinking chip (BUILD-17 residuals 2+4):
+/// quick-water entries plus meal liquids converted at their
+/// water-content ratio ([mealLiquidWaterMl], milk 87%, pure water
+/// 100%), food moisture excluded. The trends water card used to
+/// plot quick-water entries only, by calendar day, so a day whose
+/// water came as meal liquids read lower there than on the chip
+/// for the same day. Keys are logical-day labels (day-start
+/// offset applied to both sources, as the chip's logical day
+/// does); a day with no drinking water is absent, never a
+/// zero pretending nothing was drunk.
+Map<DateTime, int> drinkingWaterMlByDay({
+  required List<WaterIntakeEntity> waterEntries,
+  required List<IntakeEntity> intakes,
+  required int dayStartOffsetMinutes,
+}) {
+  DateTime labelOf(DateTime moment) {
+    final key = DayBoundaryCalc.dayKeyOf(moment, dayStartOffsetMinutes);
+    final parts = key.split('-').map(int.parse).toList();
+    return DateTime(parts[0], parts[1], parts[2]);
+  }
+
+  final byDay = <DateTime, double>{};
+  for (final e in waterEntries) {
+    if (e.amountMl <= 0) continue;
+    final day = labelOf(e.dateTime);
+    byDay[day] = (byDay[day] ?? 0) + e.amountMl;
+  }
+  final intakesByDay = <DateTime, List<IntakeEntity>>{};
+  for (final intake in intakes) {
+    intakesByDay.putIfAbsent(labelOf(intake.dateTime), () => []).add(intake);
+  }
+  for (final entry in intakesByDay.entries) {
+    final ml = mealLiquidWaterMl(entry.value);
+    if (ml <= 0) continue;
+    byDay[entry.key] = (byDay[entry.key] ?? 0) + ml;
+  }
+  return {for (final e in byDay.entries) e.key: e.value.round()};
 }
