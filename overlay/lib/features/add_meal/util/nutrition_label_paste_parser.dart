@@ -1430,7 +1430,13 @@ Map<String, double> _extraFromJson(
     }
     final id = _jsonExtraKeys[key] ?? catalogIds[key];
     if (id == null) continue;
-    if (!includeLegacy && legacyNutrientFieldIds.contains(id)) {
+    // fix26.25: a fortified-part declaration for a legacy-slot
+    // nutrient (magnesium/calcium/iron…) must not be dropped by
+    // the legacy skip below — the total rides its dedicated
+    // field, the part rides extra['fortifiedAmount:<id>'].
+    if (!includeLegacy &&
+        fortifiedId == null &&
+        legacyNutrientFieldIds.contains(id)) {
       // Split/legacy vitamins still ride the extra map when they have
       // no dedicated parser field (B6/B12/A/niacinNE do have slots on
       // the entity; the catalog mapping routes them there).

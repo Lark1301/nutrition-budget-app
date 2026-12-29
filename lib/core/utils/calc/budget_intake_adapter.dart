@@ -1380,10 +1380,32 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
   final unit = NutrientUnits.canonical[nutrientId] ?? '';
   for (final i in intakes) {
-    if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
     final record = budgetRecordFromIntake(i);
-    final value = record.amounts[nutrientId];
-    if (value == null || !value.isFinite) continue;
+    final totalValue = record.amounts[nutrientId];
+    if (totalValue == null || !totalValue.isFinite) continue;
+    // fix26.25 (row11): mirror the fortified split the engine
+    // judged (budgetRecordsFromIntakes): the declared fortified
+    // part counts as fortified source, the remainder keeps the
+    // intake's own source. Without this the detail sum for a
+    // supplement+fortified row missed the fortified part of a
+    // plain food entirely (detail 0 vs judged 250).
+    var fortifiedPart = 0.0;
+    final declaredPart =
+        i.meal.nutriments.extraNutrients100?['fortifiedAmount:$nutrientId'];
+    if (declaredPart != null &&
+        declaredPart.isFinite &&
+        declaredPart > 0 &&
+        !i.meal.nutriments.isEstimated(nutrientId)) {
+      final part = declaredPart * i.amount / 100;
+      fortifiedPart = part > totalValue ? totalValue : part;
+    }
+    final mainPart = totalValue - fortifiedPart;
+    final value =
+        (_scopeIncludes(scope, intakeSourceOf(i)) ? mainPart : 0.0) +
+        (_scopeIncludes(scope, IntakeSource.fortifiedFood)
+            ? fortifiedPart
+            : 0.0);
+    if (value <= 0) continue;
     final n = i.meal.nutriments;
     final rawAmountUnit = i.unit.split('#').first.trim();
     final doseUnit = perDoseUnitOf(i.meal);
@@ -1466,6 +1488,9 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
           ? '标签值 × $amountLabel'
           : '$per100Prefix ${fmtN(per100)}$unit × $amountLabel';
     }
+    final basisWithFortified = fortifiedPart > 0
+        ? '$basis（其中强化量 ${fmtN(fortifiedPart)}$unit，按强化来源计，只算一次）'
+        : basis;
     details.add(
       BudgetEstimateDetail(
         foodName: (i.meal.name ?? '').trim().isEmpty
@@ -1473,7 +1498,7 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
             : i.meal.name!.trim(),
         amountLabel: amountLabel,
         sourceLabel: '标签实测',
-        basisLabel: basis,
+        basisLabel: basisWithFortified,
         value: value,
         day: i.dateTime,
         lodUpperBound: lodUpper,

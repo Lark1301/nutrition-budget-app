@@ -300,6 +300,10 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
         final parsed = parseTyped(entry.key, entry.value);
         if (parsed != null) {
           catalogValues[entry.key] = parsed * factorTo100g;
+        } else if (entry.key.startsWith('fortifiedAmount:')) {
+          // fix26.25: blank fortified field clears the
+          // declaration instead of keeping a stale part.
+          catalogValues[entry.key] = null;
         }
       }
     }

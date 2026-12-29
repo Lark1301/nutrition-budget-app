@@ -155,6 +155,13 @@ Map<String, TextEditingController> createNutrientControllers(
   return {
     for (final def in nutrientFieldCatalog)
       def.id: TextEditingController(text: formatNutrientValue(values[def.id])),
+    // fix26.25 (row11): independent fortified-part fields.
+    for (final id in fortifiedAmountNutrientIds)
+      'fortifiedAmount:$id': TextEditingController(
+        text: formatNutrientValue(
+          initial?.extraNutrients100?['fortifiedAmount:$id'],
+        ),
+      ),
   };
 }
 
@@ -183,6 +190,11 @@ void fillNutrientControllers(
     controllers[def.id]?.text = lodWidth != null && lodWidth > 0 && v != null
         ? '${(n.extraNutrients100?['lodOpen:${def.id}'] ?? 0) > 0 ? '<' : '≤'}${formatNutrientValue(v)}'
         : formatNutrientValue(v);
+  }
+  for (final id in fortifiedAmountNutrientIds) {
+    controllers['fortifiedAmount:$id']?.text = formatNutrientValue(
+      n.extraNutrients100?['fortifiedAmount:$id'],
+    );
   }
 }
 
@@ -225,6 +237,15 @@ Map<String, double?> readNutrientControllers(
           );
         }(),
   };
+  // fix26.25: fortified-part fields ride values under their
+  // storage key; blank = clear the declaration.
+  for (final id in fortifiedAmountNutrientIds) {
+    if (excludeIds.contains(id)) continue;
+    final text = (controllers['fortifiedAmount:$id']?.text ?? '')
+        .trim()
+        .replaceAll(',', '.');
+    values['fortifiedAmount:$id'] = double.tryParse(text);
+  }
   // Parent shows the total; storage keeps only the unspecified
   // remainder so D2/D3 are never counted twice. A parent value
   // SMALLER than the split cannot be a total containing it, so it is
@@ -599,6 +620,7 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
         ?_saltSodiumConflictNotice(context),
         for (final group in NutrientFieldGroup.values)
           _buildGroup(context, group),
+        _buildFortifiedSection(context),
       ],
     );
   }
@@ -981,6 +1003,94 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
           ),
         ],
       ),
+    );
+  }
+
+  /// fix26.25 (row11): independent fortified-amount fields.
+  /// The label total stays in the nutrient field above; here the
+  /// user declares how much OF that total came from
+  /// fortification, so supplement+fortified caps count that part
+  /// once and the natural remainder never enters the cap.
+  Widget _buildFortifiedSection(BuildContext context) {
+    final defs = [
+      for (final def in nutrientFieldCatalog)
+        if (fortifiedAmountNutrientIds.contains(def.id) &&
+            !excludeIds.contains(def.id) &&
+            controllers.containsKey('fortifiedAmount:${def.id}'))
+          def,
+    ];
+    if (defs.isEmpty) return const SizedBox.shrink();
+    final filled = defs
+        .where(
+          (def) =>
+              (controllers['fortifiedAmount:${def.id}']?.text.trim() ?? '')
+                  .isNotEmpty,
+        )
+        .length;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      initiallyExpanded: filled > 0,
+      title: Text(
+        _t(
+          context,
+          zh: '强化量（其中，标签注明才填）',
+          hant: '強化量（其中，標籤註明才填）',
+          es: 'Cantidad fortificada (de la cual)',
+          en: 'Fortified amount (of which)',
+        ),
+        style: Theme.of(
+          context,
+        ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        _t(
+          context,
+          zh: '总量填在上面营养素字段；这里只填其中强化来源的部分，不重复计。已填 $filled 项',
+          hant: '總量填在上面營養素欄位；這裡只填其中強化來源的部分，不重複計。已填 $filled 項',
+          es: 'El total va en el campo del nutriente; aquí solo la parte fortificada, sin doble conteo. Rellenados: $filled',
+          en: 'Total goes in the nutrient field above; here only the fortified part of it, never double-counted. Filled: $filled',
+        ),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      children: [
+        for (final def in defs)
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: Dimens.spacing12),
+            child: Semantics(
+              identifier: 'fortified-amount-field-${def.id}',
+              child: TextFormField(
+                controller: controllers['fortifiedAmount:${def.id}'],
+                inputFormatters: CustomTextInputFormatter.doubleOnly(
+                  maxDecimals: 4,
+                ),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText:
+                      '${budgetNutrientName(Localizations.localeOf(context), def.id)} (${def.unit})',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+                  suffixText: def.unit,
+                  helperText: helperText,
+                  border: const UnderlineInputBorder(
+                    borderSide: BorderSide.none,
+                    borderRadius: Dimens.borderRadiusM,
+                  ),
+                  enabledBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide.none,
+                    borderRadius: Dimens.borderRadiusM,
+                  ),
+                  focusedBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide.none,
+                    borderRadius: Dimens.borderRadiusM,
+                  ),
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 

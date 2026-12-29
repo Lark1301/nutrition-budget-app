@@ -1389,6 +1389,11 @@ class _EditMealScreenState extends State<EditMealScreen> {
               'protein',
             }.contains(def.id))
               def.id: catalogText(def.id),
+          // fix26.25 (row11): fortified-part fields ride the
+          // same texts map under their storage key.
+          for (final id in fortifiedAmountNutrientIds)
+            'fortifiedAmount:$id':
+                _nutrientControllers['fortifiedAmount:$id']?.text ?? '',
         };
         if (_isTotal) {
           final mealQty = double.tryParse(mealQuantity) ?? 0.0;

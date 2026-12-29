@@ -221,6 +221,33 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('sulfite', '亚硫酸盐', 'mg', NutrientFieldGroup.other),
 ];
 
+/// fix26.25 (row11): nutrients whose label may declare how much of
+/// the total came from fortification. Stored as
+/// extra['fortifiedAmount:<id>'] (per-100, canonical unit, part of
+/// the total — never added on top); the budget adapter splits it
+/// into a fortified-source record so supplement+fortified caps
+/// count it once and all-source totals never double-count.
+const fortifiedAmountNutrientIds = <String>[
+  'magnesium',
+  'calcium',
+  'iron',
+  'zinc',
+  'copper',
+  'manganese',
+  'iodine',
+  'selenium',
+  'phosphorus',
+  'vitaminAPreformed',
+  'vitaminC',
+  'vitaminD',
+  'vitaminE',
+  'vitaminK1',
+  'vitaminB6',
+  'vitaminB12',
+  'nicotinamide',
+  'nicotinicAcid',
+];
+
 /// Ids with a dedicated [MealNutrimentsEntity] slot. Everything else in
 /// the catalog lives in `extraNutrients100`.
 const legacyNutrientFieldIds = <String>{
@@ -342,6 +369,20 @@ MealNutrimentsEntity nutrimentsFromNutrientValues(
   }
   // Legacy ids must not linger as duplicates in the extra map.
   extra.removeWhere((id, _) => legacyNutrientFieldIds.contains(id));
+  // fix26.25: fortified-part declarations supplied in [values]
+  // under 'fortifiedAmount:<id>' replace the base declaration;
+  // blank/zero clears it, absent keys keep the base (partial
+  // forms / paste merges). The part is of the total, stored
+  // as declared; the adapter clamps it to the counted total.
+  for (final e in values.entries) {
+    if (!e.key.startsWith('fortifiedAmount:')) continue;
+    final part = e.value;
+    if (part == null || !part.isFinite || part <= 0) {
+      extra.remove(e.key);
+    } else {
+      extra[e.key] = part;
+    }
+  }
   // fix23/24 LOD markers (not catalog ids, survive the prune
   // above). A field the caller holds that is no longer LOD
   // spelling loses its stale markers; absent keys (partial
