@@ -233,6 +233,9 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       }
       _unit = meal.isLiquid ? 'ml' : 'g';
       _estimatedIds = {...?meal.nutriments.estimatedNutrientIds};
+      if (meal.servingSize?.contains('AI估算') ?? false) {
+        _portionSource = 'aiConfirmed';
+      }
       _saltSodiumBasis = meal.nutriments.saltSodiumBasis;
       _drainedRatio = drainedRatioOf(meal.nutriments.extraNutrients100);
       _drainedNetGrams = meal.nutriments.extraNutrients100?['drainedNetGrams'];

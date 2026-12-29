@@ -112,7 +112,12 @@ class AiPortionEstimate {
 
   /// One-tap "agree and fill" is only offered inside this range;
   /// outside it the dialog asks for a hand-typed value instead.
-  bool get inPlausibleRange => grams != null && grams! >= 1 && grams! <= 3000;
+  bool get inPlausibleRange =>
+      grams != null &&
+      grams! >= 1 &&
+      grams! <= 3000 &&
+      (rangeLow == null || grams! >= rangeLow!) &&
+      (rangeHigh == null || grams! <= rangeHigh!);
 }
 
 /// Parse a pasted portion-estimate reply. Accepts the JSON shape from
@@ -198,20 +203,28 @@ AiPortionEstimate parseAiPortionEstimate(String input) {
     }
   }
   final unitRaw = flat[_normKey('unit')]?.toString();
+  final factor = _portionUnitFactor(unitRaw);
   return AiPortionEstimate(
-    grams: grams,
-    rangeLow: rangeLow,
-    rangeHigh: rangeHigh,
+    grams: grams == null ? null : grams * factor,
+    rangeLow: rangeLow == null ? null : rangeLow * factor,
+    rangeHigh: rangeHigh == null ? null : rangeHigh * factor,
     unit: _portionUnit(unitRaw),
     itemLines: itemLines,
   );
 }
 
+double _portionUnitFactor(String? raw) {
+  final unit = raw?.trim().toLowerCase();
+  if (unit == 'kg' || unit == 'l' || unit == '升' || unit == '公斤') return 1000;
+  if (unit == 'oz' || unit == '盎司') return 28.349523125;
+  return 1;
+}
+
 String? _portionUnit(String? raw) {
   final unit = raw?.trim().toLowerCase();
   if (unit == null || unit.isEmpty) return null;
-  if (unit == 'ml' || unit == 'l' || unit == '毫升') return 'ml';
-  if (unit == 'g' || unit == '克') return 'g';
+  if (unit == 'ml' || unit == 'l' || unit == '毫升' || unit == '升') return 'ml';
+  if (unit == 'g' || unit == '克' || unit == 'kg' || unit == '公斤' || unit == 'oz' || unit == '盎司') return 'g';
   return null;
 }
 
@@ -232,10 +245,10 @@ String? _portionUnit(String? raw) {
       high = _toDouble(match.group(2));
     }
   }
-  if (low == null || high == null || low <= 0 || high < low) {
+  if (low == null || high == null || low <= 0 || high <= 0) {
     return (null, null);
   }
-  return (low, high);
+  return low <= high ? (low, high) : (high, low);
 }
 
 (double?, double?) _portionRangeFromFlat(Map<String, Object?> flat) {
