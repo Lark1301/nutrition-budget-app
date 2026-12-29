@@ -306,7 +306,9 @@ class HiveDBProvider extends ChangeNotifier {
     if (m.contains('profile switch') || m.contains('box-set was opened')) {
       return 'profile';
     }
-    if (m.contains('closing') ||
+    if (m.contains('already been closed') ||
+        m.contains('box not found') ||
+        m.contains('closing') ||
         m.contains('connection is closed') ||
         m.contains('invalidstate') ||
         m.contains('aborterror') ||

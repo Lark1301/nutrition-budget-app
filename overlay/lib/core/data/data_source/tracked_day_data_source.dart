@@ -15,6 +15,12 @@ class TrackedDayDataSource {
 
   Box<TrackedDayDBO> get _trackedDayBox => _db.trackedDayBox;
 
+  /// fix26.15: persist a mutated tracked-day row through the save
+  /// retry (re-put by key, so a reopened box receives the row even
+  /// when the DBO's original box handle is closed).
+  Future<void> _saveDay(TrackedDayDBO day) =>
+      _db.withSaveRetry(() => _trackedDayBox.put(day.key, day));
+
   /// The diary day whose row [day] names (#1317).
   ///
   /// Callers hand this source either a day label — a Diary cell, or
@@ -37,15 +43,19 @@ class TrackedDayDataSource {
     log.fine('Updating tracked day in db');
     // Stored as the label too: the Diary calendar keys its map by `day`.
     trackedDayDBO.day = await _diaryDayOf(trackedDayDBO.day);
-    await _trackedDayBox.put(trackedDayDBO.day.toParsedDay(), trackedDayDBO);
+    await _db.withSaveRetry(
+      () => _trackedDayBox.put(trackedDayDBO.day.toParsedDay(), trackedDayDBO),
+    );
   }
 
   Future<void> saveAllTrackedDays(List<TrackedDayDBO> trackedDayDBOList) async {
     log.fine('Updating tracked days in db');
-    await _trackedDayBox.putAll({
-      for (var trackedDayDBO in trackedDayDBOList)
-        trackedDayDBO.day.toParsedDay(): trackedDayDBO,
-    });
+    await _db.withSaveRetry(
+      () => _trackedDayBox.putAll({
+        for (var trackedDayDBO in trackedDayDBOList)
+          trackedDayDBO.day.toParsedDay(): trackedDayDBO,
+      }),
+    );
   }
 
   /// Writes [trackedDayDBO] only when its day has no row yet, and reports
@@ -65,10 +75,14 @@ class TrackedDayDataSource {
   Future<bool> saveTrackedDayIfAbsent(TrackedDayDBO trackedDayDBO) async {
     trackedDayDBO.day = await _diaryDayOf(trackedDayDBO.day);
     final key = trackedDayDBO.day.toParsedDay();
-    if (_trackedDayBox.containsKey(key)) return false;
-    log.fine('Creating tracked day in db');
-    await _trackedDayBox.put(key, trackedDayDBO);
-    return true;
+    // Check-then-put inside the retry op: after an IDB reopen the
+    // existence check must run against the reopened box.
+    return _db.withSaveRetry(() async {
+      if (_trackedDayBox.containsKey(key)) return false;
+      log.fine('Creating tracked day in db');
+      await _trackedDayBox.put(key, trackedDayDBO);
+      return true;
+    });
   }
 
   Future<List<TrackedDayDBO>> getAllTrackedDays() async {
@@ -101,7 +115,7 @@ class TrackedDayDataSource {
 
     if (updateDay != null) {
       updateDay.calorieGoal = calorieGoal;
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -111,7 +125,7 @@ class TrackedDayDataSource {
 
     if (updateDay != null) {
       updateDay.calorieGoal += amount;
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -121,7 +135,7 @@ class TrackedDayDataSource {
 
     if (updateDay != null) {
       updateDay.calorieGoal -= amount;
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -131,7 +145,7 @@ class TrackedDayDataSource {
 
     if (updateDay != null) {
       updateDay.caloriesTracked += addCalories;
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -144,7 +158,7 @@ class TrackedDayDataSource {
 
     if (updateDay != null) {
       updateDay.caloriesTracked -= addCalories;
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -169,7 +183,7 @@ class TrackedDayDataSource {
         updateDay.proteinGoal = proteinGoal;
       }
       updateDay.refreshMacroPctSnapshot();
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -193,7 +207,7 @@ class TrackedDayDataSource {
         updateDay.proteinGoal = (updateDay.proteinGoal ?? 0) + proteinAmount;
       }
       updateDay.refreshMacroPctSnapshot();
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -217,7 +231,7 @@ class TrackedDayDataSource {
         updateDay.proteinGoal = (updateDay.proteinGoal ?? 0) - proteinAmount;
       }
       updateDay.refreshMacroPctSnapshot();
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -241,7 +255,7 @@ class TrackedDayDataSource {
         updateDay.proteinTracked =
             (updateDay.proteinTracked ?? 0) + proteinAmount;
       }
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -265,7 +279,7 @@ class TrackedDayDataSource {
         updateDay.proteinTracked =
             (updateDay.proteinTracked ?? 0) - proteinAmount;
       }
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -313,7 +327,7 @@ class TrackedDayDataSource {
         updateDay.vitaminDGoal = vitaminDGoal;
         updateDay.vitaminB12Goal = vitaminB12Goal;
         updateDay.magnesiumGoal = magnesiumGoal;
-        await updateDay.save();
+        await _saveDay(updateDay);
         return;
       }
       if (fibreGoal != null) {
@@ -346,7 +360,7 @@ class TrackedDayDataSource {
       if (magnesiumGoal != null) {
         updateDay.magnesiumGoal = magnesiumGoal;
       }
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 
@@ -364,7 +378,7 @@ class TrackedDayDataSource {
       updateDay.carbsTracked = carbs;
       updateDay.fatTracked = fat;
       updateDay.proteinTracked = protein;
-      await updateDay.save();
+      await _saveDay(updateDay);
     }
   }
 }
