@@ -430,7 +430,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
 
     // fix25 weight lock (GY 11:55 ruling): historical day uses
     // that day's locked weight here too, not current profile.
-    Future<(double, String)?> loadLockedWeight() async {
+    Future<(double?, String)?> loadLockedWeight() async {
       try {
         final user = await loadUser();
         if (user == null) return null;
@@ -464,7 +464,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       fallbackPlanKcal: loaded[3] as double?,
       quickWaterRecords: loaded[4] as List<IntakeRecord>,
       softReferenceOn: loaded[5] as bool,
-      lockedWeight: loaded[6] as (double, String)?,
+      lockedWeight: loaded[6] as (double?, String)?,
     );
   }
 
@@ -526,7 +526,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             inputs: {
               'sex': sex.name,
               'ageYears': user?.age,
-              'weightKg': data?.lockedWeight?.$1 ?? user?.weightKG,
+              'weightKg': data?.lockedWeight?.$1,
               'heightCm': user?.heightCM,
               'pal': user?.pal.name,
               // A04: plan in the key, or the first frame's
@@ -546,7 +546,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                 : estimatePersonalEnergy(
                     sex: sex,
                     ageYears: user.age,
-                    weightKg: data?.lockedWeight?.$1 ?? user.weightKG,
+                    weightKg: data?.lockedWeight?.$1,
                     heightCm: user.heightCM,
                     activity: switch (user.pal) {
                       UserPALEntity.sedentary => BudgetActivityLevel.sedentary,
@@ -597,7 +597,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     levelDefs,
                     records,
                     anchor,
-                    bodyWeightKg: data?.lockedWeight?.$1 ?? user?.weightKG,
+                    bodyWeightKg: data?.lockedWeight?.$1,
                     referenceEnergyKcal: refE,
                     referenceEnergyIsPersonal:
                         planKcal != null || personalEnergy != null,
@@ -607,7 +607,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     levelDefs,
                     records,
                     anchor,
-                    bodyWeightKg: data?.lockedWeight?.$1 ?? user?.weightKG,
+                    bodyWeightKg: data?.lockedWeight?.$1,
                     referenceEnergyKcal: refE,
                     referenceEnergyIsPersonal:
                         planKcal != null || personalEnergy != null,
@@ -1390,7 +1390,7 @@ class _PanelData {
   final bool softReferenceOn;
 
   /// fix25: (locked kg, label) for the selected day.
-  final (double, String)? lockedWeight;
+  final (double?, String)? lockedWeight;
 
   _PanelData({
     required this.user,

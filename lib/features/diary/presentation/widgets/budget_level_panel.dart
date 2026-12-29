@@ -262,18 +262,15 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
         // fix23 weight lock: selected day uses latest weight
         // log on/before it; profile only as labelled fallback.
         final anchor = widget.selectedDay ?? DateTime.now();
-        (double, DateTime)? locked;
+        var entries = const <({DateTime date, double kg})>[];
         try {
           final logs = await locator<WeightLogRepository>().getAllEntries();
-          locked = weightForDay(
-            logs.map((e) => (date: e.filedDay ?? e.date, kg: e.weightKg)),
-            anchor,
-          );
+          entries = logs
+              .map((e) => (date: e.filedDay ?? e.date, kg: e.weightKg))
+              .toList();
         } catch (_) {}
         final resolved = resolveLockedWeight(
-          entries: locked == null
-              ? const []
-              : [(date: locked.$2, kg: locked.$1)],
+          entries: entries,
           day: anchor,
           profileKg: user.weightKG,
         );

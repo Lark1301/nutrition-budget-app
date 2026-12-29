@@ -26,7 +26,7 @@
 /// warning surface (GY 2026-12-28 11:55 ruling: historical day
 /// locks to that day's weight; no update -> profile weight).
 /// Returns (kg, zh label naming the adopted weight and date).
-(double, String) resolveLockedWeight({
+(double?, String) resolveLockedWeight({
   required Iterable<({DateTime date, double kg})> entries,
   required DateTime day,
   required double profileKg,
@@ -38,7 +38,18 @@
         '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     return (locked.$1, '体重 ${locked.$1.toStringAsFixed(1)}kg（$ds 记录，当日锁定）');
   }
-  return (profileKg, '体重 ${profileKg.toStringAsFixed(1)}kg（资料，该日及以前无体重记录）');
+  // fix26.13 H7: logs exist but all after [day] — current profile
+  // weight must not backfill history; pending, no verdict basis.
+  final hasValidLog = entries.any((e) => e.kg.isFinite && e.kg > 0);
+  if (hasValidLog) {
+    return (null, '缺该日及以前体重记录，周参考待核（不以当前资料体重回算）');
+  }
+  // No logs at all (legacy/import): profile fallback, labelled;
+  // invalid profile weight is truly no weight (H0).
+  if (!profileKg.isFinite || profileKg <= 0) {
+    return (null, '缺体重，周参考待核');
+  }
+  return (profileKg, '体重 ${profileKg.toStringAsFixed(1)}kg（资料，无体重记录）');
 }
 
 /// Difference text following the raw values' display precision:

@@ -1077,7 +1077,10 @@ abstract final class BudgetEngine {
     // reference; every other row judges the window total (weekly
     // rows: the week total against the week bound, so a partial
     // known total already past the bound is a proven excess).
-    final judgedTotal = nb.dailyRuleInWeekly ? (highestDayTotal ?? 0) : total;
+    // fix26.13 H3: proven excess judges measured known only;
+    // estimates are split out, never judged as measured.
+    final judgedTotal =
+        nb.dailyRuleInWeekly ? (highestDayTotal ?? 0) : total - estimated;
     // P1-07: an external soft reference (vitamin C / choline /
     // phosphorus IOM figures) does not judge while the user's
     // soft-reference switch is off (the default): no over, no
