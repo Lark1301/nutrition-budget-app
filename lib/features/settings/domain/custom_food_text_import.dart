@@ -205,6 +205,8 @@ const _labelPatterns = <String, List<String>>{
   'zincMg': ['zinc', '锌'],
   'vitaminCMg': ['vitamin c', '维c', '维生素c'],
   'vitaminDUg': ['vitamin d', '维d', '维生素d'],
+  // fix26.30: line format dropped caffeine (JSON kept it).
+  'caffeineMg': ['caffeine', 'cafeína', 'cafeina', '咖啡因'],
 };
 
 ParsedCustomFoods _parseLines(String input) {
@@ -266,6 +268,10 @@ ParsedCustomFoods _parseLines(String input) {
         zincMg: value('zincMg'),
         vitaminCMg: value('vitaminCMg'),
         vitaminDUg: value('vitaminDUg'),
+        extra: {
+          if (value('caffeineMg') != null)
+            'caffeine': value('caffeineMg')!,
+        },
       ),
     );
   }

@@ -183,6 +183,11 @@ class UlWarning {
   /// the personalGoal state's 本份含0 / 含量未知 wording.
   final bool candidateKnown;
 
+  /// fix26.30: same-meal cumulative caffeine (mg) behind a
+  /// caffeineSingleDose warning; wording states this total,
+  /// not the portion alone (120+120 read as portion 120 > 200).
+  final double? caffeineMealCumulative;
+
   const UlWarning({
     required this.nutrientId,
     required this.state,
@@ -201,6 +206,7 @@ class UlWarning {
     this.weeklyCumulative = false,
     this.personalSodiumGoalMg,
     this.candidateKnown = true,
+    this.caffeineMealCumulative,
   });
 
   bool get alreadyOver => state == UlWarningState.over;
@@ -311,7 +317,7 @@ class UlWarning {
           : v.toStringAsFixed(1);
       final before0 = fmt0(todayTotal);
       final cap0 = fmt0(upperDaily);
-      final cand0 = fmt0(candidateAmount);
+      final cand0 = fmt0(caffeineMealCumulative ?? candidateAmount);
       final hant0 = locale.languageCode == 'zh' && isTraditionalChinese(locale);
       // fix25 equality: exactly at a strict bound is 恰达, never
       // 高于 (overZero/overUnknown branches included).
@@ -379,8 +385,8 @@ class UlWarning {
                     : '$name$dayWord0$overZh0（已记约 $before0 $unit0，${atLine0 ? '恰达' : '高于'}$refZh0 $cap0 $unit0）；本份$name含量未知，范围不足、不能判断是否增加风险，不等于安全。',
               _ =>
                 hant0
-                    ? '本份咖啡因約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）；同餐多份按累積評估。'
-                    : '本份咖啡因约 $cand0 mg，高于单次参考 200 mg（全天参考 400 mg）；同餐多份按累积评估。',
+                    ? '同餐咖啡因累積約 $cand0 mg，高於單次參考 200 mg（全天參考 400 mg）。'
+                    : '同餐咖啡因累积约 $cand0 mg，高于单次参考 200 mg（全天参考 400 mg）。',
             }) +
             splitNote(crosses: false) +
             dualSuffix;
@@ -392,7 +398,7 @@ class UlWarning {
               UlWarningState.overUnknownCandidate =>
                 '$name $overEs0 (unos $before0 $unit0, $refEs0 $cap0 $unit0); el contenido de $name de esta porción es desconocido: no se puede juzgar si añade riesgo, no equivale a seguro.',
               _ =>
-                'Esta porción tiene unos $cand0 mg de cafeína, sobre la referencia de dosis única de 200 mg (día 400 mg).',
+                'La cafeína acumulada en esta comida es de unos $cand0 mg, sobre la referencia de dosis única de 200 mg (día 400 mg).',
             }) +
             splitNote(crosses: false) +
             dualSuffix;
@@ -403,7 +409,7 @@ class UlWarning {
             UlWarningState.overUnknownCandidate =>
               '$name $overEn0 (about $before0 $unit0, $refEn0 $cap0 $unit0); this portion\'s $name content is unknown — cannot judge whether it adds risk, which is not the same as safe.',
             _ =>
-              'This portion has about $cand0 mg caffeine, above the 200 mg single-dose reference (400 mg/day).',
+              'Caffeine accumulated in this meal is about $cand0 mg, above the 200 mg single-dose reference (400 mg/day).',
           }) +
           splitNote(crosses: false) +
           dualSuffix;
@@ -975,6 +981,9 @@ List<UlWarning> ulWarningsForCandidates({
     // (over), explicit 0 adds none, unknown cannot be judged.
     // Caffeine: a single portion over 200 mg warns even under
     // the 400 mg day line.
+    final caffeineCumulative = nutrientId == 'caffeine'
+        ? _caffeineMealCumulative(amount)
+        : null;
     final state = overLine(dayTotal)
         ? amount > 0
               ? UlWarningState.over
@@ -986,7 +995,7 @@ List<UlWarning> ulWarningsForCandidates({
         : overLine(dayTotal + amount)
         ? UlWarningState.crosses
         : nutrientId == 'caffeine' &&
-              caffeineMealOverReference(_caffeineMealCumulative(amount))
+              caffeineMealOverReference(caffeineCumulative ?? 0)
         ? UlWarningState.caffeineSingleDose
         : dayTotal >= 0.9 * upperDaily
         ? UlWarningState.near
@@ -1027,6 +1036,7 @@ List<UlWarning> ulWarningsForCandidates({
       weeklyCumulative: weeklyCumulative,
       personalSodiumGoalMg: personalGoal,
       candidateKnown: candidateKnown,
+      caffeineMealCumulative: caffeineCumulative,
     );
     // Order-independent dedup (P0-02): whichever bound/scope is
     // considered first, the surviving warning is the most severe
