@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/data/dbo/intake_dbo.dart';
+import 'package:opennutritracker/core/data/repository/config_repository.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
@@ -46,6 +47,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
   bool _loading = true;
   String _trendNutrient = 'energy';
   int _trendDays = 7;
+  int _dayStartOffsetMinutes = 0;
   List<Map<String, dynamic>> _combos = [];
 
   static const _comboKey = 'combo_meals_v1';
@@ -58,11 +60,13 @@ class _InsightsScreenState extends State<InsightsScreen> {
 
   Future<void> _load() async {
     final dbos = await locator<IntakeRepository>().getAllIntakesDBO();
+    final config = await locator<ConfigRepository>().getConfig();
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_comboKey);
     if (!mounted) return;
     setState(() {
       _intakes = dbos.map(IntakeEntity.fromIntakeDBO).toList();
+      _dayStartOffsetMinutes = config.dayStartOffsetTotalMinutes;
       _combos = raw == null
           ? []
           : (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
@@ -383,6 +387,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
       _trendNutrient,
       days: _trendDays,
       anchor: DateTime.now(),
+      dayStartOffsetMinutes: _dayStartOffsetMinutes,
     );
     final maxTrend = trend.whereType<double>().fold(
       0.0,

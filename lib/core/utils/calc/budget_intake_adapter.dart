@@ -2229,10 +2229,13 @@ double beverageWaterRatio(String name) {
   // Order matters: 奶茶 before 茶/奶, 西瓜汁 before 西瓜-as-solid,
   // and plain 水/water last so e.g. watermelon never reads as water.
   if (has(['奶茶', 'milk tea', 'bubble tea'])) return 0.85;
-  if (has(['牛奶', '鲜奶', 'milk', 'leche'])) return 0.87;
-  if (has(['酸奶', 'yogurt', 'yoghurt'])) return 0.85;
+  // Specific milks before generic milk: 'soy milk'/'coconut milk'
+  // contain 'milk' and used to fall into the 0.87 dairy branch
+  // (fix26.37 row19).
   if (has(['豆浆', 'soy milk', 'soymilk'])) return 0.94;
   if (has(['椰奶', 'coconut milk', '燕麦奶', 'oat milk'])) return 0.90;
+  if (has(['酸奶', 'yogurt', 'yoghurt'])) return 0.85;
+  if (has(['牛奶', '鲜奶', 'milk', 'leche'])) return 0.87;
   if (has(['果汁', '橙汁', '苹果汁', '葡萄汁', '西柚汁', '柠檬汁', 'juice', 'zumo']))
     return 0.88;
   if (has(['可乐', '汽水', 'cola', 'soda', '雪碧', 'sprite'])) return 0.90;

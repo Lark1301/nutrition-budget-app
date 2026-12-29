@@ -1,6 +1,7 @@
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 
 /// Borrowed-features logic (GY 2026-12-21, competitor review):
@@ -50,15 +51,21 @@ List<double?> dailyTrend(
   String nutrientId, {
   required int days,
   required DateTime anchor,
+  int dayStartOffsetMinutes = 0,
 }) {
-  final anchorDay = DateTime(anchor.year, anchor.month, anchor.day);
+  // Logical days, same boundary as diary/trends (fix26.37 row19):
+  // a 02:00 entry under a 04:00 day start belongs to the prior day,
+  // not the calendar day this used to bucket by.
+  final anchorDay = DayBoundaryCalc.logicalDayOfMinutes(
+      anchor, dayStartOffsetMinutes);
   return [
     for (var back = days - 1; back >= 0; back--)
       () {
         final day = anchorDay.subtract(Duration(days: back));
         final dayIntakes = intakes.where((i) {
-          final d = DateTime(i.dateTime.year, i.dateTime.month, i.dateTime.day);
-          return d == day;
+          return DayBoundaryCalc.logicalDayOfMinutes(
+                  i.dateTime, dayStartOffsetMinutes) ==
+              day;
         }).toList();
         if (dayIntakes.isEmpty) return null;
         var total = 0.0;
