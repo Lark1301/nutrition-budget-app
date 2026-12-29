@@ -1165,6 +1165,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
               ),
               isSupplement:
                   widget.intakeTypeEntity == IntakeTypeEntity.supplement,
+              intakeType: widget.intakeTypeEntity!,
             ),
           Semantics(
             identifier: 'paste-label-save',

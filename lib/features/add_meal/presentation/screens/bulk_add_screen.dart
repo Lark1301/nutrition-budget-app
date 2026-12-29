@@ -1,4 +1,5 @@
 import 'package:opennutritracker/core/presentation/main_tab_request.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -27,6 +28,9 @@ import 'package:opennutritracker/features/add_meal/util/meal_text_parser.dart';
 import 'package:opennutritracker/features/add_meal/presentation/voice/voice_input_button.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/own_server_wait_indicator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/ul_warning_lines.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
@@ -373,9 +377,10 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
         title: BlocBuilder<BulkAddBloc, BulkAddState>(
           bloc: _bloc,
           builder: (context, state) => Text(
-            state is BulkAddLoadedState && state.rows.isNotEmpty
-                ? S.of(context).bulkAddReviewTitle
-                : S.of(context).bulkAddTitle,
+            '${state is BulkAddLoadedState && state.rows.isNotEmpty ? S.of(context).bulkAddReviewTitle : S.of(context).bulkAddTitle}'
+            ' · ${uiTargetDayLabel(Localizations.localeOf(context), day: _args.day)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
         actions: [
@@ -1518,57 +1523,100 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
       top: false,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Semantics(
-          identifier: 'bulk-add-submit',
-          child: FilledButton(
-            onPressed: count == 0 || _submitting
-                ? null
-                : () => _onSubmitPressed(state),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(54),
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              shape: const StadiumBorder(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // UL reminder before the batch is submitted
+            // (BUILD-14): all loggable rows together are the
+            // candidate, queued tray items count into the day
+            // total. Red lines only; submit stays enabled.
+            UlWarningLines(
+              day: _args.day,
+              candidates: [
+                for (final row in state.loggableRows)
+                  if (row.meal != null &&
+                      (double.tryParse(row.amountText.replaceAll(',', '.')) ??
+                              0) >
+                          0)
+                    (
+                      meal: row.meal!,
+                      grams: convertQuantityToBaseUnit(
+                        double.parse(row.amountText.replaceAll(',', '.')),
+                        row.effectiveUnit,
+                        row.meal!,
+                      ),
+                      isSupplement:
+                          _args.intakeTypeEntity == IntakeTypeEntity.supplement,
+                    ),
+              ],
+              queuedIntakes: ulQueuedIntakesFromTray(
+                _args.logTray,
+                type: _args.intakeTypeEntity,
+                day: _args.day,
+              ),
+              isSupplement:
+                  _args.intakeTypeEntity == IntakeTypeEntity.supplement,
+              intakeType: _args.intakeTypeEntity,
             ),
-            // One line where label and total fit side by side, which is every
-            // ordinary text size; otherwise the total moves under the label
-            // instead of squeezing it — the label is the action.
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final label = _args.logTray == null
-                    ? S.of(context).bulkAddSubmitLabel(count)
-                    : S.of(context).bulkAddToListLabel(count);
-                final kcal = count > 0
-                    ? EnergyDisplay.formatSumWithUnit(context, rowKcals)
-                    : null;
-                final style = Theme.of(context).textTheme.labelLarge;
-                final iconWidth = MediaQuery.textScalerOf(context).scale(32);
-                final fits =
-                    kcal == null ||
-                    iconWidth +
-                            _textWidth(context, label, style) +
-                            12 +
-                            _textWidth(context, kcal, style) <=
-                        constraints.maxWidth;
-                final labelRow = Row(
-                  mainAxisSize: fits ? MainAxisSize.max : MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.add_rounded),
-                    const SizedBox(width: 8),
-                    if (fits) Text(label) else Flexible(child: Text(label)),
-                    if (fits && kcal != null) ...[const Spacer(), Text(kcal)],
-                  ],
-                );
-                if (fits) return labelRow;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [labelRow, Text(kcal)],
-                  ),
-                );
-              },
+            Semantics(
+              identifier: 'bulk-add-submit',
+              child: FilledButton(
+                onPressed: count == 0 || _submitting
+                    ? null
+                    : () => _onSubmitPressed(state),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(54),
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  shape: const StadiumBorder(),
+                ),
+                // One line where label and total fit side by side, which is every
+                // ordinary text size; otherwise the total moves under the label
+                // instead of squeezing it — the label is the action.
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final label = _args.logTray == null
+                        ? S.of(context).bulkAddSubmitLabel(count)
+                        : S.of(context).bulkAddToListLabel(count);
+                    final kcal = count > 0
+                        ? EnergyDisplay.formatSumWithUnit(context, rowKcals)
+                        : null;
+                    final style = Theme.of(context).textTheme.labelLarge;
+                    final iconWidth = MediaQuery.textScalerOf(
+                      context,
+                    ).scale(32);
+                    final fits =
+                        kcal == null ||
+                        iconWidth +
+                                _textWidth(context, label, style) +
+                                12 +
+                                _textWidth(context, kcal, style) <=
+                            constraints.maxWidth;
+                    final labelRow = Row(
+                      mainAxisSize: fits ? MainAxisSize.max : MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.add_rounded),
+                        const SizedBox(width: 8),
+                        if (fits) Text(label) else Flexible(child: Text(label)),
+                        if (fits && kcal != null) ...[
+                          const Spacer(),
+                          Text(kcal),
+                        ],
+                      ],
+                    );
+                    if (fits) return labelRow;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [labelRow, Text(kcal)],
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -1849,7 +1897,7 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
       // The same validated rows, onto the list instead of into the diary.
       // The review this screen exists for (#599) has happened by now; the
       // list only defers the write.
-      logTray.addAll([
+      final trayItems = [
         for (final write in writes)
           LogTrayItem(
             meal: write.row.meal!,
@@ -1859,11 +1907,19 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
                 '${write.row.amountText.trim()} '
                 '${_unitLabel(context, write.row.effectiveUnit, write.row)}',
           ),
-      ]);
+      ];
+      logTray.addAll(trayItems);
       setState(() => _quantityErrors.clear());
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(S.of(context).logTrayAddedLabel)));
+      // BUILD-17 P1: tray adds get the same 5s undo bar.
+      showUndoableSnackBar(
+        ScaffoldMessenger.of(context),
+        message: S.of(context).logTrayAddedLabel,
+        undoneMessage: uiUndoQueuedText(
+          Localizations.localeOf(context),
+          trayItems.length,
+        ),
+        onUndo: () async => logTray.removeAll(trayItems),
+      );
       Navigator.of(
         context,
       ).popUntil(namedRouteOrFirst(NavigationOptions.addMealRoute));
@@ -1876,21 +1932,24 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
     });
 
     final mealDetailBloc = locator<MealDetailBloc>();
+    final created = <IntakeEntity>[];
     try {
       // Sequential, not concurrent. The tracked-day totals are accumulated
       // with a read-modify-write, so overlapping writes lose updates and
       // the day silently under-counts.
       for (final write in writes) {
-        await mealDetailBloc.addIntake(
-          context,
-          // The suffix is a display device; the stored vocabulary stays
-          // the closed set the export format and QR payload were written
-          // against. #864 decision 3.
-          storedBaseUnit(write.row.effectiveUnit),
-          write.amount.toString(),
-          _args.intakeTypeEntity,
-          write.row.meal!,
-          _args.day,
+        created.add(
+          await mealDetailBloc.addIntake(
+            context,
+            // The suffix is a display device; the stored vocabulary stays
+            // the closed set the export format and QR payload were written
+            // against. #864 decision 3.
+            storedBaseUnit(write.row.effectiveUnit),
+            write.amount.toString(),
+            _args.intakeTypeEntity,
+            write.row.meal!,
+            _args.day,
+          ),
         );
       }
     } catch (e, stackTrace) {
@@ -1909,9 +1968,29 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
     locator<DiaryBloc>().add(const LoadDiaryYearEvent());
     locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(S.of(context).infoAddedIntakeLabel)));
+    // BUILD-17 P1: adding gets the same 5s undo bar as deleting.
+    final messenger = ScaffoldMessenger.of(context);
+    final undoContext = context;
+    showUndoableSnackBar(
+      messenger,
+      message: S.of(context).infoAddedIntakeLabel,
+      undoneMessage: uiUndoAddText(
+        Localizations.localeOf(context),
+        '${created.length}',
+      ),
+      onUndo: () async {
+        for (final intake in created) {
+          await locator<CalendarDayBloc>().deleteIntakeItem(
+            undoContext,
+            intake,
+            intake.dateTime,
+          );
+        }
+        locator<HomeBloc>().add(const LoadItemsEvent());
+        locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+        locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
+      },
+    );
     MainTabRequest.requestDiaryTab();
     Navigator.of(
       context,

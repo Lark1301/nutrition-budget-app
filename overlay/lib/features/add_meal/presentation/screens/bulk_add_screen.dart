@@ -1557,6 +1557,7 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
               ),
               isSupplement:
                   _args.intakeTypeEntity == IntakeTypeEntity.supplement,
+              intakeType: _args.intakeTypeEntity,
             ),
             Semantics(
               identifier: 'bulk-add-submit',

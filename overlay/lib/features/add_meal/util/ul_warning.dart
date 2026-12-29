@@ -756,6 +756,12 @@ List<UlWarning> ulWarningsForCandidates({
   required List<UlCandidate> candidates,
   List<IntakeEntity> queuedIntakes = const [],
 
+  /// fix26.31: meal section candidates are being added to.
+  /// Hardcoding snack made breakfast/lunch/dinner candidates
+  /// never match logged same-meal caffeine, so 120+120 in
+  /// breakfast accumulated in totals but never warned.
+  IntakeTypeEntity candidateType = IntakeTypeEntity.snack,
+
   /// Logged intakes of the 6 days before the target day, for
   /// weekly-cumulative contaminant caps only (A19/M15). Daily
   /// caps never read these.
@@ -809,7 +815,7 @@ List<UlWarning> ulWarningsForCandidates({
         amount: usable[i].grams,
         type: usable[i].isSupplement
             ? IntakeTypeEntity.supplement
-            : IntakeTypeEntity.snack,
+            : candidateType,
         meal: usable[i].meal,
         dateTime: targetDay,
       ),

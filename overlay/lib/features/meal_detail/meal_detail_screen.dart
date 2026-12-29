@@ -468,6 +468,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                   day: _day,
                 ),
                 isSupplement: intakeTypeEntity == IntakeTypeEntity.supplement,
+                intakeType: intakeTypeEntity,
               ),
             ),
             Center(

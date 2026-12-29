@@ -376,6 +376,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
               ),
           ],
           isSupplement: _mealType == AddMealType.supplementType,
+          intakeType: _mealType.getIntakeType(),
         ),
         LogTrayLogButton(
           tray: _logTray,

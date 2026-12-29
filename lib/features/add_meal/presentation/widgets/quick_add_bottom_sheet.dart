@@ -644,6 +644,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
                   day: widget.day,
                 ),
                 isSupplement: widget.intakeType == IntakeTypeEntity.supplement,
+                intakeType: widget.intakeType,
               ),
             if (_invalidNumericField != null) ...[
               Text(

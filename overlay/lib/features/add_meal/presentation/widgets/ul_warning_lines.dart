@@ -150,6 +150,9 @@ class UlWarningLines extends StatefulWidget {
 
   /// Wording: 该补剂 vs 该食物.
   final bool isSupplement;
+
+  /// fix26.31: meal section being added to (caffeine same-meal).
+  final IntakeTypeEntity intakeType;
   final EdgeInsetsGeometry padding;
 
   const UlWarningLines({
@@ -158,6 +161,7 @@ class UlWarningLines extends StatefulWidget {
     required this.candidates,
     this.queuedIntakes = const [],
     required this.isSupplement,
+    required this.intakeType,
     this.padding = const EdgeInsets.only(bottom: 8),
   });
 
@@ -309,6 +313,7 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       todayIntakes: intakes,
       candidates: widget.candidates,
       queuedIntakes: widget.queuedIntakes,
+      candidateType: widget.intakeType,
       priorWeekIntakes: _priorWeekIntakes,
       day: widget.day,
       targetIsToday: _targetIsToday,

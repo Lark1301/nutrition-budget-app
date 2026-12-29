@@ -202,6 +202,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
                 exclude: widget.excludeQueued,
               ),
               isSupplement: widget.intakeType == IntakeTypeEntity.supplement,
+              intakeType: widget.intakeType ?? IntakeTypeEntity.snack,
               padding: EdgeInsets.zero,
             ),
           ],
