@@ -509,9 +509,24 @@ String budgetStatusLabelZh(NutrientResult r) => r.deferred
 /// Energy is shown as kcal/kJ only. Sodium is canonical; salt
 /// (sodium x 2.5) is a display conversion, never accumulated twice.
 /// Water is stored in mL but shown in L.
-String _fmtBudgetNum(double v) => v >= 100 && v == v.roundToDouble()
-    ? v.toStringAsFixed(0)
-    : v.toStringAsFixed(1);
+String _fmtBudgetNum(double v) {
+  if (v >= 100 && v == v.roundToDouble()) return v.toStringAsFixed(0);
+  // fix26.23 (row9 M01): display must not round across an integer
+  // line — 1999.96mg under the strict <2000 bound must not read
+  // 2000.0mg. Add decimals until the shown value stays on the
+  // same side of the nearest integer as the raw value.
+  for (var d = 1; d <= 6; d++) {
+    final s = v.toStringAsFixed(d);
+    final shown = double.parse(s);
+    if (v == v.roundToDouble() ||
+        (shown - v.roundToDouble()).sign ==
+            (v - v.roundToDouble()).sign ||
+        shown == v) {
+      return s;
+    }
+  }
+  return v.toStringAsFixed(6);
+}
 
 /// Percent text with boundary-honest rounding (M01): 99.98% must
 /// not read 100% beside a strict bound, and a small nonzero share
@@ -520,7 +535,16 @@ String budgetPercentText(double fraction) {
   final pct = fraction * 100;
   if (pct > 0 && pct < 0.5) return '<1%';
   if ((pct >= 99 && pct < 100) || (pct > 100 && pct <= 101)) {
-    return '${pct.toStringAsFixed(2)}%';
+    // fix26.23 (row9 M01): never round across 100% — 99.999%
+    // (under a strict bound) truncates to 99.99%, 100.004% (over)
+    // ceilings to 100.01%; exact 100% stays 100.00%.
+    final scaled = pct * 100;
+    final adjusted = pct < 100
+        ? (scaled + 1e-9).floorToDouble() / 100
+        : pct > 100
+        ? (scaled - 1e-9).ceilToDouble() / 100
+        : pct;
+    return '${adjusted.toStringAsFixed(2)}%';
   }
   return '${pct.toStringAsFixed(0)}%';
 }
