@@ -136,8 +136,18 @@ Map<String, double?> _displayValues(MealNutrimentsEntity n) {
   // (BUILD-14 double-count guard).
   final folateFood = values['folateDFE'];
   final folateSynthetic = values['folicAcidSynthetic'];
-  if (folateFood != null || folateSynthetic != null) {
-    values['folateDFE'] = folateDfeTotal(folateFood ?? 0, folateSynthetic ?? 0);
+  final folateG = values['folate5MthfFortified'];
+  final folateS = values['folate5MthfSupplement'];
+  if (folateFood != null ||
+      folateSynthetic != null ||
+      folateG != null ||
+      folateS != null) {
+    values['folateDFE'] = folateDfeTotal(
+      folateFood ?? 0,
+      folateSynthetic ?? 0,
+      fortified5Mthf: folateG ?? 0,
+      supplement5Mthf: folateS ?? 0,
+    );
   }
   return values;
 }
@@ -265,13 +275,16 @@ Map<String, double?> readNutrientControllers(
   // synthesis does not count the synthetic part twice. Only
   // when both fields were supplied: a lone parent value with
   // no synthetic part is already the food part (= total).
-  final folateSynthetic = values['folicAcidSynthetic'];
-  if (folateSynthetic != null &&
-      folateSynthetic > 0 &&
+  final folateSynthetic = values['folicAcidSynthetic'] ?? 0;
+  final folateG = values['folate5MthfFortified'] ?? 0;
+  final folateS = values['folate5MthfSupplement'] ?? 0;
+  if (folateSynthetic + folateG + folateS > 0 &&
       values['folateDFE'] != null) {
     values['folateDFE'] = folateFoodPartFromDfeTotal(
       values['folateDFE']!,
       folateSynthetic,
+      fortified5Mthf: folateG,
+      supplement5Mthf: folateS,
     );
   }
   return values;
@@ -294,7 +307,11 @@ const nutrientParentChildren = <String, List<String>>{
   'vitaminAPreformed': ['carotenoids'],
   'vitaminD': ['vitaminD2', 'vitaminD3'],
   'niacinNE': ['nicotinamide', 'nicotinicAcid'],
-  'folateDFE': ['folicAcidSynthetic'],
+  'folateDFE': [
+    'folicAcidSynthetic',
+    'folate5MthfFortified',
+    'folate5MthfSupplement',
+  ],
 };
 
 final nutrientChildParent = <String, String>{
@@ -691,11 +708,19 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
         ? 0
         : (nSplit > 0 ? (nTotal - nSplit).clamp(0, double.infinity) : nTotal);
     final folateTotal = _val('folateDFE');
-    final folateSynthetic = _val('folicAcidSynthetic') ?? 0;
+    final folateParts =
+        (_val('folicAcidSynthetic') ?? 0) +
+        (_val('folate5MthfFortified') ?? 0) +
+        (_val('folate5MthfSupplement') ?? 0);
     _folateRest = folateTotal == null
         ? 0
-        : folateSynthetic > 0
-        ? folateFoodPartFromDfeTotal(folateTotal, folateSynthetic)
+        : folateParts > 0
+        ? folateFoodPartFromDfeTotal(
+            folateTotal,
+            _val('folicAcidSynthetic') ?? 0,
+            fortified5Mthf: _val('folate5MthfFortified') ?? 0,
+            supplement5Mthf: _val('folate5MthfSupplement') ?? 0,
+          )
         : folateTotal;
     _restsCaptured = true;
     _syncParent('vitaminD');
@@ -718,6 +743,8 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
       final total = folateDfeTotal(
         _folateRest,
         _val('folicAcidSynthetic') ?? 0,
+        fortified5Mthf: _val('folate5MthfFortified') ?? 0,
+        supplement5Mthf: _val('folate5MthfSupplement') ?? 0,
       );
       _writeVal('folateDFE', total > 0 ? total : null);
     }
@@ -743,12 +770,22 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
           double.infinity,
         );
       case 'folicAcidSynthetic':
+      case 'folate5MthfFortified':
+      case 'folate5MthfSupplement':
         final typedTotal = _val('folateDFE');
-        final synthetic = _val('folicAcidSynthetic') ?? 0;
+        final parts =
+            (_val('folicAcidSynthetic') ?? 0) +
+            (_val('folate5MthfFortified') ?? 0) +
+            (_val('folate5MthfSupplement') ?? 0);
         if (_folateTotalTyped &&
             typedTotal != null &&
-            typedTotal >= 1.7 * synthetic) {
-          _folateRest = folateFoodPartFromDfeTotal(typedTotal, synthetic);
+            typedTotal >= 1.7 * parts) {
+          _folateRest = folateFoodPartFromDfeTotal(
+            typedTotal,
+            _val('folicAcidSynthetic') ?? 0,
+            fortified5Mthf: _val('folate5MthfFortified') ?? 0,
+            supplement5Mthf: _val('folate5MthfSupplement') ?? 0,
+          );
         } else {
           _syncParent('folateDFE');
         }
@@ -757,6 +794,8 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
         _folateRest = folateFoodPartFromDfeTotal(
           _val('folateDFE') ?? 0,
           _val('folicAcidSynthetic') ?? 0,
+          fortified5Mthf: _val('folate5MthfFortified') ?? 0,
+          supplement5Mthf: _val('folate5MthfSupplement') ?? 0,
         );
       case 'sodium':
       case 'salt':

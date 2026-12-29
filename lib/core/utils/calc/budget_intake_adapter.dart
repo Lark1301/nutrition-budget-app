@@ -207,6 +207,20 @@ IntakeRecord budgetRecordFromIntake(
     // filter would silently drop the occupancy.
     if (source == IntakeSource.food) source = IntakeSource.fortifiedFood;
   }
+  // fix26.28 niacin form: supplement/fortified NE not accounted
+  // for by an explicit nicotinamide/nicotinic-acid split is
+  // 待核 on BOTH form rows (daily/weekly/detail same caliber),
+  // never conservatively counted as nicotinic acid. Ordinary
+  // food NE never enters the form caps or 待核.
+  if (source != IntakeSource.food) {
+    final ne = amounts['niacinNE'] ?? 0;
+    final split =
+        (amounts['nicotinamide'] ?? 0) + (amounts['nicotinicAcid'] ?? 0);
+    if (ne - split > 0) {
+      unknownIds.add('nicotinicAcid');
+      unknownIds.add('nicotinamide');
+    }
+  }
   // Beta-carotene: 6µg = 1µg RE into T4 total activity only;
   // the T2 preformed row never sees it.
   final preformedA = amounts['vitaminAPreformed'];
@@ -1817,6 +1831,32 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
         );
       }
     }
+    // fix26.28: marked-estimate 5-MTHF (fortified/supplement)
+    // feeds DFE estimate at 1.7x and T2 occupancy estimate at
+    // 1x, mirroring measured synthesis; measured G/S already
+    // entered measured DFE/occupancy, so only marked adds here.
+    for (final id in const [
+      'folate5MthfFortified',
+      'folate5MthfSupplement',
+    ]) {
+      if (!n.isEstimated(id)) continue;
+      final per100 = n.extraNutrients100?[id];
+      if (per100 == null || !per100.isFinite) continue;
+      add(
+        'folateDFE',
+        1.7 * per100 * factor,
+        intake: i,
+        sourceLabel: '用户/AI标注估算',
+        basisLabel: '5-MTHF每100g ${fmtN(per100)}µg × 1.7 × ${fmtN(i.amount)}g',
+      );
+      add(
+        'folicAcidSynthetic',
+        per100 * factor,
+        intake: i,
+        sourceLabel: '用户/AI标注估算',
+        basisLabel: '5-MTHF每100g ${fmtN(per100)}µg × ${fmtN(i.amount)}g',
+      );
+    }
     // Added sugars from total sugars (no source distinguishes them).
     // Every ratio/category estimate below first checks _reported:
     // a label-reported (or declared-estimate) value must never get
@@ -3202,7 +3242,13 @@ bool _declaredEstimateFor(IntakeEntity i, String nutrientId) {
     // declared sodium estimate.
     'sodium' => n.isEstimated('salt'),
     'vitaminD' => n.isEstimated('vitaminD2') || n.isEstimated('vitaminD3'),
-    'folateDFE' => n.isEstimated('folicAcidSynthetic'),
+    'folateDFE' =>
+      n.isEstimated('folicAcidSynthetic') ||
+          n.isEstimated('folate5MthfFortified') ||
+          n.isEstimated('folate5MthfSupplement'),
+    'folicAcidSynthetic' =>
+      n.isEstimated('folate5MthfFortified') ||
+          n.isEstimated('folate5MthfSupplement'),
     _ => false,
   };
 }

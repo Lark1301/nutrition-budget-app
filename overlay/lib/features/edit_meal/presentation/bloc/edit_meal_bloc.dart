@@ -376,10 +376,14 @@ class EditMealBloc extends Bloc<EditMealEvent, EditMealState> {
         nutrientTexts?['folateDFE']?.toDoubleOrNull() != null;
     if (parentFolateTyped && catalogValues['folateDFE'] != null) {
       final synthetic = catalogValues['folicAcidSynthetic'] ?? 0;
-      if (synthetic > 0) {
+      final fortifiedG = catalogValues['folate5MthfFortified'] ?? 0;
+      final supplementS = catalogValues['folate5MthfSupplement'] ?? 0;
+      if (synthetic + fortifiedG + supplementS > 0) {
         catalogValues['folateDFE'] = folateFoodPartFromDfeTotal(
           catalogValues['folateDFE']!,
           synthetic,
+          fortified5Mthf: fortifiedG,
+          supplement5Mthf: supplementS,
         );
       }
     }

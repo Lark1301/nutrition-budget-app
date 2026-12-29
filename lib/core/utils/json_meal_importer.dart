@@ -305,6 +305,18 @@ class JsonMealImporter {
         final remainder = vitaminDTotal - dSplit;
         vitaminDTotal = remainder > 0 ? remainder : null;
       }
+      // fix26.28: imported DFE total already contains
+      // 1.7 x (synthetic + fortified/supplement 5-MTHF); storage
+      // keeps the food part only, else adapter double-counts.
+      final folateTotal = extraRaw['folateDFE'];
+      final folateParts =
+          (extraRaw['folicAcidSynthetic'] ?? 0) +
+          (extraRaw['folate5MthfFortified'] ?? 0) +
+          (extraRaw['folate5MthfSupplement'] ?? 0);
+      if (folateTotal != null && folateParts > 0) {
+        final food = folateTotal - 1.7 * folateParts;
+        extraRaw['folateDFE'] = food > 0 ? food : 0;
+      }
       final nutriments = MealNutrimentsEntity(
         energyKcal100: kcalTotal * factor,
         carbohydrates100: carbsTotal * factor,

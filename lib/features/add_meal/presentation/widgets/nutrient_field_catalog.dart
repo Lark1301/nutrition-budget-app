@@ -23,15 +23,26 @@ enum NutrientFieldGroup { macro, mineral, vitamin, other }
 /// receives a total alongside the synthetic part must deduct
 /// before storing, or the synthetic part is counted twice
 /// (680 stored as food + 1.7x400 again = 1360 judged).
-double folateDfeTotal(double foodPart, double synthetic) =>
-    foodPart + 1.7 * synthetic;
+double folateDfeTotal(
+  double foodPart,
+  double synthetic, {
+  double fortified5Mthf = 0,
+  double supplement5Mthf = 0,
+}) =>
+    foodPart + 1.7 * (synthetic + fortified5Mthf + supplement5Mthf);
 
 /// Food part implied by a printed DFE [total] and its synthetic
 /// folic-acid part, floored at 0 (a total smaller than
 /// 1.7 x synthetic cannot contain it; the excess is label
 /// rounding / a different basis, never negative food folate).
-double folateFoodPartFromDfeTotal(double total, double synthetic) {
-  final food = total - 1.7 * synthetic;
+double folateFoodPartFromDfeTotal(
+  double total,
+  double synthetic, {
+  double fortified5Mthf = 0,
+  double supplement5Mthf = 0,
+}) {
+  final food =
+      total - 1.7 * (synthetic + fortified5Mthf + supplement5Mthf);
   return food > 0 ? food : 0;
 }
 

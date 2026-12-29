@@ -717,7 +717,16 @@ double declaredEstimateAmount(IntakeEntity intake, String nutrientId) {
     }(),
     'vitaminD' =>
       marked('vitaminD') + marked('vitaminD2') + marked('vitaminD3'),
-    'folateDFE' => marked('folateDFE') + 1.7 * marked('folicAcidSynthetic'),
+    'folateDFE' =>
+      marked('folateDFE') +
+          1.7 *
+              (marked('folicAcidSynthetic') +
+                  marked('folate5MthfFortified') +
+                  marked('folate5MthfSupplement')),
+    'folicAcidSynthetic' =>
+      marked('folicAcidSynthetic') +
+          marked('folate5MthfFortified') +
+          marked('folate5MthfSupplement'),
     _ => marked(nutrientId),
   };
 }

@@ -726,14 +726,23 @@ String _normKey(String key) => key
 /// [extra]; returns a user-facing note when it deducted.
 String? _deductFolateDfeTotal(Map<String, double> extra) {
   final total = extra['folateDFE'];
-  final synthetic = extra['folicAcidSynthetic'];
-  if (total == null || synthetic == null || synthetic <= 0) return null;
-  final food = folateFoodPartFromDfeTotal(total, synthetic);
+  final synthetic = extra['folicAcidSynthetic'] ?? 0;
+  final fortifiedG = extra['folate5MthfFortified'] ?? 0;
+  final supplementS = extra['folate5MthfSupplement'] ?? 0;
+  if (total == null || synthetic + fortifiedG + supplementS <= 0) {
+    return null;
+  }
+  final food = folateFoodPartFromDfeTotal(
+    total,
+    synthetic,
+    fortified5Mthf: fortifiedG,
+    supplement5Mthf: supplementS,
+  );
   extra['folateDFE'] = food;
   String fmt(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-  return '叶酸DFE总量 ${fmt(total)}µg 与合成叶酸 ${fmt(synthetic)}µg 并存：'
-      '已按总量-1.7×合成扣减，食物叶酸存 ${fmt(food)}µg，避免双计；'
+  return '叶酸DFE总量 ${fmt(total)}µg 与合成叶酸/5-MTHF 并存：'
+      '已按总量-1.7×(合成+强化5-MTHF+补剂5-MTHF)扣减，食物叶酸存 ${fmt(food)}µg，避免双计；'
       '若 ${fmt(total)} 本就是食物叶酸（不含合成），请在表单改回';
 }
 
