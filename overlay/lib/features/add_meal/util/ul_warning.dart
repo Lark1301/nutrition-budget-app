@@ -524,8 +524,8 @@ class UlWarning {
       final servingNote = maxWholeServings == null
           ? ''
           : hant
-          ? '按此份量，今日最多還可吃 $maxWholeServings 整份並保持低於 $cap $unit。'
-          : '按此份量，今日最多还可吃 $maxWholeServings 整份并保持低于 $cap $unit。';
+          ? '按此份量，$dayWord最多還可吃 $maxWholeServings 整份並保持低於 $cap $unit${estimateInvolved ? '（含估算）' : ''}。'
+          : '按此份量，$dayWord最多还可吃 $maxWholeServings 整份并保持低于 $cap $unit${estimateInvolved ? '（含估算）' : ''}。';
       return '$head$estimateNote$niacinNote$softNote。$servingNote$dualSuffix';
     }
     if (locale.languageCode == 'es') {
@@ -610,7 +610,7 @@ class UlWarning {
           : '';
       final servingNote = maxWholeServings == null
           ? ''
-          : ' Con esta porción, hoy caben como máximo $maxWholeServings porciones enteras más quedando por debajo de $cap $unit.';
+          : ' Con esta porción, $dayWord caben como máximo $maxWholeServings porciones enteras más quedando por debajo de $cap $unit${estimateInvolved ? ' (incluye estimación)' : ''}.';
       return '$head$estimateNote$niacinNote$softNote.$servingNote$dualSuffix';
     }
     final dayWord = targetIsToday ? "today's" : "that day's";
@@ -671,7 +671,7 @@ class UlWarning {
         : '';
     final servingNote = maxWholeServings == null
         ? ''
-        : ' At this portion size, at most $maxWholeServings more whole servings fit today while staying below $cap $unit.';
+        : ' At this portion size, at most $maxWholeServings more whole servings fit ${targetIsToday ? 'today' : 'that day'} while staying below $cap $unit${estimateInvolved ? ' (includes estimate)' : ''}.';
     return '$head$estimateNote$niacinNote$softNote.$servingNote$dualSuffix';
   }
 }
