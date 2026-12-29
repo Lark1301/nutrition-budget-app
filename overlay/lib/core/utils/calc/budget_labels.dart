@@ -385,6 +385,16 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
     };
   }
   final official = r.upperStrength == BudgetStrength.official;
+  // fix26.24 (row10 M06): strict-bound equality is exactly-at,
+  // never above/over, in every locale (zh already did this).
+  final atStrictLine =
+      r.status == BudgetStatus.over &&
+      r.upperComparator == BudgetComparator.lt &&
+      r.upperBudget != null &&
+      ((r.dailyRuleInWeekly ? (r.highestDayTotal ?? r.total) : r.total) -
+                  r.upperBudget!)
+              .abs() <=
+          1e-9;
   if (locale.languageCode == 'zh') {
     return switch (r.status) {
       BudgetStatus.ok =>
@@ -396,7 +406,7 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
             ? '在區間內'
             : '未超線',
       BudgetStatus.warning => official ? '接近上限' : '接近參考上限',
-      BudgetStatus.over => official ? '超上限' : '超參考值',
+      BudgetStatus.over => atStrictLine ? '恰達參考上限，不滿足嚴格上限' : official ? '超上限' : '超參考值',
       BudgetStatus.belowTarget =>
         (r.lowerBudget != null && r.upperBudget != null) ? '低於區間下限' : '未達推薦量',
       BudgetStatus.notSet => '上限計入總量判定',
@@ -421,8 +431,11 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
             : 'Sin superar la línea',
       BudgetStatus.warning =>
         official ? 'Cerca del límite' : 'Cerca del límite de referencia',
-      BudgetStatus.over =>
-        official ? 'Sobre el límite' : 'Sobre el valor de referencia',
+      BudgetStatus.over => atStrictLine
+          ? 'Justo en el límite de referencia, sin cumplir el límite estricto'
+          : official
+          ? 'Sobre el límite'
+          : 'Sobre el valor de referencia',
       BudgetStatus.belowTarget =>
         (r.lowerBudget != null && r.upperBudget != null)
             ? 'Bajo el mínimo del rango'
@@ -452,8 +465,11 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
           : 'Under the line',
     BudgetStatus.warning =>
       official ? 'Near the limit' : 'Near the reference limit',
-    BudgetStatus.over =>
-      official ? 'Over the limit' : 'Over the reference value',
+    BudgetStatus.over => atStrictLine
+        ? 'Exactly at the reference limit, strict limit not met'
+        : official
+        ? 'Over the limit'
+        : 'Over the reference value',
     BudgetStatus.belowTarget =>
       (r.lowerBudget != null && r.upperBudget != null)
           ? 'Below range minimum'
@@ -472,6 +488,31 @@ String budgetStatusLabel(Locale locale, NutrientResult r) {
     BudgetStatus.notApplicable =>
       'Not applicable (no records from this source)',
   };
+}
+
+
+/// Row status text (fix26.24 row10): the free-sugars lower-bound
+/// note must never hide the verdict — at/over the strict line the
+/// 恰达/over label stays beside 已知下界， so title, body and
+/// screen-reader text (same Text) agree.
+String budgetRowStatusText(
+  Locale locale,
+  NutrientResult r, {
+  int unknownRecords = 0,
+}) {
+  if (r.nutrientId != 'addedSugars' || unknownRecords <= 0) {
+    return budgetStatusLabel(locale, r);
+  }
+  final note = switch (locale.languageCode) {
+    'zh' when isTraditionalChinese(locale) =>
+      '已知下界，另有$unknownRecords項未知（實際可能更高）；估算另列，不混入下界',
+    'zh' => '已知下界，另有$unknownRecords项未知（实际可能更高）；估算另列，不混入下界',
+    'es' =>
+      'límite inferior conocido, $unknownRecords desconocidos (puede ser más); estimaciones aparte',
+    _ =>
+      'known lower bound, $unknownRecords unknown (may be higher); estimates listed separately',
+  };
+  return '${budgetStatusLabel(locale, r)}；$note';
 }
 
 /// Level heading names (engine names are Simplified Chinese);

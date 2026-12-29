@@ -1446,7 +1446,12 @@ class _BudgetRowState extends State<_BudgetRow> {
                               ? '；估算覆盖${split.estimatedRecords}项'
                               : '')
                     : r.nutrientId == 'addedSugars' && r.missingRecords > 0
-                    ? '已知下界，另有${split?.unknownRecords ?? r.missingRecords}项未知（实际可能更高）；估算另列，不混入下界'
+                    ? budgetRowStatusText(
+                        locale,
+                        r,
+                        unknownRecords:
+                            split?.unknownRecords ?? r.missingRecords,
+                      )
                     : r.nutrientId == 'biotin'
                     ? _panelText(
                         locale,
