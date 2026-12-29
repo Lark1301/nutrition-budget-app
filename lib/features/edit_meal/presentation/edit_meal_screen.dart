@@ -503,7 +503,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
       _lastRenderedUsesKj = usesKj;
       return;
     }
-    final current = double.tryParse(_kcalTextController.text);
+    final current = parseLenientDouble(_kcalTextController.text);
     if (current != null) {
       final converted = usesKj
           ? UnitCalc.kcalToKj(current)
@@ -1183,7 +1183,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           context,
           listen: false,
         ).usesKilojoules;
-        final enteredEnergyRaw = double.tryParse(_kcalTextController.text);
+        final enteredEnergyRaw = parseLenientDouble(_kcalTextController.text);
         final kcalTextForSimple = (enteredEnergyRaw != null && usesKjOnSave)
             ? UnitCalc.kjToKcal(enteredEnergyRaw).toStringAsFixed(1)
             : _kcalTextController.text;
@@ -1210,7 +1210,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
       } else {
         // Advanced mode: validate nutritional consistency (#213).
         final baseQty =
-            double.tryParse(_baseQuantityTextController.text) ?? 100.0;
+            parseLenientDouble(_baseQuantityTextController.text) ?? 100.0;
         // A litre base is 1000 ml for plausibility checks: values
         // typed per litre (640 kcal/L milk) must not be judged
         // against a base of 1.
@@ -1223,7 +1223,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
           context,
           listen: false,
         ).usesKilojoules;
-        final enteredEnergyRaw = double.tryParse(_kcalTextController.text);
+        final enteredEnergyRaw = parseLenientDouble(_kcalTextController.text);
         final enteredKcal = enteredEnergyRaw == null
             ? null
             : (usesKjOnSave
@@ -1231,9 +1231,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
                       UnitCalc.kjToKcal(enteredEnergyRaw).toStringAsFixed(1),
                     )
                   : enteredEnergyRaw);
-        final enteredCarbs = double.tryParse(_carbsTextController.text);
-        final enteredFat = double.tryParse(_fatTextController.text);
-        final enteredProtein = double.tryParse(_proteinTextController.text);
+        final enteredCarbs = parseLenientDouble(_carbsTextController.text);
+        final enteredFat = parseLenientDouble(_fatTextController.text);
+        final enteredProtein = parseLenientDouble(_proteinTextController.text);
 
         for (final entry in {
           'Carbs': enteredCarbs,
@@ -1294,9 +1294,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
             enteredFat != null &&
             enteredProtein != null) {
           final enteredFibre =
-              double.tryParse(_nutrientControllers['fibre']?.text ?? '') ?? 0;
+              parseLenientDouble(_nutrientControllers['fibre']?.text) ?? 0;
           final enteredAlcohol =
-              double.tryParse(_nutrientControllers['alcohol']?.text ?? '') ?? 0;
+              parseLenientDouble(_nutrientControllers['alcohol']?.text) ?? 0;
           final netCarbs = enteredCarbs - enteredFibre;
           final expectedKcal =
               4 * (netCarbs > 0 ? netCarbs : 0) +
@@ -1393,7 +1393,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
         if (_isTotal) {
           final mealQty = double.tryParse(mealQuantity) ?? 0.0;
           final baseQtyForConversion =
-              double.tryParse(_baseQuantityTextController.text) ?? 100.0;
+              parseLenientDouble(_baseQuantityTextController.text) ?? 100.0;
           if (mealQty > 0) {
             String convertTotal(String text) {
               final v = double.tryParse(text);
@@ -1941,7 +1941,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
   }
 
   String _convertToImperial(String value, String unit) {
-    final double quantityValue = double.tryParse(value) ?? 0.0;
+    final double quantityValue = parseLenientDouble(value) ?? 0.0;
     switch (unit) {
       case 'g':
         return (UnitCalc.gToOz(quantityValue)).toStringAsFixed(2);
@@ -1953,7 +1953,7 @@ class _EditMealScreenState extends State<EditMealScreen> {
   }
 
   String _convertToMetric(String value, String unit) {
-    final double quantityValue = double.tryParse(value) ?? 0.0;
+    final double quantityValue = parseLenientDouble(value) ?? 0.0;
     switch (unit) {
       case 'g':
         return (UnitCalc.ozToG(quantityValue)).toStringAsFixed(2);

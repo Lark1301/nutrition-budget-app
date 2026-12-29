@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -456,7 +457,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                 candidates: [
                   (
                     meal: meal,
-                    grams: double.tryParse(totalQuantity) ?? 0,
+                    grams: parseLenientDouble(totalQuantity) ?? 0,
                     isSupplement:
                         intakeTypeEntity == IntakeTypeEntity.supplement,
                   ),
@@ -514,7 +515,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                       MealValueUnitText(
-                        value: double.parse(totalQuantity),
+                        value: (parseLenientDouble(totalQuantity) ?? 0),
                         meal: meal,
                         displayUnit:
                             selectedUnit == UnitDropdownItem.serving.toString()
@@ -539,7 +540,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                     fiberG: meal.nutriments.fiber100 == null
                         ? null
                         : meal.nutriments.fiber100! *
-                              double.parse(totalQuantity) /
+                              (parseLenientDouble(totalQuantity) ?? 0) /
                               100,
                     fatG: meal.nutriments.fat100 == null ? null : totalFat,
                     // Alcohol lives in extraNutrients100['alcohol']
@@ -549,7 +550,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                         meal.nutriments.extraNutrients100?['alcohol'] == null
                         ? null
                         : meal.nutriments.extraNutrients100!['alcohol']! *
-                              double.parse(totalQuantity) /
+                              (parseLenientDouble(totalQuantity) ?? 0) /
                               100,
                     proteinLabel: S.of(context).proteinLabel,
                     carbsLabel: S.of(context).carbsLabel,

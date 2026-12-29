@@ -38,7 +38,7 @@ part 'edit_meal_event.dart';
 /// which reached the stored meal, the intake and the day's totals, and
 /// blanked every card that rounds a total with `toInt()` (#1254).
 double factorTo100gFromBase(String baseQuantity) {
-  final parsed = double.tryParse(baseQuantity);
+  final parsed = parseLenientDouble(baseQuantity);
   return (parsed != null && parsed.isFinite && parsed > 0) ? (100 / parsed) : 1;
 }
 

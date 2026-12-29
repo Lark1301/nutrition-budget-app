@@ -1,4 +1,5 @@
 import 'package:opennutritracker/core/presentation/main_tab_request.dart';
+import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -575,7 +576,7 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       ',',
       '.',
     );
-    final quantity = double.tryParse(quantityText);
+    final quantity = parseLenientDouble(quantityText);
 
     if (quantity == null || quantity <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
