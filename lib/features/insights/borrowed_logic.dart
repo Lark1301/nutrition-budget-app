@@ -124,6 +124,17 @@ String intakesToCsv(List<IntakeEntity> intakes) {
       'salt_per_100g',
       'sodium_per_100g',
       'salt_sodium_basis',
+      // fix26.22 (row8): added-sugar traceability in the readable
+      // download/copy CSV, mirroring the zip CSV — label original
+      // per 100 plus the portion amount the budget row counted
+      // (free-sugars floor; may exceed the label portion for
+      // juice/honey/syrup, both columns present so the two are
+      // never conflated). Estimate amounts ride separately in
+      // estimated_amounts (id=value;...), never in the measured
+      // nutrient columns above.
+      'added_sugars_per_100g',
+      'added_sugars',
+      'estimated_amounts',
       'estimated_nutrients',
     ].map(_csvCell).join(','),
   ];
@@ -146,6 +157,17 @@ String intakesToCsv(List<IntakeEntity> intakes) {
         i.meal.nutriments.salt100?.toStringAsFixed(2) ?? '',
         i.meal.nutriments.sodium100?.toStringAsFixed(2) ?? '',
         i.meal.nutriments.saltSodiumBasis ?? '',
+        i.meal.nutriments.extraNutrients100?['addedSugars']?.toStringAsFixed(
+              2,
+            ) ??
+            '',
+        amounts['addedSugars']?.toStringAsFixed(2) ?? '',
+        // Same estimate engine as the panel, per record: declared
+        // + auto estimates, split from measured by construction.
+        (budgetEstimatesFromIntakes([i]).entries.toList()
+              ..sort((a, b) => a.key.compareTo(b.key)))
+            .map((e) => '${e.key}=${e.value.total.toStringAsFixed(2)}')
+            .join(';'),
         (i.meal.nutriments.estimatedNutrientIds ?? const []).join(';'),
       ].map(_csvCell).join(','),
     );
