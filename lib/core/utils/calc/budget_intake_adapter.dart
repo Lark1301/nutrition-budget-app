@@ -2065,6 +2065,30 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // they are excluded here to avoid double counting; a reported
     // water value (extra['water'], e.g. egg 76.15g) likewise must
     // not get a category moisture estimate stacked on it.
+    // fix26.38 row19: a gram-based catalog liquid logged by ml is
+    // marked whole-entry estimated (density ~1), water included, so
+    // measured water is excluded above — and the solid-moisture
+    // estimate below skips liquids, so total water vanished
+    // entirely （目录豆浆/椰奶 unknown, no contribution). Carry it in
+    // the estimate layer at the beverage ratio （豆浆 94, 椰奶 90);
+    // a declared water value already entered via the marked loop.
+    final liquidMl = liquidMlOfIntake(i);
+    if (liquidMl != null &&
+        n.isEstimated('water') &&
+        _per100Value(n, 'water') == null) {
+      final ratio = beverageWaterRatio(name);
+      if (ratio > 0) {
+        add(
+          'water',
+          liquidMl * ratio,
+          intake: i,
+          sourceLabel: '含水比例',
+          basisLabel:
+              '液体 ${fmtN(liquidMl)}ml × 含水比例 ${ratio.toStringAsFixed(2)}'
+              '（密度≈1估算）',
+        );
+      }
+    }
     if (liquidMlOfIntake(i) == null && !_reported(i, 'water')) {
       final ratio = _foodWaterRatio(name);
       if (ratio != null) {
@@ -2232,8 +2256,18 @@ double beverageWaterRatio(String name) {
   // Specific milks before generic milk: 'soy milk'/'coconut milk'
   // contain 'milk' and used to fall into the 0.87 dairy branch
   // (fix26.37 row19).
-  if (has(['豆浆', 'soy milk', 'soymilk'])) return 0.94;
-  if (has(['椰奶', 'coconut milk', '燕麦奶', 'oat milk'])) return 0.90;
+  if (has(['豆浆', 'soy milk', 'soymilk', 'bebida de soja'])) return 0.94;
+  if (has(['杏仁奶', 'almond milk', 'bebida de almendras'])) return 0.95;
+  if (has([
+    '椰奶',
+    'coconut milk',
+    'leche de coco',
+    'bebida de coco',
+    '燕麦奶',
+    'oat milk',
+    'bebida de avena',
+  ]))
+    return 0.90;
   if (has(['酸奶', 'yogurt', 'yoghurt'])) return 0.85;
   if (has(['牛奶', '鲜奶', 'milk', 'leche'])) return 0.87;
   if (has(['果汁', '橙汁', '苹果汁', '葡萄汁', '西柚汁', '柠檬汁', 'juice', 'zumo']))
@@ -2290,7 +2324,22 @@ double mealLiquidWaterMl(List<IntakeEntity> intakes) =>
 /// Null = unknown category, no estimate invented.
 double? _foodWaterRatio(String name) {
   bool has(List<String> ks) => ks.any(name.contains);
-  if (has(['牛奶', '酸奶', 'milk', 'yogurt', 'yoghurt', '豆浆', 'soy milk'])) {
+  // Plant milks before generic milk, same ratios as
+  // beverageWaterRatio (fix26.38 row19): a gram-logged catalog
+  // 豆浆/椰奶 must read 94/90, not dairy 87.
+  if (has(['豆浆', 'soy milk', 'soymilk', 'bebida de soja'])) return 0.94;
+  if (has(['杏仁奶', 'almond milk', 'bebida de almendras'])) return 0.95;
+  if (has([
+    '椰奶',
+    'coconut milk',
+    'leche de coco',
+    'bebida de coco',
+    '燕麦奶',
+    'oat milk',
+    'bebida de avena',
+  ]))
+    return 0.90;
+  if (has(['牛奶', '酸奶', 'milk', 'yogurt', 'yoghurt'])) {
     return 0.87;
   }
   if (has([
