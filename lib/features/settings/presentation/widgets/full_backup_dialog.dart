@@ -24,11 +24,17 @@ import 'package:opennutritracker/core/data/repository/tracked_day_repository.dar
 import 'package:opennutritracker/core/data/repository/user_activity_repository.dart';
 import 'package:opennutritracker/core/data/repository/water_intake_repository.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
+import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
+import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart';
 import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
+import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/off_micronutrient_repair.dart';
+import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
+import 'package:opennutritracker/core/utils/tracked_day_reconciler.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/core/utils/reload_diary_and_trends.dart';
@@ -135,7 +141,10 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         'showMicronutrients': config.showMicronutrients,
         'selectedLocale': config.selectedLocale,
         'customMealFormMode': config.customMealFormMode,
+        if (config.bodyWeightUnitIndex != null)
+          'bodyWeightUnitIndex': config.bodyWeightUnitIndex,
       },
+      trackedDayBoundaryOffsetMinutes: config.trackedDaysOffsetMinutes,
     );
   }
 
@@ -380,7 +389,9 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     // g) normalise to dose units on import, so re-importing an
     // old backup cannot resurrect the 100 g default.
     final intakes = [
-      for (final row in rows('intakes', IntakeDBO.fromJson))
+      for (final row in rows('intakes', IntakeDBO.fromJson).map(
+        OffMicronutrientRepair.repairIntake,
+      ))
         IntakeDBO.fromIntakeEntity(
           IntakeEntity(
             id: row.id,
@@ -393,15 +404,27 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         ),
     ];
     final customMeals = [
-      for (final row in rows('customMeals', MealDBO.fromJson))
+      for (final row in rows(
+        'customMeals',
+        MealDBO.fromJson,
+      ).map(OffMicronutrientRepair.repairMeal))
         MealDBO.fromMealEntity(
           normalizePerDoseMeal(MealEntity.fromMealDBO(row)),
         ),
     ];
     final activities = rows('activities', UserActivityDBO.fromJson);
     final trackedDays = rows('trackedDays', TrackedDayDBO.fromJson);
-    final recipes = rows('recipes', RecipeDBO.fromJson);
-    final favourites = rows('favourites', FavouriteMealDBO.fromJson);
+    final recipes = rows(
+      'recipes',
+      RecipeDBO.fromJson,
+    ).map(OffMicronutrientRepair.repairRecipe).toList();
+    final favourites = [
+      for (final row in rows('favourites', FavouriteMealDBO.fromJson))
+        FavouriteMealDBO(
+          meal: OffMicronutrientRepair.repairMeal(row.meal),
+          addedAt: row.addedAt,
+        ),
+    ];
     final weightLog = rows('weightLog', WeightLogDBO.fromJson);
     final water = rows('waterIntake', WaterIntakeDBO.fromJson);
     final templates = rows(
@@ -412,6 +435,61 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         ? null
         : GoalSettingsBackup.fromJson(backup.goalSettings);
 
+    // fix26.33 (row17): whole restore under tracked-day lock with
+    // profile stamp, imported tracked-day rows re-keyed from the
+    // backup boundary to this profile's boundary (same mechanism as
+    // zip import). A profile switch overtaking the import aborts
+    // before any write instead of splitting datasets across profiles.
+    final stamp = ProfileStamp.now();
+    ({int added, int duplicates})? result;
+    await restoreTrackedDays(
+      locator<HiveDBProvider>(),
+      locator<ConfigDataSource>(),
+      importedDayKeys: {
+        for (final d in trackedDays)
+          '${d.day.year.toString().padLeft(4, '0')}-${d.day.month.toString().padLeft(2, '0')}-${d.day.day.toString().padLeft(2, '0')}',
+        // Recomputed missing-day summaries are written inside too;
+        // they must re-key with the supplied rows.
+        for (final i in intakes)
+          '${i.dateTime.year.toString().padLeft(4, '0')}-${i.dateTime.month.toString().padLeft(2, '0')}-${i.dateTime.day.toString().padLeft(2, '0')}',
+      },
+      importedActivities: activities,
+      keyedByOffsetMinutes: backup.trackedDayBoundaryOffsetMinutes,
+      write: () async {
+        if (!stamp.isCurrent) {
+          throw StateError('profile switched during backup import');
+        }
+        result = await _writeBackupDatasets(
+          intakes: intakes,
+          customMeals: customMeals,
+          activities: activities,
+          trackedDays: trackedDays,
+          recipes: recipes,
+          favourites: favourites,
+          weightLog: weightLog,
+          water: water,
+          templates: templates,
+          goalSettings: goalSettings,
+          preferences: backup.preferences,
+        );
+      },
+    );
+    return result ?? (added: 0, duplicates: 0);
+  }
+
+  Future<({int added, int duplicates})> _writeBackupDatasets({
+    required List<IntakeDBO> intakes,
+    required List<MealDBO> customMeals,
+    required List<UserActivityDBO> activities,
+    required List<TrackedDayDBO> trackedDays,
+    required List<RecipeDBO> recipes,
+    required List<FavouriteMealDBO> favourites,
+    required List<WeightLogDBO> weightLog,
+    required List<WaterIntakeDBO> water,
+    required List<CustomActivityTemplateDBO> templates,
+    required GoalSettingsBackup? goalSettings,
+    required Map<String, dynamic>? preferences,
+  }) async {
     // fix23 import result: new vs duplicate by intake id,
     // counted before upsert so re-import reports 0 added.
     final existingIds = {
@@ -504,7 +582,7 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         dailyWaterGoalMl: goalSettings.dailyWaterGoalMl,
       );
     }
-    final prefs = backup.preferences;
+    final prefs = preferences;
     if (prefs != null) {
       Future<void> applyBool(
         String key,
@@ -514,10 +592,30 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         if (value is bool) await setter(value);
       }
 
-      await applyBool(
-        'usesImperialFoodUnits',
-        config.setConfigUsesImperialFoodUnits,
-      );
+      // fix26.33: height unit was exported but never restored;
+      // body-weight unit was neither exported nor restored. Legacy
+      // backups with only usesImperialUnits seed food+height.
+      final legacyImperial = prefs['usesImperialUnits'];
+      if (prefs['usesImperialFoodUnits'] is bool) {
+        await applyBool(
+          'usesImperialFoodUnits',
+          config.setConfigUsesImperialFoodUnits,
+        );
+      } else if (legacyImperial is bool) {
+        await config.setConfigUsesImperialFoodUnits(legacyImperial);
+      }
+      if (prefs['usesImperialHeightUnits'] is bool) {
+        await applyBool(
+          'usesImperialHeightUnits',
+          config.setConfigUsesImperialHeightUnits,
+        );
+      } else if (legacyImperial is bool) {
+        await config.setConfigUsesImperialHeightUnits(legacyImperial);
+      }
+      final bwIndex = prefs['bodyWeightUnitIndex'];
+      if (bwIndex is int) {
+        await config.setConfigBodyWeightUnit(BodyWeightUnit.fromIndex(bwIndex));
+      }
       await applyBool('usesKilojoules', config.setConfigUsesKilojoules);
       await applyBool(
         'showActivityTracking',
