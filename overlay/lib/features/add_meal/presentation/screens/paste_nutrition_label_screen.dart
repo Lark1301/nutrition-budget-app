@@ -95,6 +95,12 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   List<String> _warnings = const [];
   bool _parsed = false;
 
+  /// fix26.21: exact paste-box text last parsed into the form.
+  /// Saving with unparsed text in the box used to drop every
+  /// pasted nutrient silently (salt/sodium included, no conflict
+  /// dialog); _save now parses first when the box differs.
+  String? _lastParsedPasteText;
+
   /// Per-tablet dose basis from the paste: form values are per tablet
   /// (1 tablet = 1 entry unit) and are converted on save.
   bool _perDose = false;
@@ -624,6 +630,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   Future<void> _pasteAndParseInner() async {
     final boxText = _pasteController.text;
     if (boxText.trim().isNotEmpty) {
+      _lastParsedPasteText = boxText;
       _applyParsed(
         parseNutritionLabelPaste(
           boxText,
@@ -637,6 +644,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     if (!mounted) return;
     if (clipboardText.trim().isNotEmpty) {
       _pasteController.text = clipboardText;
+      _lastParsedPasteText = clipboardText;
       _applyParsed(
         parseNutritionLabelPaste(
           clipboardText,
@@ -776,6 +784,20 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
 
   Future<void> _save() async {
     if (_saving) return;
+    // fix26.21: never save past unparsed paste-box text — parse it
+    // into the form first so pasted salt/sodium (and the conflict
+    // choice below) are not silently dropped.
+    final boxText = _pasteController.text;
+    if (boxText.trim().isNotEmpty && boxText != _lastParsedPasteText) {
+      _lastParsedPasteText = boxText;
+      _applyParsed(
+        parseNutritionLabelPaste(
+          boxText,
+          supplementEntry:
+              widget.intakeTypeEntity == IntakeTypeEntity.supplement,
+        ),
+      );
+    }
     if (_nameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(
         context,

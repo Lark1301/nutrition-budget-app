@@ -118,6 +118,12 @@ String intakesToCsv(List<IntakeEntity> intakes) {
       'unit',
       'source',
       ...nutrientIds,
+      // fix26.21: salt/sodium traceability in the copyable CSV —
+      // both printed originals per 100 plus the chosen basis, so
+      // the readable channel carries what the zip CSV carries.
+      'salt_per_100g',
+      'sodium_per_100g',
+      'salt_sodium_basis',
       'estimated_nutrients',
     ].map(_csvCell).join(','),
   ];
@@ -137,6 +143,9 @@ String intakesToCsv(List<IntakeEntity> intakes) {
         i.unit.split('#').first.trim(),
         intakeSourceOf(i).name,
         for (final id in nutrientIds) amounts[id]?.toStringAsFixed(2) ?? '',
+        i.meal.nutriments.salt100?.toStringAsFixed(2) ?? '',
+        i.meal.nutriments.sodium100?.toStringAsFixed(2) ?? '',
+        i.meal.nutriments.saltSodiumBasis ?? '',
         (i.meal.nutriments.estimatedNutrientIds ?? const []).join(';'),
       ].map(_csvCell).join(','),
     );
