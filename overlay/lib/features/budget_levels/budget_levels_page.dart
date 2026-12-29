@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
+import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -241,9 +243,14 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
                   bottom: Dimens.spacing8,
                 ),
                 child: Text(
-                  isZh
-                      ? '${isToday ? '' : '跟随日记选中日（非今天）· '}明细为 EFSA 参考口径（能量参考带、蛋白 0.83–1.66 g/kg）；日记页顶为个人目标口径，两处数字不同是口径不同。'
-                      : '${isToday ? '' : 'Following the diary-selected day (not today) · '}Detail uses EFSA reference bounds (energy reference band, protein 0.83–1.66 g/kg); the diary header uses the personal-goal caliber.',
+                  uiText(
+                    Localizations.localeOf(context),
+                    zh: '${isToday ? '' : '跟随日记选中日（非今天）· '}明细为 EFSA 参考口径（能量参考带、蛋白 ${formatDecimalForLocale(0.83, Localizations.localeOf(context).toString())}–${formatDecimalForLocale(1.66, Localizations.localeOf(context).toString())} g/kg）；日记页顶为个人目标口径，两处数字不同是口径不同。',
+                    hant:
+                        '${isToday ? '' : '跟隨日記選中日（非今天）· '}明細為 EFSA 參考口徑（能量參考帶、蛋白 ${formatDecimalForLocale(0.83, Localizations.localeOf(context).toString())}–${formatDecimalForLocale(1.66, Localizations.localeOf(context).toString())} g/kg）；日記頁頂為個人目標口徑，兩處數字不同是口徑不同。',
+                    es: '${isToday ? '' : 'Siguiendo el día elegido en el diario (no hoy) · '}El detalle usa los valores de referencia EFSA (banda de energía, proteína ${formatDecimalForLocale(0.83, Localizations.localeOf(context).toString())}–${formatDecimalForLocale(1.66, Localizations.localeOf(context).toString())} g/kg); la cabecera del diario usa el criterio de objetivo personal.',
+                    en: '${isToday ? '' : 'Following the diary-selected day (not today) · '}Detail uses EFSA reference bounds (energy reference band, protein ${formatDecimalForLocale(0.83, Localizations.localeOf(context).toString())}–${formatDecimalForLocale(1.66, Localizations.localeOf(context).toString())} g/kg); the diary header uses the personal-goal caliber.',
+                  ),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

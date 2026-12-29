@@ -17,6 +17,7 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/custom_icons.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
+import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
@@ -326,9 +327,14 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                           // Same day, two labelled calibers —
                           // neither number is wrong.
                           Text(
-                            Localizations.localeOf(context).languageCode == 'zh'
-                                ? '上方为个人目标口径（IOM TDEE＋体重目标/活动调整，蛋白按能量占比）；守线页明细为 EFSA 参考口径（蛋白 0.83–1.66 g/kg），两处数字不同是口径不同。'
-                                : 'Above: personal-goal caliber (IOM TDEE + weight-goal/activity adjustment; protein as energy share). Limits-page detail uses EFSA reference bounds (protein 0.83–1.66 g/kg) — different caliber, not an error.',
+                            _t(
+                              context,
+                              zh: '上方为个人目标口径（IOM TDEE＋体重目标/活动调整，蛋白按能量占比）；守线页明细为 EFSA 参考口径（蛋白 ${formatDecimalForLocale(0.83, Localizations.localeOf(context).toString())}–${formatDecimalForLocale(1.66, Localizations.localeOf(context).toString())} g/kg），两处数字不同是口径不同。',
+                              hant:
+                                  '上方為個人目標口徑（IOM TDEE＋體重目標/活動調整，蛋白按能量占比）；守線頁明細為 EFSA 參考口徑（蛋白 ${formatDecimalForLocale(0.83, Localizations.localeOf(context).toString())}–${formatDecimalForLocale(1.66, Localizations.localeOf(context).toString())} g/kg），兩處數字不同是口徑不同。',
+                              es: 'Arriba: criterio de objetivo personal (IOM TDEE + ajuste por objetivo de peso/actividad; proteína como proporción de energía). El detalle de Límites usa los valores de referencia EFSA (proteína ${formatDecimalForLocale(0.83, Localizations.localeOf(context).toString())}–${formatDecimalForLocale(1.66, Localizations.localeOf(context).toString())} g/kg): es otro criterio, no un error.',
+                              en: 'Above: personal-goal caliber (IOM TDEE + weight-goal/activity adjustment; protein as energy share). Limits-page detail uses EFSA reference bounds (protein ${formatDecimalForLocale(0.83, Localizations.localeOf(context).toString())}–${formatDecimalForLocale(1.66, Localizations.localeOf(context).toString())} g/kg) — different caliber, not an error.',
+                            ),
                             style: textTheme.bodySmall?.copyWith(
                               color: Theme.of(
                                 context,

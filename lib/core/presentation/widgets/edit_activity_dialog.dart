@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
@@ -65,12 +66,21 @@ class _EditActivityDialogState extends State<EditActivityDialog> {
             identifier: 'edit-activity-quantity-input',
             child: TextFormField(
               controller: _quantityController,
-              keyboardType: TextInputType.number,
+              // decimal:true — plain TextInputType.number renders an
+              // integer/number input on web that rejects "145,5", so a
+              // comma edit could never save (fix26.18 row 6).
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+              ],
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: _isCustom
                     ? (usesKj
-                        ? S.of(context).mealEnergyLabel
-                        : S.of(context).customActivityKcalLabel)
+                          ? S.of(context).mealEnergyLabel
+                          : S.of(context).customActivityKcalLabel)
                     : S.of(context).quantityLabel,
                 suffixText: suffix,
               ),
@@ -80,15 +90,17 @@ class _EditActivityDialogState extends State<EditActivityDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () {
-            final parsed = parseLenientDouble(_quantityController.text);
-            if (parsed != null && parsed > 0) {
-              final result = (_isCustom && usesKj)
-                  ? UnitCalc.kjToKcal(parsed)
-                  : parsed;
-              Navigator.of(context).pop(result);
-            }
-          },
+          onPressed: (parseLenientDouble(_quantityController.text) ?? 0) > 0
+              ? () {
+                  final parsed = parseLenientDouble(_quantityController.text);
+                  if (parsed != null && parsed > 0) {
+                    final result = (_isCustom && usesKj)
+                        ? UnitCalc.kjToKcal(parsed)
+                        : parsed;
+                    Navigator.of(context).pop(result);
+                  }
+                }
+              : null,
           child: Text(S.of(context).dialogOKLabel),
         ),
         TextButton(

@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-
 /// Locale-independent numeric parse for user-typed/stored text: accepts a
 /// decimal comma or dot, and thousands separators in either convention
 /// ("1.500,5" es / "1,500.5" en both 1500.5). Null for blank/garbage.
@@ -24,6 +23,17 @@ double? parseLenientDouble(String? text) {
   final v = double.tryParse(t);
   return (v != null && v.isFinite) ? v : null;
 }
+
+/// Display counterpart of [parseLenientDouble]: decimal separator follows
+/// the locale (es "0,83", en/zh "0.83"), fixed [digits] places.
+String formatDecimalForLocale(
+  double value,
+  String localeName, {
+  int digits = 2,
+}) => NumberFormat.decimalPatternDigits(
+  locale: localeName,
+  decimalDigits: digits,
+).format(value);
 
 extension Cast on Object? {
   double? asDoubleOrNull() {
@@ -73,8 +83,7 @@ extension CastString on String {
   /// ignores surrounding whitespace. For text that was stored rather than
   /// typed into a [CustomTextInputFormatter] field, such as a meal quantity
   /// that arrived as `"137,0"` from a decimal-comma locale.
-  double? toLenientDoubleOrNull() =>
-      parseLenientDouble(this);
+  double? toLenientDoubleOrNull() => parseLenientDouble(this);
 
   /// This text with a decimal comma turned into a period (`"137,0"` becomes
   /// `"137.0"`), so it parses everywhere. Text that is not a number, or that
