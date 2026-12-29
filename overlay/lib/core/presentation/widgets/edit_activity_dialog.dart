@@ -50,7 +50,12 @@ class _EditActivityDialogState extends State<EditActivityDialog> {
       final displayValue = (_isCustom && usesKj)
           ? UnitCalc.kcalToKj(storedKcal)
           : storedKcal;
-      _quantityController.text = displayValue.toInt().toString();
+      // Prefill keeps the fraction (fix26.19): toInt() seeded "145" for a
+      // stored 145.5, so reopening and re-saving silently changed it.
+      _quantityController.text = formatEditableDecimal(
+        displayValue,
+        Localizations.localeOf(context).languageCode,
+      );
     }
 
     final suffix = _isCustom

@@ -35,6 +35,15 @@ String formatDecimalForLocale(
   decimalDigits: digits,
 ).format(value);
 
+/// Editable-field prefill: keeps the stored fraction (145.5, not 145) so
+/// reopening and re-saving never changes the value; separator follows the
+/// locale (es "145,5"). Whole values stay plain ("146").
+String formatEditableDecimal(double value, String localeName) {
+  var s = value.toString();
+  if (s.endsWith('.0')) s = s.substring(0, s.length - 2);
+  return localeName.startsWith('es') ? s.replaceAll('.', ',') : s;
+}
+
 extension Cast on Object? {
   double? asDoubleOrNull() {
     double? value;

@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
+import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/features/activity_detail/presentation/bloc/activity_detail_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:provider/provider.dart';
@@ -133,7 +134,12 @@ class _ActivityDetailBottomSheetState extends State<ActivityDetailBottomSheet> {
           usesKj ? UnitCalc.kcalToKj(picked.typicalKcal) : picked.typicalKcal;
       setState(() {
         _nameController.text = picked.name;
-        widget.quantityTextController.text = displayValue.toInt().toString();
+        // Same prefill fidelity as the edit dialog (fix26.19): a template
+        // with fractional kcal must not be truncated on pick.
+        widget.quantityTextController.text = formatEditableDecimal(
+          displayValue,
+          Localizations.localeOf(context).languageCode,
+        );
       });
     }
   }
