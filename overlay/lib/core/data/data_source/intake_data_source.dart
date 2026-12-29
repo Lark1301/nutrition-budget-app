@@ -32,7 +32,7 @@ class IntakeDataSource {
       withContentIds(
         intakeDBOList,
         idOf: (dbo) => dbo.id,
-        contentOf: _contentOf,
+        contentOf: contentIdentityFields,
         withId: (dbo, id) => IntakeDBO(
           id: id,
           unit: dbo.unit,
@@ -54,7 +54,9 @@ class IntakeDataSource {
   /// backup row — and two rows that differ only there still both stay, as
   /// any two equal rows do. Changing this list moves every derived id, and
   /// re-importing an old backup would then duplicate its blank-id rows.
-  static List<String?> _contentOf(IntakeDBO dbo) => [
+  /// Public so import counting (fix26.35) derives the same blank-id
+  /// identity the upsert below writes.
+  static List<String?> contentIdentityFields(IntakeDBO dbo) => [
     dbo.dateTime.toIso8601String(),
     dbo.type.name,
     contentNumber(dbo.amount),

@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/reload_diary_and_trends.dart';
@@ -306,6 +307,13 @@ class _CompetitorCsvImportDialogState extends State<CompetitorCsvImportDialog> {
       _status = null;
     });
     try {
+      // fix26.35 (row17): count added vs duplicate by deterministic
+      // id before upsert, so re-importing the same file reports
+      // added 0 instead of the file's row count again.
+      final counts = importResultCounts([
+        for (final row in await locator<IntakeRepository>().getAllIntakesDBO())
+          row.id,
+      ], preview.entries.map((entry) => entry.id));
       await locator<IntakeRepository>().upsertAllIntakeDBOs([
         for (final entry in preview.entries) entry.toIntakeDBO(),
       ]);
@@ -321,10 +329,10 @@ class _CompetitorCsvImportDialogState extends State<CompetitorCsvImportDialog> {
       setState(() {
         _done = true;
         _status = l.pick(
-          '导入完成：${preview.entries.length} 条记录，覆盖 ${preview.dayCount} 天。',
-          '匯入完成：${preview.entries.length} 條記錄，覆蓋 ${preview.dayCount} 天。',
-          'Importación completa: ${preview.entries.length} registros en ${preview.dayCount} días.',
-          'Import complete: ${preview.entries.length} records across ${preview.dayCount} days.',
+          '导入完成：${importResultLabelZh(counts.added, counts.duplicates)}（文件含 ${preview.entries.length} 条记录，覆盖 ${preview.dayCount} 天）。',
+          '匯入完成：${importResultLabelHant(counts.added, counts.duplicates)}（檔案含 ${preview.entries.length} 條記錄，覆蓋 ${preview.dayCount} 天）。',
+          'Importación completa: ${importResultLabelEs(counts.added, counts.duplicates)} (archivo: ${preview.entries.length} registros en ${preview.dayCount} días).',
+          'Import complete: ${importResultLabelEn(counts.added, counts.duplicates)} (${preview.entries.length} records across ${preview.dayCount} days).',
         );
       });
     } catch (e) {

@@ -5,7 +5,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:opennutritracker/core/data/data_source/box_upsert.dart';
 import 'package:opennutritracker/core/data/data_source/custom_activity_template_dbo.dart';
+import 'package:opennutritracker/core/data/data_source/intake_data_source.dart';
+import 'package:opennutritracker/core/data/data_source/user_activity_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/user_activity_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/favourite_meal_dbo.dart';
@@ -367,9 +370,10 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
           () => _status = _t(
             context,
             zh: '导入完成：${importResultLabelZh(result.added, result.duplicates)}（文件含 ${backup.summaryLines.join('、')}）。如界面未刷新，切换页面或重开 app。',
-            hant: '匯入完成：${backup.summaryLines.join('、')}。如介面未刷新，切換頁面或重開 app。',
-            es: 'Importación completa: ${backup.summaryLines.join(', ')}. Si no se actualiza, cambia de pestaña o reabre la app.',
-            en: 'Import complete: ${result.added} added, ${result.duplicates} duplicates skipped${result.added == 0 ? ', record count unchanged' : ''} (${backup.summaryLines.join(', ')}). If the screen does not refresh, switch tabs or reopen the app.',
+            hant:
+                '匯入完成：${importResultLabelHant(result.added, result.duplicates)}（檔案含 ${backup.summaryLines.join('、')}）。如介面未刷新，切換頁面或重開 app。',
+            es: 'Importación completa: ${importResultLabelEs(result.added, result.duplicates)} (archivo: ${backup.summaryLines.join(', ')}). Si no se actualiza, cambia de pestaña o reabre la app.',
+            en: 'Import complete: ${importResultLabelEn(result.added, result.duplicates)} (${backup.summaryLines.join(', ')}). If the screen does not refresh, switch tabs or reopen the app.',
           ),
         );
       }
@@ -399,21 +403,38 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     // P0-01 (fix14): legacy per-dose rows (servingSize 1片， unit
     // g) normalise to dose units on import, so re-importing an
     // old backup cannot resurrect the 100 g default.
-    final intakes = [
-      for (final row in rows('intakes', IntakeDBO.fromJson).map(
-        OffMicronutrientRepair.repairIntake,
-      ))
-        IntakeDBO.fromIntakeEntity(
-          IntakeEntity(
-            id: row.id,
-            unit: row.unit,
-            amount: row.amount,
-            type: IntakeEntity.fromIntakeDBO(row).type,
-            meal: normalizePerDoseMeal(IntakeEntity.fromIntakeDBO(row).meal),
-            dateTime: row.dateTime,
+    // fix26.35 (row17): blank ids are normalised with the same
+    // content-derived identity the upserts write, before counting,
+    // so a second import of a blank-id row reports duplicate
+    // instead of added again.
+    final intakes = withContentIds(
+      [
+        for (final row in rows(
+          'intakes',
+          IntakeDBO.fromJson,
+        ).map(OffMicronutrientRepair.repairIntake))
+          IntakeDBO.fromIntakeEntity(
+            IntakeEntity(
+              id: row.id,
+              unit: row.unit,
+              amount: row.amount,
+              type: IntakeEntity.fromIntakeDBO(row).type,
+              meal: normalizePerDoseMeal(IntakeEntity.fromIntakeDBO(row).meal),
+              dateTime: row.dateTime,
+            ),
           ),
-        ),
-    ];
+      ],
+      idOf: (dbo) => dbo.id,
+      contentOf: IntakeDataSource.contentIdentityFields,
+      withId: (dbo, id) => IntakeDBO(
+        id: id,
+        unit: dbo.unit,
+        amount: dbo.amount,
+        type: dbo.type,
+        meal: dbo.meal,
+        dateTime: dbo.dateTime,
+      ),
+    );
     final customMeals = [
       for (final row in rows(
         'customMeals',
@@ -423,12 +444,43 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
           normalizePerDoseMeal(MealEntity.fromMealDBO(row)),
         ),
     ];
-    final activities = rows('activities', UserActivityDBO.fromJson);
+    final activities = withContentIds(
+      rows('activities', UserActivityDBO.fromJson),
+      idOf: (dbo) => dbo.id,
+      contentOf: UserActivityDataSource.contentIdentityFields,
+      withId: (dbo, id) => UserActivityDBO(
+        id,
+        dbo.duration,
+        dbo.burnedKcal,
+        dbo.date,
+        dbo.physicalActivityDBO,
+        userKcal: dbo.userKcal,
+        externalId: dbo.externalId,
+        sourceReportedKcal: dbo.sourceReportedKcal,
+      ),
+    );
     final trackedDays = rows('trackedDays', TrackedDayDBO.fromJson);
-    final recipes = rows(
-      'recipes',
-      RecipeDBO.fromJson,
-    ).map(OffMicronutrientRepair.repairRecipe).toList();
+    final recipes = withContentIds(
+      rows(
+        'recipes',
+        RecipeDBO.fromJson,
+      ).map(OffMicronutrientRepair.repairRecipe).toList(),
+      idOf: (dbo) => dbo.id,
+      contentOf: (dbo) => [jsonEncode(dbo.toJson())],
+      withId: (dbo, id) => RecipeDBO(
+        id: id,
+        name: dbo.name,
+        description: dbo.description,
+        ingredients: dbo.ingredients,
+        totalWeightG: dbo.totalWeightG,
+        aggregatedNutrimentsPer100: dbo.aggregatedNutrimentsPer100,
+        createdAt: dbo.createdAt,
+        updatedAt: dbo.updatedAt,
+        servingsCount: dbo.servingsCount,
+        tags: dbo.tags,
+        imagePath: dbo.imagePath,
+      ),
+    );
     final favourites = [
       for (final row in rows('favourites', FavouriteMealDBO.fromJson))
         FavouriteMealDBO(
@@ -437,7 +489,19 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         ),
     ];
     final weightLog = rows('weightLog', WeightLogDBO.fromJson);
-    final water = rows('waterIntake', WaterIntakeDBO.fromJson);
+    final water = withContentIds(
+      rows('waterIntake', WaterIntakeDBO.fromJson),
+      idOf: (dbo) => dbo.id,
+      contentOf: (dbo) => [
+        dbo.dateTime.toIso8601String(),
+        dbo.amountMl.toString(),
+      ],
+      withId: (dbo, id) => WaterIntakeDBO(
+        id: id,
+        dateTime: dbo.dateTime,
+        amountMl: dbo.amountMl,
+      ),
+    );
     final templates = rows(
       'customActivityTemplates',
       CustomActivityTemplateDBO.fromJson,
@@ -501,16 +565,112 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     required GoalSettingsBackup? goalSettings,
     required Map<String, dynamic>? preferences,
   }) async {
-    // fix23 import result: new vs duplicate by intake id,
-    // counted before upsert so re-import reports 0 added.
-    final existingIds = {
-      for (final row
-          in await locator<IntakeRepository>().getAllIntakesDBO())
-        row.id,
+    // fix26.35 (row17): added vs duplicate across EVERY dataset,
+    // counted by each dataset's write identity before any upsert,
+    // so re-importing the same backup reports added 0 /
+    // duplicates N in every language. Before this only intakes
+    // were counted and Traditional Chinese / Spanish showed the
+    // file's row counts instead.
+    String dayKey(DateTime day) =>
+        '${day.year.toString().padLeft(4, '0')}-'
+        '${day.month.toString().padLeft(2, '0')}-'
+        '${day.day.toString().padLeft(2, '0')}';
+    final existingCustomMeals = locator<CustomMealDataSource>()
+        .getAllCustomMeals();
+    // saveCustomMeal matches by code when the imported meal has
+    // one, else by name (even against a coded existing meal).
+    final existingMealCodes = {
+      for (final meal in existingCustomMeals)
+        if (meal.code != null) meal.code!,
     };
-    final result = importResultCounts(
-      existingIds,
-      intakes.map((i) => i.id),
+    final existingMealNames = {
+      for (final meal in existingCustomMeals)
+        if (meal.name != null) meal.name!,
+    };
+    var customAdded = 0;
+    var customDuplicates = 0;
+    for (final meal in customMeals) {
+      final duplicate = meal.code != null
+          ? existingMealCodes.contains(meal.code)
+          : existingMealNames.contains(meal.name);
+      if (duplicate) {
+        customDuplicates++;
+      } else {
+        customAdded++;
+      }
+      if (meal.code != null) existingMealCodes.add(meal.code!);
+      if (meal.name != null) existingMealNames.add(meal.name!);
+    }
+    final counted = importResultCountsForDatasets([
+      (
+        existing: [
+          for (final row
+              in await locator<IntakeRepository>().getAllIntakesDBO())
+            row.id,
+        ],
+        imported: intakes.map((i) => i.id),
+      ),
+      (
+        existing: [
+          for (final row
+              in await locator<UserActivityRepository>()
+                  .getAllUserActivityDBO())
+            row.id,
+        ],
+        imported: activities.map((a) => a.id),
+      ),
+      (
+        existing: [
+          for (final row
+              in await locator<TrackedDayRepository>().getAllTrackedDaysDBO())
+            dayKey(row.day),
+        ],
+        imported: trackedDays.map((d) => dayKey(d.day)),
+      ),
+      (
+        existing: [
+          for (final row in locator<RecipeRepository>().getAllRecipesDBO())
+            row.id,
+        ],
+        imported: recipes.map((r) => r.id),
+      ),
+      (
+        existing: [
+          for (final row
+              in await locator<FavouriteMealRepository>().getAllFavouritesDBO())
+            row.mealKey,
+        ],
+        imported: favourites.map((f) => f.mealKey),
+      ),
+      (
+        existing: [
+          for (final row
+              in await locator<WeightLogRepository>().getAllEntriesDBO())
+            dayKey(row.date),
+        ],
+        imported: weightLog.map((w) => dayKey(w.date)),
+      ),
+      (
+        existing: [
+          for (final row
+              in await locator<WaterIntakeRepository>().getAllEntriesDBO())
+            row.id,
+        ],
+        imported: water.map((w) => w.id),
+      ),
+      (
+        existing: [
+          for (final row
+              in await locator<CustomActivityTemplateRepository>()
+                  .allTemplateDBOs())
+            row.name,
+        ],
+        imported: templates.map((t) => t.name),
+      ),
+    ]);
+    final result = (
+      added: counted.added + customAdded,
+      duplicates: counted.duplicates + customDuplicates,
     );
     if (intakes.isNotEmpty) {
       await locator<IntakeRepository>().upsertAllIntakeDBOs(intakes);

@@ -163,11 +163,45 @@ String lodIntervalNoteText() => '（含检出限区间，下界定冲突、上�
   return (added: added, duplicates: duplicates);
 }
 
-/// Import result label (zh): explicit added / duplicate counts,
-/// and no-growth wording when everything was duplicate.
+/// Aggregate import counts across every dataset in a backup
+/// (fix26.35, row17): each dataset contributes its own identity
+/// space, so a backup holding only custom meals or recipes still
+/// reports its real added/duplicate counts instead of the intake
+/// count alone.
+({int added, int duplicates}) importResultCountsForDatasets(
+  Iterable<({Iterable<String> existing, Iterable<String> imported})> datasets,
+) {
+  var added = 0;
+  var duplicates = 0;
+  for (final dataset in datasets) {
+    final counts = importResultCounts(dataset.existing, dataset.imported);
+    added += counts.added;
+    duplicates += counts.duplicates;
+  }
+  return (added: added, duplicates: duplicates);
+}
+
+/// Import result labels: explicit added / duplicate counts in all
+/// four shipped languages, with no-growth wording when everything
+/// was duplicate. Before fix26.35 only Simplified Chinese and
+/// English carried the counts; Traditional Chinese and Spanish
+/// showed the file's row counts, so a second import of the same
+/// backup still read as if its rows had been added again.
 String importResultLabelZh(int added, int duplicates) => added == 0
     ? '新增 0 条，跳过重复 $duplicates 条，记录条数不增'
     : '新增 $added 条，跳过重复 $duplicates 条';
+
+String importResultLabelHant(int added, int duplicates) => added == 0
+    ? '新增 0 條，略過重複 $duplicates 條，記錄條數不增'
+    : '新增 $added 條，略過重複 $duplicates 條';
+
+String importResultLabelEs(int added, int duplicates) => added == 0
+    ? '0 añadidos, $duplicates duplicados omitidos, sin aumento de registros'
+    : '$added añadidos, $duplicates duplicados omitidos';
+
+String importResultLabelEn(int added, int duplicates) => added == 0
+    ? '0 added, $duplicates duplicates skipped, record count unchanged'
+    : '$added added, $duplicates duplicates skipped';
 
 /// LOD interval judgement (Astra): lower bound decides definite
 /// conflict, upper bound decides exclusion, midpoint never
