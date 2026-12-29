@@ -630,15 +630,30 @@ Map<String, Object?>? _tryExtractJson(String input) {
   // Flatten one level of nesting (per100 / nutriments / product …) so
   // key lookup does not care where the AI put the values.
   final flat = <String, Object?>{};
-  void absorb(Map map) {
+  void absorb(Map map, {String prefix = ''}) {
     for (final entry in map.entries) {
       final key = entry.key.toString();
       final value = entry.value;
       if (value is Map) {
-        absorb(value);
+        // fix26.26: a nested fortifiedAmount(s) object declares the
+        // fortified part per nutrient; flattening must keep the
+        // parent, or its magnesium collides with (and is dropped
+        // behind) the total magnesium (Workers sample 2026-12-29).
+        final norm = _normKey(key);
+        absorb(
+          value,
+          prefix:
+              const {
+                'fortifiedamount',
+                'fortifiedamounts',
+                'fortified',
+              }.contains(norm)
+              ? 'fortifiedamount:'
+              : prefix,
+        );
       } else {
-        flat.putIfAbsent(_normKey(key), () => value);
-        flat.putIfAbsent('__orig__${_normKey(key)}', () => key);
+        flat.putIfAbsent('$prefix${_normKey(key)}', () => value);
+        flat.putIfAbsent('__orig__$prefix${_normKey(key)}', () => key);
       }
     }
   }
@@ -1484,13 +1499,24 @@ Map<String, double> _extraFromJson(
 /// per-100. LOD markers ride along as lod:/lodOpen: keys.
 Map<String, double> extraNutrientsFromJsonEntry(Map<dynamic, dynamic> entry) {
   final flat = <String, Object?>{};
-  void absorb(Map<dynamic, dynamic> map) {
+  void absorb(Map<dynamic, dynamic> map, {String prefix = ''}) {
     for (final e in map.entries) {
       final value = e.value;
       if (value is Map) {
-        absorb(value);
+        final norm = _normKey(e.key.toString());
+        absorb(
+          value,
+          prefix:
+              const {
+                'fortifiedamount',
+                'fortifiedamounts',
+                'fortified',
+              }.contains(norm)
+              ? 'fortifiedamount:'
+              : prefix,
+        );
       } else {
-        flat.putIfAbsent(_normKey(e.key.toString()), () => value);
+        flat.putIfAbsent('$prefix${_normKey(e.key.toString())}', () => value);
       }
     }
   }
@@ -2215,6 +2241,54 @@ bool _isTailOfLongerLabel(String text, int start, String label, String key) {
   return false;
 }
 
+/// fix26.26: fortified-part declarations in pasted label text.
+/// Returns extra keys `fortifiedAmount:<id>` (per-100 canonical).
+Map<String, double> _scanFortifiedText(String lower, _VitEIuCtx vitE) {
+  const aliases = <String, List<String>>{
+    'magnesium': ['magnesio', 'magnesium', '镁'],
+    'calcium': ['calcio', 'calcium', '钙'],
+    'iron': ['hierro', 'iron', '铁'],
+    'zinc': ['zinc', '锌'],
+    'copper': ['cobre', 'copper', '铜'],
+    'iodine': ['yodo', 'iodine', '碘'],
+    'selenium': ['selenio', 'selenium', '硒'],
+    'phosphorus': ['fósforo', 'fosforo', 'phosphorus', '磷'],
+    'vitaminC': ['vitamina c', 'vitamin c', '维生素c'],
+    'vitaminD': ['vitamina d', 'vitamin d', '维生素d'],
+  };
+  final result = <String, double>{};
+  for (final entry in aliases.entries) {
+    for (final alias in entry.value) {
+      final a = RegExp.escape(alias);
+      final tail =
+          '[\\s.·•…\\-–—:=<>~≈]*(\\d[\\d.,]*)\\s*($_unitAlternation)?'
+          '(?![a-zà-ÿ0-9])';
+      final patterns = [
+        // Magnesio fortificado 250 mg / 镁强化 250 mg
+        RegExp('$a\\s*(?:fortificad[oa]|fortified|强化(?:量)?)$tail'),
+        // 其中强化镁 250 mg / fortified magnesium 250 mg
+        RegExp(
+          '(?:其中)?(?:强化(?:量)?|fortified|fortificad[oa]\\s+en|'
+          'cantidad\\s+fortificada\\s+de)\\s*$a$tail',
+        ),
+      ];
+      for (final pattern in patterns) {
+        final match = pattern.firstMatch(lower);
+        if (match == null) continue;
+        final amount = _parseNumberToken(match.group(1)!);
+        if (amount == null) continue;
+        result['fortifiedAmount:${entry.key}'] = _convertUnit(
+          amount,
+          match.group(2),
+          entry.key,
+          vitE,
+        );
+      }
+    }
+  }
+  return result;
+}
+
 ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
   final warnings = <String>[];
   final lower = input.toLowerCase();
@@ -2459,6 +2533,16 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
       default:
         extra[entry.key] = entry.value;
     }
+  }
+  // fix26.26: fortified-part text rows ("Magnesio fortificado
+  // 250 mg", "其中强化镁 250 mg") declare part of the total; the
+  // supplement scan above may claim the part as the nutrient
+  // itself, so drop a legacy duplicate equal to the part (the
+  // total rides its dedicated field).
+  for (final e in _scanFortifiedText(lower, vitE).entries) {
+    extra[e.key] = e.value;
+    final id = e.key.substring('fortifiedAmount:'.length);
+    if (extra[id] == e.value) extra.remove(id);
   }
   // Alcohol only from a nutrition-table row, never from ingredient
   // mentions such as "vinagre de alcohol".

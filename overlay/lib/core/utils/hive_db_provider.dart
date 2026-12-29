@@ -314,6 +314,15 @@ class HiveDBProvider extends ChangeNotifier {
         m.contains('aborterror') ||
         m.contains('transaction') ||
         m.contains('indexeddb') ||
+        // fix26.26: web IDB DOMException names (Pages editor save
+        // sample 2026-12-29: every save failed, generic toast hid
+        // the original error, so the class never matched).
+        m.contains('notfounderror') ||
+        m.contains('object store') ||
+        m.contains('readonlyerror') ||
+        m.contains('versionerror') ||
+        m.contains('unknownerror') ||
+        m.contains('dataerror') ||
         m.contains('database connection')) {
       return 'idb';
     }
@@ -351,7 +360,13 @@ class HiveDBProvider extends ChangeNotifier {
     } catch (e) {
       switch (saveFailureKind(e)) {
         case 'idb':
-          await reopenBoxesAfterIdbLoss();
+          try {
+            await reopenBoxesAfterIdbLoss();
+          } catch (_) {
+            // Reopen itself can fail while the connection is still
+            // closing; retry the write anyway rather than masking
+            // the original save error with the reopen error.
+          }
           return op();
         case 'profile':
           await Future<void>.delayed(const Duration(milliseconds: 300));

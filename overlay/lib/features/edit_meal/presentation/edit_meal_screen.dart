@@ -1590,9 +1590,19 @@ class _EditMealScreenState extends State<EditMealScreen> {
       Sentry.captureException(exception, stackTrace: stacktrace);
 
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(S.of(context).errorMealSave)));
+      // fix26.26: the original error stays visible (Pages sample
+      // was undiagnosable behind the generic toast) and the form
+      // is retained, so retry re-runs the same save.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${S.of(context).errorMealSave} ($exception)'),
+          duration: const Duration(seconds: 10),
+          action: SnackBarAction(
+            label: S.of(context).retryLabel,
+            onPressed: () => _onSavePressed(usesImperialUnits),
+          ),
+        ),
+      );
     }
   }
 

@@ -886,12 +886,18 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
         meal,
         previous: _effectiveInitial,
       );
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('保存失败，请重试')));
+        // fix26.26: original error visible, form retained, retry
+        // re-runs the same save (Pages sample 2026-12-29).
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('保存失败，未保存，请重试 ($e)'),
+            duration: const Duration(seconds: 10),
+            action: SnackBarAction(label: '重试', onPressed: _save),
+          ),
+        );
       }
       return;
     }
