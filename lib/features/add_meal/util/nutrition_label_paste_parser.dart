@@ -1937,6 +1937,11 @@ const _supplementAliases = <String, List<String>>{
   'niacinNE': ['niacina', 'niacin', '烟酸', 'vitamina b3', 'vitamin b3'],
   'choline': ['colina', 'choline', '胆碱'],
   'copper': ['rame', 'cobre', 'copper', '铜'],
+  // fix26.39 row20: phosphorus rides a dedicated field, but its
+  // token must be claimed here too — unclaimed, "磷 800mg DHA
+  // 500mg" let DHA steal the 800 (equal distance, unstable sort).
+  // Routed back to the dedicated field below, never extra.
+  'phosphorus': ['fósforo', 'fosforo', 'phosphorus', '磷'],
   'manganese': ['manganese', 'manganeso', '锰'],
   'molybdenum': ['molibdeno', 'molybdenum', '钼'],
   'iodine': ['iodio', 'yodo', 'iodine', '碘'],
@@ -2128,6 +2133,15 @@ Map<String, double> _scanSupplementNutrients(String lower, _VitEIuCtx vitE) {
           : alias.$1 - token.end;
       if (distance < 0 || distance > 80) continue;
       var score = distance.toDouble();
+      // fix26.39 row20: a value before the alias on the SAME line
+      // belongs to the previous item ("磷 800mg DHA 500mg" let DHA
+      // steal 800; "copperMg: 1.2 dhaMg: 500" let DHA steal 1.2).
+      // Across a line break it is the column shuffle and stays
+      // claimable at full strength.
+      if (token.end <= alias.$1 &&
+          !text.substring(token.end, alias.$1).contains('\n')) {
+        score += 20;
+      }
       // A value before the alias across a list separator belongs to
       // the previous item in a dense comma list; across a line break
       // it is the column shuffle and stays claimable.
@@ -2580,6 +2594,11 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
         values['vitaminDUg'] ??= entry.value;
       case 'vitaminC':
         values['vitaminCMg'] ??= entry.value;
+      case 'phosphorus':
+        // fix26.39 row20: claimed in the scan only so a neighbour
+        // alias cannot steal its token; storage is the dedicated
+        // field, same as the field() read above.
+        values['phosphorusMg'] ??= entry.value;
       default:
         extra[entry.key] = entry.value;
     }

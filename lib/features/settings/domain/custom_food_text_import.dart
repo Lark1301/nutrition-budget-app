@@ -207,6 +207,12 @@ const _labelPatterns = <String, List<String>>{
   'vitaminDUg': ['vitamin d', '维d', '维生素d'],
   // fix26.30: line format dropped caffeine (JSON kept it).
   'caffeineMg': ['caffeine', 'cafeína', 'cafeina', '咖啡因'],
+  // fix26.39 row20: line format likewise dropped copper/DHA/EPA
+  // (JSON kept them via extraNutrientsFromJsonEntry), so a line
+  // import never counted toward copper ADI / DHA专项.
+  'copperMg': ['copper', 'cobre', 'rame', '铜'],
+  'dhaMg': ['dha'],
+  'epaMg': ['epa'],
 };
 
 ParsedCustomFoods _parseLines(String input) {
@@ -271,6 +277,9 @@ ParsedCustomFoods _parseLines(String input) {
         extra: {
           if (value('caffeineMg') != null)
             'caffeine': value('caffeineMg')!,
+          if (value('copperMg') != null) 'copper': value('copperMg')!,
+          if (value('dhaMg') != null) 'dha': value('dhaMg')!,
+          if (value('epaMg') != null) 'epa': value('epaMg')!,
         },
       ),
     );
