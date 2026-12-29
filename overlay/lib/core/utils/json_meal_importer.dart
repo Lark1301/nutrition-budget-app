@@ -294,6 +294,17 @@ class JsonMealImporter {
       ]) {
         extraRaw.remove(legacy);
       }
+      // fix26.27: an imported declared vitamin D total already
+      // contains its D2/D3 split; canonical storage keeps only
+      // the unspecified remainder (judgement = remainder+D2+D3).
+      var vitaminDTotal = dedicated('vitaminD');
+      final dSplit =
+          ((extraRaw['vitaminD2'] ?? 0) + (extraRaw['vitaminD3'] ?? 0)) *
+          factor;
+      if (vitaminDTotal != null && dSplit > 0) {
+        final remainder = vitaminDTotal - dSplit;
+        vitaminDTotal = remainder > 0 ? remainder : null;
+      }
       final nutriments = MealNutrimentsEntity(
         energyKcal100: kcalTotal * factor,
         carbohydrates100: carbsTotal * factor,
@@ -313,7 +324,7 @@ class JsonMealImporter {
         zinc100: dedicated('zinc'),
         phosphorus100: dedicated('phosphorus'),
         vitaminC100: dedicated('vitaminC'),
-        vitaminD100: dedicated('vitaminD'),
+        vitaminD100: vitaminDTotal,
         vitaminB6100: dedicated('vitaminB6'),
         vitaminB12100: dedicated('vitaminB12'),
         niacin100: dedicated('niacinNE'),

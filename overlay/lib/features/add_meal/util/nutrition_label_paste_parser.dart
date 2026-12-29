@@ -507,6 +507,19 @@ class ParsedNutritionLabel {
             extraNutrients100.containsKey('vitaminD3'))) {
       values['vitaminD'] = null;
     }
+    // fix26.27: a pasted declared total already contains its
+    // D2/D3 split; canonical storage keeps only the unspecified
+    // remainder, else judgement (remainder + D2 + D3) would
+    // double-count the split. Total <= split: no remainder.
+    if (vitaminDUg100 != null) {
+      final dSplit =
+          (extraNutrients100['vitaminD2'] ?? 0) +
+          (extraNutrients100['vitaminD3'] ?? 0);
+      if (dSplit > 0) {
+        final remainder = vitaminDUg100! - dSplit;
+        values['vitaminD'] = remainder > 0 ? remainder : null;
+      }
+    }
     // Marks: declared estimates from this paste win; a nutrient the
     // paste supplied WITHOUT declaring it estimated is measured
     // again; untouched nutrients keep the base mark.

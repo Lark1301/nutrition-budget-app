@@ -169,17 +169,16 @@ IntakeRecord budgetRecordFromIntake(
     }
   }
   // Vitamin D judgement is EFSA-equal D2+D3 (1µg D2 = 1µg D3).
-  // Legacy vitaminD100 (unspecified form) counts into the same
-  // total; split D2/D3 entries add on top of it. The split is
-  // kept in amounts['vitaminD2'/'vitaminD3'] for display and the
-  // potency-estimate row only.
+  // Canonical storage: vitaminD100 is the unspecified remainder
+  // only (form read deducts the split from the parent total;
+  // paste/import normalize a declared total the same way), so
+  // judgement = remainder + D2 + D3, counted once. fix26.27
+  // removed the fix25 max(total, split), which dropped a
+  // remainder smaller than the split (10 + 20 + 30 judged 50,
+  // not 60) and disagreed with vitaminSplitTotals.
   final dSplit = (amounts['vitaminD2'] ?? 0) + (amounts['vitaminD3'] ?? 0);
   if (dSplit > 0) {
-    // fix25: a declared total that already contains the split
-    // (total >= D2+D3) must not double-count; only an
-    // unspecified remainder below the split is superseded by it.
-    final declaredTotal = amounts['vitaminD'] ?? 0;
-    amounts['vitaminD'] = declaredTotal >= dSplit ? declaredTotal : dSplit;
+    amounts['vitaminD'] = (amounts['vitaminD'] ?? 0) + dSplit;
   }
   // fix24 synthesis (Astra): folate T4/T2, beta-carotene T4,
   // supplemental DHA screening, vitamin E free-alpha UL.
