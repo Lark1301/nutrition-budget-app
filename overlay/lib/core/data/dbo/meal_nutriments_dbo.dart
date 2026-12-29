@@ -160,15 +160,30 @@ class MealNutrimentsDBO extends HiveObject {
   factory MealNutrimentsDBO.fromJson(Map<String, dynamic> json) {
     // fix26.1: JSON ints (drainedBasis:1, lodOpen:1) must not
     // reach the generated Map<String,double> cast as num/int.
+    // fix26.34 (row17): the rebuilt map must be typed
+    // Map<String, dynamic> — an untyped literal here inferred
+    // Map<dynamic, double> (keys come from a dynamic map), so the
+    // generated `as Map<String, dynamic>?` cast threw on EVERY
+    // backup row carrying extraNutrients100, even {} (Pages
+    // fix26.33 file import). Non-map extra is malformed input:
+    // readable FormatException, never a raw TypeError.
     final raw = json['extraNutrients100'];
+    if (raw != null && raw is! Map) {
+      throw const FormatException('备份中 extraNutrients100 格式无效，文件可能已损坏');
+    }
     if (raw is Map) {
       json = {
         ...json,
-        'extraNutrients100': {
+        'extraNutrients100': <String, dynamic>{
           for (final e in raw.entries)
-            if (e.value is num) e.key: (e.value as num).toDouble(),
+            if (e.key is String && e.value is num)
+              e.key as String: (e.value as num).toDouble(),
         },
       };
+    }
+    final estimated = json['estimatedNutrientIds'];
+    if (estimated != null && estimated is! List) {
+      throw const FormatException('备份中 estimatedNutrientIds 格式无效，文件可能已损坏');
     }
     return _$MealNutrimentsDBOFromJson(json);
   }

@@ -381,9 +381,20 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
   Future<({int added, int duplicates})> _applyBackup(
     FullBackupData backup,
   ) async {
-    List<T> rows<T>(String key, T Function(Map<String, dynamic>) fromJson) => [
-      for (final row in backup.datasets[key] ?? const []) fromJson(row),
-    ];
+    // fix26.34 (row17): a malformed row must surface as a readable
+    // import error before any write, not a raw TypeError from a
+    // generated cast.
+    List<T> rows<T>(String key, T Function(Map<String, dynamic>) fromJson) {
+      try {
+        return [
+          for (final row in backup.datasets[key] ?? const []) fromJson(row),
+        ];
+      } on FormatException {
+        rethrow;
+      } catch (_) {
+        throw FormatException('备份中「$key」有无法识别的行，文件可能已损坏，未写入任何数据');
+      }
+    }
 
     // P0-01 (fix14): legacy per-dose rows (servingSize 1片， unit
     // g) normalise to dose units on import, so re-importing an
