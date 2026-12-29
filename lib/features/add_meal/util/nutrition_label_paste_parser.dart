@@ -1335,6 +1335,10 @@ const _jsonExtraKeys = <String, String>{
   'epamg': 'epa',
   'betacarotene': 'betaCarotene',
   'betacaroteneug': 'betaCarotene',
+  'otherprovitamina': 'otherProvitaminA',
+  'otherprovitaminacarotenoids': 'otherProvitaminA',
+  'alphacarotene': 'otherProvitaminA',
+  'betacryptoxanthin': 'otherProvitaminA',
   '5mthf': 'folate5MthfSupplement',
   '5mthfsupplement': 'folate5MthfSupplement',
   'folate5mthfsupplementug': 'folate5MthfSupplement',
@@ -1653,6 +1657,9 @@ double _convertUnit(
   if (_normaliseUnit(unit) == 'iu') {
     if (nutrientId.startsWith('vitaminD')) return amount / 40;
     if (nutrientId == 'vitaminAPreformed') return amount * 0.3;
+    // Beta-carotene IU (supplement label): 1 IU = 0.6 ug
+    // beta-carotene; never store the IU number as ug.
+    if (nutrientId == 'betaCarotene') return amount * 0.6;
     if (nutrientId == 'vitaminE') {
       vitE.used = true;
       return vitaminEIuToMg(
@@ -1778,6 +1785,14 @@ const _supplementAliases = <String, List<String>>{
   'phytate': ['phytate', 'phytic acid', '植酸'],
   'chromium': ['chromium', 'cromo', '铬'],
   'betaCarotene': ['beta-carotene', 'betacarotene', 'β-胡萝卜素', 'β胡萝卜素'],
+  'otherProvitaminA': [
+    'other provitamin a',
+    'alpha-carotene',
+    'beta-cryptoxanthin',
+    '其他维a原',
+    'α-胡萝卜素',
+    'β-隐黄质',
+  ],
   'nitrite': ['nitrite', '亚硝酸盐'],
   'cadmium': ['cadmium', '镉'],
   'lead': ['lead', '铅'],

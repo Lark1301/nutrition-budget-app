@@ -723,6 +723,10 @@ double declaredEstimateAmount(IntakeEntity intake, String nutrientId) {
               (marked('folicAcidSynthetic') +
                   marked('folate5MthfFortified') +
                   marked('folate5MthfSupplement')),
+    'vitaminATotalRE' =>
+      marked('vitaminAPreformed') +
+          marked('betaCarotene') / 6 +
+          marked('otherProvitaminA') / 12,
     'folicAcidSynthetic' =>
       marked('folicAcidSynthetic') +
           marked('folate5MthfFortified') +

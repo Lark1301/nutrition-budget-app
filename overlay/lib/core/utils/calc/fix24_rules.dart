@@ -113,3 +113,8 @@ double betaCaroteneReContribution(double? betaCaroteneUg) =>
     betaCaroteneUg == null || !betaCaroteneUg.isFinite
     ? 0
     : betaCaroteneRe(betaCaroteneUg);
+
+/// Other provitamin A carotenoids (alpha-carotene,
+/// beta-cryptoxanthin): 12 ug = 1 ug RE (EFSA), T4 only.
+double otherProvitaminAReContribution(double? ug) =>
+    ug == null || !ug.isFinite ? 0 : ug / 12;

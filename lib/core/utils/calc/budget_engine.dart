@@ -1963,7 +1963,7 @@ const List<LevelDefinition> defaultWeeklyLevelDefinitions = [
         nutrientId: 'vitaminATotalRE',
         lower: BudgetBound(5250), // µg RE/week = 750/day
         upperLimitKind: UpperLimitKind.noUpperLimitSafe,
-        note: 'T4总活性=预制维A+β-胡萝卜素/6（6µg=1µgRE）；β-胡萝卜素不进T2 UL；泛类胡萝卜素不换算',
+        note: 'T4总活性=预制维A+β-胡萝卜素/6+其他维A原/12；β-胡萝卜素不进T2 UL；泛类胡萝卜素不换算',
       ),
       NutrientBudget(
         nutrientId: 'carotenoids',
@@ -2209,6 +2209,7 @@ List<LevelDefinition> _withZincPhytateTier(
   required bool weekly,
   required bool female,
   double? phytateMgPerDay,
+  bool phytatePartial = false,
 }) {
   final tier = zincPhytateTier(
     female: female,
@@ -2219,6 +2220,10 @@ List<LevelDefinition> _withZincPhytateTier(
       ? 'EFSA锌PRI按植酸四档（300/600/900/1200mg）；植酸未知，覆盖四档待核，'
             '暂按最低档${tier.tierPhytateMg}mg（PRI ${tier.priMg}mg/天），可能低估；'
             'UL 25mg/天独立不变'
+      : phytatePartial
+      ? 'EFSA锌PRI植酸已知至少${phytateMgPerDay!.toStringAsFixed(0)}mg/天'
+            '（部分食物植酸未知/估算未计）→至少${tier.tierPhytateMg}mg档'
+            '（PRI ${tier.priMg}mg/天），实际档位可能更高；UL 25mg/天独立不变'
       : 'EFSA锌PRI植酸${phytateMgPerDay!.toStringAsFixed(0)}mg/天→'
             '${tier.tierPhytateMg}mg档（PRI ${tier.priMg}mg/天）；'
             'UL 25mg/天独立不变';
@@ -2265,6 +2270,7 @@ List<LevelDefinition> budgetDefinitionsFor({
   /// fix23 zinc phytate tier: window phytate mg/day, null =
   /// unknown (lowest tier, labelled possibly underestimated).
   double? phytateMgPerDay,
+  bool phytatePartial = false,
 }) {
   final base = weekly
       ? defaultWeeklyLevelDefinitions
@@ -2294,6 +2300,7 @@ List<LevelDefinition> budgetDefinitionsFor({
         weekly: weekly,
         female: female,
         phytateMgPerDay: phytateMgPerDay,
+        phytatePartial: phytatePartial,
       );
   if (!female && age < 65) return finish(base);
 

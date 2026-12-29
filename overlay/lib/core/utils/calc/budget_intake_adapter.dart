@@ -225,9 +225,12 @@ IntakeRecord budgetRecordFromIntake(
   // the T2 preformed row never sees it.
   final preformedA = amounts['vitaminAPreformed'];
   final betaCarotene = amounts['betaCarotene'];
-  if (preformedA != null || betaCarotene != null) {
+  final otherProvitaminA = amounts['otherProvitaminA'];
+  if (preformedA != null || betaCarotene != null || otherProvitaminA != null) {
     amounts['vitaminATotalRE'] =
-        (preformedA ?? 0) + betaCaroteneReContribution(betaCarotene);
+        (preformedA ?? 0) +
+        betaCaroteneReContribution(betaCarotene) +
+        otherProvitaminAReContribution(otherProvitaminA);
     if (preformedA == null || betaCarotene == null) {
       unknownIds.add('vitaminATotalRE');
     }
@@ -1855,6 +1858,31 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
         intake: i,
         sourceLabel: '用户/AI标注估算',
         basisLabel: '5-MTHF每100g ${fmtN(per100)}µg × ${fmtN(i.amount)}g',
+      );
+    }
+    // fix26.29: marked-estimate preformed / beta-carotene /
+    // other provitamin A feed the total-activity RE estimate
+    // (preformed + beta/6 + other/12), mirroring measured
+    // synthesis; measured parts already entered measured total.
+    final estPreformed = n.isEstimated('vitaminAPreformed')
+        ? (n.extraNutrients100?['vitaminAPreformed'] ?? n.vitaminA100)
+        : null;
+    final estBeta = n.isEstimated('betaCarotene')
+        ? (n.extraNutrients100?['betaCarotene'])
+        : null;
+    final estOther = n.isEstimated('otherProvitaminA')
+        ? (n.extraNutrients100?['otherProvitaminA'])
+        : null;
+    if (estPreformed != null || estBeta != null || estOther != null) {
+      add(
+        'vitaminATotalRE',
+        ((estPreformed ?? 0) +
+                betaCaroteneReContribution(estBeta) +
+                otherProvitaminAReContribution(estOther)) *
+            factor,
+        intake: i,
+        sourceLabel: '用户/AI标注估算',
+        basisLabel: '预制+β-胡萝卜素/6+其他维A原/12 × ${fmtN(i.amount)}g',
       );
     }
     // Added sugars from total sugars (no source distinguishes them).

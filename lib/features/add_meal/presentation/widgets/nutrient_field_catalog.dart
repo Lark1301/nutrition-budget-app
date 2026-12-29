@@ -28,8 +28,7 @@ double folateDfeTotal(
   double synthetic, {
   double fortified5Mthf = 0,
   double supplement5Mthf = 0,
-}) =>
-    foodPart + 1.7 * (synthetic + fortified5Mthf + supplement5Mthf);
+}) => foodPart + 1.7 * (synthetic + fortified5Mthf + supplement5Mthf);
 
 /// Food part implied by a printed DFE [total] and its synthetic
 /// folic-acid part, floored at 0 (a total smaller than
@@ -41,8 +40,7 @@ double folateFoodPartFromDfeTotal(
   double fortified5Mthf = 0,
   double supplement5Mthf = 0,
 }) {
-  final food =
-      total - 1.7 * (synthetic + fortified5Mthf + supplement5Mthf);
+  final food = total - 1.7 * (synthetic + fortified5Mthf + supplement5Mthf);
   return food > 0 ? food : 0;
 }
 
@@ -145,6 +143,12 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   ),
   NutrientFieldDef('carotenoids', '类胡萝卜素', 'µg', NutrientFieldGroup.vitamin),
   NutrientFieldDef('betaCarotene', 'β-胡萝卜素', 'µg', NutrientFieldGroup.vitamin),
+  NutrientFieldDef(
+    'otherProvitaminA',
+    '其他维A原（α-胡萝卜素/β-隐黄质）',
+    'µg',
+    NutrientFieldGroup.vitamin,
+  ),
   NutrientFieldDef(
     'folate5MthfSupplement',
     '5-MTHF（补剂）',
@@ -326,7 +330,11 @@ Map<String, double?> nutrientValuesFromEntity(MealNutrimentsEntity n) {
   values['chloride'] = n.chloride100;
   values['dryResidue'] = n.dryResidue100;
   values['bicarbonate'] = n.bicarbonate100;
-  values['vitaminAPreformed'] = n.vitaminA100;
+  // fix26.29: explicit preformed marker wins over the legacy
+  // slot, which may hold bare total RAE (OFF/FDC) — the form
+  // must not show/save RAE as preformed.
+  values['vitaminAPreformed'] =
+      n.extraNutrients100?['vitaminAPreformed'] ?? n.vitaminA100;
   values['vitaminC'] = n.vitaminC100;
   values['vitaminD'] = n.vitaminD100;
   values['vitaminB6'] = n.vitaminB6100;
@@ -531,7 +539,8 @@ Set<String> normalizeEstimatedNutrientIds(Iterable<Object?> raw) {
         if (norm.endsWith(suf)) {
           final base = norm.substring(0, norm.length - suf.length);
           final hit = catalogIds.where(
-              (c) => c.toLowerCase() == base.toLowerCase());
+            (c) => c.toLowerCase() == base.toLowerCase(),
+          );
           if (hit.isNotEmpty) id = hit.first;
           break;
         }

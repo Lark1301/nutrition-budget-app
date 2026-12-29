@@ -109,17 +109,41 @@ double _lodWidth(List<IntakeEntity> intakes, String nutrientId) {
 
 /// fix23 window phytate mg/day, null when no phytate recorded
 /// (zinc tier then lowest + labelled possibly underestimated).
-double? _phytateMgPerDay(List<IntakeEntity> intakes, int days) {
+/// fix26.29: only measured phytate counts; declared-estimate
+/// phytate and intakes with unknown phytate make the known sum
+/// a floor (partial), never a complete daily total. Weekly
+/// average is per recorded day, matching the zinc valid-day
+/// average, not diluted over unrecorded days.
+({double? mgPerDay, bool partial}) _phytateWindow(
+  List<IntakeEntity> intakes,
+  int days,
+) {
   var total = 0.0;
   var seen = false;
+  var partial = false;
+  final recordedDays = <DateTime>{};
   for (final intake in intakes) {
-    final per100 = intake.meal.nutriments.extraNutrients100?['phytate'];
-    if (per100 != null) {
-      seen = true;
-      total += per100 * intake.amount / 100;
+    recordedDays.add(
+      DateTime(
+        intake.dateTime.year,
+        intake.dateTime.month,
+        intake.dateTime.day,
+      ),
+    );
+    final n = intake.meal.nutriments;
+    final per100 = n.extraNutrients100?['phytate'];
+    if (per100 == null || n.isEstimated('phytate')) {
+      partial = true;
+      continue;
     }
+    seen = true;
+    total += per100 * intake.amount / 100;
   }
-  return seen ? total / days : null;
+  if (!seen) return (mgPerDay: null, partial: partial);
+  final divisor = days > 1 && recordedDays.isNotEmpty
+      ? recordedDays.length
+      : days;
+  return (mgPerDay: total / divisor, partial: partial);
 }
 
 class BudgetLevelPanel extends StatefulWidget {
@@ -467,7 +491,14 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
             ageYears: data?.ageYears,
             personalTdeeKcal: personalEnergy?.tdeeKcal,
             planKcal: data?.planKcal,
-            phytateMgPerDay: _phytateMgPerDay(windowIntakes, _weekly ? 7 : 1),
+            phytateMgPerDay: _phytateWindow(
+              windowIntakes,
+              _weekly ? 7 : 1,
+            ).mgPerDay,
+            phytatePartial: _phytateWindow(
+              windowIntakes,
+              _weekly ? 7 : 1,
+            ).partial,
           );
           final records = [
             ...budgetRecordsFromIntakes(windowIntakes),
