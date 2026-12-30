@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:opennutritracker/core/domain/usecase/save_recipe_usecase.dart';
@@ -47,12 +46,14 @@ class ImportRecipesCsvUsecase {
   /// Returns null when the user cancelled the file picker.
   Future<ImportRecipesCsvResult?> importFromPickedFile() async {
     final picked = await _pickFile();
-    if (picked == null || picked.path == null) {
+    if (picked == null) {
       return null;
     }
 
-    final file = File(picked.path!);
-    final content = await file.readAsString(encoding: utf8);
+    // fix26.44 (row23 residual): read bytes, never File(path) — on
+    // web the picker returns a blob: URI whose path is null, and
+    // treating that as a cancelled pick silently imported nothing.
+    final content = utf8.decode(await picked.readAsBytes());
 
     final parseResult = CsvRecipeImporter.parse(content);
 

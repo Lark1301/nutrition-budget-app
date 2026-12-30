@@ -1,10 +1,14 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
 import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/core/utils/csv_meal_importer.dart';
+import 'package:opennutritracker/features/settings/domain/usecase/import_data_usecase.dart'
+    show PickImportFile;
+
+Future<PlatformFile?> _pickCsvFile() =>
+    FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['csv']);
 
 class ImportMealsCsvResult {
   /// Meals actually added (new code/name identity).
@@ -35,20 +39,27 @@ class ImportMealsCsvResult {
 class ImportMealsCsvUsecase {
   final CustomMealDataSource _customMealDataSource;
 
-  ImportMealsCsvUsecase(this._customMealDataSource);
+  /// Seam for tests: `FilePicker.pickFile` is static and needs a
+  /// platform channel (same shape as the recipe importers).
+  final PickImportFile _pickFile;
+
+  ImportMealsCsvUsecase(
+    this._customMealDataSource, {
+    PickImportFile pickFile = _pickCsvFile,
+  }) : _pickFile = pickFile;
 
   /// Returns null when the user cancelled the file picker.
   Future<ImportMealsCsvResult?> importFromPickedFile() async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['csv'],
-    );
-    if (picked == null || picked.path == null) {
+    final picked = await _pickFile();
+    if (picked == null) {
       return null;
     }
 
-    final file = File(picked.path!);
-    final content = await file.readAsString(encoding: utf8);
+    // fix26.44 (row23 residual): read bytes, never File(path) — on
+    // web the picker returns a blob: URI whose path is null, and
+    // treating that as a cancelled pick silently imported nothing
+    // (supervision spot-check: CSV interval food not searchable).
+    final content = utf8.decode(await picked.readAsBytes());
 
     final parseResult = CsvMealImporter.parse(content);
 
