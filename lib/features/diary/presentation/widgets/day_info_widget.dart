@@ -316,6 +316,24 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                             totalFatsGoal: trackedDay.fatGoal ?? 0.0,
                             totalProteinsGoal: trackedDay.proteinGoal ?? 0.0,
                           ),
+                          if (trackedDay.macroGoalIsApproximate) ...[
+                            const SizedBox(height: Dimens.spacing8),
+                            Text(
+                              _t(
+                                context,
+                                zh: '该日无宏量比例快照，上方宏量目标按默认 60/25/15 近似，非该日实测比例。',
+                                hant:
+                                    '該日無宏量比例快照，上方宏量目標按預設 60/25/15 近似，非該日實測比例。',
+                                es: 'Sin instantánea de reparto ese día: metas de macros aproximadas con el reparto por defecto 60/25/15, no el reparto real de ese día.',
+                                en: 'No macro-split snapshot for this day: macro goals above are approximated with the default 60/25/15 split, not that day\'s measured split.',
+                              ),
+                              style: textTheme.bodySmall?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: Dimens.spacing8),
                           // Dual-caliber label (BUILD 20261226-11):
                           // this card's goals are the stored

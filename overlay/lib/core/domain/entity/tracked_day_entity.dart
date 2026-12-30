@@ -92,6 +92,20 @@ class TrackedDayEntity extends Equatable {
     // a saved custom split always wins.
     final kcalGoal = trackedDayDBO.calorieGoal;
     var approximate = false;
+    // fix26.56 (row30): a snapshot is only measured when all three
+    // shares are present, finite, in [0,1] and sum to ~1. A partial
+    // or invalid snapshot (legacy/import artefact) must not derive
+    // grams presented as that day's precise split — fall back to
+    // the default split labelled approximate. A stored 0% share is
+    // a real split, not a missing one.
+    final shares = [
+      finite(trackedDayDBO.carbsGoalPct),
+      finite(trackedDayDBO.fatGoalPct),
+      finite(trackedDayDBO.proteinGoalPct),
+    ];
+    final snapshotValid =
+        shares.every((s) => s != null && s >= 0 && s <= 1) &&
+        (shares.fold<double>(0, (a, s) => a + s!) - 1).abs() <= 0.02;
     double? macroGoal(
       double? stored,
       double? snapshotShare,
@@ -101,9 +115,8 @@ class TrackedDayEntity extends Equatable {
       final v = finite(stored);
       if (v != null && v > 0) return v;
       if (kcalGoal.isFinite && kcalGoal > 0) {
-        final snap = finite(snapshotShare);
-        if (snap != null && snap > 0 && snap <= 1) {
-          return kcalGoal * snap / kcalPerGram;
+        if (snapshotValid) {
+          return kcalGoal * snapshotShare! / kcalPerGram;
         }
         approximate = true;
         return kcalGoal * defaultShare / kcalPerGram;
@@ -203,28 +216,28 @@ class TrackedDayEntity extends Equatable {
 
   @override
   List<Object?> get props => [
-        day,
-        calorieGoal,
-        caloriesTracked,
-        carbsGoal,
-        carbsTracked,
-        fatGoal,
-        fatTracked,
-        proteinGoal,
-        proteinTracked,
-        fibreGoal,
-        satFatGoal,
-        sugarsGoal,
-        sodiumGoal,
-        calciumGoal,
-        ironGoal,
-        potassiumGoal,
-        vitaminDGoal,
-        vitaminB12Goal,
-        magnesiumGoal,
-        carbsGoalPct,
-        fatGoalPct,
-        proteinGoalPct,
-        macroGoalIsApproximate,
-      ];
+    day,
+    calorieGoal,
+    caloriesTracked,
+    carbsGoal,
+    carbsTracked,
+    fatGoal,
+    fatTracked,
+    proteinGoal,
+    proteinTracked,
+    fibreGoal,
+    satFatGoal,
+    sugarsGoal,
+    sodiumGoal,
+    calciumGoal,
+    ironGoal,
+    potassiumGoal,
+    vitaminDGoal,
+    vitaminB12Goal,
+    magnesiumGoal,
+    carbsGoalPct,
+    fatGoalPct,
+    proteinGoalPct,
+    macroGoalIsApproximate,
+  ];
 }

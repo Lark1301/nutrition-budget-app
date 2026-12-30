@@ -137,9 +137,11 @@ class TrackedDayDBO extends HiveObject {
         grams != null && grams.isFinite && grams > 0
         ? grams * kcalPerGram / calorieGoal
         : null;
-    carbsGoalPct = pct(carbsGoal, 4) ?? carbsGoalPct;
-    fatGoalPct = pct(fatGoal, 9) ?? fatGoalPct;
-    proteinGoalPct = pct(proteinGoal, 4) ?? proteinGoalPct;
+    // fix26.56 (row30): a zeroed/cleared gram goal clears its share
+    // too — keeping the old share would resurrect the goal on read.
+    carbsGoalPct = pct(carbsGoal, 4);
+    fatGoalPct = pct(fatGoal, 9);
+    proteinGoalPct = pct(proteinGoal, 4);
   }
 
   factory TrackedDayDBO.fromJson(Map<String, dynamic> json) =>

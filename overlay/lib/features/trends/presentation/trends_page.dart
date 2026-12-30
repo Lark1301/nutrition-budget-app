@@ -891,6 +891,7 @@ class _MacrosTrendCard extends StatelessWidget {
       ),
     ];
     final goalDays = rows.map((r) => r.$3.denominator).toSet();
+    final approxDays = days.where((d) => d.macroGoalIsApproximate).length;
     // Same-day reconciliation line: today's live totals in the
     // diary card's own truncation, so the average above can be
     // checked against the diary for the same day at a glance.
@@ -917,11 +918,11 @@ class _MacrosTrendCard extends StatelessWidget {
           Text(
             uiText(
               locale,
-              zh: '按有饮食记录的 $_recordedDays 天平均（区间 $rangeDays 天，空日不计入）；与日记宏量卡同源：全部条目（含补剂）实时求和，估算标注条目按记录值计入（守线实测行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目标按有目标记录的 ${goalDays.first} 天平均。' : ''}',
+              zh: '按有饮食记录的 $_recordedDays 天平均（区间 $rangeDays 天，空日不计入）；与日记宏量卡同源：全部条目（含补剂）实时求和，估算标注条目按记录值计入（守线实测行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目标按有目标记录的 ${goalDays.first} 天平均。' : ''}${approxDays > 0 ? '其中 $approxDays 天无比例快照，宏量目标按默认 60/25/15 近似，非实测比例。' : ''}',
               hant:
-                  '按有飲食記錄的 $_recordedDays 天平均（區間 $rangeDays 天，空日不計入）；與日記宏量卡同源：全部條目（含補劑）即時求和，估算標註條目按記錄值計入（守線實測行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目標按有目標記錄的 ${goalDays.first} 天平均。' : ''}',
-              es: 'Media de $_recordedDays días con registro (ventana $rangeDays, días vacíos excluidos); misma fuente que la tarjeta del diario: todas las entradas (incl. suplementos) en vivo, estimaciones por su valor registrado (las filas medidas de Límites las excluyen).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Meta promediada en ${goalDays.first} días con meta.' : ''}',
-              en: 'Average over $_recordedDays recorded days (window $rangeDays, empty days excluded); same source as the diary macro card: all entries (incl. supplements) summed live, estimate-labelled entries at recorded grams (Limits measured rows exclude estimates).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Goal averaged over ${goalDays.first} days with a goal.' : ''}',
+                  '按有飲食記錄的 $_recordedDays 天平均（區間 $rangeDays 天，空日不計入）；與日記宏量卡同源：全部條目（含補劑）即時求和，估算標註條目按記錄值計入（守線實測行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目標按有目標記錄的 ${goalDays.first} 天平均。' : ''}${approxDays > 0 ? '其中 $approxDays 天無比例快照，宏量目標按預設 60/25/15 近似，非實測比例。' : ''}',
+              es: 'Media de $_recordedDays días con registro (ventana $rangeDays, días vacíos excluidos); misma fuente que la tarjeta del diario: todas las entradas (incl. suplementos) en vivo, estimaciones por su valor registrado (las filas medidas de Límites las excluyen).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Meta promediada en ${goalDays.first} días con meta.' : ''}${approxDays > 0 ? ' $approxDays días sin instantánea: metas aproximadas 60/25/15, no el reparto real.' : ''}',
+              en: 'Average over $_recordedDays recorded days (window $rangeDays, empty days excluded); same source as the diary macro card: all entries (incl. supplements) summed live, estimate-labelled entries at recorded grams (Limits measured rows exclude estimates).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Goal averaged over ${goalDays.first} days with a goal.' : ''}${approxDays > 0 ? ' $approxDays days have no split snapshot: macro goals approximated at default 60/25/15, not measured.' : ''}',
             ),
             style: text.bodySmall?.copyWith(color: palette.textMuted),
           ),

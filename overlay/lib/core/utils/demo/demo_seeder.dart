@@ -320,6 +320,12 @@ Future<void> seedDemoData(
         fatTracked: totalFat,
         proteinGoal: dayProteinGoal,
         proteinTracked: totalProtein,
+        // fix26.56 (row30): demo rows carry their split snapshot too.
+        carbsGoalPct: dayKcalGoal > 0 ? dayCarbsGoal * 4 / dayKcalGoal : null,
+        fatGoalPct: dayKcalGoal > 0 ? dayFatGoal * 9 / dayKcalGoal : null,
+        proteinGoalPct: dayKcalGoal > 0
+            ? dayProteinGoal * 4 / dayKcalGoal
+            : null,
       ),
     );
 

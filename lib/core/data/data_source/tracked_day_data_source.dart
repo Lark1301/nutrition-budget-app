@@ -115,6 +115,7 @@ class TrackedDayDataSource {
 
     if (updateDay != null) {
       updateDay.calorieGoal = calorieGoal;
+      updateDay.refreshMacroPctSnapshot();
       await _saveDay(updateDay);
     }
   }
@@ -125,6 +126,7 @@ class TrackedDayDataSource {
 
     if (updateDay != null) {
       updateDay.calorieGoal += amount;
+      updateDay.refreshMacroPctSnapshot();
       await _saveDay(updateDay);
     }
   }
@@ -135,6 +137,7 @@ class TrackedDayDataSource {
 
     if (updateDay != null) {
       updateDay.calorieGoal -= amount;
+      updateDay.refreshMacroPctSnapshot();
       await _saveDay(updateDay);
     }
   }

@@ -147,7 +147,8 @@ FullBackupData decodeFullBackup(String text) {
       }
     }
     final boundary = dataMap['trackedDayBoundaryOffsetMinutes'];
-    if (boundary != null && (boundary is! int || boundary < 0 || boundary >= 1440)) {
+    if (boundary != null &&
+        (boundary is! int || boundary < 0 || boundary >= 1440)) {
       throw const FormatException('备份的日期边界无效，文件可能已损坏');
     }
     return FullBackupData(
@@ -213,7 +214,9 @@ FullBackupData decodeFullBackup(String text) {
     return FullBackupData(
       datasets: datasets,
       goalSettings: _strictMap(
-        goalRaw is String ? _decodeLegacy(goalRaw, 'goal_settings.json') : goalRaw,
+        goalRaw is String
+            ? _decodeLegacy(goalRaw, 'goal_settings.json')
+            : goalRaw,
         '目标设置',
       ),
       trackedDayBoundaryOffsetMinutes: boundary,
@@ -336,6 +339,11 @@ List<TrackedDayDBO> recomputeMissingTrackedDays({
         vitaminDGoal: existing?.vitaminDGoal,
         vitaminB12Goal: existing?.vitaminB12Goal,
         magnesiumGoal: existing?.magnesiumGoal,
+        // fix26.56 (row30): recomputing totals must not drop the
+        // day's measured split snapshot.
+        carbsGoalPct: existing?.carbsGoalPct,
+        fatGoalPct: existing?.fatGoalPct,
+        proteinGoalPct: existing?.proteinGoalPct,
       ),
     );
   }

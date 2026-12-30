@@ -69,6 +69,10 @@ List<TrackedDayEntity> liveTrackedDays({
       vitaminDGoal: row.vitaminDGoal,
       vitaminB12Goal: row.vitaminB12Goal,
       magnesiumGoal: row.magnesiumGoal,
+      carbsGoalPct: row.carbsGoalPct,
+      fatGoalPct: row.fatGoalPct,
+      proteinGoalPct: row.proteinGoalPct,
+      macroGoalIsApproximate: row.macroGoalIsApproximate,
     );
   }
 
@@ -121,6 +125,10 @@ List<TrackedDayEntity> liveTrackedDays({
           vitaminDGoal: template?.vitaminDGoal,
           vitaminB12Goal: template?.vitaminB12Goal,
           magnesiumGoal: template?.magnesiumGoal,
+          carbsGoalPct: template?.carbsGoalPct,
+          fatGoalPct: template?.fatGoalPct,
+          proteinGoalPct: template?.proteinGoalPct,
+          macroGoalIsApproximate: template?.macroGoalIsApproximate ?? false,
         ),
         entry.value,
       ),
