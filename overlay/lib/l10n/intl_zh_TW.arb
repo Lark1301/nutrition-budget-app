@@ -11,7 +11,7 @@
   "foodSourcesAlwaysEnabledLabel": "始終啟用",
   "foodSourcesHelpText": "搜尋結果來自這些食品資料庫。Open Food Facts 提供產品和條形碼搜尋，始終處於啟用狀態。",
   "machineTranslatedNameHint": "名稱為自動翻譯",
-  "measureUnitBar": "{count, plural, other{条}}",
+  "measureUnitBar": "{count, plural, other{條}}",
   "@measureUnitBar": {
     "placeholders": {
       "count": {
@@ -1210,7 +1210,7 @@
   "bulkAddTitle": "批次新增",
   "bulkAddInputHint": "100g 吐司，250ml 牛奶，黑咖啡",
   "bulkAddParseLabel": "查詢食物",
-  "bulkAddSubmitLabel": "\"{count, plural, =1{记录 1 项} other{记录 {count} 項}}\"",
+  "bulkAddSubmitLabel": "\"{count, plural, =1{記錄 1 項} other{记录 {count} 項}}\"",
   "bulkAddNoMatchLabel": "未找到匹配的食物",
   "bulkAddUncertainLabel": "請核對此匹配",
   "bulkAddSkipLabel": "跳過",
@@ -1325,7 +1325,7 @@
   "healthSyncImportNowLabel": "立即匯入",
   "healthSyncLastImportLabel": "上次匯入：{time}",
   "healthSyncNeverImportedLabel": "尚未匯入任何鍛鍊",
-  "healthSyncImportedCountLabel": "{count, plural, =0{没有新的锻炼} other{已导入 {count} 項鍛鍊}}",
+  "healthSyncImportedCountLabel": "{count, plural, =0{沒有新的鍛鍊} other{已匯入 {count} 項鍛鍊}}",
   "healthSyncPermissionDeniedLabel": "未獲得{platform}的訪問許可權。請允許 NutriTier 讀取鍛鍊資料後再匯入。",
   "healthSyncDisclosureTitle": "從 {platform} 匯入運動記錄？",
   "healthSyncDisclosureBody": "NutriTier 將從 {platform} 讀取你已完成的運動記錄——型別、發生時間、持續時長以及記錄的能量消耗。\n\n運動記錄會作為活動寫入你的日記，你可以編輯或刪除；記錄的能量會按你設定的比例提高當天的卡路里目標。",
@@ -1418,7 +1418,7 @@
   "bulkAddReviewTitle": "核對條目",
   "bulkAddRetakeLabel": "重拍",
   "addToListLabel": "先攢一餐",
-  "bulkAddToListLabel": "\"{count, plural, =1{加入 1 项} other{加入 {count} 項}}\"",
+  "bulkAddToListLabel": "\"{count, plural, =1{加入 1 項} other{加入 {count} 項}}\"",
   "@bulkAddToListLabel": {
     "placeholders": {
       "count": {

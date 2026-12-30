@@ -3900,7 +3900,7 @@ class SZhTw extends SZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '条',
+      other: '條',
     );
     return '$_temp0';
   }
@@ -7081,7 +7081,7 @@ class SZhTw extends SZh {
       count,
       locale: localeName,
       other: '记录 $count 項',
-      one: '记录 1 项',
+      one: '記錄 1 項',
     );
     return '\"$_temp0\"';
   }
@@ -7444,7 +7444,7 @@ class SZhTw extends SZh {
       count,
       locale: localeName,
       other: '加入 $count 項',
-      one: '加入 1 项',
+      one: '加入 1 項',
     );
     return '\"$_temp0\"';
   }
@@ -7504,8 +7504,8 @@ class SZhTw extends SZh {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '已导入 $count 項鍛鍊',
-      zero: '没有新的锻炼',
+      other: '已匯入 $count 項鍛鍊',
+      zero: '沒有新的鍛鍊',
     );
     return '$_temp0';
   }

@@ -9,6 +9,12 @@
 library;
 
 const Map<String, String> _phraseOverrides = {
+  // fix26.49 (row27 residual): 制 keeps its glyph in 控制/限制
+  // but takes 製 in 预制/奶制品 (glyph map default); 杆菌 is 桿菌.
+  '控制': '控制',
+  '限制': '限制',
+  '杆菌': '桿菌',
+  '汇总': '彙總',
   '头发': '頭髮',
   '干扰': '干擾',
   '干燥': '乾燥',
@@ -385,16 +391,101 @@ const Map<String, String> _glyphs = {
   '钒': '釩',
   '硅': '矽',
   '钟': '鐘',
+  // fix26.49 (row27 residual): same-class audit over every
+  // layer feeding this converter — 于 was missing, so the
+  // Traditional sodium row read 「嚴格小于」. Corpus-attested
+  // simplified-only glyphs below; wording/caliber unchanged.
+  '丝': '絲',
+  '两': '兩',
+  '于': '於',
+  '亚': '亞',
+  '仑': '侖',
+  '偻': '僂',
+  '凤': '鳳',
+  '剑': '劍',
+  '农': '農',
+  '冻': '凍',
+  '启': '啟',
+  '场': '場',
+  '审': '審',
+  '宽': '寬',
+  '导': '導',
+  '尔': '爾',
+  '机': '機',
+  '杨': '楊',
+  '枣': '棗',
+  '枫': '楓',
+  '树': '樹',
+  '樱': '櫻',
+  '汇': '匯',
+  '汉': '漢',
+  '浓': '濃',
+  '炼': '煉',
+  '热': '熱',
+  '玛': '瑪',
+  '痉': '痙',
+  '笋': '筍',
+  '纳': '納',
+  '腊': '臘',
+  '芜': '蕪',
+  '芦': '蘆',
+  '茎': '莖',
+  '苏': '蘇',
+  '荞': '蕎',
+  '荠': '薺',
+  '莲': '蓮',
+  '莴': '萵',
+  '萨': '薩',
+  '葱': '蔥',
+  '蓟': '薊',
+  '蚕': '蠶',
+  '诺': '諾',
+  '释': '釋',
+  '铃': '鈴',
+  '锁': '鎖',
+  '颂': '頌',
+  '饺': '餃',
+  '馒': '饅',
+  '马': '馬',
+  '龙': '龍',
+  '咸': '鹹',
+  '扰': '擾',
+  '冲': '衝',
+  '鱿': '魷',
+  '鲈': '鱸',
+  '鲱': '鯡',
+  '鲶': '鯰',
+  '鲷': '鯛',
+  '鳕': '鱈',
+  '鳗': '鰻',
+  '鳟': '鱒',
+  '鸭': '鴨',
+  '鹅': '鵝',
+  '鹰': '鷹',
 };
 
 String toTraditionalGlyphs(String text) {
+  // Phrase overrides are shielded behind placeholders so the
+  // glyph pass cannot re-convert them (fix26.49: identity
+  // overrides 控制/限制/里程 keep 制/里, which the glyph map
+  // would otherwise turn into 製/裡).
   var out = text;
-  for (final e in _phraseOverrides.entries) {
-    out = out.replaceAll(e.key, e.value);
+  final shielded = <String>[];
+  final phrases = _phraseOverrides.entries.toList()
+    ..sort((a, b) => b.key.length.compareTo(a.key.length));
+  for (final e in phrases) {
+    if (!out.contains(e.key)) continue;
+    final token = '\uE000${shielded.length}\uE001';
+    shielded.add(e.value);
+    out = out.replaceAll(e.key, token);
   }
   final buf = StringBuffer();
   for (final ch in out.split('')) {
     buf.write(_glyphs[ch] ?? ch);
   }
-  return buf.toString();
+  var result = buf.toString();
+  for (var i = 0; i < shielded.length; i++) {
+    result = result.replaceAll('\uE000$i\uE001', shielded[i]);
+  }
+  return result;
 }
