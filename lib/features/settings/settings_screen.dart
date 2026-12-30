@@ -37,6 +37,7 @@ import 'package:opennutritracker/features/profile/presentation/bloc/profile_bloc
 import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
+import 'package:opennutritracker/core/utils/demo/demo_seeder.dart';
 import 'package:opennutritracker/features/settings/domain/custom_food_text_import.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/export_import_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/full_backup_dialog.dart';
@@ -1841,31 +1842,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         content: SizedBox(
           width: double.maxFinite,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                t(
-                  '每行一种食材（每100g），例如：\n示例食材：100 kcal | 蛋白 10g | 碳水 20g | 脂肪 3g | 盐 0.5g\n也支持JSON数组。数据只保存在本机。',
-                  '每行一種食材（每100g），例如：\n示例食材：100 kcal | 蛋白 10g | 碳水 20g | 脂肪 3g | 鹽 0.5g\n也支援JSON陣列。資料只儲存在本機。',
-                  'Un alimento por línea (por 100 g), p. ej.:\nEjemplo: 100 kcal | proteína 10g | carbos 20g | grasa 3g | sal 0.5g\nTambién acepta un array JSON. Solo se guarda en este dispositivo.',
-                  'One food per line (per 100 g), e.g.:\nExample food: 100 kcal | protein 10g | carbs 20g | fat 3g | salt 0.5g\nA JSON array also works. Stored only on this device.',
-                ),
-              ),
-              const SizedBox(height: 12),
-              Semantics(
-                identifier: 'paste-import-text-field',
-                child: TextField(
-                  controller: controller,
-                  maxLines: 10,
-                  decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
-                    hintText: t('在此粘贴…', '在此貼上…', 'Pega aquí…', 'Paste here…'),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t(
+                    '每行一种食材（每100g），例如：\n示例食材：100 kcal | 蛋白 10g | 碳水 20g | 脂肪 3g | 盐 0.5g\n也支持JSON数组。数据只保存在本机。',
+                    '每行一種食材（每100g），例如：\n示例食材：100 kcal | 蛋白 10g | 碳水 20g | 脂肪 3g | 鹽 0.5g\n也支援JSON陣列。資料只儲存在本機。',
+                    'Un alimento por línea (por 100 g), p. ej.:\nEjemplo: 100 kcal | proteína 10g | carbos 20g | grasa 3g | sal 0.5g\nTambién acepta un array JSON. Solo se guarda en este dispositivo.',
+                    'One food per line (per 100 g), e.g.:\nExample food: 100 kcal | protein 10g | carbs 20g | fat 3g | salt 0.5g\nA JSON array also works. Stored only on this device.',
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                Semantics(
+                  identifier: 'paste-import-text-field',
+                  child: TextField(
+                    controller: controller,
+                    maxLines: 10,
+                    decoration: InputDecoration(
+                      border: const OutlineInputBorder(),
+                      hintText: t(
+                        '在此粘贴…',
+                        '在此貼上…',
+                        'Pega aquí…',
+                        'Paste here…',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -1873,15 +1881,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(S.of(context).dialogCancelLabel),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(t('导入', '匯入', 'Importar', 'Import')),
+          Semantics(
+            identifier: 'paste-import-confirm',
+            child: TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(t('导入', '匯入', 'Importar', 'Import')),
+            ),
           ),
         ],
       ),
     );
     if (confirmed != true) return;
     try {
+      // fix26.55 row29 residual: paste import is a real-data
+      // import like zip/CSV/full-backup — clear demo samples
+      // first, but only when something actually parses, so an
+      // empty/garbage paste never exits demo by accident.
+      if (parseCustomFoodText(controller.text).meals.isNotEmpty) {
+        await clearDemoBeforeRealImport();
+      }
       final result = await importCustomFoodText(
         locator<CustomMealDataSource>(),
         controller.text,

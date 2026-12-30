@@ -45,7 +45,8 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
 
     on<LoadTrendsEvent>((event, emit) async {
       final stamp = ProfileStamp.now();
-      _rangeDays = event.rangeDays;
+      final rangeDays = event.rangeDays ?? _rangeDays ?? 7;
+      _rangeDays = rangeDays;
       emit(const TrendsLoading());
       try {
         final now = DateTime.now();
@@ -56,8 +57,8 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
         final endOfToday = DateTime(now.year, now.month, now.day, 23, 59, 59);
         // rangeDays 0 is the "All" chip: pull a wide window and let the actual
         // span fall out of the earliest data point below.
-        final isAll = event.rangeDays == 0;
-        final fetchDays = isAll ? 3650 : event.rangeDays;
+        final isAll = rangeDays == 0;
+        final fetchDays = isAll ? 3650 : rangeDays;
         var days = await _getTrackedDayUsecase.getTrackedDaysByRange(
           today.subtract(Duration(days: fetchDays - 1)),
           endOfToday,
@@ -133,7 +134,7 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
         // days in front of it. A 2-day floor keeps a single entry renderable.
         int windowDays;
         if (!isAll) {
-          windowDays = event.rangeDays;
+          windowDays = rangeDays;
         } else {
           DateTime? earliest;
           void consider(DateTime d) {
@@ -163,7 +164,7 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
         if (!stamp.isCurrent) return;
         emit(
           TrendsLoaded(
-            rangeDays: event.rangeDays,
+            rangeDays: rangeDays,
             windowDays: windowDays,
             days: days,
             priorWeek: priorWeek,

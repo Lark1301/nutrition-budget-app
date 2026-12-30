@@ -7,6 +7,7 @@ import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
+import 'package:opennutritracker/core/utils/demo/demo_seeder.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/reload_diary_and_trends.dart';
@@ -313,6 +314,10 @@ class _CompetitorCsvImportDialogState extends State<CompetitorCsvImportDialog> {
       // fix26.35 (row17): count added vs duplicate by deterministic
       // id before upsert, so re-importing the same file reports
       // added 0 instead of the file's row count again.
+      // fix26.55 row29 residual: diary-record import into a demo
+      // profile clears sample rows first (preview already parsed,
+      // so a cancelled/failed pick never exits demo).
+      await clearDemoBeforeRealImport();
       final counts = importResultCounts([
         for (final row in await locator<IntakeRepository>().getAllIntakesDBO())
           row.id,

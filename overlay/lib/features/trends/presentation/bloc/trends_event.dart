@@ -10,9 +10,13 @@ abstract class TrendsEvent extends Equatable {
 class LoadTrendsEvent extends TrendsEvent {
   /// Window for the calorie and macro trends, in days (7, 30 or 90). The
   /// on-track streak is always the most recent 7 days within the window.
-  final int rangeDays;
+  /// Null keeps the range the user last picked (7 before the first
+  /// pick). Page recreation after a profile switch fires the
+  /// default event and must not snap a 30/90/All chip back to 7
+  /// (fix26.55, row29 residual).
+  final int? rangeDays;
 
-  const LoadTrendsEvent({this.rangeDays = 7});
+  const LoadTrendsEvent({this.rangeDays});
 
   @override
   List<Object?> get props => [rangeDays];

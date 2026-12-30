@@ -31,13 +31,10 @@ class DeleteProfileUsecase {
       // active profile lands on main, not stranded onboarding when
       // the first other profile is still empty.
       final others = all.where((p) => p.id != profile.id).toList();
-      var fallback = others.first;
-      for (final candidate in others) {
-        if (await _hiveDBProvider.profileHasUserData(candidate.boxSuffix)) {
-          fallback = candidate;
-          break;
-        }
-      }
+      final fallback = await pickFallback(
+        others,
+        (candidate) => _hiveDBProvider.profileHasUserData(candidate.boxSuffix),
+      );
       await _switchProfileUsecase.switchProfile(fallback);
     }
 
@@ -47,5 +44,19 @@ class DeleteProfileUsecase {
       await UserImageStorage.delete(imagePath);
     }
     await _profileRepository.deleteProfile(profile.id);
+  }
+
+  /// First onboarded candidate wins; if none finished onboarding
+  /// the first other profile is the fallback (onboarding is then
+  /// unavoidable). Extracted for the row29 combo test: empty
+  /// profile first + onboarded second must land on the second.
+  static Future<ProfileEntity> pickFallback(
+    List<ProfileEntity> others,
+    Future<bool> Function(ProfileEntity candidate) hasUserData,
+  ) async {
+    for (final candidate in others) {
+      if (await hasUserData(candidate)) return candidate;
+    }
+    return others.first;
   }
 }
