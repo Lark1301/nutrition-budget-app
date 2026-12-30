@@ -88,10 +88,10 @@
       // 每次发版改这个版本号：bootstrap 带版本参数绕过 HTTP/SW 旧缓存，
       // 页面底部显示版本，GY 截图即可确认拿到的是哪一版。
       // 批次仍是 17，.fix19 只是残项修复版标识（含 fix16 四项+编辑刷新修复），与
-      // app_const buildTag、panelComputeBuildTag 三处同步；改戳会
-      // 让 nbv 参数与 nb-purged- 键换新，旧 SW 缓存自动清一次，
-      // 不碰 IndexedDB/localStorage 记录。
-      var BUILD = '20261227-17.fix26.57';
+      // app_const buildTag、panelComputeBuildTag、web/nb_service_worker.js
+      // 四处同步；改戳让 nbv 参数、SW 版本化缓存名与 nb-purge 键换新，
+      // 新 SW 激活即清旧程序缓存，不碰 IndexedDB/localStorage 记录。
+      var BUILD = '20261227-17.fix26.58';
       // Saved in-app language wins over the browser language
       // (fix26.48, row27): LocaleProvider mirrors the choice to
       // localStorage so a Spanish UI does not boot through a
@@ -139,6 +139,16 @@
       }
       // 只清 Service Worker 与 Cache Storage（程序文件缓存），
       // 绝不碰 IndexedDB/localStorage，记录数据不受影响。
+      // 清除尝试在清除完成之后才计数（fix26.58）：旧版先写
+      // 旧 purged 键 再清，一次未生效同会话永不重试。
+      // 预算 3 次/BUILD（localStorage 跨会话），超限不再自动清，
+      // 避免刷新循环；手动按钮 force 不受预算限制。
+      function purgeAttempts() {
+        try {
+          return parseInt(localStorage.getItem('nb-purge-attempts-' + BUILD) || '0', 10) || 0;
+        } catch (e) { return 0; }
+      }
+      function purgeBudgetLeft() { return purgeAttempts() < 3; }
       function purgeAndReload(force) {
         stageEl.textContent = T.purging;
         var jobs = [];
@@ -153,6 +163,10 @@
           }).catch(function () {}));
         }
         Promise.all(jobs).then(function () {
+          try {
+            localStorage.setItem('nb-purge-attempts-' + BUILD,
+              String(purgeAttempts() + 1));
+          } catch (e) {}
           var u = new URL(location.href);
           u.searchParams.set('nbv', BUILD + '-' + Date.now());
           location.replace(u.toString());
@@ -227,10 +241,10 @@
               return;
             }
             // 30 秒还没出画面：多半是旧 SW 混版缓存（新旧 main.dart.js /
-            // canvaskit 拼在一起）。自动清一次程序缓存带版本参数刷新；
-            // 已清过仍不行就把诊断亮出来，不再无限转圈。
-            if (!sessionStorage.getItem('nb-purged-' + BUILD)) {
-              sessionStorage.setItem('nb-purged-' + BUILD, '1');
+            // canvaskit 拼在一起）。自动清程序缓存带版本参数刷新
+            // （预算内可重试）；预算耗尽仍不行就把诊断亮出来，
+            // 不再无限转圈。
+            if (purgeBudgetLeft()) {
               purgeAndReload(false);
               return;
             }
@@ -270,21 +284,69 @@
         }).catch(function () { asset.got = asset.expected; report(); });
       }
       report();
-      // 新版 Flutter 的 SW 是自注销桩，正常不应有 controller。若仍被旧
-      // SW 控制，说明它在喂混版缓存：先注销+清缓存+带版本参数刷新一次，
-      // 再启动，避免引擎拿到新旧拼接的文件后静默挂起。
-      var swControlled = 'serviceWorker' in navigator &&
-        !!navigator.serviceWorker.controller;
-      if (swControlled && !sessionStorage.getItem('nb-purged-' + BUILD)) {
-        sessionStorage.setItem('nb-purged-' + BUILD, '1');
-        purgeAndReload(false);
-      } else if (inWeChat || isWebKit || !window.ReadableStream || !window.fetch) {
-        // 微信 WebView 的 fetch 流式读取常挂起不返回（主页一直转圈的
-        // 主因）；跳过预取进度，直接启动，超时后上面的提示兜底。
-        startApp();
+      function boot() {
+        if (inWeChat || isWebKit || !window.ReadableStream || !window.fetch) {
+          // 微信 WebView 的 fetch 流式读取常挂起不返回（主页一直转圈的
+          // 主因）；跳过预取进度，直接启动，超时后上面的提示兜底。
+          startApp();
+        } else {
+          var timeout = new Promise(function (res) { setTimeout(res, 30000); });
+          Promise.race([Promise.all(assets.map(fetchAsset)), timeout]).then(startApp, startApp);
+        }
+      }
+      // fix26.58（第31条残支路）：自有 SW（web/nb_service_worker.js，
+      // Flutter 构建会覆盖同名生成桩，故用独立文件名；同 scope 注册替换旧注册）——
+      // install skipWaiting、activate 清非本版缓存+clients.claim、
+      // 版本化缓存名、同源 GET network-first。页面侧：注册并强制
+      // update 检查；被 controller 控制时先问其 BUILD，答对才启动，
+      // 答错/沉默（旧缓存 SW 不答）走 purge 兜底（预算内重试），
+      // 不再像旧版那样被控制就无条件清一次、清完同会话永不重试。
+      if ('serviceWorker' in navigator && !inWeChat) {
+        var hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          // 新 SW 在 app 出画面前接管：重载一次拿新版 JS；
+          // 已在用 app 时不打断记录，下次打开自然是新版。
+          var key = 'nb-sw-claim-reload-' + BUILD;
+          if (hadController && !document.querySelector('flutter-view') &&
+              !sessionStorage.getItem(key)) {
+            try { sessionStorage.setItem(key, '1'); } catch (e) {}
+            location.reload();
+          }
+        });
+        navigator.serviceWorker.register('nb_service_worker.js', {
+          updateViaCache: 'none'
+        }).then(function (reg) {
+          if (reg && reg.update) reg.update().catch(function () {});
+        }).catch(function () {});
+        if (hadController) {
+          var answered = false;
+          var channel = ('MessageChannel' in window) ? new MessageChannel() : null;
+          var decide = function (build) {
+            if (answered) return;
+            answered = true;
+            if (build === BUILD || !purgeBudgetLeft()) {
+              boot();
+            } else {
+              purgeAndReload(false);
+            }
+          };
+          if (channel) {
+            channel.port1.onmessage = function (e) {
+              decide(e.data && e.data.build);
+            };
+            try {
+              navigator.serviceWorker.controller.postMessage(
+                { type: 'nb-version' }, [channel.port2]);
+            } catch (e) { decide(null); }
+          } else {
+            decide(null);
+          }
+          setTimeout(function () { decide(null); }, 1500);
+        } else {
+          boot();
+        }
       } else {
-        var timeout = new Promise(function (res) { setTimeout(res, 30000); });
-        Promise.race([Promise.all(assets.map(fetchAsset)), timeout]).then(startApp, startApp);
+        boot();
       }
     })();
   </script>
