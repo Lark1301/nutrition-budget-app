@@ -535,8 +535,7 @@ String _fmtBudgetNum(double v) {
     final s = v.toStringAsFixed(d);
     final shown = double.parse(s);
     if (v == v.roundToDouble() ||
-        (shown - v.roundToDouble()).sign ==
-            (v - v.roundToDouble()).sign ||
+        (shown - v.roundToDouble()).sign == (v - v.roundToDouble()).sign ||
         shown == v) {
       return s;
     }
@@ -688,6 +687,11 @@ String budgetWeeklyAmountLabelZh(
   BudgetMissingSplit? missingSplit,
   double lodIntervalWidth = 0,
   bool lodUpperOpen = false,
+
+  /// fix26.42 (row23): LOD width on the highest day itself; null
+  /// falls back to the window width capped at the highest total
+  /// (exact for the single-valid-day construction).
+  double? lodHighestDayWidth,
 }) {
   if (r.isNoRecords) return _noRecordsLabelZh(r);
   if (r.isNotApplicable) return _notApplicableLabelZh(r);
@@ -721,7 +725,7 @@ String budgetWeeklyAmountLabelZh(
   final days = r.validDays == 0 ? 1 : r.validDays;
   return '${r.nutrientId == 'addedSugars' ? '至少 ' : ''}'
       '日均 ${lodIntervalWidth > 0 ? lodTotalIntervalText(avg - lodIntervalWidth / days, lodIntervalWidth / days, NutrientUnits.canonical[r.nutrientId] ?? '', upperOpen: lodUpperOpen) : _withUnit(r.nutrientId, avg)}'
-      '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${_withUnit(r.nutrientId, highest)}' : ''}'
+      '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${lodIntervalWidth > 0 ? lodTotalIntervalText(highest - (lodHighestDayWidth ?? lodIntervalWidth).clamp(0, highest), (lodHighestDayWidth ?? lodIntervalWidth).clamp(0, highest), NutrientUnits.canonical[r.nutrientId] ?? '', upperOpen: lodUpperOpen) : _withUnit(r.nutrientId, highest)}' : ''}'
       ' · $coverage'
       '${_missingNoteZh(r, missingSplit)}';
 }
@@ -938,6 +942,7 @@ BudgetHeadline budgetHeadlineZh(
   /// bound; range shown, judgement at upper (pending Astra).
   double lodIntervalWidth = 0,
   bool lodUpperOpen = false,
+  double? lodHighestDayWidth,
 }) {
   final state = r.dataState;
   if (state == BudgetDataState.noRecords) {
@@ -1033,11 +1038,22 @@ BudgetHeadline budgetHeadlineZh(
             upper: dailyBound,
             comparator: r.upperComparator,
           );
-    final crossingNote = switch (crossing) {
-      BudgetEstimateCrossing.none => '',
-      BudgetEstimateCrossing.mayExceed => '，含估算可能超过上限',
-      BudgetEstimateCrossing.mayReachStrictLine => '，含估算恰达上限，不满足严格上限',
-    };
+    // fix26.42 (row23, GY 2026-12-29 06:04 claim): pollutant
+    // estimate crossing gets the deep-orange advisory wording —
+    // suggest avoiding further intake, never red, never 已超线
+    // (judgement stays measured-only).
+    final pollutantAdvisory =
+        (r.nutrientId == 'methylmercury' || r.nutrientId == 'cadmium') &&
+            crossing == BudgetEstimateCrossing.mayExceed
+        ? '，建议避免继续摄入含该污染物的食物（估算口径，非实测超限）'
+        : '';
+    final crossingNote =
+        switch (crossing) {
+          BudgetEstimateCrossing.none => '',
+          BudgetEstimateCrossing.mayExceed => '，含估算可能超过上限',
+          BudgetEstimateCrossing.mayReachStrictLine => '，含估算恰达上限，不满足严格上限',
+        } +
+        pollutantAdvisory;
     if (!weekly) {
       return '；含估算约${_withUnit(r.nutrientId, combined)}$pct$crossingNote';
     }
@@ -1051,7 +1067,7 @@ BudgetHeadline budgetHeadlineZh(
     final highest = combinedHighest;
     final day = combinedHighestDay;
     return '；含估算日均约${_withUnit(r.nutrientId, combined)}'
-        '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${_withUnit(r.nutrientId, highest)}' : ''}'
+        '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${lodIntervalWidth > 0 ? lodTotalIntervalText(highest - (lodHighestDayWidth ?? lodIntervalWidth).clamp(0, highest), (lodHighestDayWidth ?? lodIntervalWidth).clamp(0, highest), NutrientUnits.canonical[r.nutrientId] ?? '', upperOpen: lodUpperOpen) : _withUnit(r.nutrientId, highest)}' : ''}'
         ' · 覆盖（有有效值或估算）$unionDays/7天$pct$crossingNote';
   }
 
@@ -1099,6 +1115,7 @@ BudgetHeadline budgetHeadlineZh(
             missingSplit: missingSplit,
             lodIntervalWidth: lodIntervalWidth,
             lodUpperOpen: lodUpperOpen,
+            lodHighestDayWidth: lodHighestDayWidth,
           )
         : budgetAmountLabelZh(
             r,
@@ -1143,6 +1160,7 @@ BudgetHeadline budgetHeadlineZh(
           missingSplit: missingSplit,
           lodIntervalWidth: lodIntervalWidth,
           lodUpperOpen: lodUpperOpen,
+          lodHighestDayWidth: lodHighestDayWidth,
         )
       : budgetAmountLabelZh(
           r,
@@ -1440,10 +1458,12 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
     );
     final lodUpper =
         n.extraNutrients100?.containsKey('lod:$nutrientId') ?? false;
+    // fix26.42 (row23): closed ≤X must not read as open <X.
+    final lodOpen = lodUpperOpen(n.extraNutrients100, nutrientId);
     final String basis;
     if (lodUpper) {
       basis =
-          '$per100Prefix <${fmtN(_per100Value(n, nutrientId) ?? value)}$unit × $amountLabel = ${lodTotalIntervalText(0, value, unit, upperOpen: true)}（检出限区间）';
+          '$per100Prefix ${lodOpen ? '<' : '≤'}${fmtN(_per100Value(n, nutrientId) ?? value)}$unit × $amountLabel = ${lodTotalIntervalText(0, value, unit, upperOpen: lodOpen)}（检出限区间）';
     } else if (nutrientId == 'water') {
       final ml = liquidMlOfIntake(i) ?? 0;
       final ratio = beverageWaterRatio(
@@ -1838,10 +1858,7 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // feeds DFE estimate at 1.7x and T2 occupancy estimate at
     // 1x, mirroring measured synthesis; measured G/S already
     // entered measured DFE/occupancy, so only marked adds here.
-    for (final id in const [
-      'folate5MthfFortified',
-      'folate5MthfSupplement',
-    ]) {
+    for (final id in const ['folate5MthfFortified', 'folate5MthfSupplement']) {
       if (!n.isEstimated(id)) continue;
       final per100 = n.extraNutrients100?[id];
       if (per100 == null || !per100.isFinite) continue;
@@ -3306,13 +3323,83 @@ BudgetEstimateCrossing budgetEstimateCrossing({
   return BudgetEstimateCrossing.none;
 }
 
-String budgetEstimateCrossingLabelZh(BudgetEstimateCrossing crossing) =>
-    switch (crossing) {
-      BudgetEstimateCrossing.none => '',
-      BudgetEstimateCrossing.mayExceed => '含估算可能超过上限（实测未超，判定按实测）',
-      BudgetEstimateCrossing.mayReachStrictLine =>
-        '含估算恰达上限，不满足严格上限（实测未达，判定按实测）',
-    };
+String budgetEstimateCrossingLabelZh(
+  BudgetEstimateCrossing crossing, {
+  String? nutrientId,
+}) => switch (crossing) {
+  BudgetEstimateCrossing.none => '',
+  // fix26.42 (row23): pollutant advisory, deep-orange only.
+  BudgetEstimateCrossing.mayExceed =>
+    '含估算可能超过上限（实测未超，判定按实测）'
+        '${nutrientId == 'methylmercury' || nutrientId == 'cadmium' ? '；建议避免继续摄入含该污染物的食物' : ''}',
+  BudgetEstimateCrossing.mayReachStrictLine => '含估算恰达上限，不满足严格上限（实测未达，判定按实测）',
+};
+
+/// fix26.42 (row23): scope-aware LOD interval width over
+/// [intakes] for [nutrientId], mirroring the measured-detail
+/// scope/fortified split. The panel previously summed every
+/// intake's width into every row, so a food LOD leaked into the
+/// supplement+fortified row (and vice versa). Declared-estimate
+/// records are excluded (their interval rides the estimate
+/// detail, not the measured headline). [day] restricts to one
+/// calendar day (weekly highest-day interval).
+double lodIntervalWidthFromIntakes(
+  List<IntakeEntity> intakes,
+  String nutrientId,
+  SourceScope scope, {
+  DateTime? day,
+}) {
+  var total = 0.0;
+  for (final i in intakes) {
+    if (day != null &&
+        (i.dateTime.year != day.year ||
+            i.dateTime.month != day.month ||
+            i.dateTime.day != day.day)) {
+      continue;
+    }
+    final per100 = i.meal.nutriments.extraNutrients100?['lod:$nutrientId'];
+    if (per100 == null || per100 <= 0) continue;
+    if (i.meal.nutriments.isEstimated(nutrientId)) continue;
+    final record = budgetRecordFromIntake(i);
+    final totalValue = record.amounts[nutrientId];
+    if (totalValue == null || totalValue <= 0) continue;
+    var fortifiedPart = 0.0;
+    final declaredPart =
+        i.meal.nutriments.extraNutrients100?['fortifiedAmount:$nutrientId'];
+    if (declaredPart != null && declaredPart.isFinite && declaredPart > 0) {
+      final part = declaredPart * i.amount / 100;
+      fortifiedPart = part > totalValue ? totalValue : part;
+    }
+    final mainPart = totalValue - fortifiedPart;
+    final inScopeValue =
+        (_scopeIncludes(scope, intakeSourceOf(i)) ? mainPart : 0.0) +
+        (_scopeIncludes(scope, IntakeSource.fortifiedFood)
+            ? fortifiedPart
+            : 0.0);
+    if (inScopeValue <= 0) continue;
+    final fraction = (inScopeValue / totalValue).clamp(0.0, 1.0);
+    total += per100 * i.amount / 100 * fraction;
+  }
+  return total;
+}
+
+/// fix26.42 (row23): open-end flag only from intakes that
+/// actually contribute width in [scope] (see above).
+bool lodUpperOpenFromIntakes(
+  List<IntakeEntity> intakes,
+  String nutrientId,
+  SourceScope scope,
+) {
+  for (final i in intakes) {
+    if (!lodUpperOpen(i.meal.nutriments.extraNutrients100, nutrientId)) {
+      continue;
+    }
+    if (lodIntervalWidthFromIntakes([i], nutrientId, scope) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
 
 bool _declaredEstimateFor(IntakeEntity i, String nutrientId) {
   final n = i.meal.nutriments;

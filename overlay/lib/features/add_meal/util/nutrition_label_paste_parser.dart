@@ -224,7 +224,13 @@ String? _portionUnit(String? raw) {
   final unit = raw?.trim().toLowerCase();
   if (unit == null || unit.isEmpty) return null;
   if (unit == 'ml' || unit == 'l' || unit == '毫升' || unit == '升') return 'ml';
-  if (unit == 'g' || unit == '克' || unit == 'kg' || unit == '公斤' || unit == 'oz' || unit == '盎司') return 'g';
+  if (unit == 'g' ||
+      unit == '克' ||
+      unit == 'kg' ||
+      unit == '公斤' ||
+      unit == 'oz' ||
+      unit == '盎司')
+    return 'g';
   return null;
 }
 
@@ -1998,7 +2004,17 @@ class _NumberToken {
   final int end;
   final double amount;
   final String? unit;
-  const _NumberToken(this.start, this.end, this.amount, this.unit);
+
+  /// fix26.42 (row23): detection-limit spelling before the
+  /// number — true = "<X" open, false = "≤X" closed, null = plain.
+  final bool? lodOpen;
+  const _NumberToken(
+    this.start,
+    this.end,
+    this.amount,
+    this.unit, {
+    this.lodOpen,
+  });
 }
 
 /// Pair nutrient aliases with their nearest number in [lower] (already
@@ -2106,7 +2122,22 @@ Map<String, double> _scanSupplementNutrients(String lower, _VitEIuCtx vitE) {
     ).hasMatch(after)) {
       continue;
     }
-    tokens.add(_NumberToken(match.start, match.end, amount, unit));
+    // fix26.42 (row23): "<1µg" / "≤5µg" is an interval, not a
+    // measured point — carry the marker through pairing.
+    var before = match.start - 1;
+    while (before >= 0 && text[before] == ' ') {
+      before--;
+    }
+    final lodOpen = before < 0
+        ? null
+        : text[before] == '<'
+        ? true
+        : text[before] == '≤'
+        ? false
+        : null;
+    tokens.add(
+      _NumberToken(match.start, match.end, amount, unit, lodOpen: lodOpen),
+    );
   }
   for (final alias in keptAliases) {
     final rest = text.substring(alias.$2);
@@ -2166,7 +2197,12 @@ Map<String, double> _scanSupplementNutrients(String lower, _VitEIuCtx vitE) {
   final claimed = <_NumberToken>{};
   for (final (_, id, token) in candidates) {
     if (result.containsKey(id) || claimed.contains(token)) continue;
-    result[id] = _convertUnit(token.amount, token.unit, id, vitE);
+    final converted = _convertUnit(token.amount, token.unit, id, vitE);
+    result[id] = converted;
+    if (token.lodOpen != null && converted > 0) {
+      result['lod:$id'] = converted;
+      if (token.lodOpen!) result['lodOpen:$id'] = 1;
+    }
     claimed.add(token);
   }
   return result;
@@ -2603,6 +2639,28 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
         extra[entry.key] = entry.value;
     }
   }
+  // fix26.42 (row23): dedicated-field LOD spelling in text
+  // ("钠 <500mg") — field() reads the upper bound; without this
+  // the interval marker was lost and it saved as measured.
+  for (final e in _textFieldNutrientIds.entries) {
+    final value = values[e.key];
+    if (value == null || value <= 0) continue;
+    for (final label in _textLabels[e.key] ?? const <String>[]) {
+      final m = RegExp(
+        '${RegExp.escape(label)}(?![a-záéíóúñç])'
+        r'[\s.·•…\-–—:=~≈]*(<|≤)\s*(\d[\d.,]*)\s*'
+        '($_unitAlternation)?(?![a-zà-ÿ0-9])',
+      ).firstMatch(lower);
+      if (m == null) continue;
+      final amount = _parseNumberToken(m.group(2)!);
+      if (amount == null) continue;
+      final converted = _convertUnit(amount, m.group(3), e.value, vitE);
+      if ((converted - value).abs() > value.abs() * 1e-6 + 1e-9) continue;
+      extra['lod:${e.value}'] = value;
+      if (m.group(1) == '<') extra['lodOpen:${e.value}'] = 1;
+      break;
+    }
+  }
   // fix26.26: fortified-part text rows ("Magnesio fortificado
   // 250 mg", "其中强化镁 250 mg") declare part of the total; the
   // supplement scan above may claim the part as the nutrient
@@ -2637,7 +2695,9 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
       values = values.map(
         (k, v) => MapEntry(k, v == null ? null : v / tabletsPerDose),
       );
-      extra.updateAll((k, v) => v / tabletsPerDose);
+      extra.updateAll(
+        (k, v) => k.startsWith('lodOpen:') ? v : v / tabletsPerDose,
+      );
       if (kcal != null) kcal = kcal / tabletsPerDose;
       if (kj != null) kj = kj / tabletsPerDose;
     }
@@ -2661,7 +2721,7 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
       kcal = kcal == null ? null : kcal * factor;
       kj = kj == null ? null : kj * factor;
       values = values.map((k, v) => MapEntry(k, v == null ? null : v * factor));
-      extra.updateAll((k, v) => v * factor);
+      extra.updateAll((k, v) => k.startsWith('lodOpen:') ? v : v * factor);
       warnings.add('标签为每份 ${servingGrams.toStringAsFixed(0)}g/ml，已换算为每100g/ml');
     }
   }

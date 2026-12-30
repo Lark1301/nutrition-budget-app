@@ -89,24 +89,6 @@ String _panelText(
   String? hant,
 }) => budgetPanelText(locale, zh, es, en, hant: hant);
 
-/// fix23 LOD interval width for [nutrientId] in [intakes]
-/// (extra['lod:<id>'] per-100 x amount/100).
-bool _lodUpperOpen(List<IntakeEntity> intakes, String nutrientId) =>
-    intakes.any(
-      (i) =>
-          (i.meal.nutriments.extraNutrients100?['lodOpen:$nutrientId'] ?? 0) >
-          0,
-    );
-
-double _lodWidth(List<IntakeEntity> intakes, String nutrientId) {
-  var total = 0.0;
-  for (final intake in intakes) {
-    final per100 = intake.meal.nutriments.extraNutrients100?['lod:$nutrientId'];
-    if (per100 != null) total += per100 * intake.amount / 100;
-  }
-  return total;
-}
-
 /// fix23 window phytate mg/day, null when no phytate recorded
 /// (zinc tier then lowest + labelled possibly underestimated).
 /// fix26.29: only measured phytate counts; declared-estimate
@@ -892,14 +874,27 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                                 : null,
                             estimate: estimatesByScope[r.scope]?[r.nutrientId],
                             missingSplit: splitsByScope[r.scope]?[r.nutrientId],
-                            lodIntervalWidth: _lodWidth(
+                            // fix26.42 (row23): scope-aware width;
+                            // food LOD must not leak into the
+                            // supplement+fortified row.
+                            lodIntervalWidth: lodIntervalWidthFromIntakes(
                               displayedIntakes,
                               r.nutrientId,
+                              r.scope,
                             ),
-                            lodUpperOpen: _lodUpperOpen(
+                            lodUpperOpen: lodUpperOpenFromIntakes(
                               displayedIntakes,
                               r.nutrientId,
+                              r.scope,
                             ),
+                            lodHighestDayWidth: r.highestDay == null
+                                ? null
+                                : lodIntervalWidthFromIntakes(
+                                    displayedIntakes,
+                                    r.nutrientId,
+                                    r.scope,
+                                    day: r.highestDay,
+                                  ),
                             // 卡顿治理 (audit §6): measured/missing
                             // details are lazy loaders, not build-
                             // time scans. The old build ran both
@@ -1044,6 +1039,7 @@ class _BudgetRow extends StatefulWidget {
   /// fix23 LOD interval width in this row total.
   final double lodIntervalWidth;
   final bool lodUpperOpen;
+  final double? lodHighestDayWidth;
 
   /// Identity of the panel computation these details belong to
   /// (the memo key). When it changes, lazily loaded details are
@@ -1075,6 +1071,7 @@ class _BudgetRow extends StatefulWidget {
     this.missingSplit,
     this.lodIntervalWidth = 0,
     this.lodUpperOpen = false,
+    this.lodHighestDayWidth,
     required this.detailsKey,
     required this.measuredLoader,
     this.waterTotals,
@@ -1157,6 +1154,7 @@ class _BudgetRowState extends State<_BudgetRow> {
       missingSplit: widget.missingSplit,
       lodIntervalWidth: widget.lodIntervalWidth,
       lodUpperOpen: widget.lodUpperOpen,
+      lodHighestDayWidth: widget.lodHighestDayWidth,
       useKj: EnergyDisplay.usesKj(context),
     );
     final referenceLabel = bound == null && headline.showBar
@@ -1470,7 +1468,10 @@ class _BudgetRowState extends State<_BudgetRow> {
                 final statusText = r.deferred
                     ? budgetStatusLabel(locale, r)
                     : crossing != BudgetEstimateCrossing.none
-                    ? budgetEstimateCrossingLabelZh(crossing) +
+                    ? budgetEstimateCrossingLabelZh(
+                            crossing,
+                            nutrientId: r.nutrientId,
+                          ) +
                           (split != null && split.unknownRecords > 0
                               ? '；另有${split.unknownRecords}项真未知'
                               : split != null && split.estimatedRecords > 0

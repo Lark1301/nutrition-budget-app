@@ -213,6 +213,11 @@ const _labelPatterns = <String, List<String>>{
   'copperMg': ['copper', 'cobre', 'rame', '铜'],
   'dhaMg': ['dha'],
   'epaMg': ['epa'],
+  // fix26.42 (row23): line format dropped the pollutants
+  // entirely (JSON kept them), so a line import never counted
+  // toward the weekly cadmium/methylmercury rows.
+  'cadmium': ['cadmium', 'cadmio', '镉'],
+  'methylmercury': ['methylmercury', 'metilmercurio', '甲基汞'],
 };
 
 ParsedCustomFoods _parseLines(String input) {
@@ -231,6 +236,10 @@ ParsedCustomFoods _parseLines(String input) {
       continue;
     }
     final lower = line.toLowerCase();
+    // fix26.42 (row23): "<X"/"≤X" is a detection-limit interval;
+    // the regex already tolerated '<' but the marker was lost
+    // and the upper bound saved as a measured point.
+    final lodOpenByKey = <String, bool>{};
     double? value(String key) {
       // kcal may appear as a bare "100 kcal".
       if (key == 'kcal') {
@@ -243,10 +252,13 @@ ParsedCustomFoods _parseLines(String input) {
         // Decimal comma accepted (fix14): salt 1,25g = 1.25 g
         // (sodium 500 mg), not 1 g / 400 mg.
         final re = RegExp(
-          '${RegExp.escape(label)}\\s*[~<≈=:]?\\s*(\\d+(?:[.,]\\d+)?)',
+          '${RegExp.escape(label)}\\s*[~≈=:]?\\s*(<|≤)?\\s*(\\d+(?:[.,]\\d+)?)',
         );
         final m = re.firstMatch(lower);
-        if (m != null) return double.parse(m.group(1)!.replaceAll(',', '.'));
+        if (m != null) {
+          if (m.group(1) != null) lodOpenByKey[key] = m.group(1) == '<';
+          return double.parse(m.group(2)!.replaceAll(',', '.'));
+        }
       }
       return null;
     }
@@ -274,13 +286,52 @@ ParsedCustomFoods _parseLines(String input) {
         zincMg: value('zincMg'),
         vitaminCMg: value('vitaminCMg'),
         vitaminDUg: value('vitaminDUg'),
-        extra: {
-          if (value('caffeineMg') != null)
-            'caffeine': value('caffeineMg')!,
-          if (value('copperMg') != null) 'copper': value('copperMg')!,
-          if (value('dhaMg') != null) 'dha': value('dhaMg')!,
-          if (value('epaMg') != null) 'epa': value('epaMg')!,
-        },
+        extra: () {
+          // Read every field once so lodOpenByKey is complete
+          // before markers are built (value() has side effects).
+          final fields = <String, double?>{
+            for (final k in _labelPatterns.keys) k: value(k),
+          };
+          const budgetIds = {
+            'kcal': 'energy',
+            'protein': 'protein',
+            'carbs': 'carbohydrates',
+            'sugar': 'sugars',
+            'fat': 'fat',
+            'saturatedFat': 'saturatedFat',
+            'fiber': 'fibre',
+            'salt': 'salt',
+            'sodiumMg': 'sodium',
+            'potassiumMg': 'potassium',
+            'calciumMg': 'calcium',
+            'magnesiumMg': 'magnesium',
+            'phosphorusMg': 'phosphorus',
+            'ironMg': 'iron',
+            'zincMg': 'zinc',
+            'vitaminCMg': 'vitaminC',
+            'vitaminDUg': 'vitaminD',
+            'caffeineMg': 'caffeine',
+            'copperMg': 'copper',
+            'dhaMg': 'dha',
+            'epaMg': 'epa',
+            'cadmium': 'cadmium',
+            'methylmercury': 'methylmercury',
+          };
+          return <String, double>{
+            if (fields['caffeineMg'] != null) 'caffeine': fields['caffeineMg']!,
+            if (fields['copperMg'] != null) 'copper': fields['copperMg']!,
+            if (fields['dhaMg'] != null) 'dha': fields['dhaMg']!,
+            if (fields['epaMg'] != null) 'epa': fields['epaMg']!,
+            if (fields['cadmium'] != null) 'cadmium': fields['cadmium']!,
+            if (fields['methylmercury'] != null)
+              'methylmercury': fields['methylmercury']!,
+            for (final e in lodOpenByKey.entries)
+              if (fields[e.key] != null && fields[e.key]! > 0) ...{
+                'lod:${budgetIds[e.key]}': fields[e.key]!,
+                if (e.value) 'lodOpen:${budgetIds[e.key]}': 1,
+              },
+          };
+        }(),
       ),
     );
   }
@@ -312,8 +363,26 @@ MealEntity _meal({
   Set<String> estimatedIds = const {},
 }) {
   // salt (g) = sodium (g) x 2.5; cross-fill when only one is known.
+  final saltWasDerived = salt == null && sodiumMg != null;
+  final sodiumWasDerived = sodiumMg == null && salt != null;
   salt ??= sodiumMg == null ? null : sodiumMg * 2.5 / 1000;
   sodiumMg ??= salt == null ? null : salt * 400;
+  // fix26.42 (row23): a derived twin inherits the interval
+  // marker, else the canonical sodium row reads a point value.
+  if (saltWasDerived && extra.containsKey('lod:sodium')) {
+    extra = {
+      ...extra,
+      'lod:salt': salt!,
+      if (extra.containsKey('lodOpen:sodium')) 'lodOpen:salt': 1,
+    };
+  }
+  if (sodiumWasDerived && extra.containsKey('lod:salt')) {
+    extra = {
+      ...extra,
+      'lod:sodium': sodiumMg!,
+      if (extra.containsKey('lodOpen:salt')) 'lodOpen:sodium': 1,
+    };
+  }
   return MealEntity(
     code: 'custom-import-${name.hashCode.abs()}',
     name: name,

@@ -436,7 +436,9 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         if (user == null) return null;
         final logs = await locator<WeightLogRepository>().getAllEntries();
         return resolveLockedWeight(
-          entries: logs.map((e) => (date: e.filedDay ?? e.date, kg: e.weightKg)),
+          entries: logs.map(
+            (e) => (date: e.filedDay ?? e.date, kg: e.weightKg),
+          ),
           day: widget.selectedDay ?? DateTime.now(),
           profileKg: user.weightKG,
         );
@@ -878,6 +880,27 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       estimate: est,
       percentLabelBase: budgetPercentLabel(locale, r),
       missingSplit: computed.splits[r.nutrientId],
+      // fix26.42 (row23): headline main number is the interval
+      // here too — this panel previously dropped the LOD width
+      // and showed the upper bound as a measured point.
+      lodIntervalWidth: lodIntervalWidthFromIntakes(
+        computed.windowIntakes,
+        r.nutrientId,
+        r.scope,
+      ),
+      lodUpperOpen: lodUpperOpenFromIntakes(
+        computed.windowIntakes,
+        r.nutrientId,
+        r.scope,
+      ),
+      lodHighestDayWidth: r.highestDay == null
+          ? null
+          : lodIntervalWidthFromIntakes(
+              computed.windowIntakes,
+              r.nutrientId,
+              r.scope,
+              day: r.highestDay,
+            ),
       useKj: EnergyDisplay.usesKj(context),
     );
     final combinedForAlarm = r.dailyRuleInWeekly
@@ -1358,15 +1381,14 @@ class _DailyComputed {
   BudgetEstimate measuredDetailsFor(String nutrientId, SourceScope scope) =>
       _measuredDetails.putIfAbsent(
         '$nutrientId|${scope.name}',
-        () =>
-            budgetMeasuredDetailsFromIntakes(
-              windowIntakes,
-              nutrientId,
-              scope,
-              // R042: diary water contribution includes quick
-              // water, same as the 守线 panel.
-              quickWaterMl: nutrientId == 'water' ? quickWaterMl : 0,
-            ),
+        () => budgetMeasuredDetailsFromIntakes(
+          windowIntakes,
+          nutrientId,
+          scope,
+          // R042: diary water contribution includes quick
+          // water, same as the 守线 panel.
+          quickWaterMl: nutrientId == 'water' ? quickWaterMl : 0,
+        ),
       );
 
   ({double total, bool any, bool estimated}) extraTotalFor(List<String> keys) =>
