@@ -10,7 +10,6 @@ import 'package:opennutritracker/core/data/dbo/intake_dbo.dart';
 import 'package:opennutritracker/core/data/repository/config_repository.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
-import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
@@ -315,6 +314,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
   }
 
   Future<void> _correctionReport() async {
+    final locale = Localizations.localeOf(context);
     final food = TextEditingController();
     final nutrient = TextEditingController();
     final current = TextEditingController();
@@ -371,6 +371,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
       currentValue: current.text.trim(),
       suggestedValue: suggested.text.trim(),
       source: source.text.trim(),
+      languageCode: locale.languageCode,
+      traditional: isTraditionalChinese(locale),
     );
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) {
@@ -580,7 +582,16 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   spacing: 8,
                   children: [
                     for (final p in portionReferences)
-                      Chip(label: Text(p.label)),
+                      Chip(
+                        label: Text(
+                          p.labelFor(
+                            Localizations.localeOf(context).languageCode,
+                            traditional: isTraditionalChinese(
+                              Localizations.localeOf(context),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 const Divider(),

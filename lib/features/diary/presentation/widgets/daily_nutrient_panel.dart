@@ -956,8 +956,12 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     ],
                   ),
                   NutrientAmountLine(
-                    amountText: headline.amountText,
-                    percentLabel: headline.percentLabel,
+                    // fix26.48 (row27): es/en headline wording
+                    // through the phrase layer, Simplified verbatim.
+                    amountText: budgetHeadlineText(locale, headline.amountText),
+                    percentLabel: headline.percentLabel == null
+                        ? null
+                        : budgetPercentLabelText(locale, headline.percentLabel),
                     percentValue: headline.percentValue,
                     state: state,
                   ),
@@ -1066,7 +1070,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               child: Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  '${info.headline}'
+                  '${nutrientInfoHeadlineText(locale, r.nutrientId) ?? info.headline}'
                   '${showInfo ? budgetPanelText(locale, ' ▾收起', ' ▾ Ocultar', ' ▾ Hide', hant: ' ▾收起') : budgetPanelText(locale, ' ▸官方说明', ' ▸ Nota oficial', ' ▸ Official note', hant: ' ▸官方說明')}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1078,7 +1082,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             Padding(
               padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
               child: Text(
-                info.detailText,
+                nutrientInfoDetailText(locale, r.nutrientId) ?? info.detailText,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),

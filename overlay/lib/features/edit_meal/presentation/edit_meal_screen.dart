@@ -14,7 +14,9 @@ import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/user_image_picker_tile.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/barcode_validator.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
@@ -42,6 +44,49 @@ import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
+
+/// (zh, hant, es, en) display nouns for a stored per-dose unit
+/// （粒/片/份/胶囊/tablet/capsule). Display only — the stored
+/// unit value is never rewritten.
+(String, String, String, String) _doseUnitNouns(String stored) =>
+    switch (stored) {
+      '片' || 'tablet' => ('片', '片', 'comprimido', 'tablet'),
+      '胶囊' || 'capsule' => ('胶囊', '膠囊', 'cápsula', 'capsule'),
+      '份' => ('份', '份', 'porción', 'serving'),
+      _ => ('粒', '粒', 'unidad', 'dose'),
+    };
+
+String _doseUnitLabel(BuildContext context, String stored) {
+  final n = _doseUnitNouns(stored);
+  return _t(context, zh: n.$1, hant: n.$2, es: n.$3, en: n.$4);
+}
+
+/// Display label for a nutrient-controller key (catalog id or
+/// `fortifiedAmount:<id>`), for validation messages.
+String _nutrientFieldLabel(BuildContext context, String id) {
+  const prefix = 'fortifiedAmount:';
+  final locale = Localizations.localeOf(context);
+  if (id.startsWith(prefix)) {
+    final name = budgetNutrientName(locale, id.substring(prefix.length));
+    return _t(
+      context,
+      zh: '强化量（$name）',
+      hant: '強化量（$name）',
+      es: 'Cantidad fortificada ($name)',
+      en: 'Fortified amount ($name)',
+    );
+  }
+  return budgetNutrientName(locale, id);
+}
 
 class EditMealScreen extends StatefulWidget {
   const EditMealScreen({super.key});
@@ -534,9 +579,20 @@ class _EditMealScreenState extends State<EditMealScreen> {
     // The mass unit every Advanced field is read in, following the unit
     // selector (now the first Advanced field) so the labels and the per-100
     // helper all track the user's choice (#495).
-    final unitSuffix = _perDoseUnit ?? _massUnitSuffix(context);
-    final String advancedHelper = _perDoseUnit != null
-        ? '每$_perDoseUnit含量'
+    final unitSuffix = _perDoseUnit != null
+        ? _doseUnitLabel(context, _perDoseUnit!)
+        : _massUnitSuffix(context);
+    final doseNouns = _perDoseUnit == null
+        ? null
+        : _doseUnitNouns(_perDoseUnit!);
+    final String advancedHelper = doseNouns != null
+        ? _t(
+            context,
+            zh: '每${doseNouns.$1}含量',
+            hant: '每${doseNouns.$2}含量',
+            es: 'Contenido por ${doseNouns.$3}',
+            en: 'Content per ${doseNouns.$4}',
+          )
         : _isTotal
         ? S.of(context).mealNutrientsTotalLabel
         : S
@@ -868,8 +924,16 @@ class _EditMealScreenState extends State<EditMealScreen> {
                 );
                 if (factor == null) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('先填份量与营养基准，才能切换每100/总量（数值会按比例换算）。'),
+                    SnackBar(
+                      content: Text(
+                        _t(
+                          context,
+                          zh: '先填份量与营养基准，才能切换每100/总量（数值会按比例换算）。',
+                          hant: '先填份量與營養基準，才能切換每100/總量（數值會按比例換算）。',
+                          es: 'Rellena primero la cantidad y la base nutricional para cambiar entre por 100 y total (los valores se reescalan).',
+                          en: 'Fill in the quantity and nutrient basis first to switch between per-100 and total (values are rescaled).',
+                        ),
+                      ),
                     ),
                   );
                   return;
@@ -894,21 +958,43 @@ class _EditMealScreenState extends State<EditMealScreen> {
           child: OutlinedButton.icon(
             onPressed: _openPasteLabel,
             icon: const Icon(Icons.content_paste_rounded),
-            label: const Text('拍照粘贴营养标签解析（AI JSON / 估分量）'),
+            label: Text(
+              _t(
+                context,
+                zh: '拍照粘贴营养标签解析（AI JSON / 估分量）',
+                hant: '拍照貼上營養標籤解析（AI JSON / 估分量）',
+                es: 'Etiqueta nutricional (foto/pegar, AI JSON / estimar porción)',
+                en: 'Nutrition label (photo/paste, AI JSON / estimate portion)',
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 8),
-        if (_perDoseUnit != null) ...[
+        if (doseNouns != null) ...[
           Text(
-            '每$_perDoseUnit基准（补剂）：下方数值是每$_perDoseUnit含量，'
-            '数量 1 = 1$_perDoseUnit，保存后详情默认 1$_perDoseUnit，不按克计。',
+            _t(
+              context,
+              zh: '每${doseNouns.$1}基准（补剂）：下方数值是每${doseNouns.$1}含量，数量 1 = 1${doseNouns.$1}，保存后详情默认 1${doseNouns.$1}，不按克计。',
+              hant:
+                  '每${doseNouns.$2}基準（補劑）：下方數值是每${doseNouns.$2}含量，數量 1 = 1${doseNouns.$2}，保存後詳情預設 1${doseNouns.$2}，不按克計。',
+              es: 'Base por ${doseNouns.$3} (suplemento): los valores siguientes son por ${doseNouns.$3}; cantidad 1 = 1 ${doseNouns.$3}; al guardar, el detalle usa 1 ${doseNouns.$3} por defecto, no gramos.',
+              en: 'Per-${doseNouns.$4} basis (supplement): the values below are per ${doseNouns.$4}; quantity 1 = 1 ${doseNouns.$4}; after saving the detail defaults to 1 ${doseNouns.$4}, not grams.',
+            ),
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
         ],
-        const Text('能量、碳水、脂肪、蛋白质留空=未知（不按 0 保存），确为 0 请填 0；未知也可添加。'),
+        Text(
+          _t(
+            context,
+            zh: '能量、碳水、脂肪、蛋白质留空=未知（不按 0 保存），确为 0 请填 0；未知也可添加。',
+            hant: '能量、碳水、脂肪、蛋白質留空=未知（不按 0 保存），確為 0 請填 0；未知也可添加。',
+            es: 'Energía, carbohidratos, grasa y proteína vacíos = desconocido (no se guarda como 0); escribe 0 si es cero. Lo desconocido también se puede añadir.',
+            en: 'Blank energy/carbs/fat/protein = unknown (not saved as 0); type 0 if truly zero. Unknown values can still be added.',
+          ),
+        ),
         const SizedBox(height: 16),
         TextFormField(
           controller: _kcalTextController,
@@ -1016,22 +1102,42 @@ class _EditMealScreenState extends State<EditMealScreen> {
         if (!isSimple) ...[
           const SizedBox(height: 32),
           Text(
-            '全部营养素（分组）',
+            _t(
+              context,
+              zh: '全部营养素（分组）',
+              hant: '全部營養素（分組）',
+              es: 'Todos los nutrientes (por grupos)',
+              en: 'All nutrients (grouped)',
+            ),
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Text(
-            '与1–7级守线定义对齐（64项）：宏量/矿物质/维生素/其他分组折叠，'
-            'K1与K2、D2与D3分开填；留空=未知，不会按0算。盐/钠按标签原值填，只算一次；两值不一致会提示核对选用。',
+            _t(
+              context,
+              zh: '与1–7级守线定义对齐（64项）：宏量/矿物质/维生素/其他分组折叠，K1与K2、D2与D3分开填；留空=未知，不会按0算。盐/钠按标签原值填，只算一次；两值不一致会提示核对选用。',
+              hant:
+                  '與1–7級守線定義對齊（64項）：宏量/礦物質/維生素/其他分組摺疊，K1與K2、D2與D3分開填；留空=未知，不會按0算。鹽/鈉按標籤原值填，只算一次；兩值不一致會提示核對選用。',
+              es: 'Alineado con los niveles 1–7 (64 campos): macros/minerales/vitaminas/otros en grupos plegables; K1 y K2, D2 y D3 por separado; vacío = desconocido, nunca 0. Sal/sodio según la etiqueta, cuentan una vez; si no coinciden se pedirá elegir.',
+              en: 'Aligned with the level 1–7 definitions (64 fields): macros/minerals/vitamins/other in folded groups; K1 vs K2 and D2 vs D3 separate; blank = unknown, never counted as 0. Salt/sodium as printed, counted once; a mismatch prompts a choice.',
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _importNutrientsFromExisting,
             icon: const Icon(Icons.library_books_outlined),
-            label: const Text('从已有食物/食物库导入全部营养素'),
+            label: Text(
+              _t(
+                context,
+                zh: '从已有食物/食物库导入全部营养素',
+                hant: '從已有食物/食物庫匯入全部營養素',
+                es: 'Importar todos los nutrientes de un alimento existente',
+                en: 'Import all nutrients from an existing food',
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           NutrientGroupsForm(
@@ -1129,21 +1235,45 @@ class _EditMealScreenState extends State<EditMealScreen> {
       // of silently dropping to unknown. Blank stays unknown,
       // explicit 0 stays 0.
       final invalidField = firstInvalidNumericField({
-        '能量': _kcalTextController.text,
-        '碳水': _carbsTextController.text,
-        '脂肪': _fatTextController.text,
-        '蛋白质': _proteinTextController.text,
-        '份量': _mealQuantityTextController.text,
-        '每份量': _servingQuantityTextController.text,
-        '营养基准': _baseQuantityTextController.text,
-        for (final e in _nutrientControllers.entries) e.key: e.value.text,
+        _t(context, zh: '能量', hant: '能量', es: 'Energía', en: 'Energy'):
+            _kcalTextController.text,
+        _t(context, zh: '碳水', hant: '碳水', es: 'Carbohidratos', en: 'Carbs'):
+            _carbsTextController.text,
+        _t(context, zh: '脂肪', hant: '脂肪', es: 'Grasa', en: 'Fat'):
+            _fatTextController.text,
+        _t(context, zh: '蛋白质', hant: '蛋白質', es: 'Proteína', en: 'Protein'):
+            _proteinTextController.text,
+        _t(context, zh: '份量', hant: '份量', es: 'Cantidad', en: 'Quantity'):
+            _mealQuantityTextController.text,
+        _t(
+          context,
+          zh: '每份量',
+          hant: '每份量',
+          es: 'Cantidad por ración',
+          en: 'Serving quantity',
+        ): _servingQuantityTextController.text,
+        _t(
+          context,
+          zh: '营养基准',
+          hant: '營養基準',
+          es: 'Base nutricional',
+          en: 'Nutrient basis',
+        ): _baseQuantityTextController.text,
+        for (final e in _nutrientControllers.entries)
+          _nutrientFieldLabel(context, e.key): e.value.text,
       });
       if (invalidField != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '「$invalidField」不是数值：低于检出限写法（如 <1）暂不支持，'
-              '请填确切数值、明确的0，或留空表示未知。未保存。',
+              _t(
+                context,
+                zh: '「$invalidField」不是数值：低于检出限写法（如 <1）暂不支持，请填确切数值、明确的0，或留空表示未知。未保存。',
+                hant:
+                    '「$invalidField」不是數值：低於檢出限寫法（如 <1）暫不支援，請填確切數值、明確的0，或留空表示未知。未保存。',
+                es: '«$invalidField» no es un número: la notación bajo límite de detección (p. ej. <1) aún no se admite; escribe un valor exacto, un 0 explícito o déjalo vacío (desconocido). No guardado.',
+                en: '"$invalidField" is not a number: below-detection-limit notation (e.g. <1) is not supported yet; enter an exact value, an explicit 0, or leave blank for unknown. Not saved.',
+              ),
             ),
           ),
         );
@@ -1236,9 +1366,11 @@ class _EditMealScreenState extends State<EditMealScreen> {
         final enteredProtein = parseLenientDouble(_proteinTextController.text);
 
         for (final entry in {
-          'Carbs': enteredCarbs,
-          'Fat': enteredFat,
-          'Protein': enteredProtein,
+          _t(context, zh: '碳水', hant: '碳水', es: 'Carbohidratos', en: 'Carbs'):
+              enteredCarbs,
+          _t(context, zh: '脂肪', hant: '脂肪', es: 'Grasa', en: 'Fat'): enteredFat,
+          _t(context, zh: '蛋白质', hant: '蛋白質', es: 'Proteína', en: 'Protein'):
+              enteredProtein,
         }.entries) {
           if (_perDoseUnit == null &&
               entry.value != null &&
@@ -1246,7 +1378,13 @@ class _EditMealScreenState extends State<EditMealScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  '${entry.key} cannot exceed base quantity (${baseQty}g/ml)',
+                  _t(
+                    context,
+                    zh: '${entry.key}不能超过营养基准（${baseQty}g/ml）',
+                    hant: '${entry.key}不能超過營養基準（${baseQty}g/ml）',
+                    es: '${entry.key} no puede superar la base ($baseQty g/ml)',
+                    en: '${entry.key} cannot exceed base quantity (${baseQty}g/ml)',
+                  ),
                 ),
               ),
             );
@@ -1263,7 +1401,14 @@ class _EditMealScreenState extends State<EditMealScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  'Total macros (${totalMacros.toStringAsFixed(1)}g) exceed base quantity (${baseQty.toStringAsFixed(0)}g)',
+                  _t(
+                    context,
+                    zh: '宏量总和（${totalMacros.toStringAsFixed(1)}g）超过营养基准（${baseQty.toStringAsFixed(0)}g）',
+                    hant:
+                        '宏量總和（${totalMacros.toStringAsFixed(1)}g）超過營養基準（${baseQty.toStringAsFixed(0)}g）',
+                    es: 'Los macros totales (${totalMacros.toStringAsFixed(1)} g) superan la base (${baseQty.toStringAsFixed(0)} g)',
+                    en: 'Total macros (${totalMacros.toStringAsFixed(1)}g) exceed base quantity (${baseQty.toStringAsFixed(0)}g)',
+                  ),
                 ),
               ),
             );
@@ -1277,7 +1422,13 @@ class _EditMealScreenState extends State<EditMealScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Kcal value seems too high for ${baseQty.toStringAsFixed(0)}g/ml',
+                _t(
+                  context,
+                  zh: '能量值对${baseQty.toStringAsFixed(0)}g/ml来说似乎过高',
+                  hant: '能量值對${baseQty.toStringAsFixed(0)}g/ml來說似乎過高',
+                  es: 'La energía parece demasiado alta para ${baseQty.toStringAsFixed(0)} g/ml',
+                  en: 'Kcal value seems too high for ${baseQty.toStringAsFixed(0)}g/ml',
+                ),
               ),
             ),
           );
@@ -1709,7 +1860,11 @@ class _EditMealScreenState extends State<EditMealScreen> {
       text: _nameTextController.text,
     );
     List<MealEntity> resultsFor(String q) {
-      final library = searchLocalFoodLibrary(q, limit: 20);
+      final library = searchLocalFoodLibrary(
+        q,
+        limit: 20,
+        locale: Localizations.localeOf(context),
+      );
       var custom = <MealEntity>[];
       try {
         custom = locator<CustomMealDataSource>()
@@ -1736,7 +1891,15 @@ class _EditMealScreenState extends State<EditMealScreen> {
         var results = resultsFor(queryController.text);
         return StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('导入营养素（数据最全在前）'),
+            title: Text(
+              _t(
+                context,
+                zh: '导入营养素（数据最全在前）',
+                hant: '匯入營養素（資料最全在前）',
+                es: 'Importar nutrientes (más completos primero)',
+                en: 'Import nutrients (most complete first)',
+              ),
+            ),
             content: SizedBox(
               width: double.maxFinite,
               child: Column(
@@ -1744,8 +1907,14 @@ class _EditMealScreenState extends State<EditMealScreen> {
                 children: [
                   TextField(
                     controller: queryController,
-                    decoration: const InputDecoration(
-                      hintText: '搜索已有食物/食物库，如 鸡蛋 / huevo',
+                    decoration: InputDecoration(
+                      hintText: _t(
+                        context,
+                        zh: '搜索已有食物/食物库，如 鸡蛋 / huevo',
+                        hant: '搜尋已有食物/食物庫，如 雞蛋 / huevo',
+                        es: 'Buscar alimento existente, p. ej. huevo / 鸡蛋',
+                        en: 'Search existing foods, e.g. egg / huevo / 鸡蛋',
+                      ),
                     ),
                     onChanged: (q) =>
                         setDialogState(() => results = resultsFor(q)),
@@ -1757,9 +1926,18 @@ class _EditMealScreenState extends State<EditMealScreen> {
                       itemBuilder: (context, i) {
                         final m = results[i];
                         return ListTile(
-                          title: Text(m.name ?? '未命名'),
+                          title: Text(
+                            m.name ??
+                                _t(
+                                  context,
+                                  zh: '未命名',
+                                  hant: '未命名',
+                                  es: 'Sin nombre',
+                                  en: 'Unnamed',
+                                ),
+                          ),
                           subtitle: Text(
-                            '${m.brands ?? ''} · 已填${mealNutrientCompleteness(m)}项营养素',
+                            '${m.brands ?? ''} · ${_t(context, zh: '已填${mealNutrientCompleteness(m)}项营养素', hant: '已填${mealNutrientCompleteness(m)}項營養素', es: '${mealNutrientCompleteness(m)} nutrientes rellenados', en: '${mealNutrientCompleteness(m)} nutrients filled')}',
                           ),
                           onTap: () => Navigator.of(dialogContext).pop(m),
                         );
@@ -1772,7 +1950,15 @@ class _EditMealScreenState extends State<EditMealScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('取消'),
+                child: Text(
+                  _t(
+                    context,
+                    zh: '取消',
+                    hant: '取消',
+                    es: 'Cancelar',
+                    en: 'Cancel',
+                  ),
+                ),
               ),
             ],
           ),
@@ -1783,19 +1969,42 @@ class _EditMealScreenState extends State<EditMealScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('覆盖当前营养素？'),
+        title: Text(
+          _t(
+            dialogContext,
+            zh: '覆盖当前营养素？',
+            hant: '覆蓋目前營養素？',
+            es: '¿Sobrescribir los nutrientes actuales?',
+            en: 'Overwrite current nutrients?',
+          ),
+        ),
         content: Text(
-          '用「${picked.name ?? '未命名'}」的全部营养素覆盖本页数值'
-          '（名称/品牌/条码不变，只改本地记录）。',
+          _t(
+            dialogContext,
+            zh: '用「${picked.name ?? '未命名'}」的全部营养素覆盖本页数值（名称/品牌/条码不变，只改本地记录）。',
+            hant: '用「${picked.name ?? '未命名'}」的全部營養素覆蓋本頁數值（名稱/品牌/條碼不變，只改本地記錄）。',
+            es: 'Sobrescribir los valores de esta página con todos los nutrientes de «${picked.name ?? 'Sin nombre'}» (nombre/marca/código sin cambios; solo el registro local).',
+            en: "Overwrite this page's values with all nutrients from \"${picked.name ?? 'Unnamed'}\" (name/brand/barcode unchanged; local record only).",
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
+            child: Text(
+              _t(context, zh: '取消', hant: '取消', es: 'Cancelar', en: 'Cancel'),
+            ),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('覆盖导入'),
+            child: Text(
+              _t(
+                dialogContext,
+                zh: '覆盖导入',
+                hant: '覆蓋匯入',
+                es: 'Sobrescribir e importar',
+                en: 'Overwrite and import',
+              ),
+            ),
           ),
         ],
       ),
@@ -1805,7 +2014,17 @@ class _EditMealScreenState extends State<EditMealScreen> {
     // (they would be saved x100 as per-capsule amounts).
     if (_perDoseUnit != null && !isPerDoseMeal(picked)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('每粒基准下只能导入补剂（每粒）记录，普通食物的每100g数值不能直接套用。')),
+        SnackBar(
+          content: Text(
+            _t(
+              context,
+              zh: '每粒基准下只能导入补剂（每粒）记录，普通食物的每100g数值不能直接套用。',
+              hant: '每粒基準下只能匯入補劑（每粒）記錄，普通食物的每100g數值不能直接套用。',
+              es: 'Con base por unidad solo se pueden importar suplementos (por unidad); los valores por 100 g de alimentos normales no se pueden aplicar directamente.',
+              en: 'On a per-dose basis only supplement (per-dose) records can be imported; ordinary per-100g food values cannot be applied directly.',
+            ),
+          ),
+        ),
       );
       return;
     }
@@ -2148,23 +2367,43 @@ class _EditMealBarcodeScanPageState extends State<_EditMealBarcodeScanPage>
     final submitted = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('手动输入条码'),
+        title: Text(
+          _t(
+            dialogContext,
+            zh: '手动输入条码',
+            hant: '手動輸入條碼',
+            es: 'Escribir código a mano',
+            en: 'Type barcode manually',
+          ),
+        ),
         content: TextField(
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.text,
           textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(hintText: '数字或字母数字条码'),
+          decoration: InputDecoration(
+            hintText: _t(
+              dialogContext,
+              zh: '数字或字母数字条码',
+              hant: '數字或字母數字條碼',
+              es: 'Código numérico o alfanumérico',
+              en: 'Numeric or alphanumeric barcode',
+            ),
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
+            child: Text(
+              _t(context, zh: '取消', hant: '取消', es: 'Cancelar', en: 'Cancel'),
+            ),
           ),
           TextButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('确定'),
+            child: Text(
+              _t(dialogContext, zh: '确定', hant: '確定', es: 'Aceptar', en: 'OK'),
+            ),
           ),
         ],
       ),
@@ -2184,11 +2423,17 @@ class _EditMealBarcodeScanPageState extends State<_EditMealBarcodeScanPage>
             child: MobileScanner(
               controller: _controller,
               onDetect: _onDetect,
-              errorBuilder: (context, error) => const Center(
+              errorBuilder: (context, error) => Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
                   child: Text(
-                    '相机扫码不可用（iOS Safari 扫码受限）。请改手动输入条码。',
+                    _t(
+                      context,
+                      zh: '相机扫码不可用（iOS Safari 扫码受限）。请改手动输入条码。',
+                      hant: '相機掃碼不可用（iOS Safari 掃碼受限）。請改手動輸入條碼。',
+                      es: 'La cámara no puede escanear (limitado en iOS Safari). Escribe el código a mano.',
+                      en: 'Camera scanning is unavailable (limited on iOS Safari). Type the barcode manually instead.',
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -2200,14 +2445,31 @@ class _EditMealBarcodeScanPageState extends State<_EditMealBarcodeScanPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('扫码无反应？请改手动输入条码。', textAlign: TextAlign.center),
+                Text(
+                  _t(
+                    context,
+                    zh: '扫码无反应？请改手动输入条码。',
+                    hant: '掃碼無反應？請改手動輸入條碼。',
+                    es: '¿No escanea? Escribe el código a mano.',
+                    en: 'Scanner not responding? Type the barcode manually instead.',
+                  ),
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 8),
                 Semantics(
                   identifier: 'edit-meal-barcode-manual',
                   child: FilledButton.icon(
                     onPressed: _enterManually,
                     icon: const Icon(Icons.keyboard_rounded),
-                    label: const Text('手动输入条码'),
+                    label: Text(
+                      _t(
+                        context,
+                        zh: '手动输入条码',
+                        hant: '手動輸入條碼',
+                        es: 'Escribir código a mano',
+                        en: 'Type barcode manually',
+                      ),
+                    ),
                   ),
                 ),
               ],

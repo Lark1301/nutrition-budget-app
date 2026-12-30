@@ -200,6 +200,7 @@ void main() {
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: S.supportedLocales,
+        locale: const Locale('zh'),
         home: Scaffold(
           body: MealItemCard(
             day: DateTime(2026, 12, 22),
@@ -374,6 +375,7 @@ void main() {
             GlobalCupertinoLocalizations.delegate,
           ],
           supportedLocales: S.supportedLocales,
+          locale: const Locale('zh'),
           home: Scaffold(
             body: SingleChildScrollView(
               child: AddItemBottomSheet(day: DateTime(2026, 12, 22)),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
@@ -51,14 +52,8 @@ class _ExportImportDialogState extends State<ExportImportDialog> {
             children: [
               SegmentedButton<ExportFormat>(
                 segments: const [
-                  ButtonSegment(
-                    value: ExportFormat.json,
-                    label: Text('JSON'),
-                  ),
-                  ButtonSegment(
-                    value: ExportFormat.csv,
-                    label: Text('CSV'),
-                  ),
+                  ButtonSegment(value: ExportFormat.json, label: Text('JSON')),
+                  ButtonSegment(value: ExportFormat.csv, label: Text('CSV')),
                 ],
                 selected: {_exportFormat},
                 onSelectionChanged: (next) {
@@ -85,10 +80,11 @@ class _ExportImportDialogState extends State<ExportImportDialog> {
                         // R051 positioning: CSV is a spreadsheet
                         // report (rows round-trip), JSON is the
                         // full backup.
-                        '${S.of(context).exportImportCsvRecipesNote}\nCSV 为表格报告（记录行可回导入，含估算标记/盐钠选用/污染物等字段）；完整备份（含食谱/设置）请用 JSON。',
+                        '${S.of(context).exportImportCsvRecipesNote}\n'
+                        '${uiText(Localizations.localeOf(context), zh: 'CSV 为表格报告（记录行可回导入，含估算标记/盐钠选用/污染物等字段）；完整备份（含食谱/设置）请用 JSON。', hant: 'CSV 為表格報告（記錄列可回匯入，含估算標記/鹽鈉選用/污染物等欄位）；完整備份（含食譜/設定）請用 JSON。', es: 'CSV es un informe en tabla (las filas se pueden reimportar, con marcas de estimación, elección sal/sodio y contaminantes); para copia completa (recetas/ajustes) usa JSON.', en: 'CSV is a spreadsheet report (record rows re-import, incl. estimate marks, salt/sodium choice and pollutant fields); use JSON for a full backup (recipes/settings).')}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context).colorScheme.secondary,
-                            ),
+                          color: Theme.of(context).colorScheme.secondary,
+                        ),
                       ),
                     ),
                   ],
@@ -130,10 +126,7 @@ class _ExportImportDialogState extends State<ExportImportDialog> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            exportImportErrorText(
-                              S.of(context),
-                              state.reason,
-                            ),
+                            exportImportErrorText(S.of(context), state.reason),
                           ),
                         ),
                       ],
@@ -148,15 +141,13 @@ class _ExportImportDialogState extends State<ExportImportDialog> {
       ),
       actions: <Widget>[
         TextButton(
-          onPressed: () => _exportImportBloc.add(
-            ExportDataEvent(format: _exportFormat),
-          ),
+          onPressed: () =>
+              _exportImportBloc.add(ExportDataEvent(format: _exportFormat)),
           child: Text(S.of(context).exportAction),
         ),
         TextButton(
-          onPressed: () => _exportImportBloc.add(
-            ImportDataEvent(format: _exportFormat),
-          ),
+          onPressed: () =>
+              _exportImportBloc.add(ImportDataEvent(format: _exportFormat)),
           child: Text(S.of(context).importAction),
         ),
       ],

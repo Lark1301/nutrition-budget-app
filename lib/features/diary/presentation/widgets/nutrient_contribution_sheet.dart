@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 
 /// One food's contribution to a nutrient total, for the tap-a-bar
 /// ranking. [estimated] rows are labelled 估算 and never merged
@@ -15,13 +16,18 @@ class NutrientContribution {
   // basis) must survive into the ranking; dropping it left only
   // "10g：400mg" with no indication which printed value counted.
   final String basisLabel;
+  final bool lodUpperBound;
   const NutrientContribution({
     required this.foodName,
     required this.amountLabel,
     required this.value,
     required this.estimated,
     this.basisLabel = '',
+    this.lodUpperBound = false,
   });
+  String valueLabel(String unit) => lodUpperBound
+      ? lodTotalIntervalText(0, value, unit, upperOpen: true)
+      : '${value >= 100 ? value.toStringAsFixed(0) : value.toStringAsFixed(1)}$unit';
 }
 
 /// Merge measured + estimate per-food details into one ranking,
@@ -38,6 +44,7 @@ List<NutrientContribution> nutrientContributionRanking(
         value: d.value,
         estimated: false,
         basisLabel: d.basisLabel,
+        lodUpperBound: d.lodUpperBound,
       ),
     for (final d in estimate?.details ?? const <BudgetEstimateDetail>[])
       NutrientContribution(
@@ -76,8 +83,6 @@ Future<void> showNutrientContributionSheet(
   final unit = NutrientUnits.canonical[nutrientId] ?? '';
   final rows = nutrientContributionRanking(measured, estimate);
   final total = rows.fold(0.0, (sum, r) => sum + r.value);
-  String fmt(double v) =>
-      v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -136,17 +141,17 @@ Future<void> showNutrientContributionSheet(
                       contentPadding: EdgeInsets.zero,
                       leading: Text('${i + 1}'),
                       title: Text(
-                        r.foodName,
+                        budgetFoodNameText(locale, r.foodName),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
                         r.basisLabel.contains('盐/钠标签不一致')
-                            ? '${r.amountLabel}｜${r.basisLabel}'
-                            : r.amountLabel,
+                            ? '${budgetDetailLabelText(locale, r.amountLabel)}｜${budgetDetailLabelText(locale, r.basisLabel)}'
+                            : budgetDetailLabelText(locale, r.amountLabel),
                       ),
                       trailing: Text(
-                        '${fmt(r.value)}$unit$share'
+                        '${r.valueLabel(unit)}$share'
                         '${r.estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}',
                         style: r.estimated
                             ? TextStyle(
@@ -172,9 +177,8 @@ Future<void> showNutrientContributionSheet(
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              for (final line in unknownContributionLinesZh(
-                unknownDetails,
-                name,
+              for (final line in unknownDetails.map(
+                (d) => budgetMissingDetailText(locale, d, name),
               ))
                 Text(line, style: Theme.of(context).textTheme.bodySmall),
             ],
@@ -214,8 +218,6 @@ class NutrientContributionList extends StatelessWidget {
     final unit = NutrientUnits.canonical[nutrientId] ?? '';
     final rows = nutrientContributionRanking(measured, estimate);
     final total = rows.fold(0.0, (sum, r) => sum + r.value);
-    String fmt(double v) =>
-        v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: muted);
     return Padding(
@@ -247,11 +249,11 @@ class NutrientContributionList extends StatelessWidget {
           else
             for (var i = 0; i < rows.length; i++)
               Text(
-                '${i + 1}. ${rows[i].foodName} ${rows[i].amountLabel}：'
-                '${fmt(rows[i].value)}$unit'
+                '${i + 1}. ${budgetFoodNameText(locale, rows[i].foodName)} ${budgetDetailLabelText(locale, rows[i].amountLabel)}：'
+                '${rows[i].valueLabel(unit)}'
                 '${total > 0 ? ' · ${(rows[i].value / total * 100).toStringAsFixed(0)}%' : ''}'
                 '${rows[i].estimated ? budgetPanelText(locale, '（估算）', ' (estimado)', ' (estimate)', hant: '（估算）') : ''}'
-                '${rows[i].basisLabel.contains('盐/钠标签不一致') ? '｜${rows[i].basisLabel}' : ''}',
+                '${rows[i].basisLabel.contains('盐/钠标签不一致') ? '｜${budgetDetailLabelText(locale, rows[i].basisLabel)}' : ''}',
                 style: style,
               ),
           if (unknownDetails.isNotEmpty) ...[
@@ -266,9 +268,12 @@ class NutrientContributionList extends StatelessWidget {
               ),
               style: style,
             ),
-            for (final line in unknownContributionLinesZh(
-              unknownDetails,
-              budgetNutrientName(locale, nutrientId),
+            for (final line in unknownDetails.map(
+              (d) => budgetMissingDetailText(
+                locale,
+                d,
+                budgetNutrientName(locale, nutrientId),
+              ),
             ))
               Text(line, style: style),
           ],

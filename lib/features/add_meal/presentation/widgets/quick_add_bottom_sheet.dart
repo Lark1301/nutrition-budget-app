@@ -176,12 +176,19 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
 
   /// fix18 C4: non-numeric nutrient input ("<1" etc.) blocks
   /// submit instead of silently dropping to unknown.
+  // Field labels are shown in the invalid-number message below,
+  // so they follow the UI language; catalog ids pass through.
   String? get _invalidNumericField => firstInvalidNumericField({
-    '能量': _energyController.text,
-    '碳水': _carbsController.text,
-    '脂肪': _fatController.text,
-    '蛋白质': _proteinController.text,
-    '份量': _amountController.text,
+    _t(context, zh: '能量', hant: '能量', es: 'Energía', en: 'Energy'):
+        _energyController.text,
+    _t(context, zh: '碳水', hant: '碳水', es: 'Carbohidratos', en: 'Carbohydrates'):
+        _carbsController.text,
+    _t(context, zh: '脂肪', hant: '脂肪', es: 'Grasa', en: 'Fat'):
+        _fatController.text,
+    _t(context, zh: '蛋白质', hant: '蛋白質', es: 'Proteína', en: 'Protein'):
+        _proteinController.text,
+    _t(context, zh: '份量', hant: '份量', es: 'Porción', en: 'Portion'):
+        _amountController.text,
     for (final e in _nutrientControllers.entries) e.key: e.value.text,
   });
 
@@ -328,7 +335,19 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('保存失败，未记录，请重试')));
+      ).showSnackBar(
+        SnackBar(
+          content: Text(
+            _t(
+              context,
+              zh: '保存失败，未记录，请重试',
+              hant: '保存失敗，未記錄，請重試',
+              es: 'No se guardó; inténtalo de nuevo',
+              en: 'Save failed, not logged — please retry',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -648,8 +667,19 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
               ),
             if (_invalidNumericField != null) ...[
               Text(
-                '「$_invalidNumericField」不是数值：低于检出限写法（如 <1）暂不支持，'
-                '请填确切数值、明确的0，或留空表示未知。',
+                _t(
+                  context,
+                  zh: '「$_invalidNumericField」不是数值：低于检出限写法（如 <1）暂不支持，'
+                      '请填确切数值、明确的0，或留空表示未知。',
+                  hant: '「$_invalidNumericField」不是數值：低於檢出限寫法（如 <1）暫不支援，'
+                      '請填確切數值、明確的0，或留空表示未知。',
+                  es: '«$_invalidNumericField» no es un número: formatos como <1 no se '
+                      'admiten; escribe un valor exacto, un 0 explícito o déjalo '
+                      'vacío (desconocido).',
+                  en: '“$_invalidNumericField” is not a number: below-detection '
+                      'formats (e.g. <1) are not supported; enter an exact value, '
+                      'an explicit 0, or leave blank for unknown.',
+                ),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
               const SizedBox(height: 8),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/presentation/ai_assist_summary.dart';
 import 'package:opennutritracker/core/utils/ai_credential_storage.dart';
 import 'package:opennutritracker/core/utils/ai_model_catalogue.dart';
@@ -1055,31 +1056,95 @@ class _AiAssistDialogState extends State<AiAssistDialog> {
                     // screen, first button) needs no key at all.
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
-                      title: const Text('教学：自备 API Key 怎么填（默认不用）'),
-                      children: const [
+                      title: Text(
+                        uiText(
+                          Localizations.localeOf(context),
+                          zh: '教学：自备 API Key 怎么填（默认不用）',
+                          hant: '教學：自備 API Key 怎麼填（預設不用）',
+                          es: 'Guía: tu propia clave API (no hace falta)',
+                          en: 'Guide: filling in your own API key (not needed by default)',
+                        ),
+                      ),
+                      children: [
                         Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            '先说清：不填也能用。添加页第一个按钮「免费粘贴解析」'
-                            '照片+提示词发给你自选的免费 AI，复制 JSON 回来粘贴解析，不花钱、不用密钥。'
-                            '这里的接口是可选增强，调用费用由你自己的账户承担。\n\n'
-                            '第1步 选服务商：在下方选你已有账户的一家。\n'
-                            '第2步 去拿密钥（在浏览器里打开对应控制台，登录后找 API Keys）：\n'
-                            '· OpenAI：platform.openai.com → API keys → Create new secret key\n'
-                            '· Anthropic：console.anthropic.com → API Keys\n'
-                            '· Google Gemini：aistudio.google.com → Get API key\n'
-                            '· DeepSeek：platform.deepseek.com → API keys\n'
-                            '· 其他服务商同理：控制台里找「API Keys / 密钥管理」。\n'
-                            '第3步 复制密钥：只显示一次，立刻复制；不要发给任何人。\n'
-                            '第4步 回到本页：选好服务商，把密钥粘贴到下方密钥框，点保存/确定。\n'
-                            '第5步 选模型：保存后按提示选一个模型即可使用拍照/描述识别。\n\n'
-                            '费用：每次识别按服务商价目从你的账户扣费（通常每张几分钱量级，'
-                            '以服务商账单为准），本 app 不收费也不经手。'
-                            '密钥只保存在本机安全存储，不进备份文件；不用时可在此删除，'
-                            '或在设置「显示 AI 功能」里整体关掉。',
+                            uiText(
+                              Localizations.localeOf(context),
+                              zh:
+                                  '先说清：不填也能用。添加页第一个按钮「免费粘贴解析」'
+                                  '照片+提示词发给你自选的免费 AI，复制 JSON 回来粘贴解析，不花钱、不用密钥。'
+                                  '这里的接口是可选增强，调用费用由你自己的账户承担。\n\n'
+                                  '第1步 选服务商：在下方选你已有账户的一家。\n'
+                                  '第2步 去拿密钥（在浏览器里打开对应控制台，登录后找 API Keys）：\n'
+                                  '· OpenAI：platform.openai.com → API keys → Create new secret key\n'
+                                  '· Anthropic：console.anthropic.com → API Keys\n'
+                                  '· Google Gemini：aistudio.google.com → Get API key\n'
+                                  '· DeepSeek：platform.deepseek.com → API keys\n'
+                                  '· 其他服务商同理：控制台里找「API Keys / 密钥管理」。\n'
+                                  '第3步 复制密钥：只显示一次，立刻复制；不要发给任何人。\n'
+                                  '第4步 回到本页：选好服务商，把密钥粘贴到下方密钥框，点保存/确定。\n'
+                                  '第5步 选模型：保存后按提示选一个模型即可使用拍照/描述识别。\n\n'
+                                  '费用：每次识别按服务商价目从你的账户扣费（通常每张几分钱量级，'
+                                  '以服务商账单为准），本 app 不收费也不经手。'
+                                  '密钥只保存在本机安全存储，不进备份文件；不用时可在此删除，'
+                                  '或在设置「显示 AI 功能」里整体关掉。',
+                              hant:
+                                  '先說清：不填也能用。添加頁第一個按鈕「免費貼上解析」'
+                                  '照片+提示詞發給你自選的免費 AI，複製 JSON 回來貼上解析，不花錢、不用金鑰。'
+                                  '這裡的介面是可選增強，呼叫費用由你自己的帳戶承擔。\n\n'
+                                  '第1步 選服務商：在下方選你已有帳戶的一家。\n'
+                                  '第2步 去拿金鑰（在瀏覽器裡開啟對應控制台，登入後找 API Keys）：\n'
+                                  '· OpenAI：platform.openai.com → API keys → Create new secret key\n'
+                                  '· Anthropic：console.anthropic.com → API Keys\n'
+                                  '· Google Gemini：aistudio.google.com → Get API key\n'
+                                  '· DeepSeek：platform.deepseek.com → API keys\n'
+                                  '· 其他服務商同理：控制台裡找「API Keys / 金鑰管理」。\n'
+                                  '第3步 複製金鑰：只顯示一次，立刻複製；不要發給任何人。\n'
+                                  '第4步 回到本頁：選好服務商，把金鑰貼到下方金鑰框，點儲存/確定。\n'
+                                  '第5步 選模型：儲存後按提示選一個模型即可使用拍照/描述識別。\n\n'
+                                  '費用：每次識別按服務商價目從你的帳戶扣費（通常每張幾分錢量級，'
+                                  '以服務商帳單為準），本 app 不收費也不經手。'
+                                  '金鑰只儲存在本機安全儲存，不進備份檔案；不用時可在此刪除，'
+                                  '或在設定「顯示 AI 功能」裡整體關掉。',
+                              es:
+                                  'Sin clave también funciona: el primer botón de la pantalla de añadir, «pegar y analizar gratis», '
+                                  'te deja enviar foto y prompt a la IA gratuita que elijas y pegar el JSON de vuelta, sin coste ni clave. '
+                                  'Esta conexión es una mejora opcional y su coste lo asume tu cuenta.\n\n'
+                                  'Paso 1 Elige proveedor abajo, uno donde ya tengas cuenta.\n'
+                                  'Paso 2 Consigue la clave (abre su consola en el navegador y busca API Keys):\n'
+                                  '· OpenAI: platform.openai.com → API keys → Create new secret key\n'
+                                  '· Anthropic: console.anthropic.com → API Keys\n'
+                                  '· Google Gemini: aistudio.google.com → Get API key\n'
+                                  '· DeepSeek: platform.deepseek.com → API keys\n'
+                                  '· Otros: busca «API Keys» en su consola.\n'
+                                  'Paso 3 Copia la clave: se muestra una sola vez; no se la des a nadie.\n'
+                                  'Paso 4 Vuelve aquí, elige el proveedor, pega la clave abajo y guarda.\n'
+                                  'Paso 5 Elige un modelo para usar foto/descripción.\n\n'
+                                  'Coste: cada reconocimiento se cobra a tu cuenta según el proveedor (normalmente céntimos por foto); '
+                                  'esta app no cobra ni toca ese dinero. La clave solo se guarda en el almacenamiento seguro del dispositivo, '
+                                  'nunca en copias de seguridad; puedes borrarla aquí o desactivar la IA en Ajustes.',
+                              en:
+                                  'You do not need a key: the first button on the add screen, free paste parsing, '
+                                  'lets you send photo + prompt to a free AI of your choice and paste the JSON back, at no cost and with no key. '
+                                  'This connection is an optional enhancement billed to your own account.\n\n'
+                                  'Step 1 Pick a provider below where you already have an account.\n'
+                                  'Step 2 Get a key (open its console in a browser, sign in, find API Keys):\n'
+                                  '· OpenAI: platform.openai.com → API keys → Create new secret key\n'
+                                  '· Anthropic: console.anthropic.com → API Keys\n'
+                                  '· Google Gemini: aistudio.google.com → Get API key\n'
+                                  '· DeepSeek: platform.deepseek.com → API keys\n'
+                                  '· Others: look for API Keys in their console.\n'
+                                  'Step 3 Copy the key: shown once only; never share it.\n'
+                                  'Step 4 Return here, select the provider, paste the key below and save.\n'
+                                  'Step 5 Pick a model to use photo/description recognition.\n\n'
+                                  'Cost: each recognition is billed to your account at the provider rate (usually cents per photo); '
+                                  'this app neither charges nor handles it. The key stays in on-device secure storage, never in backups; '
+                                  'delete it here or turn AI features off in Settings.',
+                            ),
                           ),
                         ),
-                        SizedBox(height: 8),
+                        const SizedBox(height: 8),
                       ],
                     ),
                     _label(theme, s.aiAssistProviderLabel),

@@ -932,7 +932,8 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
                   helperText:
                       (def.id == 'vitaminE' &&
                           (_units[def.id] ?? def.unit) == 'IU')
-                      ? vitaminEIuNoteZh(
+                      ? vitaminEIuNote(
+                          Localizations.localeOf(context),
                           vitaminEEntryForm,
                           supplementEntry: widget.supplementEntry,
                         )

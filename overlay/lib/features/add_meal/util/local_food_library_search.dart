@@ -1,3 +1,6 @@
+import 'dart:ui' show Locale;
+
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/calc/food_library.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
@@ -378,7 +381,10 @@ String intakeAmountLabel({
 const double eggPieceGrams = 50;
 
 /// Library entry as a loggable meal. All values declared estimates.
-MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry) {
+/// fix26.48 (row27): name/brands follow the UI [locale] when given
+/// (canonical Chinese when null, e.g. library-original lookup);
+/// the code stays `library:<nameZh>` as the stable identity.
+MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry, {Locale? locale}) {
   final v = entry.nutrientsPer100g;
   double? pick(String id) => v[id];
   final extra = <String, double>{
@@ -389,8 +395,24 @@ MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry) {
       isWholeEggFoodName(entry.nameZh) || isWholeEggFoodName(entry.nameEs);
   return MealEntity(
     code: 'library:${entry.nameZh}',
-    name: entry.nameZh,
-    brands: '本地食物库·${entry.nameEs}（估算）',
+    name: locale == null
+        ? entry.nameZh
+        : uiText(
+            locale,
+            zh: entry.nameZh,
+            hant: entry.nameZh,
+            es: entry.nameEs,
+            en: entry.nameEn,
+          ),
+    brands: locale == null
+        ? '本地食物库·${entry.nameEs}（估算）'
+        : uiText(
+            locale,
+            zh: '本地食物库·${entry.nameEs}（估算）',
+            hant: '本地食物庫·${entry.nameEs}（估算）',
+            es: 'Biblioteca local · ${entry.nameEs} (estimado)',
+            en: 'Local food library · ${entry.nameEn} (estimate)',
+          ),
     url: null,
     mealQuantity: '100',
     mealUnit: 'g',
@@ -516,7 +538,11 @@ int defaultFormTier(FoodLibraryEntry entry, String query) {
 }
 
 /// Ranked local-library results for [query] (best first, capped).
-List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
+List<MealEntity> searchLocalFoodLibrary(
+  String query, {
+  int limit = 10,
+  Locale? locale,
+}) {
   if (query.trim().length < 2) return const [];
   final scored = <(double, FoodLibraryEntry)>[];
   for (final entry in foodLibraryPhaseA) {
@@ -541,7 +567,10 @@ List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
         e.nutrientsPer100g.values.where((v) => v != 0).length;
     return filled(b.$2).compareTo(filled(a.$2));
   });
-  return [for (final s in scored.take(limit)) mealFromFoodLibraryEntry(s.$2)];
+  return [
+    for (final s in scored.take(limit))
+      mealFromFoodLibraryEntry(s.$2, locale: locale),
+  ];
 }
 
 /// True when a search result carries no usable nutrition at all
@@ -693,8 +722,32 @@ MealEntity? libraryOriginalForCode(String code) {
 /// (a history/favourite snapshot of the original itself) compares
 /// equal on every field and still deduplicates away.
 bool isModifiedLibraryCopy(MealEntity meal, MealEntity original) {
-  if (meal.name != original.name ||
-      meal.brands != original.brands ||
+  // fix26.48 (row27): a copy logged under a Spanish/English UI
+  // carries the localised name/brands; that is not an edit.
+  final entry = () {
+    final code = original.code ?? '';
+    if (!code.startsWith('library:')) return null;
+    final zh = code.substring('library:'.length);
+    for (final e in foodLibraryPhaseA) {
+      if (e.nameZh == zh) return e;
+    }
+    return null;
+  }();
+  final nameVariants = {
+    original.name,
+    if (entry != null) ...[entry.nameZh, entry.nameEs, entry.nameEn],
+  };
+  final brandVariants = {
+    original.brands,
+    if (entry != null) ...[
+      '本地食物库·${entry.nameEs}（估算）',
+      '本地食物庫·${entry.nameEs}（估算）',
+      'Biblioteca local · ${entry.nameEs} (estimado)',
+      'Local food library · ${entry.nameEn} (estimate)',
+    ],
+  };
+  if (!nameVariants.contains(meal.name) ||
+      !brandVariants.contains(meal.brands) ||
       meal.thumbnailImageUrl != original.thumbnailImageUrl ||
       meal.mainImageUrl != original.mainImageUrl ||
       meal.url != original.url ||

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/domain/usecase/create_profile_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -48,8 +49,10 @@ Future<void> showProfileSwitcherSheet(BuildContext pageContext) async {
                         onTap: () {
                           Navigator.of(sheetContext).pop();
                           if (profile.id != activeId) {
-                            locator<ProfileSwitchCoordinator>()
-                                .switchTo(pageContext, profile);
+                            locator<ProfileSwitchCoordinator>().switchTo(
+                              pageContext,
+                              profile,
+                            );
                           }
                         },
                       ),
@@ -76,8 +79,9 @@ Future<void> showProfileSwitcherSheet(BuildContext pageContext) async {
                 title: Text(s.manageProfilesLabel),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  Navigator.of(pageContext)
-                      .pushNamed(NavigationOptions.manageProfilesRoute);
+                  Navigator.of(
+                    pageContext,
+                  ).pushNamed(NavigationOptions.manageProfilesRoute);
                 },
               ),
             ),
@@ -132,21 +136,42 @@ Future<void> showAddProfileDialog(BuildContext pageContext) async {
   if (controller.text.trim().isEmpty) {
     if (pageContext.mounted) {
       ScaffoldMessenger.of(pageContext).showSnackBar(
-        const SnackBar(content: Text('档案名不能为空')),
+        SnackBar(
+          content: Text(
+            uiText(
+              Localizations.localeOf(pageContext),
+              zh: '档案名不能为空',
+              hant: '檔案名不能為空',
+              es: 'El nombre del perfil no puede estar vacío',
+              en: 'Profile name cannot be empty',
+            ),
+          ),
+        ),
       );
     }
     return;
   }
   try {
-    final profile = await locator<CreateProfileUsecase>()
-        .createProfile(name: controller.text.trim());
+    final profile = await locator<CreateProfileUsecase>().createProfile(
+      name: controller.text.trim(),
+    );
     if (!pageContext.mounted) return;
     await locator<ProfileSwitchCoordinator>().switchTo(pageContext, profile);
   } catch (e) {
     // fix26: never fail silently (Pages retest).
     if (pageContext.mounted) {
       ScaffoldMessenger.of(pageContext).showSnackBar(
-        SnackBar(content: Text('新建档案失败：$e')),
+        SnackBar(
+          content: Text(
+            uiText(
+              Localizations.localeOf(pageContext),
+              zh: '新建档案失败：$e',
+              hant: '新建檔案失敗：$e',
+              es: 'No se pudo crear el perfil: $e',
+              en: 'Failed to create profile: $e',
+            ),
+          ),
+        ),
       );
     }
   }

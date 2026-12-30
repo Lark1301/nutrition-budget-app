@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 
 /// Glass identity bar (GY 2026-12-25/26): 12dp high, static
@@ -37,6 +38,19 @@ String? noBoundReferenceLabelZh(String nutrientId) => switch (nutrientId) {
   'cholesterol' => '无官方上限，条长参照300mg（非上限）',
   _ => null,
 };
+
+/// Locale-aware twin (fix26.48, row27): es/en rows never show
+/// the Chinese reference wording; Traditional gets its own.
+String? noBoundReferenceLabel(Locale locale, String nutrientId) {
+  if (nutrientId != 'cholesterol') return null;
+  return budgetPanelText(
+    locale,
+    '无官方上限，条长参照300mg（非上限）',
+    'sin tope oficial, barra referida a 300 mg (no es un tope)',
+    'no official cap, bar scaled to 300 mg reference (not a cap)',
+    hant: '無官方上限，條長參照300mg（非上限）',
+  );
+}
 
 /// Segment widths for [NutrientGlassBar] (BUILD-17 P1,
 /// audit-20261227-16 item 12): the matte estimate hatch NEVER fills

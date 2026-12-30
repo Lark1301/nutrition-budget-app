@@ -208,11 +208,13 @@ class _AddMealScreenState extends State<AddMealScreen> {
           Semantics(
             identifier: 'add-meal-nutrient-search',
             child: IconButton(
-              tooltip: switch (Localizations.localeOf(context).languageCode) {
-                'zh' => '按营养素找食物',
-                'es' => 'Buscar por nutriente',
-                _ => 'Find by nutrient',
-              },
+              tooltip: _t(
+                context,
+                zh: '按营养素找食物',
+                hant: '按營養素找食物',
+                es: 'Buscar por nutriente',
+                en: 'Find by nutrient',
+              ),
               icon: const Icon(Icons.science_outlined),
               onPressed: () {
                 final state = _addMealBloc.state;
@@ -648,7 +650,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       // never wait on a remote source (feedback 29):
                       // a slow/failed external source must not hide
                       // them behind the spinner.
-                      final library = searchLocalFoodLibrary(query);
+                      final library = searchLocalFoodLibrary(
+                        query,
+                        locale: Localizations.localeOf(context),
+                      );
                       if (library.isEmpty &&
                           (_productsPending(ps, query) ||
                               _foodPending(fs, query))) {
@@ -842,7 +847,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
                 } else if (state is FoodLoadingState) {
                   return _pendingSpinner;
                 } else if (state is FoodLoadedState) {
-                  final library = searchLocalFoodLibrary(query);
+                  final library = searchLocalFoodLibrary(
+                    query,
+                    locale: Localizations.localeOf(context),
+                  );
                   final results = ownMealsFirst(
                     candidates: state.food,
                     library: library,
@@ -885,7 +893,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
                 } else if (state is FoodFailedState) {
                   // External failure never hides local library
                   // results (feedback 29).
-                  final library = searchLocalFoodLibrary(query);
+                  final library = searchLocalFoodLibrary(
+                    query,
+                    locale: Localizations.localeOf(context),
+                  );
                   if (library.isNotEmpty) {
                     return Flexible(
                       child: ListView.builder(

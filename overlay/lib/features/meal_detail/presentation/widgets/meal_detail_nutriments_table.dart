@@ -8,6 +8,7 @@ import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 /// Shown in place of a nutrient value the food doesn't carry, so a missing
@@ -525,58 +526,57 @@ extension on MealDetailNutrimentsTable {
     final gramsText = grams == grams.roundToDouble()
         ? grams.toStringAsFixed(0)
         : grams.toStringAsFixed(1);
-    return switch (Localizations.localeOf(context).languageCode) {
-      'zh' =>
-        '参考上限<$gramsText g/天（<10%能量，'
-            '${hasPlan ? '按当日计划${basisKcal.toStringAsFixed(0)} kcal' : '无计划回退2000 kcal参考'}，非硬上限）',
-      'es' =>
-        'límite de referencia <$gramsText g/día (<10% energía, '
-            '${hasPlan ? 'plan del día ${basisKcal.toStringAsFixed(0)} kcal' : 'referencia 2000 kcal sin plan'})',
-      _ =>
-        'reference limit <$gramsText g/day (<10% energy, '
-            '${hasPlan ? 'day plan ${basisKcal.toStringAsFixed(0)} kcal' : '2000 kcal fallback, no plan'})',
-    };
+    return uiText(
+      Localizations.localeOf(context),
+      zh: '参考上限<$gramsText g/天（<10%能量，${hasPlan ? '按当日计划${basisKcal.toStringAsFixed(0)} kcal' : '无计划回退2000 kcal参考'}，非硬上限）',
+      hant:
+          '參考上限<$gramsText g/天（<10%能量，${hasPlan ? '按當日計劃${basisKcal.toStringAsFixed(0)} kcal' : '無計劃回退2000 kcal參考'}，非硬上限）',
+      es: 'límite de referencia <$gramsText g/día (<10% energía, ${hasPlan ? 'plan del día ${basisKcal.toStringAsFixed(0)} kcal' : 'referencia 2000 kcal sin plan'})',
+      en: 'reference limit <$gramsText g/day (<10% energy, ${hasPlan ? 'day plan ${basisKcal.toStringAsFixed(0)} kcal' : '2000 kcal fallback, no plan'})',
+    );
   }
 }
 
 /// Table header for a per-dose supplement: 每粒/每片/每份/每胶囊
 /// (never 每100g — see the doseUnit note in build).
 String _perDoseHeaderLabel(BuildContext context, String doseUnit) {
-  final locale = Localizations.localeOf(context);
-  if (locale.languageCode == 'zh') return '每$doseUnit';
-  if (locale.languageCode == 'es') {
-    return switch (doseUnit) {
-      '片' || 'tablet' => 'Por comprimido',
-      '胶囊' || 'capsule' => 'Por cápsula',
-      '份' => 'Por porción',
-      _ => 'Por unidad',
-    };
-  }
-  return switch (doseUnit) {
-    '片' || 'tablet' => 'Per tablet',
-    '胶囊' || 'capsule' => 'Per capsule',
-    '份' => 'Per serving',
-    _ => 'Per dose',
+  // Display only: the stored dose unit （粒/片/份/胶囊/tablet/capsule)
+  // is mapped to the reader's language, never rewritten.
+  final (zh, hant, es, en) = switch (doseUnit) {
+    '片' || 'tablet' => ('每片', '每片', 'Por comprimido', 'Per tablet'),
+    '胶囊' || 'capsule' => ('每胶囊', '每膠囊', 'Por cápsula', 'Per capsule'),
+    '份' => ('每份', '每份', 'Por porción', 'Per serving'),
+    _ => ('每粒', '每粒', 'Por unidad', 'Per dose'),
   };
+  return uiText(
+    Localizations.localeOf(context),
+    zh: zh,
+    hant: hant,
+    es: es,
+    en: en,
+  );
 }
 
-String _addedSugarsLabel(BuildContext context) =>
-    switch (Localizations.localeOf(context).languageCode) {
-      'zh' => '添加糖',
-      'es' => 'Azúcares añadidos',
-      _ => 'Added sugars',
-    };
+String _addedSugarsLabel(BuildContext context) => uiText(
+  Localizations.localeOf(context),
+  zh: '添加糖',
+  hant: '添加糖',
+  es: 'Azúcares añadidos',
+  en: 'Added sugars',
+);
 
-String _alcoholLabel(BuildContext context) =>
-    switch (Localizations.localeOf(context).languageCode) {
-      'zh' => '酒精',
-      'es' => 'Alcohol',
-      _ => 'Alcohol',
-    };
+String _alcoholLabel(BuildContext context) => uiText(
+  Localizations.localeOf(context),
+  zh: '酒精',
+  hant: '酒精',
+  es: 'Alcohol',
+  en: 'Alcohol',
+);
 
-String _estimateLabel(BuildContext context) =>
-    switch (Localizations.localeOf(context).languageCode) {
-      'zh' => '估算',
-      'es' => 'estimado',
-      _ => 'estimate',
-    };
+String _estimateLabel(BuildContext context) => uiText(
+  Localizations.localeOf(context),
+  zh: '估算',
+  hant: '估算',
+  es: 'estimado',
+  en: 'estimate',
+);

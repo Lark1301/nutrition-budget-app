@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
@@ -44,12 +45,8 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
   bool _supplementTab = false;
   List<IntakeEntity>? _supplementIntakes;
 
-  String _t(Locale locale, String zh, String es, String en) =>
-      switch (locale.languageCode) {
-        'zh' => zh,
-        'es' => es,
-        _ => en,
-      };
+  String _t(Locale locale, String zh, String hant, String es, String en) =>
+      uiText(locale, zh: zh, hant: hant, es: es, en: en);
 
   Future<void> _loadSupplements() async {
     if (_supplementIntakes != null) return;
@@ -75,7 +72,13 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _t(locale, '按营养素找食物', 'Buscar por nutriente', 'Find by nutrient'),
+          _t(
+            locale,
+            '按营养素找食物',
+            '按營養素找食物',
+            'Buscar por nutriente',
+            'Find by nutrient',
+          ),
         ),
       ),
       body: SafeArea(
@@ -92,6 +95,7 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
                     hintText: _t(
                       locale,
                       '输入营养素名，如 钙 / calcium / calcio',
+                      '輸入營養素名，如 鈣 / calcium / calcio',
                       'Nutriente, p. ej. calcio / calcium / 钙',
                       'Nutrient name, e.g. calcium / calcio / 钙',
                     ),
@@ -110,13 +114,19 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
                   ButtonSegment(
                     value: false,
                     label: Text(
-                      _t(locale, '食物库', 'Alimentos', 'Food library'),
+                      _t(locale, '食物库', '食物庫', 'Alimentos', 'Food library'),
                     ),
                   ),
                   ButtonSegment(
                     value: true,
                     label: Text(
-                      _t(locale, '我的补剂', 'Mis suplementos', 'My supplements'),
+                      _t(
+                        locale,
+                        '我的补剂',
+                        '我的補劑',
+                        'Mis suplementos',
+                        'My supplements',
+                      ),
                     ),
                   ),
                 ],
@@ -132,6 +142,7 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
                   _t(
                     locale,
                     '选一个营养素（全营养素字典，中英西名都能搜）：',
+                    '選一個營養素（全營養素字典，中英西名都能搜）：',
                     'Elige un nutriente (diccionario completo, zh/en/es):',
                     'Pick a nutrient (full dictionary, zh/en/es names):',
                   ),
@@ -144,6 +155,7 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
                           _t(
                             locale,
                             '字典里没有这个营养素名，换个说法试试。',
+                            '字典裡沒有這個營養素名，換個說法試試。',
                             'Ese nombre no está en el diccionario.',
                             'That name is not in the nutrient dictionary.',
                           ),
@@ -184,7 +196,9 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
                     TextButton(
                       onPressed: () =>
                           setState(() => _selectedNutrientId = null),
-                      child: Text(_t(locale, '换营养素', 'Cambiar', 'Change')),
+                      child: Text(
+                        _t(locale, '换营养素', '換營養素', 'Cambiar', 'Change'),
+                      ),
                     ),
                   ],
                 ),
@@ -213,6 +227,9 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
             '本地食物库（387条，USDA SR Legacy）暂无「${budgetNutrientName(locale, nutrientId)}」数据：'
                 '添加糖、硒、碘、叶酸、咖啡因、酒精和污染物等不做估算，不编排名。'
                 '可以改用补剂页看自己的补剂，或在食物详情里看标签实测值。',
+            '本地食物庫（387條，USDA SR Legacy）暫無「${budgetNutrientName(locale, nutrientId)}」資料：'
+                '添加糖、硒、碘、葉酸、咖啡因、酒精和污染物等不做估算，不編排名。'
+                '可以改用補劑頁看自己的補劑，或在食物詳情裡看標籤實測值。',
             'La biblioteca local (387 alimentos, USDA SR Legacy) no tiene datos de '
                 '${budgetNutrientName(locale, nutrientId)}: azúcares añadidos, selenio, yodo, '
                 'folato, cafeína, alcohol y contaminantes no se estiman.',
@@ -232,6 +249,7 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
           _t(
             locale,
             '按每100kcal含量（密度）排序，卡上是每100g含量；库内值是估算（USDA典型值），不进实测判定。',
+            '按每100kcal含量（密度）排序，卡上是每100g含量；庫內值是估算（USDA典型值），不進實測判定。',
             'Ordenado por contenido por 100 kcal; la tarjeta muestra por 100 g. Valores estimados (USDA).',
             'Ranked by content per 100 kcal; cards show per 100 g. Library values are estimates (USDA typical).',
           ),
@@ -259,7 +277,7 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
                 ),
                 trailing: Text(
                   '${fmt(row.per100g)}$unit/100g\n'
-                  '${fmt(row.per100Kcal)}$unit/100kcal（${_t(locale, '估算', 'estimado', 'est.')}）',
+                  '${fmt(row.per100Kcal)}$unit/100kcal（${_t(locale, '估算', '估算', 'estimado', 'est.')}）',
                   textAlign: TextAlign.right,
                 ),
                 // Food rows log under the parent meal the user
@@ -267,7 +285,7 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
                 // sent e.g. a lunch density-search pick to 零食 on
                 // the detail/direct-add path.
                 onTap: () => _openMeal(
-                  mealFromFoodLibraryEntry(row.entry),
+                  mealFromFoodLibraryEntry(row.entry, locale: locale),
                   widget.intakeType,
                 ),
               );
@@ -295,8 +313,7 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
         byName[name] = intake;
       }
     }
-    final rows =
-        <({IntakeEntity intake, double perServing, bool estimated})>[];
+    final rows = <({IntakeEntity intake, double perServing, bool estimated})>[];
     for (final intake in byName.values) {
       final values = nutrientValuesFromEntity(intake.meal.nutriments);
       final per100 = values[nutrientId];
@@ -316,6 +333,7 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
           _t(
             locale,
             '你记录过的补剂里没有含「${budgetNutrientName(locale, nutrientId)}」的（或没填含量）。',
+            '你記錄過的補劑裡沒有含「${budgetNutrientName(locale, nutrientId)}」的（或沒填含量）。',
             'Ninguno de tus suplementos registrados contiene ${budgetNutrientName(locale, nutrientId)}.',
             'None of your logged supplements contain ${budgetNutrientName(locale, nutrientId)}.',
           ),
@@ -331,6 +349,7 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
           _t(
             locale,
             '按每份含量排序（份量取你最近一次记录的量）。',
+            '按每份含量排序（份量取你最近一次記錄的量）。',
             'Ordenado por contenido por ración (tu última ración registrada).',
             'Ranked by per-serving content (your most recent logged serving).',
           ),
@@ -347,16 +366,14 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
                 leading: Text('${i + 1}'),
                 title: Text(row.intake.meal.name ?? ''),
                 subtitle: Text(
-                  '${fmt(row.intake.amount)}g/${_t(locale, '份', 'ración', 'serving')}',
+                  '${fmt(row.intake.amount)}g/${_t(locale, '份', '份', 'ración', 'serving')}',
                 ),
                 trailing: Text(
-                  '${fmt(row.perServing)}$unit/${_t(locale, '份', 'ración', 'serving')}'
-                  '${row.estimated ? '（${_t(locale, '估算', 'estimado', 'est.')}）' : ''}',
+                  '${fmt(row.perServing)}$unit/${_t(locale, '份', '份', 'ración', 'serving')}'
+                  '${row.estimated ? '（${_t(locale, '估算', '估算', 'estimado', 'est.')}）' : ''}',
                 ),
-                onTap: () => _openMeal(
-                  row.intake.meal,
-                  IntakeTypeEntity.supplement,
-                ),
+                onTap: () =>
+                    _openMeal(row.intake.meal, IntakeTypeEntity.supplement),
               );
             },
           ),

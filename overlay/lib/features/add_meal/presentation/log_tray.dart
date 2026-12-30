@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
@@ -289,9 +290,18 @@ String logTrayAmountLabel(
         'fl oz',
         'fl.oz',
       }.contains(unit.split('#').first.trim().toLowerCase());
+  final estimateSuffix = estimate
+      ? uiText(
+          Localizations.localeOf(context),
+          zh: '（估算）',
+          hant: '（估算）',
+          es: ' (estimado)',
+          en: ' (estimate)',
+        )
+      : '';
   return '${_formatQuantity(quantity)} '
       '${logTrayUnitLabel(context, unit, meal)}'
-      '${estimate ? '（估算）' : ''}';
+      '$estimateSuffix';
 }
 
 /// The word for [unit] on [meal]: a fixed unit, or the food's own name for
@@ -318,15 +328,58 @@ String logTrayUnitLabel(BuildContext context, String unit, MealEntity meal) {
     UnitDropdownItem.gml => s.gramMilliliterUnit,
     UnitDropdownItem.oz => s.ozUnit,
     UnitDropdownItem.flOz => s.flOzUnit,
-    UnitDropdownItem.piece => '颗（1颗≈50g）',
+    UnitDropdownItem.piece => uiText(
+      Localizations.localeOf(context),
+      zh: '颗（1颗≈50g）',
+      hant: '顆（1顆≈50g）',
+      es: 'pieza (1 pieza ≈ 50 g)',
+      en: 'piece (1 piece ≈ 50 g)',
+    ),
     UnitDropdownItem.serving =>
-      perDoseUnitOf(meal) ??
+      _doseUnitLabel(context, perDoseUnitOf(meal)) ??
           householdPortionLabel(
             meal.servingSize,
             languageCode: languageCode,
             textIsLocalized: meal.servingSizeIsLocalized,
           ) ??
           s.servingLabel,
+  };
+}
+
+/// Display word for a stored per-dose unit （粒/片/份/胶囊/tablet/
+/// capsule). The stored value itself is never rewritten — only
+/// what the tray row reads.
+String? _doseUnitLabel(BuildContext context, String? doseUnit) {
+  if (doseUnit == null) return null;
+  return switch (doseUnit) {
+    '片' || 'tablet' => uiText(
+      Localizations.localeOf(context),
+      zh: '片',
+      hant: '片',
+      es: 'comprimido',
+      en: 'tablet',
+    ),
+    '胶囊' || 'capsule' => uiText(
+      Localizations.localeOf(context),
+      zh: '胶囊',
+      hant: '膠囊',
+      es: 'cápsula',
+      en: 'capsule',
+    ),
+    '份' => uiText(
+      Localizations.localeOf(context),
+      zh: '份',
+      hant: '份',
+      es: 'porción',
+      en: 'serving',
+    ),
+    _ => uiText(
+      Localizations.localeOf(context),
+      zh: '粒',
+      hant: '粒',
+      es: 'unidad',
+      en: 'dose',
+    ),
   };
 }
 

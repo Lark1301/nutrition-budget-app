@@ -1,4 +1,7 @@
+import 'dart:ui' show Locale;
+
 import 'package:opennutritracker/core/domain/entity/physical_activity_entity.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 /// Activity picker grouping (GY 2026-12-20): everyday movement first,
 /// gym items second, specialist sports last. Classification is by
@@ -11,6 +14,33 @@ extension ActivityCategoryLabel on ActivityCategory {
     ActivityCategory.daily => '日常活动',
     ActivityCategory.gym => '健身房项目',
     ActivityCategory.professional => '专业运动',
+  };
+
+  /// Four-language display label (row27). Callers with a locale
+  /// should use this instead of [labelZh], which stays for the
+  /// existing Chinese-only call site/tests.
+  String labelFor(Locale locale) => switch (this) {
+    ActivityCategory.daily => uiText(
+      locale,
+      zh: '日常活动',
+      hant: '日常活動',
+      es: 'Actividad diaria',
+      en: 'Daily activity',
+    ),
+    ActivityCategory.gym => uiText(
+      locale,
+      zh: '健身房项目',
+      hant: '健身房項目',
+      es: 'Gimnasio',
+      en: 'Gym',
+    ),
+    ActivityCategory.professional => uiText(
+      locale,
+      zh: '专业运动',
+      hant: '專業運動',
+      es: 'Deporte especializado',
+      en: 'Specialist sport',
+    ),
   };
 }
 

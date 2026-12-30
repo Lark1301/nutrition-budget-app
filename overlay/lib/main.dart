@@ -10,6 +10,7 @@ import 'package:opennutritracker/core/data/data_source/user_data_source.dart';
 import 'package:opennutritracker/core/data/repository/config_repository.dart';
 import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
 import 'package:opennutritracker/core/l10n/app_locales.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/presentation/main_screen.dart';
 import 'package:opennutritracker/core/presentation/splash_screen.dart';
 import 'package:opennutritracker/core/presentation/storage_recovery_app.dart';
@@ -73,6 +74,49 @@ String appTitleForLocale(Locale locale) {
   return traditional ? '營養守線' : '营养守线';
 }
 
+/// Bootstrap failure screen (row27): no saved locale is readable yet
+/// (that is what failed), so the platform locale picks the wording —
+/// never bare Chinese for every user.
+Widget _bootstrapErrorApp(Object error) {
+  final locale = WidgetsBinding.instance.platformDispatcher.locale;
+  return MaterialApp(
+    home: Scaffold(
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SelectableText(
+                uiText(
+                  locale,
+                  zh: '应用启动失败，请截图发给 Luces：\n\n$error',
+                  hant: '應用啟動失敗，請截圖發給 Luces：\n\n$error',
+                  es: 'La app no pudo iniciarse; envía una captura a Luces:\n\n$error',
+                  en: 'The app failed to start; please screenshot this for Luces:\n\n$error',
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _bootstrapApp,
+                child: Text(
+                  uiText(
+                    locale,
+                    zh: '重试',
+                    hant: '重試',
+                    es: 'Reintentar',
+                    en: 'Retry',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Routes whose screen casts `settings.arguments` to a concrete
 /// type in didChangeDependencies. A deep link / refresh landing
 /// directly on one (web hash #mealDetail) arrives with no
@@ -134,28 +178,7 @@ Future<void> _bootstrapApp() async {
     // Never white-screen silently: surface bootstrap failures (seen on the
     // web/PWA build where a placeholder backend config blocked startup).
     log.severe('Bootstrap failed', error, stackTrace);
-    runApp(
-      MaterialApp(
-        home: Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SelectableText('应用启动失败，请截图发给 Luces：\n\n$error'),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: _bootstrapApp,
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    runApp(_bootstrapErrorApp(error));
     return;
   }
 
@@ -243,28 +266,7 @@ Future<void> _bootstrapApp() async {
     }
   } catch (error, stackTrace) {
     log.severe('Bootstrap phase 2 failed', error, stackTrace);
-    runApp(
-      MaterialApp(
-        home: Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SelectableText('应用启动失败，请截图发给 Luces：\n\n$error'),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: _bootstrapApp,
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    runApp(_bootstrapErrorApp(error));
   }
 }
 
@@ -517,11 +519,22 @@ class _NutriTierAppState extends State<NutriTierApp>
       // Above the Navigator, so dialogs and sheets are covered too.
       builder: (context, child) {
         // fix26: build errors show a card, not a grey page.
+        final errorLocale =
+            Localizations.maybeLocaleOf(context) ??
+            WidgetsBinding.instance.platformDispatcher.locale;
         ErrorWidget.builder = (details) => Material(
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text('页面出错，请返回重试。\n${details.exception}'),
+              child: Text(
+                uiText(
+                  errorLocale,
+                  zh: '页面出错，请返回重试。\n${details.exception}',
+                  hant: '頁面出錯，請返回重試。\n${details.exception}',
+                  es: 'Algo salió mal en esta página; vuelve e inténtalo de nuevo.\n${details.exception}',
+                  en: 'Something went wrong on this page; go back and retry.\n${details.exception}',
+                ),
+              ),
             ),
           ),
         );

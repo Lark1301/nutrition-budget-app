@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/data/repository/health_import_repository.dart';
@@ -325,8 +326,14 @@ class _HealthSyncScreenState extends State<HealthSyncScreen> {
                     ),
                     child: Text(
                       kIsWeb
-                          ? '网页版无法同步 Apple Health / Health Connect（原生版设置里可同步）。'
-                                '请手动记录体重和活动，TDEE 按资料与活动量计算，不假装已同步。'
+                          ? uiText(
+                              Localizations.localeOf(context),
+                              zh: '网页版无法同步 Apple Health / Health Connect（原生版设置里可同步）。请手动记录体重和活动，TDEE 按资料与活动量计算，不假装已同步。',
+                              hant:
+                                  '網頁版無法同步 Apple Health / Health Connect（原生版設定裡可同步）。請手動記錄體重和活動，TDEE 按資料與活動量計算，不假裝已同步。',
+                              es: 'La versión web no puede sincronizar Apple Health / Health Connect (la app nativa sí, desde Ajustes). Registra peso y actividad a mano; el TDEE se calcula con tu perfil y actividad, sin fingir sincronización.',
+                              en: 'The web version cannot sync Apple Health / Health Connect (the native app can, in Settings). Log weight and activity manually; TDEE is calculated from your profile and activity, with no pretended sync.',
+                            )
                           : s.healthSyncUnavailableLabel,
                       style: textTheme.bodySmall,
                     ),

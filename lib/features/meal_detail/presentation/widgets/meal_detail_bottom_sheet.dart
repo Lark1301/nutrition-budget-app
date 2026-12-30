@@ -227,7 +227,9 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     // still names what is missing and offers supplementing;
     // totals count known values and the panel marks the unknown.
     final canSubmit = !_submitting;
-    final missingFieldsText = _missingRequiredProductInfo().join('、');
+    final missingFieldsText = _missingRequiredProductInfo().join(
+      _t(context, zh: '、', hant: '、', es: ', ', en: ', '),
+    );
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     Widget buildContent(BuildContext context) {
@@ -355,7 +357,16 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                                     left: Dimens.spacing8,
                                   ),
                                   child: ActionChip(
-                                    label: Text(ref.label),
+                                    label: Text(
+                                      ref.labelFor(
+                                        Localizations.localeOf(
+                                          context,
+                                        ).languageCode,
+                                        traditional: uiIsTraditionalChinese(
+                                          Localizations.localeOf(context),
+                                        ),
+                                      ),
+                                    ),
                                     onPressed: () {
                                       setState(() => _portionEstimated = true);
                                       final text = _formatQuantity(ref.amount);
@@ -795,13 +806,27 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     // only — offering g/ml here is how 100 g became the default.
     final doseUnit = perDoseUnitOf(widget.product);
     if (doseUnit != null) {
-      return [(UnitDropdownItem.serving.toString(), doseUnit)];
+      return [
+        (
+          UnitDropdownItem.serving.toString(),
+          _doseUnitLabel(context, doseUnit),
+        ),
+      ];
     }
     return [
       // #629: a serving the app cannot scale is a no-op dressed as a unit.
       if (isWholeEggFoodName(widget.product.name) &&
           widget.product.servingQuantity != 1)
-        (UnitDropdownItem.piece.toString(), '颗（1颗≈50g）')
+        (
+          UnitDropdownItem.piece.toString(),
+          _t(
+            context,
+            zh: '颗（1颗≈50g）',
+            hant: '顆（1顆≈50g）',
+            es: 'pieza (1 pieza ≈ 50 g)',
+            en: 'piece (1 piece ≈ 50 g)',
+          ),
+        )
       else if (widget.product.scalableServingQuantity != null)
         (UnitDropdownItem.serving.toString(), _servingUnitLabel(context)),
       if (widget.product.isSolid ||
@@ -833,28 +858,77 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     // already per piece) shows its dose label as 颗, never g; an
     // egg with no serving data counts 1 piece = about 50 g.
     final isEgg = isWholeEggFoodName(widget.product.name);
+    // Display only: the stored servingSize （如 1颗（约50g）) is the
+    // internal egg marker and stays as stored; only its label is
+    // translated here.
+    final eggGrams = widget.product.servingQuantity?.toStringAsFixed(0);
     final eggLabel = !isEgg
         ? null
         : widget.product.scalableServingQuantity == null
-        ? '颗（1颗≈50g）'
+        ? _t(
+            context,
+            zh: '颗（1颗≈50g）',
+            hant: '顆（1顆≈50g）',
+            es: 'pieza (1 pieza ≈ 50 g)',
+            en: 'piece (1 piece ≈ 50 g)',
+          )
         : widget.product.servingQuantity == 1
-        ? '颗（每颗基准）'
+        ? _t(
+            context,
+            zh: '颗（每颗基准）',
+            hant: '顆（每顆基準）',
+            es: 'pieza (base por pieza)',
+            en: 'piece (per-piece basis)',
+          )
         : (servingSize != null && servingSize.contains('颗')
-              ? servingSize
-              : '颗（约${widget.product.servingQuantity?.toStringAsFixed(0)}g）');
+              ? _t(
+                  context,
+                  zh: servingSize,
+                  hant: '1顆（約${eggGrams}g）',
+                  es: '1 pieza (≈$eggGrams g)',
+                  en: '1 piece (≈$eggGrams g)',
+                )
+              : _t(
+                  context,
+                  zh: '颗（约${eggGrams}g）',
+                  hant: '顆（約${eggGrams}g）',
+                  es: 'pieza (≈$eggGrams g)',
+                  en: 'piece (≈$eggGrams g)',
+                ));
     // Serving labels are stored in English (see MealEntity._spServingLabel);
     // translate the common household units at display time.
     final servingLabel =
         eggLabel ??
         ((servingSize != null && servingSize.trim().isNotEmpty)
             ? localizeServingLabel(S.of(context), servingSize)
-            : '${S.of(context).servingLabel} (${widget.product.servingQuantity} ${widget.product.servingUnit})');
+            : '${S.of(context).servingLabel} (${widget.product.servingQuantity} ${perDoseUnitOf(widget.product) != null ? _doseUnitLabel(context, perDoseUnitOf(widget.product)!) : widget.product.servingUnit})');
     // The label is the food's own text, in grams or millilitres (#1368).
     final servingText = widget.usesImperialUnits
         ? imperialServingLabel(S.of(context), servingLabel)
         : servingLabel;
     return servingText;
   }
+
+  /// Display word for a stored per-dose unit; storage untouched.
+  String _doseUnitLabel(BuildContext context, String doseUnit) =>
+      switch (doseUnit) {
+        '片' || 'tablet' => _t(
+          context,
+          zh: '片',
+          hant: '片',
+          es: 'comprimido',
+          en: 'tablet',
+        ),
+        '胶囊' || 'capsule' => _t(
+          context,
+          zh: '胶囊',
+          hant: '膠囊',
+          es: 'cápsula',
+          en: 'capsule',
+        ),
+        '份' => _t(context, zh: '份', hant: '份', es: 'porción', en: 'serving'),
+        _ => _t(context, zh: '粒', hant: '粒', es: 'unidad', en: 'dose'),
+      };
 
   List<(String, String)> _solidUnitOptions(BuildContext context) {
     return [

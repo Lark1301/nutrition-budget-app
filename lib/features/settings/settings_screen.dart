@@ -40,7 +40,6 @@ import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.d
 import 'package:opennutritracker/features/settings/domain/custom_food_text_import.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/export_import_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/full_backup_dialog.dart';
-import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/competitor_csv_import_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/import_custom_food_data_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/food_sources_screen.dart';
@@ -241,14 +240,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         } else if (state is SettingsLoadedState) {
           final isDark = Theme.of(context).brightness == Brightness.dark;
           final palette = isDark ? AppPalette.dark : AppPalette.light;
-          final localeCode = Localizations.localeOf(context).languageCode;
-          final isZh = localeCode == 'zh';
-          final isEs = localeCode == 'es';
-          String tr(String zh, String es, String en) =>
-              isZh ? zh : (isEs ? es : en);
-          final isHant = isTraditionalChinese(Localizations.localeOf(context));
+          final locale = Localizations.localeOf(context);
           String tr4(String zh, String hant, String es, String en) =>
-              isHant ? hant : tr(zh, es, en);
+              uiText(locale, zh: zh, hant: hant, es: es, en: en);
           final error = Theme.of(context).colorScheme.error;
           // Built once, then wrapped in one of two shapes — because the
           // embedded form is not a scrollable and should not pretend to be.
@@ -376,8 +370,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.functions_rounded,
                   tint: SettingsRowTints.kcalGoalInfo(isDark),
                   title: S.of(context).settingsKcalGoalInfoLabel,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '计划能量怎么算：维持消耗＋目标调整',
+                    '計畫能量怎麼算：維持消耗＋目標調整',
                     'Cómo se calcula la energía planificada',
                     'How the planned energy is calculated',
                   ),
@@ -397,15 +392,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ? S.of(context).settingsKjAdjustmentLabel
                       : S.of(context).settingsKcalAdjustmentLabel,
                   subtitle: _kcalAdjustment == null
-                      ? tr('读取中…', 'Cargando…', 'Loading…')
+                      ? tr4('读取中…', '讀取中…', 'Cargando…', 'Loading…')
                       : _kcalAdjustment == 0
-                      ? tr(
+                      ? tr4(
                           '当前：未调整（±0）',
+                          '目前：未調整（±0）',
                           'Actual: sin ajuste (±0)',
                           'Current: no adjustment (±0)',
                         )
-                      : tr(
+                      : tr4(
                           '当前：${_kcalAdjustment! > 0 ? '+' : ''}${state.usesKilojoules ? (_kcalAdjustment! * 4.184).round() : _kcalAdjustment!.round()} ${state.usesKilojoules ? 'kJ' : 'kcal'}',
+                          '目前：${_kcalAdjustment! > 0 ? '+' : ''}${state.usesKilojoules ? (_kcalAdjustment! * 4.184).round() : _kcalAdjustment!.round()} ${state.usesKilojoules ? 'kJ' : 'kcal'}',
                           'Actual: ${_kcalAdjustment! > 0 ? '+' : ''}${state.usesKilojoules ? (_kcalAdjustment! * 4.184).round() : _kcalAdjustment!.round()} ${state.usesKilojoules ? 'kJ' : 'kcal'}',
                           'Current: ${_kcalAdjustment! > 0 ? '+' : ''}${state.usesKilojoules ? (_kcalAdjustment! * 4.184).round() : _kcalAdjustment!.round()} ${state.usesKilojoules ? 'kJ' : 'kcal'}',
                         ),
@@ -418,9 +415,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tint: SettingsRowTints.macroSplit(isDark),
                   title: S.of(context).settingsMacroSplitLabel,
                   subtitle: _macroGoalPcts == null
-                      ? tr('读取中…', 'Cargando…', 'Loading…')
-                      : tr(
+                      ? tr4('读取中…', '讀取中…', 'Cargando…', 'Loading…')
+                      : tr4(
                           '当前：碳水 ${((_macroGoalPcts!.carbs ?? 0.60) * 100).round()}% · 蛋白 ${((_macroGoalPcts!.protein ?? 0.15) * 100).round()}% · 脂肪 ${((_macroGoalPcts!.fat ?? 0.25) * 100).round()}%${_macroGoalPcts!.carbs == null && _macroGoalPcts!.protein == null && _macroGoalPcts!.fat == null ? '（默认）' : ''}',
+                          '目前：碳水 ${((_macroGoalPcts!.carbs ?? 0.60) * 100).round()}% · 蛋白 ${((_macroGoalPcts!.protein ?? 0.15) * 100).round()}% · 脂肪 ${((_macroGoalPcts!.fat ?? 0.25) * 100).round()}%${_macroGoalPcts!.carbs == null && _macroGoalPcts!.protein == null && _macroGoalPcts!.fat == null ? '（預設）' : ''}',
                           'Actual: carbos ${((_macroGoalPcts!.carbs ?? 0.60) * 100).round()}% · proteína ${((_macroGoalPcts!.protein ?? 0.15) * 100).round()}% · grasa ${((_macroGoalPcts!.fat ?? 0.25) * 100).round()}%',
                           'Current: carbs ${((_macroGoalPcts!.carbs ?? 0.60) * 100).round()}% · protein ${((_macroGoalPcts!.protein ?? 0.15) * 100).round()}% · fat ${((_macroGoalPcts!.fat ?? 0.25) * 100).round()}%',
                         ),
@@ -433,9 +431,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tint: SettingsRowTints.perMealShare(isDark),
                   title: S.of(context).settingsPerMealKcalShareLabel,
                   subtitle: _mealKcalShares == null
-                      ? tr('读取中…', 'Cargando…', 'Loading…')
-                      : tr(
+                      ? tr4('读取中…', '讀取中…', 'Cargando…', 'Loading…')
+                      : tr4(
                           '当前：早 ${_mealKcalShares!['breakfast'] ?? 30}% · 午 ${_mealKcalShares!['lunch'] ?? 40}% · 晚 ${_mealKcalShares!['dinner'] ?? 20}% · 加餐 ${_mealKcalShares!['snack'] ?? 10}%',
+                          '目前：早 ${_mealKcalShares!['breakfast'] ?? 30}% · 午 ${_mealKcalShares!['lunch'] ?? 40}% · 晚 ${_mealKcalShares!['dinner'] ?? 20}% · 加餐 ${_mealKcalShares!['snack'] ?? 10}%',
                           'Actual: desayuno ${_mealKcalShares!['breakfast'] ?? 30}% · comida ${_mealKcalShares!['lunch'] ?? 40}% · cena ${_mealKcalShares!['dinner'] ?? 20}% · snack ${_mealKcalShares!['snack'] ?? 10}%',
                           'Current: breakfast ${_mealKcalShares!['breakfast'] ?? 30}% · lunch ${_mealKcalShares!['lunch'] ?? 40}% · dinner ${_mealKcalShares!['dinner'] ?? 20}% · snack ${_mealKcalShares!['snack'] ?? 10}%',
                         ),
@@ -448,15 +447,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tint: SettingsRowTints.nutrientGoals(isDark),
                   title: S.of(context).settingsNutrientGoalsLabel,
                   subtitle: _nutrientGoalOverrides == null
-                      ? tr('读取中…', 'Cargando…', 'Loading…')
+                      ? tr4('读取中…', '讀取中…', 'Cargando…', 'Loading…')
                       : _nutrientGoalOverrides == 0
-                      ? tr(
+                      ? tr4(
                           '当前：默认参考值（今日未自定义）',
+                          '目前：預設參考值（今日未自定義）',
                           'Actual: valores de referencia por defecto',
                           'Current: default references (none customised today)',
                         )
-                      : tr(
+                      : tr4(
                           '当前：今日已自定义 $_nutrientGoalOverrides 项',
+                          '目前：今日已自定義 $_nutrientGoalOverrides 項',
                           'Actual: $_nutrientGoalOverrides personalizados hoy',
                           'Current: $_nutrientGoalOverrides customised today',
                         ),
@@ -469,8 +470,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.schedule_rounded,
                   tint: SettingsRowTints.dayBoundary(isDark),
                   title: S.of(context).settingsDayStartLabel,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '当前：每日 ${_formatNotificationTime(state.dayStartOffsetHours, state.dayStartOffsetMinutes)} 起算',
+                    '目前：每日 ${_formatNotificationTime(state.dayStartOffsetHours, state.dayStartOffsetMinutes)} 起算',
                     'Actual: el día empieza a las ${_formatNotificationTime(state.dayStartOffsetHours, state.dayStartOffsetMinutes)}',
                     'Current: day starts at ${_formatNotificationTime(state.dayStartOffsetHours, state.dayStartOffsetMinutes)}',
                   ),
@@ -492,8 +494,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.directions_run_rounded,
                   tint: SettingsRowTints.showActivity(isDark),
                   title: S.of(context).settingsShowActivityTracking,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '关闭后：主页与日记不再显示活动区，「+」里也没有活动入口；已记活动不删。',
+                    '關閉後：主頁與日記不再顯示活動區，「+」裡也沒有活動入口；已記活動不刪。',
                     'Desactivado: se ocultan las secciones de actividad y la entrada +; lo registrado se conserva.',
                     'Off: activity sections and the + activity entry are hidden; logged activities are kept.',
                   ),
@@ -515,8 +518,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.bar_chart_rounded,
                   tint: SettingsRowTints.showMealMacros(isDark),
                   title: S.of(context).settingsShowMealMacros,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '关闭后：日记每餐标题下不再显示碳水/蛋白/脂肪小计，总量与守线不变。',
+                    '關閉後：日記每餐標題下不再顯示碳水/蛋白/脂肪小計，總量與守線不變。',
                     'Desactivado: se ocultan los subtotales por comida en el diario; totales y límites no cambian.',
                     'Off: per-meal carb/protein/fat subtotals are hidden in Diary; totals and limits are unchanged.',
                   ),
@@ -538,8 +542,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.science_rounded,
                   tint: SettingsRowTints.showMicronutrients(isDark),
                   title: S.of(context).settingsShowMicronutrientsLabel,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '关闭后：食物详情不再展开微量营养素表；守线面板的判定照常计算。',
+                    '關閉後：食物詳情不再展開微量營養素表；守線面板的判定照常計算。',
                     'Desactivado: se oculta la tabla de micronutrientes; los límites se siguen calculando.',
                     'Off: the micronutrient table is hidden on food pages; limit checks are still calculated.',
                   ),
@@ -580,13 +585,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: _hiddenNutrientCount == null
                       ? S.of(context).settingsNutrientsSubtitle
                       : _hiddenNutrientCount == 0
-                      ? tr(
+                      ? tr4(
                           '当前：全部显示',
+                          '目前：全部顯示',
                           'Actual: se muestran todos',
                           'Current: all shown',
                         )
-                      : tr(
+                      : tr4(
                           '当前：已隐藏 $_hiddenNutrientCount 项',
+                          '目前：已隱藏 $_hiddenNutrientCount 項',
                           'Actual: $_hiddenNutrientCount ocultos',
                           'Current: $_hiddenNutrientCount hidden',
                         ),
@@ -691,8 +698,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             state.notificationMinute,
                           ),
                         ),
-                    subtitle: tr(
+                    subtitle: tr4(
                       '当前提醒时间，点按修改',
+                      '目前提醒時間，點按修改',
                       'Hora actual del aviso; toca para cambiarla',
                       'Current reminder time; tap to change',
                     ),
@@ -723,13 +731,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: _disabledFoodSourceCount == null
                       ? S.of(context).settingsFoodSourcesSubtitle
                       : _disabledFoodSourceCount == 0
-                      ? tr(
+                      ? tr4(
                           '当前：全部食物库开启',
+                          '目前：全部食物庫開啟',
                           'Actual: todas las bases activadas',
                           'Current: all food databases on',
                         )
-                      : tr(
+                      : tr4(
                           '当前：已关闭 $_disabledFoodSourceCount 个可选库',
+                          '目前：已關閉 $_disabledFoodSourceCount 個可選庫',
                           'Actual: $_disabledFoodSourceCount bases desactivadas',
                           'Current: $_disabledFoodSourceCount databases off',
                         ),
@@ -745,12 +755,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   // as a generic feature label.
                   title: healthPlatformName,
                   subtitle: state.healthImportEnabled
-                      ? tr(
+                      ? tr4(
                           '当前：已开启${state.healthWorkoutKcalMultiplier == null ? '' : '（计入 ${(state.healthWorkoutKcalMultiplier! * 100).round()}%）'}',
+                          '目前：已開啟${state.healthWorkoutKcalMultiplier == null ? '' : '（計入 ${(state.healthWorkoutKcalMultiplier! * 100).round()}%）'}',
                           'Actual: activado${state.healthWorkoutKcalMultiplier == null ? '' : ' (${(state.healthWorkoutKcalMultiplier! * 100).round()}%)'}',
                           'Current: on${state.healthWorkoutKcalMultiplier == null ? '' : ' (${(state.healthWorkoutKcalMultiplier! * 100).round()}% credited)'}',
                         )
-                      : tr('当前：未开启', 'Actual: desactivado', 'Current: off'),
+                      : tr4(
+                          '当前：未开启',
+                          '目前：未開啟',
+                          'Actual: desactivado',
+                          'Current: off',
+                        ),
                   showChevron: true,
                   onTap: () => _openHealthSyncScreen(context),
                 ),
@@ -760,8 +776,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.restaurant_menu_rounded,
                   tint: SettingsRowTints.importCustomFood(isDark),
                   title: S.of(context).importCustomFoodDataLabel,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '从文件导入自定义食物，只存本机',
+                    '從檔案匯入自定義食物，只存本機',
                     'Importa alimentos personalizados desde un archivo',
                     'Import custom foods from a file, stored on device',
                   ),
@@ -834,8 +851,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.import_export_rounded,
                   tint: SettingsRowTints.exportImport(isDark),
                   title: S.of(context).exportImportAppDataLabel,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '导出或导入 app 数据文件',
+                    '匯出或匯入 app 資料檔案',
                     'Exporta o importa el archivo de datos',
                     'Export or import the app data file',
                   ),
@@ -886,19 +904,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tint: SettingsRowTints.privacy(isDark),
                   title: S.of(context).settingsPrivacySettings,
                   subtitle: state.isDemoData
-                      ? tr(
+                      ? tr4(
                           '当前：演示数据，崩溃报告锁定关闭',
+                          '目前：演示資料，崩潰報告鎖定關閉',
                           'Actual: datos de demostración, informes bloqueados',
                           'Current: demo data, crash reports locked off',
                         )
                       : state.sendAnonymousData
-                      ? tr(
+                      ? tr4(
                           '当前：崩溃报告开',
+                          '目前：崩潰報告開',
                           'Actual: informes de fallos activados',
                           'Current: crash reports on',
                         )
-                      : tr(
+                      : tr4(
                           '当前：崩溃报告关',
+                          '目前：崩潰報告關',
                           'Actual: informes de fallos desactivados',
                           'Current: crash reports off',
                         ),
@@ -914,8 +935,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.description_rounded,
                   tint: SettingsRowTints.disclaimer(isDark),
                   title: S.of(context).settingsDisclaimerLabel,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '健康免责声明全文',
+                    '健康免責聲明全文',
                     'Texto completo del aviso de salud',
                     'Full health disclaimer',
                   ),
@@ -927,8 +949,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.menu_book_rounded,
                   tint: SettingsRowTints.sources(isDark),
                   title: S.of(context).settingsSourcesLabel,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '营养参考来源与出处',
+                    '營養參考來源與出處',
                     'Fuentes de las referencias nutricionales',
                     'Nutrition reference sources',
                   ),
@@ -941,13 +964,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.feedback_rounded,
                   tint: SettingsRowTints.feedback(isDark),
-                  title: tr(
+                  title: tr4(
                     '反馈与帮助（常见问题）',
+                    '回饋與幫助（常見問題）',
                     'Comentarios y ayuda (FAQ)',
                     'Feedback & help (FAQ)',
                   ),
-                  subtitle: tr(
+                  subtitle: tr4(
                     '分类反馈、自动带版本，一键发邮件；附五问解答',
+                    '分類回饋、自動帶版本，一鍵發郵件；附五問解答',
                     'Comentarios por correo con versión adjunta; cinco preguntas frecuentes',
                     'Categorised feedback by email, version attached; five FAQs included',
                   ),
@@ -965,13 +990,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   palette: palette,
                   icon: Icons.tips_and_updates_rounded,
                   tint: SettingsRowTints.replayGuide(isDark),
-                  title: tr(
+                  title: tr4(
                     '重播新手引导',
+                    '重播新手引導',
                     'Repetir la guía inicial',
                     'Replay starter guide',
                   ),
-                  subtitle: tr(
+                  subtitle: tr4(
                     '三步浮泡：加食物 / 守线条 / 补剂，可跳过',
+                    '三步浮泡：加食物 / 守線條 / 補劑，可跳過',
                     'Tres burbujas: añadir comida / barras de límites / suplementos',
                     'Three bubbles: add food / limit bars / supplements',
                   ),
@@ -986,8 +1013,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.error_outline_rounded,
                   tint: SettingsRowTints.about(isDark),
                   title: S.of(context).settingAboutLabel,
-                  subtitle: tr(
+                  subtitle: tr4(
                     '当前版本 ${state.versionNumber} · BUILD ${AppConst.buildTag}',
+                    '目前版本 ${state.versionNumber} · BUILD ${AppConst.buildTag}',
                     'Versión actual ${state.versionNumber} · BUILD ${AppConst.buildTag}',
                     'Current version ${state.versionNumber} · BUILD ${AppConst.buildTag}',
                   ),
@@ -1924,44 +1952,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return AlertDialog(
           title: Text(S.of(context).settingsPrivacySettings),
           content: StatefulBuilder(
-            builder:
-                (
-                  BuildContext context,
-                  void Function(void Function()) setState,
-                ) {
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(S.of(context).sendCrashReports),
-                        subtitle: Text(
-                          Localizations.localeOf(context).languageCode == 'zh'
-                              ? '打开后：崩溃时发送匿名诊断（不含食物记录）；关闭后只存本机日志。'
-                              : 'On: anonymous crash diagnostics are sent '
-                                    '(no food records). Off: logs stay on '
-                                    'this device.',
-                        ),
-                        value: switchActive,
-                        onChanged: isDemoData
-                            ? null
-                            : (bool value) {
-                                setState(() {
-                                  switchActive = value;
-                                });
-                              },
+            builder: (BuildContext context, void Function(void Function()) setState) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(S.of(context).sendCrashReports),
+                    subtitle: Text(
+                      uiText(
+                        Localizations.localeOf(context),
+                        zh: '打开后：崩溃时发送匿名诊断（不含食物记录）；关闭后只存本机日志。',
+                        hant: '開啟後：崩潰時發送匿名診斷（不含食物記錄）；關閉後只存本機日誌。',
+                        es: 'Activado: se envían diagnósticos anónimos de fallos (sin registros de comida). Desactivado: los registros quedan en este dispositivo.',
+                        en: 'On: anonymous crash diagnostics are sent (no food records). Off: logs stay on this device.',
                       ),
-                      if (isDemoData) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          S.of(context).settingsDemoPrivacyNote,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ],
-                  );
-                },
+                    ),
+                    value: switchActive,
+                    onChanged: isDemoData
+                        ? null
+                        : (bool value) {
+                            setState(() {
+                              switchActive = value;
+                            });
+                          },
+                  ),
+                  if (isDemoData) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      S.of(context).settingsDemoPrivacyNote,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
           actions: [
             TextButton(

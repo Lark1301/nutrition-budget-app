@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:opennutritracker/core/utils/app_locale.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:opennutritracker/core/domain/usecase/save_recipe_usecase.dart';
 import 'package:opennutritracker/core/utils/json_recipe_importer.dart';
@@ -57,7 +59,10 @@ class ImportRecipesJsonUsecase {
     // treating that as a cancelled pick silently imported nothing.
     final content = utf8.decode(await picked.readAsBytes());
 
-    final parseResult = JsonRecipeImporter.parse(content);
+    final parseResult = JsonRecipeImporter.parse(
+      content,
+      locale: appLocaleForUiText(),
+    );
 
     final existingIds = _saveRecipeUseCase.existingRecipeIds();
     var added = 0;

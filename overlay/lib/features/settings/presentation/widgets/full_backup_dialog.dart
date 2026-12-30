@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/data/data_source/box_upsert.dart';
@@ -36,6 +36,7 @@ import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/off_micronutrient_repair.dart';
+import 'package:opennutritracker/core/utils/splash_locale_mirror.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/core/utils/tracked_day_reconciler.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
@@ -54,6 +55,287 @@ String _t(
   required String en,
 }) =>
     uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
+
+/// Localised dataset label for the import summary. The domain
+/// `summaryLines` are Chinese-only; the dialog renders its own so
+/// en/es/hant users never see bare Chinese dataset names. Dataset
+/// keys (the stored format) are unchanged.
+String _datasetLabel(BuildContext context, String key) => switch (key) {
+  'intakes' => _t(
+    context,
+    zh: '饮食记录',
+    hant: '飲食記錄',
+    es: 'Registros de comida',
+    en: 'Food records',
+  ),
+  'customMeals' => _t(
+    context,
+    zh: '自定义食物',
+    hant: '自定義食物',
+    es: 'Alimentos personalizados',
+    en: 'Custom foods',
+  ),
+  'activities' => _t(
+    context,
+    zh: '活动记录',
+    hant: '活動記錄',
+    es: 'Registros de actividad',
+    en: 'Activity records',
+  ),
+  'trackedDays' => _t(
+    context,
+    zh: '每日汇总',
+    hant: '每日彙總',
+    es: 'Resúmenes diarios',
+    en: 'Daily summaries',
+  ),
+  'recipes' => _t(context, zh: '食谱', hant: '食譜', es: 'Recetas', en: 'Recipes'),
+  'favourites' => _t(
+    context,
+    zh: '收藏',
+    hant: '收藏',
+    es: 'Favoritos',
+    en: 'Favourites',
+  ),
+  'weightLog' => _t(
+    context,
+    zh: '体重记录',
+    hant: '體重記錄',
+    es: 'Registros de peso',
+    en: 'Weight records',
+  ),
+  'waterIntake' => _t(
+    context,
+    zh: '饮水记录',
+    hant: '飲水記錄',
+    es: 'Registros de agua',
+    en: 'Water records',
+  ),
+  'customActivityTemplates' => _t(
+    context,
+    zh: '自定义活动模板',
+    hant: '自定義活動模板',
+    es: 'Plantillas de actividad',
+    en: 'Custom activity templates',
+  ),
+  'goalSettings' => _t(
+    context,
+    zh: '目标设置',
+    hant: '目標設定',
+    es: 'Ajustes de objetivos',
+    en: 'Goal settings',
+  ),
+  'preferences' => _t(
+    context,
+    zh: '偏好设置',
+    hant: '偏好設定',
+    es: 'Preferencias',
+    en: 'Preferences',
+  ),
+  _ => key,
+};
+
+List<String> _summaryLines(BuildContext context, FullBackupData backup) => [
+  for (final key in fullBackupDatasets.keys)
+    if (backup.countOf(key) > 0)
+      _t(
+        context,
+        zh: '${_datasetLabel(context, key)} ${backup.countOf(key)} 条',
+        hant: '${_datasetLabel(context, key)} ${backup.countOf(key)} 條',
+        es: '${_datasetLabel(context, key)}: ${backup.countOf(key)}',
+        en: '${_datasetLabel(context, key)}: ${backup.countOf(key)}',
+      ),
+  if (backup.goalSettings != null) _datasetLabel(context, 'goalSettings'),
+  if (backup.preferences != null) _datasetLabel(context, 'preferences'),
+];
+
+/// The backup decoder (domain, outside this dialog) throws Chinese
+/// FormatException messages; map the known shapes to four languages
+/// here so the displayed error never leaks bare Chinese. Unknown
+/// messages fall back to a localised generic, keeping the original
+/// only for Simplified Chinese readers.
+String _localizedBackupError(BuildContext context, String message) {
+  String t(String zh, String hant, String es, String en) =>
+      _t(context, zh: zh, hant: hant, es: es, en: en);
+  final versionNewer = RegExp(r'^备份版本 (\d+) 比当前 app 新').firstMatch(message);
+  if (versionNewer != null) {
+    final v = versionNewer.group(1);
+    return t(
+      '备份版本 $v 比当前 app 新，请先更新 app',
+      '備份版本 $v 比目前 app 新，請先更新 app',
+      'La copia es de una versión más nueva ($v); actualiza la app primero',
+      'This backup is from a newer app version ($v); update the app first',
+    );
+  }
+  final unknownSection = RegExp(r'^备份含无法识别的数据段「(.+)」').firstMatch(message);
+  if (unknownSection != null) {
+    final key = unknownSection.group(1);
+    return t(
+      '备份含无法识别的数据段「$key」，已拒绝导入以免静默丢数据',
+      '備份含無法識別的資料段「$key」，已拒絕匯入以免靜默遺失資料',
+      'La copia contiene una sección no reconocida («$key»); importación rechazada para no perder datos',
+      'Backup contains an unrecognised section ("$key"); import refused to avoid silently losing data',
+    );
+  }
+  // 「label」shapes: label is a dataset key or a Chinese dataset name.
+  final labelled = RegExp(r'^备份中「(.+?)」(.+)$').firstMatch(message);
+  if (labelled != null) {
+    final rawLabel = labelled.group(1)!;
+    final label = switch (rawLabel) {
+      '自定义食物' => _datasetLabel(context, 'customMeals'),
+      '目标设置' => _datasetLabel(context, 'goalSettings'),
+      '偏好设置' => _datasetLabel(context, 'preferences'),
+      _ => _datasetLabel(context, rawLabel),
+    };
+    final rest = labelled.group(2)!;
+    if (rest.startsWith('不是列表')) {
+      return t(
+        '备份中「$label」不是列表，文件可能已损坏',
+        '備份中「$label」不是列表，檔案可能已損壞',
+        '«$label» en la copia no es una lista; el archivo puede estar dañado',
+        '"$label" in the backup is not a list; the file may be corrupt',
+      );
+    }
+    if (rest.startsWith('有无法识别的行')) {
+      return t(
+        '备份中「$label」有无法识别的行，文件可能已损坏',
+        '備份中「$label」有無法識別的列，檔案可能已損壞',
+        '«$label» en la copia tiene filas no reconocibles; el archivo puede estar dañado',
+        '"$label" in the backup has unrecognisable rows; the file may be corrupt',
+      );
+    }
+    if (rest.startsWith('不是有效的 JSON')) {
+      return t(
+        '备份中「$label」不是有效的 JSON，文件可能已损坏',
+        '備份中「$label」不是有效的 JSON，檔案可能已損壞',
+        '«$label» en la copia no es JSON válido; el archivo puede estar dañado',
+        '"$label" in the backup is not valid JSON; the file may be corrupt',
+      );
+    }
+    return t(
+      '备份中「$label」格式无效，文件可能已损坏',
+      '備份中「$label」格式無效，檔案可能已損壞',
+      '«$label» en la copia tiene un formato no válido; el archivo puede estar dañado',
+      '"$label" in the backup has an invalid format; the file may be corrupt',
+    );
+  }
+  // fix26.48 (row27): row-decoder FormatExceptions (meal
+  // nutriments extra/estimated shapes) and goal-settings
+  // validation errors reach here too — map them, never leak
+  // Chinese into es/en or English into zh/hant.
+  final rowField = RegExp(
+    r'^备份中 (extraNutrients100|estimatedNutrientIds) 格式无效',
+  ).firstMatch(message);
+  if (rowField != null) {
+    final field = rowField.group(1);
+    return t(
+      '备份中 $field 格式无效，文件可能已损坏',
+      '備份中 $field 格式無效，檔案可能已損壞',
+      '«$field» en la copia tiene un formato no válido; el archivo puede estar dañado',
+      '"$field" in the backup has an invalid format; the file may be corrupt',
+    );
+  }
+  final goalVersion = RegExp(
+    r'^unsupported goal settings version: (.+)$',
+  ).firstMatch(message);
+  if (goalVersion != null) {
+    final v = goalVersion.group(1);
+    return t(
+      '备份中目标设置版本无法识别（$v），文件可能已损坏',
+      '備份中目標設定版本無法識別（$v），檔案可能已損壞',
+      'Versión de ajustes de objetivos no reconocida ($v); el archivo puede estar dañado',
+      'Unrecognised goal settings version ($v); the file may be corrupt',
+    );
+  }
+  final goalField = RegExp(
+    r'^(\w+) must be (a number|a whole number)',
+  ).firstMatch(message);
+  if (goalField != null) {
+    final field = goalField.group(1);
+    return t(
+      '备份中目标设置「$field」格式无效，文件可能已损坏',
+      '備份中目標設定「$field」格式無效，檔案可能已損壞',
+      '«$field» en los ajustes de objetivos tiene un formato no válido; el archivo puede estar dañado',
+      '"$field" in the goal settings has an invalid format; the file may be corrupt',
+    );
+  }
+  if (message.startsWith('goal settings') ||
+      message.contains('macro') ||
+      message.contains('meal shares') ||
+      message.contains('mealKcalSharesPct') ||
+      message.contains('kcalAdjustment') ||
+      message.contains('dailyWaterGoalMl')) {
+    return t(
+      '备份中目标设置格式无效，文件可能已损坏',
+      '備份中目標設定格式無效，檔案可能已損壞',
+      'Los ajustes de objetivos de la copia no son válidos; el archivo puede estar dañado',
+      'The goal settings in the backup are invalid; the file may be corrupt',
+    );
+  }
+  final preference = RegExp(r'^备份偏好「(.+?)」无效').firstMatch(message);
+  if (preference != null) {
+    final key = preference.group(1);
+    return t(
+      '备份偏好「$key」无效，文件可能已损坏',
+      '備份偏好「$key」無效，檔案可能已損壞',
+      'La preferencia «$key» de la copia no es válida; el archivo puede estar dañado',
+      'Backup preference "$key" is invalid; the file may be corrupt',
+    );
+  }
+  return switch (message) {
+    '备份内容为空' => t(
+      '备份内容为空',
+      '備份內容為空',
+      'La copia está vacía',
+      'The backup is empty',
+    ),
+    '不是有效的 JSON，请粘贴完整的备份文件内容' => t(
+      '不是有效的 JSON，请粘贴完整的备份文件内容',
+      '不是有效的 JSON，請貼上完整的備份檔案內容',
+      'No es JSON válido; pega el contenido completo de la copia',
+      'Not valid JSON — paste the complete backup file content',
+    ),
+    '无法识别的备份格式' => t(
+      '无法识别的备份格式',
+      '無法識別的備份格式',
+      'Formato de copia no reconocido',
+      'Unrecognised backup format',
+    ),
+    '无法识别的备份格式：请使用本 app 导出的 JSON 备份（或旧版导出文件内容）' => t(
+      '无法识别的备份格式：请使用本 app 导出的 JSON 备份（或旧版导出文件内容）',
+      '無法識別的備份格式：請使用本 app 匯出的 JSON 備份（或舊版匯出檔案內容）',
+      'Formato no reconocido: usa la copia JSON exportada por esta app (o un archivo de exportación antiguo)',
+      'Unrecognised backup format: use a JSON backup exported by this app (or an old export file)',
+    ),
+    '备份版本无法识别，文件可能已损坏' => t(
+      '备份版本无法识别，文件可能已损坏',
+      '備份版本無法識別，檔案可能已損壞',
+      'Versión de copia no reconocida; el archivo puede estar dañado',
+      'Unrecognised backup version; the file may be corrupt',
+    ),
+    '备份缺少 data 内容' => t(
+      '备份缺少 data 内容',
+      '備份缺少 data 內容',
+      'A la copia le falta el contenido data',
+      'The backup is missing its data content',
+    ),
+    '备份的日期边界无效，文件可能已损坏' => t(
+      '备份的日期边界无效，文件可能已损坏',
+      '備份的日期邊界無效，檔案可能已損壞',
+      'El límite de día de la copia no es válido; el archivo puede estar dañado',
+      'The backup day boundary is invalid; the file may be corrupt',
+    ),
+    // Unknown shape: keep the original only when it is Chinese
+    // (Simplified readers); an English domain message must not
+    // leak into the Chinese UI either (fix26.48 row27).
+    _ => t(
+      RegExp(r'[一-鿿]').hasMatch(message) ? message : '备份文件无法读取，文件可能已损坏',
+      '備份檔案無法讀取，檔案可能已損壞',
+      'No se pudo leer la copia; el archivo puede estar dañado',
+      'The backup could not be read; the file may be corrupt',
+    ),
+  };
+}
 
 /// Export/import of ALL local data as one JSON file (records, custom
 /// foods, settings). Web-first: export downloads or copies the JSON,
@@ -173,14 +455,32 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     try {
       await action();
     } catch (e) {
+      // fix26.48 (row27): never show the raw exception — its
+      // language is whatever the throwing layer used. Known
+      // backup FormatExceptions map to four languages; a
+      // StateError here already carries a localised message;
+      // anything else is a localised generic (detail to log).
+      debugPrint('full backup action failed: $e');
+      if (!mounted) return;
+      final detail = switch (e) {
+        FormatException() => _localizedBackupError(context, e.message),
+        StateError() => e.message,
+        _ => _t(
+          context,
+          zh: '操作失败，请重试',
+          hant: '操作失敗，請重試',
+          es: 'La operación falló; inténtalo de nuevo',
+          en: 'The operation failed; please try again',
+        ),
+      };
       if (mounted)
         setState(
           () => _status = _t(
             context,
-            zh: '失败：$e',
-            hant: '失敗：$e',
-            es: 'Error: $e',
-            en: 'Failed: $e',
+            zh: '失败：$detail',
+            hant: '失敗：$detail',
+            es: 'Error: $detail',
+            en: 'Failed: $detail',
           ),
         );
     } finally {
@@ -295,7 +595,7 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
     try {
       backup = decodeFullBackup(_pasteController.text);
     } on FormatException catch (e) {
-      setState(() => _status = e.message);
+      setState(() => _status = _localizedBackupError(context, e.message));
       return;
     }
     if (backup.totalRows == 0 &&
@@ -333,7 +633,7 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
                 es: 'Se restaurará lo siguiente (fusión por id; no borra datos actuales ni duplica al reimportar):',
                 en: 'This will merge-restore the following (by id; existing data is kept and re-importing does not duplicate):',
               ) +
-              '\n\n${backup.summaryLines.join('\n')}' +
+              '\n\n${_summaryLines(context, backup).join('\n')}' +
               (backup.exportedAt == null
                   ? ''
                   : '\n\n${_t(context, zh: '备份时间：${backup.exportedAt}', hant: '備份時間：${backup.exportedAt}', es: 'Fecha de la copia: ${backup.exportedAt}', en: 'Backup time: ${backup.exportedAt}')}'),
@@ -369,11 +669,11 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         setState(
           () => _status = _t(
             context,
-            zh: '导入完成：${importResultLabelZh(result.added, result.duplicates)}（文件含 ${backup.summaryLines.join('、')}）。如界面未刷新，切换页面或重开 app。',
+            zh: '导入完成：${importResultLabelZh(result.added, result.duplicates)}（文件含 ${_summaryLines(context, backup).join('、')}）。如界面未刷新，切换页面或重开 app。',
             hant:
-                '匯入完成：${importResultLabelHant(result.added, result.duplicates)}（檔案含 ${backup.summaryLines.join('、')}）。如介面未刷新，切換頁面或重開 app。',
-            es: 'Importación completa: ${importResultLabelEs(result.added, result.duplicates)} (archivo: ${backup.summaryLines.join(', ')}). Si no se actualiza, cambia de pestaña o reabre la app.',
-            en: 'Import complete: ${importResultLabelEn(result.added, result.duplicates)} (${backup.summaryLines.join(', ')}). If the screen does not refresh, switch tabs or reopen the app.',
+                '匯入完成：${importResultLabelHant(result.added, result.duplicates)}（檔案含 ${_summaryLines(context, backup).join('、')}）。如介面未刷新，切換頁面或重開 app。',
+            es: 'Importación completa: ${importResultLabelEs(result.added, result.duplicates)} (archivo: ${_summaryLines(context, backup).join(', ')}). Si no se actualiza, cambia de pestaña o reabre la app.',
+            en: 'Import complete: ${importResultLabelEn(result.added, result.duplicates)} (${_summaryLines(context, backup).join(', ')}). If the screen does not refresh, switch tabs or reopen the app.',
           ),
         );
       }
@@ -396,7 +696,15 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
       } on FormatException {
         rethrow;
       } catch (_) {
-        throw FormatException('备份中「$key」有无法识别的行，文件可能已损坏，未写入任何数据');
+        throw FormatException(
+          _t(
+            context,
+            zh: '备份中「${_datasetLabel(context, key)}」有无法识别的行，文件可能已损坏，未写入任何数据',
+            hant: '備份中「${_datasetLabel(context, key)}」有無法識別的列，檔案可能已損壞，未寫入任何資料',
+            es: '«${_datasetLabel(context, key)}» en la copia tiene filas no reconocibles; archivo posiblemente dañado, no se escribió nada',
+            en: '"${_datasetLabel(context, key)}" in the backup has unrecognisable rows; the file may be corrupt and nothing was written',
+          ),
+        );
       }
     }
 
@@ -532,7 +840,15 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
       keyedByOffsetMinutes: backup.trackedDayBoundaryOffsetMinutes,
       write: () async {
         if (!stamp.isCurrent) {
-          throw StateError('profile switched during backup import');
+          throw StateError(
+            _t(
+              context,
+              zh: '导入期间切换了档案，已中止导入',
+              hant: '匯入期間切換了檔案，已中止匯入',
+              es: 'Se cambió de perfil durante la importación; importación cancelada',
+              en: 'Profile switched during backup import; import aborted',
+            ),
+          );
         }
         result = await _writeBackupDatasets(
           intakes: intakes,
@@ -795,7 +1111,12 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
       await applyBool('showMealMacros', config.setConfigShowMealMacros);
       await applyBool('showMicronutrients', config.setConfigShowMicronutrients);
       final locale = prefs['selectedLocale'];
-      if (locale is String) await config.setSelectedLocale(locale);
+      if (locale is String) {
+        await config.setSelectedLocale(locale);
+        // fix26.48 (row27): keep the splash mirror in step, else
+        // the next boot splash shows the pre-import language.
+        mirrorSplashLocale(locale);
+      }
       final formMode = prefs['customMealFormMode'];
       if (formMode is String) await config.setCustomMealFormMode(formMode);
     }

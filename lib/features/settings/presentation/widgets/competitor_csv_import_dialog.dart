@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
-import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -34,19 +34,13 @@ class CompetitorCsvImportDialog extends StatefulWidget {
       _CompetitorCsvImportDialogState();
 }
 
-/// Four-language strings (简/繁/英/西), hardcoded locale branch — the
-/// same approach the settings screen's `tr()` uses, extended with
-/// the traditional-Chinese split from budget_labels.
+/// Four-language strings (简/繁/英/西) via the shared [uiText] picker.
 class _L {
   final Locale locale;
   const _L(this.locale);
 
-  bool get _hant => isTraditionalChinese(locale);
-  bool get _zh => locale.languageCode == 'zh' && !_hant;
-  bool get _es => locale.languageCode == 'es';
-
   String pick(String zh, String hant, String es, String en) =>
-      _hant ? hant : (_zh ? zh : (_es ? es : en));
+      uiText(locale, zh: zh, hant: hant, es: es, en: en);
 
   String get title => pick(
     '导入 Cronometer / MyFitnessPal 数据',
@@ -247,7 +241,16 @@ class _CompetitorCsvImportDialogState extends State<CompetitorCsvImportDialog> {
       _done = false;
       await _reparse();
     } catch (e) {
-      if (mounted) setState(() => _status = '$e');
+      if (mounted) {
+        setState(
+          () => _status = _l.pick(
+            '读取文件失败：$e',
+            '讀取檔案失敗：$e',
+            'No se pudo leer el archivo: $e',
+            'Could not read the file: $e',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

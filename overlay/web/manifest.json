@@ -1,6 +1,7 @@
 {
     "name": "营养守线",
     "short_name": "营养守线",
+    "lang": "zh-Hans",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#fdfeff",

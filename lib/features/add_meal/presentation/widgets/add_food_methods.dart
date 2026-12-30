@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/custom_icons.dart';
@@ -58,7 +59,15 @@ class AddFoodMethodTiles extends StatelessWidget {
             child: FilledButton.icon(
               onPressed: onPasteLabelPressed,
               icon: const Icon(Icons.content_paste_rounded),
-              label: const Text('免费粘贴解析（AI 标签 / 估分量 / 餐厅估算）'),
+              label: Text(
+                uiText(
+                  Localizations.localeOf(context),
+                  zh: '免费粘贴解析（AI 标签 / 估分量 / 餐厅估算）',
+                  hant: '免費貼上解析（AI 標籤 / 估份量 / 餐廳估算）',
+                  es: 'Pegar y analizar gratis (etiqueta IA / porción / restaurante)',
+                  en: 'Free paste & parse (AI label / portion / restaurant)',
+                ),
+              ),
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: Dimens.spacing12),
               ),

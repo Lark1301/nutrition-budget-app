@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Three-step bubble (coach-mark) guide: add food -> level 1-7
@@ -47,6 +48,8 @@ class BubbleGuideStep {
   final GlobalKey anchor;
   final String titleZh;
   final String bodyZh;
+  final String titleHant;
+  final String bodyHant;
   final String titleEn;
   final String bodyEn;
   final String titleEs;
@@ -56,6 +59,8 @@ class BubbleGuideStep {
     required this.anchor,
     required this.titleZh,
     required this.bodyZh,
+    required this.titleHant,
+    required this.bodyHant,
     required this.titleEn,
     required this.bodyEn,
     required this.titleEs,
@@ -70,6 +75,10 @@ List<BubbleGuideStep> bubbleGuideSteps() => [
     bodyZh:
         '点底部「+」选餐次，搜食物名（中/西/英都可以）、扫条码，'
         '或粘贴标签文本。没秤可用份量参考，估算会自动标注。',
+    titleHant: '加食物',
+    bodyHant:
+        '點底部「+」選餐次，搜食物名（中/西/英都可以）、掃條碼，'
+        '或貼上標籤文本。沒秤可用份量參考，估算會自動標註。',
     titleEn: 'Add food',
     bodyEn:
         'Tap the + button, pick a meal, then search by name, scan a '
@@ -87,6 +96,10 @@ List<BubbleGuideStep> bubbleGuideSteps() => [
     bodyZh:
         '点底部「守线」看累计摄入的七级把关：实测与估算分开显示，'
         '点任意一行可看来源和计算说明。',
+    titleHant: '看守線條',
+    bodyHant:
+        '點底部「守線」看累計攝入的七級把關：實測與估算分開顯示，'
+        '點任意一行可看來源和計算說明。',
     titleEn: 'Limits bars',
     bodyEn:
         'Tap Limits in the bottom bar for the 7 priority tiers of '
@@ -104,6 +117,10 @@ List<BubbleGuideStep> bubbleGuideSteps() => [
     bodyZh:
         '补剂也在「+」里：选「补剂」餐次再搜名称，'
         '补剂与食物分开统计，不会混进食物端。',
+    titleHant: '記補劑',
+    bodyHant:
+        '補劑也在「+」裡：選「補劑」餐次再搜名稱，'
+        '補劑與食物分開統計，不會混進食物端。',
     titleEn: 'Log supplements',
     bodyEn:
         'Supplements live under + too: choose the supplement meal type. '
@@ -170,8 +187,10 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    final localeCode = Localizations.localeOf(context).languageCode;
+    final locale = Localizations.localeOf(context);
+    final localeCode = locale.languageCode;
     final isZh = localeCode == 'zh';
+    final isHant = uiIsTraditionalChinese(locale);
     final isEs = localeCode == 'es';
     final theme = Theme.of(context);
     final step = _steps[_step];
@@ -243,7 +262,11 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
                         children: [
                           Expanded(
                             child: Text(
-                              isZh ? step.titleZh : (isEs ? step.titleEs : step.titleEn),
+                              isHant
+                                  ? step.titleHant
+                                  : (isZh
+                                        ? step.titleZh
+                                        : (isEs ? step.titleEs : step.titleEn)),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleMedium?.copyWith(
@@ -261,7 +284,11 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        isZh ? step.bodyZh : (isEs ? step.bodyEs : step.bodyEn),
+                        isHant
+                            ? step.bodyHant
+                            : (isZh
+                                  ? step.bodyZh
+                                  : (isEs ? step.bodyEs : step.bodyEn)),
                         style: theme.textTheme.bodyMedium,
                       ),
                       Row(
@@ -271,7 +298,13 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
                             identifier: 'bubble-guide-skip',
                             child: TextButton(
                               onPressed: widget.onDone,
-                              child: Text(isZh ? '跳过' : (isEs ? 'Saltar' : 'Skip')),
+                              child: Text(
+                                isHant
+                                    ? '跳過'
+                                    : (isZh
+                                          ? '跳过'
+                                          : (isEs ? 'Saltar' : 'Skip')),
+                              ),
                             ),
                           ),
                           Semantics(
@@ -280,8 +313,20 @@ class _BubbleGuideOverlayState extends State<BubbleGuideOverlay> {
                               onPressed: _next,
                               child: Text(
                                 isLast
-                                    ? (isZh ? '开始记录' : (isEs ? 'Empezar' : 'Start logging'))
-                                    : (isZh ? '下一步' : (isEs ? 'Siguiente' : 'Next')),
+                                    ? (isHant
+                                          ? '開始記錄'
+                                          : (isZh
+                                                ? '开始记录'
+                                                : (isEs
+                                                      ? 'Empezar'
+                                                      : 'Start logging')))
+                                    : (isHant
+                                          ? '下一步'
+                                          : (isZh
+                                                ? '下一步'
+                                                : (isEs
+                                                      ? 'Siguiente'
+                                                      : 'Next'))),
                               ),
                             ),
                           ),

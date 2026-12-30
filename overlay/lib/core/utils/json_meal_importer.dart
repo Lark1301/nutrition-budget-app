@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:ui' show Locale;
+
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
@@ -117,21 +120,41 @@ class JsonMealImporter {
   /// Parse [jsonContent]. [now] is injectable for tests so we don't have
   /// to freeze time globally; production callers should leave it null and
   /// the importer uses [DateTime.now].
-  static JsonImportResult parse(String jsonContent, {DateTime? now}) {
+  static JsonImportResult parse(
+    String jsonContent, {
+    DateTime? now,
+    Locale locale = const Locale('en'),
+  }) {
+    // fix26.48 (row27): error lines are user-visible; localise
+    // them (English default keeps existing callers/tests).
+    String t(String zh, String hant, String es, String en) =>
+        uiText(locale, zh: zh, hant: hant, es: es, en: en);
     final today = now ?? DateTime.now();
 
     final trimmed = jsonContent.trim();
     if (trimmed.isEmpty) {
-      return const JsonImportResult(intakes: [], errors: ['JSON is empty']);
+      return JsonImportResult(
+        intakes: const [],
+        errors: [
+          t('JSON 为空', 'JSON 為空', 'El JSON está vacío', 'JSON is empty'),
+        ],
+      );
     }
 
     dynamic decoded;
     try {
       decoded = jsonDecode(trimmed);
-    } on FormatException catch (e) {
+    } on FormatException {
       return JsonImportResult(
         intakes: const [],
-        errors: ['Could not parse: ${e.message}'],
+        errors: [
+          t(
+            '无法解析 JSON，请检查格式',
+            '無法解析 JSON，請檢查格式',
+            'No se pudo analizar el JSON; revisa el formato',
+            'Could not parse: invalid JSON',
+          ),
+        ],
       );
     }
 
@@ -146,15 +169,27 @@ class JsonMealImporter {
         } else {
           return JsonImportResult(
             intakes: const [],
-            errors: ['Could not parse: entry #${i + 1} is not an object'],
+            errors: [
+              t(
+                '无法解析：第 ${i + 1} 条不是对象',
+                '無法解析：第 ${i + 1} 條不是物件',
+                'No se pudo analizar: la entrada ${i + 1} no es un objeto',
+                'Could not parse: entry #${i + 1} is not an object',
+              ),
+            ],
           );
         }
       }
     } else {
-      return const JsonImportResult(
-        intakes: [],
+      return JsonImportResult(
+        intakes: const [],
         errors: [
-          'Could not parse: top-level JSON must be an object or an array of objects',
+          t(
+            '无法解析：顶层 JSON 必须是对象或对象数组',
+            '無法解析：頂層 JSON 必須是物件或物件陣列',
+            'No se pudo analizar: el JSON debe ser un objeto o una lista de objetos',
+            'Could not parse: top-level JSON must be an object or an array of objects',
+          ),
         ],
       );
     }
@@ -169,14 +204,26 @@ class JsonMealImporter {
       final missing = _requiredKeys.where((k) => entry[k] == null).toList();
       if (missing.isNotEmpty) {
         errors.add(
-          'Entry $entryNum: missing required field(s): ${missing.join(', ')}',
+          t(
+            '第 $entryNum 条：缺少必填字段：${missing.join(', ')}',
+            '第 $entryNum 條：缺少必填欄位：${missing.join(', ')}',
+            'Entrada $entryNum: faltan campos obligatorios: ${missing.join(', ')}',
+            'Entry $entryNum: missing required field(s): ${missing.join(', ')}',
+          ),
         );
         continue;
       }
 
       final name = entry[_kName]?.toString().trim() ?? '';
       if (name.isEmpty) {
-        errors.add('Entry $entryNum: name is empty');
+        errors.add(
+          t(
+            '第 $entryNum 条：name 为空',
+            '第 $entryNum 條：name 為空',
+            'Entrada $entryNum: name está vacío',
+            'Entry $entryNum: name is empty',
+          ),
+        );
         continue;
       }
 
@@ -189,7 +236,12 @@ class JsonMealImporter {
           carbsTotal == null ||
           fatTotal == null) {
         errors.add(
-          'Entry $entryNum: kcal / protein / carbs / fat must all be numbers',
+          t(
+            '第 $entryNum 条：kcal / protein / carbs / fat 必须都是数字',
+            '第 $entryNum 條：kcal / protein / carbs / fat 必須都是數字',
+            'Entrada $entryNum: kcal / protein / carbs / fat deben ser números',
+            'Entry $entryNum: kcal / protein / carbs / fat must all be numbers',
+          ),
         );
         continue;
       }
@@ -203,8 +255,13 @@ class JsonMealImporter {
         final parsed = _parseMealType(mealTypeRaw);
         if (parsed == null) {
           errors.add(
-            'Entry $entryNum: mealType must be one of breakfast, lunch, dinner, snack, supplement '
-            '(got "$mealTypeRaw")',
+            t(
+              '第 $entryNum 条：mealType 必须是 breakfast、lunch、dinner、snack、supplement 之一（收到 "$mealTypeRaw"）',
+              '第 $entryNum 條：mealType 必須是 breakfast、lunch、dinner、snack、supplement 之一（收到 "$mealTypeRaw"）',
+              'Entrada $entryNum: mealType debe ser breakfast, lunch, dinner, snack o supplement (recibido "$mealTypeRaw")',
+              'Entry $entryNum: mealType must be one of breakfast, lunch, dinner, snack, supplement '
+                  '(got "$mealTypeRaw")',
+            ),
           );
           continue;
         }
@@ -215,7 +272,14 @@ class JsonMealImporter {
           ? 100.0
           : _asDouble(entry[_kAmount]);
       if (amount == null || amount <= 0) {
-        errors.add('Entry $entryNum: amount must be a positive number');
+        errors.add(
+          t(
+            '第 $entryNum 条：amount 必须是正数',
+            '第 $entryNum 條：amount 必須是正數',
+            'Entrada $entryNum: amount debe ser un número positivo',
+            'Entry $entryNum: amount must be a positive number',
+          ),
+        );
         continue;
       }
 
@@ -232,7 +296,14 @@ class JsonMealImporter {
       if (entry.containsKey(_kServingSize) && entry[_kServingSize] != null) {
         final parsed = _asDouble(entry[_kServingSize]);
         if (parsed == null || parsed <= 0) {
-          errors.add('Entry $entryNum: serving_size must be a positive number');
+          errors.add(
+            t(
+              '第 $entryNum 条：serving_size 必须是正数',
+              '第 $entryNum 條：serving_size 必須是正數',
+              'Entrada $entryNum: serving_size debe ser un número positivo',
+              'Entry $entryNum: serving_size must be a positive number',
+            ),
+          );
           continue;
         }
         servingQuantity = parsed;
@@ -246,8 +317,13 @@ class JsonMealImporter {
         final parsedDate = DateTime.tryParse(dateRaw);
         if (parsedDate == null) {
           errors.add(
-            'Entry $entryNum: date must be ISO-8601 (for example "2026-05-13"); '
-            'got "$dateRaw"',
+            t(
+              '第 $entryNum 条：date 必须是 ISO-8601（如 "2026-05-13"）；收到 "$dateRaw"',
+              '第 $entryNum 條：date 必須是 ISO-8601（如 "2026-05-13"）；收到 "$dateRaw"',
+              'Entrada $entryNum: date debe ser ISO-8601 (por ejemplo "2026-05-13"); recibido "$dateRaw"',
+              'Entry $entryNum: date must be ISO-8601 (for example "2026-05-13"); '
+                  'got "$dateRaw"',
+            ),
           );
           continue;
         }
@@ -276,8 +352,7 @@ class JsonMealImporter {
 
       final sugars = _asDouble(entry['sugars']) ?? _asDouble(entry['sugar']);
       final saturatedFat =
-          _asDouble(entry['saturatedFat']) ??
-          _asDouble(entry['saturated_fat']);
+          _asDouble(entry['saturatedFat']) ?? _asDouble(entry['saturated_fat']);
       final fiber = _asDouble(entry['fiber']) ?? _asDouble(entry['fibre']);
       final salt = _asDouble(entry['salt']);
       // Macros already landed in dedicated slots above; a second
@@ -323,9 +398,7 @@ class JsonMealImporter {
         fat100: fatTotal * factor,
         proteins100: proteinTotal * factor,
         sugars100: sugars == null ? null : sugars * factor,
-        saturatedFat100: saturatedFat == null
-            ? null
-            : saturatedFat * factor,
+        saturatedFat100: saturatedFat == null ? null : saturatedFat * factor,
         fiber100: fiber == null ? null : fiber * factor,
         salt100: salt == null ? null : salt * factor,
         sodium100: dedicated('sodium'),

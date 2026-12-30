@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart'
@@ -219,11 +220,13 @@ class DailyKcalOverview extends StatelessWidget {
           );
     if (demoMode) {
       final locale = Localizations.localeOf(context);
-      dayTotalText += switch (locale.languageCode) {
-        'zh' => '（示例数据）',
-        'es' => ' (datos de ejemplo)',
-        _ => ' (sample data)',
-      };
+      dayTotalText += uiText(
+        locale,
+        zh: '（示例数据）',
+        hant: '（示例資料）',
+        es: ' (datos de ejemplo)',
+        en: ' (sample data)',
+      );
     }
 
     return Container(

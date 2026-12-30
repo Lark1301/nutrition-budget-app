@@ -30,6 +30,7 @@ import 'package:opennutritracker/features/home/presentation/widgets/intake_verti
 import 'package:opennutritracker/features/home/presentation/widgets/quick_water_widget.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 
 String _t(
@@ -845,12 +846,15 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                           ),
                     ),
                     subtitle: Text(
-                      intakeAmountLabel(
-                        amount: item.amount,
-                        storedUnit: item.unit,
-                        mealUnit: item.meal.mealUnit,
-                        name: item.meal.name,
-                        brands: item.meal.brands,
+                      budgetDetailLabelText(
+                        Localizations.localeOf(context),
+                        intakeAmountLabel(
+                          amount: item.amount,
+                          storedUnit: item.unit,
+                          mealUnit: item.meal.mealUnit,
+                          name: item.meal.name,
+                          brands: item.meal.brands,
+                        ),
                       ),
                     ),
                   );

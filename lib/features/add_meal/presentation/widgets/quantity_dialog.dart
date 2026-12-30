@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
 import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
@@ -141,7 +142,15 @@ class _QuantityDialogState extends State<_QuantityDialog> {
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                   ],
-                  decoration: const InputDecoration(labelText: '数量'),
+                  decoration: InputDecoration(
+                    labelText: uiText(
+                      Localizations.localeOf(context),
+                      zh: '数量',
+                      hant: '數量',
+                      es: 'Cantidad',
+                      en: 'Quantity',
+                    ),
+                  ),
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) {
                     if (valid) {
@@ -211,7 +220,15 @@ class _QuantityDialogState extends State<_QuantityDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(
+            uiText(
+              Localizations.localeOf(context),
+              zh: '取消',
+              hant: '取消',
+              es: 'Cancelar',
+              en: 'Cancel',
+            ),
+          ),
         ),
         FilledButton(
           key: const Key('quantity-confirm'),
@@ -220,7 +237,15 @@ class _QuantityDialogState extends State<_QuantityDialog> {
                   context,
                 ).pop(makeLogTrayItem(context, widget.meal, quantity, _unit))
               : null,
-          child: const Text('添加'),
+          child: Text(
+            uiText(
+              Localizations.localeOf(context),
+              zh: '添加',
+              hant: '添加',
+              es: 'Añadir',
+              en: 'Add',
+            ),
+          ),
         ),
       ],
     );

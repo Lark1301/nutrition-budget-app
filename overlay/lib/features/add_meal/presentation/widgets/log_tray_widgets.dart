@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quantity_dialog.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 /// The "To log" list on the add-food screen: what has been picked so far,
@@ -245,7 +246,15 @@ class LogTrayLogButton extends StatelessWidget {
           context,
           tray.items.where((i) => i.kcalKnown).map((item) => item.kcal),
         ) +
-        (unknownKcal > 0 ? ' +$unknownKcal项未知' : '');
+        (unknownKcal > 0
+            ? uiText(
+                Localizations.localeOf(context),
+                zh: ' +$unknownKcal项未知',
+                hant: ' +$unknownKcal項未知',
+                es: ' +$unknownKcal desconocidos',
+                en: ' +$unknownKcal unknown',
+              )
+            : '');
     return Semantics(
       identifier: 'add-meal-tray-log',
       container: true,

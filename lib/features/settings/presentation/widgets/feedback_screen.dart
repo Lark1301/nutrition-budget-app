@@ -225,7 +225,7 @@ class FeedbackScreen extends StatefulWidget {
   /// Where the user opened feedback from; included in the email.
   final String fromPage;
 
-  const FeedbackScreen({super.key, this.fromPage = '设置'});
+  const FeedbackScreen({super.key, this.fromPage = 'Settings'});
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();

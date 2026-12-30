@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
@@ -99,11 +100,53 @@ class _EditDialogState extends State<EditDialog> {
       entered;
 
   String _unitLabel(String unit) {
+    // Display label only: the stored/internal unit value stays
+    // '颗（50g）' (see _converterUnit); only its rendering localises.
+    final locale = Localizations.localeOf(context);
+    // fix26.48 (row27): stored Chinese dose units localise for
+    // display, same map as meal_value_unit_text; storage untouched.
+    final base = switch (unit.trim()) {
+      '颗（50g）' => uiText(
+        locale,
+        zh: '颗（50g）',
+        hant: '顆（50g）',
+        es: 'unidad (50 g)',
+        en: 'piece (50 g)',
+      ),
+      '颗' => uiText(locale, zh: '颗', hant: '顆', es: 'unidad', en: 'piece'),
+      '粒' || '片' => uiText(
+        locale,
+        zh: unit.trim(),
+        hant: unit.trim(),
+        es: 'comprimido',
+        en: 'tablet',
+      ),
+      '份' => uiText(locale, zh: '份', hant: '份', es: 'ración', en: 'serving'),
+      '胶囊' => uiText(
+        locale,
+        zh: '胶囊',
+        hant: '膠囊',
+        es: 'cápsula',
+        en: 'capsule',
+      ),
+      '克' => 'g',
+      '毫升' => 'ml',
+      '升' => 'l',
+      _ => unit,
+    };
     // Volume on a gram-based liquid rests on density ~1.
     final estimate =
         _liquid?.densityEstimated == true &&
         const {'ml', 'l', 'fl.oz'}.contains(unit);
-    return estimate ? '$unit（估算）' : unit;
+    if (!estimate) return base;
+    return base +
+        uiText(
+          locale,
+          zh: '（估算）',
+          hant: '（估算）',
+          es: ' (estimado)',
+          en: ' (estimate)',
+        );
   }
 
   String _summaryLine() {
@@ -122,9 +165,14 @@ class _EditDialogState extends State<EditDialog> {
             context,
             amountBase * n.energyKcal100! / 100,
           );
-    return '$kcal · 蛋白 ${v(n.proteins100, 'g')}'
-        ' · 碳水 ${v(n.carbohydrates100, 'g')} · 脂肪 ${v(n.fat100, 'g')}'
-        ' · 纤维 ${v(n.fiber100, 'g')} · 钠 ${v(n.sodium100, 'mg', digits: 0)}';
+    final locale = Localizations.localeOf(context);
+    String label(String zh, String hant, String es, String en) =>
+        uiText(locale, zh: zh, hant: hant, es: es, en: en);
+    return '$kcal · ${label('蛋白', '蛋白', 'proteína', 'protein')} ${v(n.proteins100, 'g')}'
+        ' · ${label('碳水', '碳水', 'carbos', 'carbs')} ${v(n.carbohydrates100, 'g')}'
+        ' · ${label('脂肪', '脂肪', 'grasa', 'fat')} ${v(n.fat100, 'g')}'
+        ' · ${label('纤维', '纖維', 'fibra', 'fibre')} ${v(n.fiber100, 'g')}'
+        ' · ${label('钠', '鈉', 'sodio', 'sodium')} ${v(n.sodium100, 'mg', digits: 0)}';
   }
 
   @override

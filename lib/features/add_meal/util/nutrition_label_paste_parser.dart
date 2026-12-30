@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:ui' show Locale;
 
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/nutrient_field_catalog.dart';
@@ -28,6 +30,14 @@ const nutritionLabelAiProviders = <String>[
   'ChatGPT',
   'Luces',
 ];
+
+/// Display name for an AI provider chip/snackbar (row27 tail): the
+/// stored/selected value stays the provider's own name; only its
+/// rendering localises — 豆包 reads Doubao outside Chinese.
+String nutritionLabelAiProviderLabel(String provider, Locale locale) =>
+    provider == '豆包'
+    ? uiText(locale, zh: '豆包', hant: '豆包', es: 'Doubao', en: 'Doubao')
+    : provider;
 
 /// Fixed prompt copied for the chosen AI. Asks for JSON only, per-100
 /// values, null instead of guesses.
@@ -124,7 +134,10 @@ class AiPortionEstimate {
 /// [portionEstimateAiPrompt], the restaurant shape (servingGrams /
 /// items with grams + gramsRange), and a bare "约250g" / "200–300g"
 /// text fallback. Never throws.
-AiPortionEstimate parseAiPortionEstimate(String input) {
+AiPortionEstimate parseAiPortionEstimate(
+  String input, {
+  Locale locale = const Locale('zh'),
+}) {
   final trimmed = input.trim();
   if (trimmed.isEmpty) return const AiPortionEstimate();
   final flat = _tryExtractJson(trimmed);
@@ -172,7 +185,7 @@ AiPortionEstimate parseAiPortionEstimate(String input) {
     if (grams != null) break;
   }
   var (rangeLow, rangeHigh) = _portionRangeFromFlat(flat);
-  final itemLines = _portionItemLines(flat);
+  final itemLines = _portionItemLines(flat, locale);
   if (grams == null && itemLines.isNotEmpty) {
     // Items-only reply: the plate total is the sum of the items, and
     // the reference range is the sum of the item ranges.
@@ -298,19 +311,37 @@ List<Map> _portionItems(Map<String, Object?> flat) {
 
 /// Display lines for a whole-plate item breakdown, shared by the
 /// portion dialog in both the label step-2 and restaurant flows.
-List<String> _portionItemLines(Map<String, Object?> flat) {
+List<String> _portionItemLines(Map<String, Object?> flat, Locale locale) {
   final lines = <String>[];
   for (final item in _portionItems(flat)) {
     final grams = _toDouble(item['grams']);
     if (grams == null || grams <= 0) continue;
-    final name = item['name']?.toString().trim();
+    final rawName = item['name']?.toString().trim();
+    final name = (rawName == null || rawName.isEmpty)
+        ? uiText(
+            locale,
+            zh: '食材',
+            hant: '食材',
+            es: 'ingrediente',
+            en: 'ingredient',
+          )
+        : rawName;
     final (low, high) = _portionRangeValue(item['gramsRange']);
-    final rangeText = (low != null && high != null)
+    final g = grams.toStringAsFixed(0);
+    final rangeZh = (low != null && high != null)
         ? '（${low.toStringAsFixed(0)}–${high.toStringAsFixed(0)}g）'
         : '';
+    final rangeLatin = (low != null && high != null)
+        ? ' (${low.toStringAsFixed(0)}–${high.toStringAsFixed(0)} g)'
+        : '';
     lines.add(
-      '${name == null || name.isEmpty ? '食材' : name} '
-      '约${grams.toStringAsFixed(0)}g$rangeText',
+      uiText(
+        locale,
+        zh: '$name 约${g}g$rangeZh',
+        hant: '$name 約${g}g$rangeZh',
+        es: '$name aprox. $g g$rangeLatin',
+        en: '$name approx. $g g$rangeLatin',
+      ),
     );
   }
   return lines;
@@ -615,25 +646,52 @@ class ParsedNutritionLabel {
 /// mark vitamin E estimated and note the caliber.
 class _VitEIuCtx {
   final bool supplementEntry;
+  final Locale locale;
   bool used = false;
-  _VitEIuCtx(this.supplementEntry);
-  String get note =>
-      '维生素E以IU录入：${vitaminEIuNoteZh(VitaminEForm.unknown, supplementEntry: supplementEntry)}，'
-      '已标估算；标签注明天然/合成时可在表单改形态重算';
+  _VitEIuCtx(this.supplementEntry, this.locale);
+  String get note {
+    final iuNote = vitaminEIuNote(
+      locale,
+      VitaminEForm.unknown,
+      supplementEntry: supplementEntry,
+    );
+    return uiText(
+      locale,
+      zh: '维生素E以IU录入：$iuNote，已标估算；标签注明天然/合成时可在表单改形态重算',
+      hant: '維生素E以IU錄入：$iuNote，已標估算；標籤註明天然/合成時可在表單改形態重算',
+      es: 'Vitamina E en IU: $iuNote, marcada como estimación; si la etiqueta indica natural/sintético, cambia la forma en el formulario para recalcular',
+      en: 'Vitamin E entered in IU: $iuNote, marked as estimate; if the label states natural/synthetic, change the form in the form to recalculate',
+    );
+  }
 }
 
+/// [locale] localises the user-facing [ParsedNutritionLabel.warnings]
+/// (and portion item lines) only; parsing itself is locale-blind.
+/// Defaults to Simplified Chinese so existing callers/tests keep
+/// their wording — the paste screen passes the UI locale.
 ParsedNutritionLabel parseNutritionLabelPaste(
   String input, {
   bool supplementEntry = false,
+  Locale locale = const Locale('zh'),
 }) {
-  final vitE = _VitEIuCtx(supplementEntry);
+  final vitE = _VitEIuCtx(supplementEntry, locale);
   final trimmed = input.trim();
   if (trimmed.isEmpty) {
-    return const ParsedNutritionLabel(warnings: ['粘贴内容为空']);
+    return ParsedNutritionLabel(
+      warnings: [
+        uiText(
+          locale,
+          zh: '粘贴内容为空',
+          hant: '貼上內容為空',
+          es: 'El contenido pegado está vacío',
+          en: 'The pasted content is empty',
+        ),
+      ],
+    );
   }
   final json = _tryExtractJson(trimmed);
-  if (json != null) return _parseJsonMap(json, vitE);
-  return _parseText(trimmed, vitE);
+  if (json != null) return _parseJsonMap(json, vitE, locale);
+  return _parseText(trimmed, vitE, locale);
 }
 
 // ---------------------------------------------------------------- JSON
@@ -743,7 +801,7 @@ String _normKey(String key) => key
 /// 0) — the adapter re-adds 1.7 x synthetic for judgement, so
 /// storing the total verbatim judged 680 + 680 = 1360. Mutates
 /// [extra]; returns a user-facing note when it deducted.
-String? _deductFolateDfeTotal(Map<String, double> extra) {
+String? _deductFolateDfeTotal(Map<String, double> extra, Locale locale) {
   final total = extra['folateDFE'];
   final synthetic = extra['folicAcidSynthetic'] ?? 0;
   final fortifiedG = extra['folate5MthfFortified'] ?? 0;
@@ -760,9 +818,13 @@ String? _deductFolateDfeTotal(Map<String, double> extra) {
   extra['folateDFE'] = food;
   String fmt(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-  return '叶酸DFE总量 ${fmt(total)}µg 与合成叶酸/5-MTHF 并存：'
-      '已按总量-1.7×(合成+强化5-MTHF+补剂5-MTHF)扣减，食物叶酸存 ${fmt(food)}µg，避免双计；'
-      '若 ${fmt(total)} 本就是食物叶酸（不含合成），请在表单改回';
+  return uiText(
+    locale,
+    zh: '叶酸DFE总量 ${fmt(total)}µg 与合成叶酸/5-MTHF 并存：已按总量-1.7×(合成+强化5-MTHF+补剂5-MTHF)扣减，食物叶酸存 ${fmt(food)}µg，避免双计；若 ${fmt(total)} 本就是食物叶酸（不含合成），请在表单改回',
+    hant: '葉酸DFE總量 ${fmt(total)}µg 與合成葉酸/5-MTHF 並存：已按總量-1.7×(合成+強化5-MTHF+補劑5-MTHF)扣減，食物葉酸存 ${fmt(food)}µg，避免雙計；若 ${fmt(total)} 本就是食物葉酸（不含合成），請在表單改回',
+    es: 'Folato DFE total ${fmt(total)} µg junto a ácido fólico sintético/5-MTHF: se descontó total-1.7×(sintético+5-MTHF fortificado+5-MTHF de suplemento) y se guarda folato alimentario ${fmt(food)} µg para no contar doble; si ${fmt(total)} ya era folato alimentario (sin sintético), corrígelo en el formulario',
+    en: 'Folate DFE total ${fmt(total)} µg alongside synthetic folic acid/5-MTHF: deducted total-1.7×(synthetic+fortified 5-MTHF+supplement 5-MTHF), storing food folate ${fmt(food)} µg to avoid double counting; if ${fmt(total)} was already food folate (no synthetic), change it back in the form',
+  );
 }
 
 /// fix26.7: unknown paste keys are named, never silently dropped.
@@ -979,7 +1041,11 @@ List<String> _unknownJsonKeys(Map<String, Object?> flat) {
   ];
 }
 
-ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
+ParsedNutritionLabel _parseJsonMap(
+  Map<String, Object?> flat,
+  _VitEIuCtx vitE,
+  Locale locale,
+) {
   // [nutrientId] is the catalog id whose canonical unit a string
   // value's unit suffix converts to ("calciumMg": "0.12 g" is
   // 120 mg, not 0.12 mg). Without it the bare number is taken as-is
@@ -1076,7 +1142,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
   final salt = num(['salt', 'sal', 'salt_100g', '盐'], 'salt');
   final sodiumMg = num(['sodiumMg', 'sodium', 'sodio', '钠'], 'sodium');
   final extra = _extraFromJson(flat, vitE);
-  final folateDeductionNote = _deductFolateDfeTotal(extra);
+  final folateDeductionNote = _deductFolateDfeTotal(extra, locale);
   final estimatedAll =
       _truthy(flat[_normKey('estimated')]) ||
       (str(['name', 'productName', '名称'])?.contains('估算') ?? false);
@@ -1211,15 +1277,35 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
     servingRangeHigh: _portionRangeFromFlat(flat).$2,
     drainedNetGrams: drainedNet,
     drainedGrams: drained,
-    portionItemLines: _portionItemLines(flat),
+    portionItemLines: _portionItemLines(flat, locale),
     warnings: [
       if (vitE.used) vitE.note,
       ?folateDeductionNote,
-      ?_saltSodiumConflictWarning(salt, sodiumMg),
-      if (_truthy(flat[_normKey('perDose')])) '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
+      ?_saltSodiumConflictWarning(salt, sodiumMg, locale),
+      if (_truthy(flat[_normKey('perDose')]))
+        uiText(
+          locale,
+          zh: '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
+          hant: '每片劑量：數值按1片=1錄入單位錄入，請在確認頁核對',
+          es: 'Dosis por comprimido: valores por 1 comprimido = 1 unidad de registro; compruébalo en la confirmación',
+          en: 'Per-tablet dose: values are per 1 tablet = 1 entry unit; check on the confirmation page',
+        ),
       if (_truthy(flat[_normKey('estimated')]))
-        '餐厅模式估算：全部营养数值为估算；份量经弹窗确认或手动填入后再保存',
-      if (unknownKeys.isNotEmpty) '未识别字段（已忽略，请核对）：${unknownKeys.join('、')}',
+        uiText(
+          locale,
+          zh: '餐厅模式估算：全部营养数值为估算；份量经弹窗确认或手动填入后再保存',
+          hant: '餐廳模式估算：全部營養數值為估算；份量經彈窗確認或手動填入後再儲存',
+          es: 'Estimación de restaurante: todos los valores son estimaciones; confirma la porción en el diálogo o escríbela a mano antes de guardar',
+          en: 'Restaurant-mode estimate: all nutrient values are estimates; confirm the portion in the dialog or type it by hand before saving',
+        ),
+      if (unknownKeys.isNotEmpty)
+        uiText(
+          locale,
+          zh: '未识别字段（已忽略，请核对）：${unknownKeys.join('、')}',
+          hant: '未識別欄位（已忽略，請核對）：${unknownKeys.join('、')}',
+          es: 'Campos no reconocidos (ignorados, revísalos): ${unknownKeys.join(', ')}',
+          en: 'Unrecognised fields (ignored, please check): ${unknownKeys.join(', ')}',
+        ),
       ..._plausibilityWarnings({
         'carbohydrates': carbohydrates,
         'sugars': sugars,
@@ -1231,7 +1317,7 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
         'salt': salt,
         'alcohol': extra['alcohol'],
         'addedSugars': extra['addedSugars'],
-      }, perDose: perDose),
+      }, perDose: perDose, locale: locale),
     ],
   );
 }
@@ -1241,50 +1327,103 @@ ParsedNutritionLabel _parseJsonMap(Map<String, Object?> flat, _VitEIuCtx vitE) {
 /// classic sample read 906 g); flag it loudly so the confirmation
 /// screen blocks saving until the user checks the label. Per-dose
 /// (per-tablet) values are exempt: their basis is not per-100.
-const _gramMacroLabelsZh = <String, String>{
-  'carbohydrates': '碳水化合物',
-  'sugars': '糖',
-  'addedSugars': '添加糖',
-  'fat': '脂肪',
-  'saturatedFat': '饱和脂肪',
-  'transFat': '反式脂肪',
-  'fiber': '膳食纤维',
-  'protein': '蛋白质',
-  'salt': '盐',
-  'alcohol': '酒精',
+String _gramMacroLabel(Locale locale, String id) => switch (id) {
+  'carbohydrates' => uiText(
+    locale,
+    zh: '碳水化合物',
+    hant: '碳水化合物',
+    es: 'carbohidratos',
+    en: 'carbohydrates',
+  ),
+  'sugars' => uiText(locale, zh: '糖', hant: '糖', es: 'azúcar', en: 'sugar'),
+  'addedSugars' => uiText(
+    locale,
+    zh: '添加糖',
+    hant: '添加糖',
+    es: 'azúcar añadido',
+    en: 'added sugar',
+  ),
+  'fat' => uiText(locale, zh: '脂肪', hant: '脂肪', es: 'grasa', en: 'fat'),
+  'saturatedFat' => uiText(
+    locale,
+    zh: '饱和脂肪',
+    hant: '飽和脂肪',
+    es: 'grasa saturada',
+    en: 'saturated fat',
+  ),
+  'transFat' => uiText(
+    locale,
+    zh: '反式脂肪',
+    hant: '反式脂肪',
+    es: 'grasa trans',
+    en: 'trans fat',
+  ),
+  'fiber' => uiText(locale, zh: '膳食纤维', hant: '膳食纖維', es: 'fibra', en: 'fibre'),
+  'protein' => uiText(
+    locale,
+    zh: '蛋白质',
+    hant: '蛋白質',
+    es: 'proteína',
+    en: 'protein',
+  ),
+  'salt' => uiText(locale, zh: '盐', hant: '鹽', es: 'sal', en: 'salt'),
+  'alcohol' => uiText(
+    locale,
+    zh: '酒精',
+    hant: '酒精',
+    es: 'alcohol',
+    en: 'alcohol',
+  ),
+  _ => id,
 };
 
 /// P1-01: a pasted label whose salt and sodium disagree beyond
 /// rounding. Both printed values are kept; the confirmation form
 /// prompts the user to verify and choose which one counts.
-String? _saltSodiumConflictWarning(double? saltG, double? sodiumMg) {
+String? _saltSodiumConflictWarning(
+  double? saltG,
+  double? sodiumMg,
+  Locale locale,
+) {
   if (!SaltSodium.hasConflict(sodiumMg: sodiumMg, saltG: saltG)) {
     return null;
   }
   String fmt(double v) =>
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
-  return '⚠ 盐与钠不一致：盐 ${fmt(saltG!)}g≈钠 '
-      '${fmt(SaltSodium.sodiumMgFromSaltG(saltG))}mg，标签钠 '
-      '${fmt(sodiumMg!)}mg。请核对标签，并在表单里选按盐还是按钠计'
-      '（两个原值都保留，只算一个）';
+  final saltText = fmt(saltG!);
+  final fromSalt = fmt(SaltSodium.sodiumMgFromSaltG(saltG));
+  final sodiumText = fmt(sodiumMg!);
+  return uiText(
+    locale,
+    zh: '⚠ 盐与钠不一致：盐 ${saltText}g≈钠 ${fromSalt}mg，标签钠 ${sodiumText}mg。请核对标签，并在表单里选按盐还是按钠计（两个原值都保留，只算一个）',
+    hant: '⚠ 鹽與鈉不一致：鹽 ${saltText}g≈鈉 ${fromSalt}mg，標籤鈉 ${sodiumText}mg。請核對標籤，並在表單裡選按鹽還是按鈉計（兩個原值都保留，只算一個）',
+    es: '⚠ Sal y sodio no coinciden: sal ${saltText}g ≈ sodio ${fromSalt}mg, sodio en etiqueta ${sodiumText}mg. Revisa la etiqueta y elige en el formulario si cuenta la sal o el sodio (se guardan ambos valores, cuenta uno)',
+    en: '⚠ Salt and sodium disagree: salt ${saltText}g ≈ sodium ${fromSalt}mg, label sodium ${sodiumText}mg. Check the label and choose in the form whether salt or sodium counts (both originals are kept, only one counts)',
+  );
 }
 
 List<String> _plausibilityWarnings(
   Map<String, double?> gramValues, {
   required bool perDose,
+  required Locale locale,
 }) {
   if (perDose) return const [];
   final warnings = <String>[];
   for (final entry in gramValues.entries) {
     final value = entry.value;
     if (value == null || value <= 100) continue;
-    final label = _gramMacroLabelsZh[entry.key] ?? entry.key;
+    final label = _gramMacroLabel(locale, entry.key);
     final shown = value == value.roundToDouble()
         ? value.toStringAsFixed(0)
         : value.toString();
     warnings.add(
-      '⚠ 合理性拦截：$label ${shown}g 超过每100g/ml的上限100g，'
-      '请核对标签/识别结果（改到≤100g后才能保存）',
+      uiText(
+        locale,
+        zh: '⚠ 合理性拦截：$label ${shown}g 超过每100g/ml的上限100g，请核对标签/识别结果（改到≤100g后才能保存）',
+        hant: '⚠ 合理性攔截：$label ${shown}g 超過每100g/ml的上限100g，請核對標籤/識別結果（改到≤100g後才能儲存）',
+        es: '⚠ Control de plausibilidad: $label ${shown}g supera el máximo de 100 g por 100 g/ml; revisa la etiqueta o el reconocimiento (corrige a ≤100 g para poder guardar)',
+        en: '⚠ Plausibility block: $label ${shown}g exceeds the 100 g per 100 g/ml maximum; check the label/recognition (fix to ≤100 g before saving)',
+      ),
     );
   }
   return warnings;
@@ -1576,7 +1715,7 @@ Map<String, double> extraNutrientsFromJsonEntry(Map<dynamic, dynamic> entry) {
   // includeLegacy: the importer has no dedicated-field parser of
   // its own, so sodiumMg/potassiumMg/... must come through here
   // and be routed to entity slots by the caller.
-  return _extraFromJson(flat, _VitEIuCtx(false), includeLegacy: true);
+  return _extraFromJson(flat, _VitEIuCtx(false, const Locale('zh')), includeLegacy: true);
 }
 
 /// Unit spellings accepted after a number, longest first so `mg`
@@ -2403,7 +2542,7 @@ Map<String, double> _scanFortifiedText(String lower, _VitEIuCtx vitE) {
   return result;
 }
 
-ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
+ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE, Locale locale) {
   final warnings = <String>[];
   final lower = input.toLowerCase();
 
@@ -2695,7 +2834,15 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
       RegExp(
         r'vitamina k(?![12])|vitamin k(?![12])|维生素k(?![12])',
       ).hasMatch(lower)) {
-    warnings.add('标签只写维生素K，未注明K1/K2，未自动归类，请在表单里手动填到K1或K2');
+    warnings.add(
+      uiText(
+        locale,
+        zh: '标签只写维生素K，未注明K1/K2，未自动归类，请在表单里手动填到K1或K2',
+        hant: '標籤只寫維生素K，未註明K1/K2，未自動歸類，請在表單裡手動填到K1或K2',
+        es: 'La etiqueta solo dice vitamina K, sin K1/K2; no se clasificó automáticamente, rellena K1 o K2 a mano en el formulario',
+        en: 'The label only says vitamin K, without K1/K2; not classified automatically — fill in K1 or K2 by hand in the form',
+      ),
+    );
   }
 
   // Per-tablet dose basis ("Dose giornaliera: 1 Compressa"): values
@@ -2715,9 +2862,40 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
       if (kcal != null) kcal = kcal / tabletsPerDose;
       if (kj != null) kj = kj / tabletsPerDose;
     }
+    // Stored doseLabel stays the Chinese basis word; only this
+    // warning renders it in the UI language.
+    final doseDisplay = switch (doseLabel ?? '每片') {
+      '每片' => uiText(
+        locale,
+        zh: '每片',
+        hant: '每片',
+        es: 'por comprimido',
+        en: 'per tablet',
+      ),
+      '每份剂量' => uiText(
+        locale,
+        zh: '每份剂量',
+        hant: '每份劑量',
+        es: 'por porción',
+        en: 'per serving',
+      ),
+      '每日剂量' => uiText(
+        locale,
+        zh: '每日剂量',
+        hant: '每日劑量',
+        es: 'dosis diaria',
+        en: 'daily dose',
+      ),
+      final other => other,
+    };
     warnings.add(
-      '检测到每片剂量（${doseLabel ?? '每片'}）：数值按1片=1录入单位录入，'
-      '确认页已标注，添加时数量填片数',
+      uiText(
+        locale,
+        zh: '检测到每片剂量（$doseDisplay）：数值按1片=1录入单位录入，确认页已标注，添加时数量填片数',
+        hant: '偵測到每片劑量（$doseDisplay）：數值按1片=1錄入單位錄入，確認頁已標註，添加時數量填片數',
+        es: 'Dosis por comprimido detectada ($doseDisplay): valores por 1 comprimido = 1 unidad de registro, marcado en la confirmación; al añadir, la cantidad es el número de comprimidos',
+        en: 'Per-tablet dose detected ($doseDisplay): values are per 1 tablet = 1 entry unit, marked on the confirmation page; when adding, quantity is the tablet count',
+      ),
     );
   }
 
@@ -2736,7 +2914,16 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
       kj = kj == null ? null : kj * factor;
       values = values.map((k, v) => MapEntry(k, v == null ? null : v * factor));
       extra.updateAll((k, v) => k.startsWith('lodOpen:') ? v : v * factor);
-      warnings.add('标签为每份 ${servingGrams.toStringAsFixed(0)}g/ml，已换算为每100g/ml');
+      final servingText = servingGrams.toStringAsFixed(0);
+      warnings.add(
+        uiText(
+          locale,
+          zh: '标签为每份 ${servingText}g/ml，已换算为每100g/ml',
+          hant: '標籤為每份 ${servingText}g/ml，已換算為每100g/ml',
+          es: 'La etiqueta es por porción de $servingText g/ml; convertido a por 100 g/ml',
+          en: 'The label is per $servingText g/ml serving; converted to per 100 g/ml',
+        ),
+      );
     }
   }
 
@@ -2779,7 +2966,17 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
         scaledAny = true;
       }
     }
-    if (scaledAny) warnings.add('标签为 mg/L，已除以10换算为每100ml');
+    if (scaledAny) {
+      warnings.add(
+        uiText(
+          locale,
+          zh: '标签为 mg/L，已除以10换算为每100ml',
+          hant: '標籤為 mg/L，已除以10換算為每100ml',
+          es: 'La etiqueta está en mg/L; dividido entre 10 a por 100 ml',
+          en: 'The label is in mg/L; divided by 10 to per 100 ml',
+        ),
+      );
+    }
   }
 
   // Sodium given in grams ("sodio 0,4 g") is already converted to
@@ -2800,17 +2997,18 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
       'salt': values['salt'],
       'alcohol': extra['alcohol'],
       'addedSugars': extra['addedSugars'],
-    }, perDose: perDose),
+    }, perDose: perDose, locale: locale),
   );
 
   // DFE total + synthetic part coexisting (BUILD-14): deduct
   // after all basis scaling so the stored food part is on the
   // same basis as the synthetic part it was derived from.
-  final folateDeductionNote = _deductFolateDfeTotal(extra);
+  final folateDeductionNote = _deductFolateDfeTotal(extra, locale);
   if (folateDeductionNote != null) warnings.add(folateDeductionNote);
   final saltSodiumWarning = _saltSodiumConflictWarning(
     values['salt'],
     sodiumMg,
+    locale,
   );
   if (saltSodiumWarning != null) warnings.add(saltSodiumWarning);
 
@@ -2889,7 +3087,16 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE) {
       name: label.name,
       barcode: label.barcode,
       unit: label.unit,
-      warnings: [...warnings, '没有识别到营养数值，请检查粘贴内容，或在下方表单手动填写（可填 0）'],
+      warnings: [
+        ...warnings,
+        uiText(
+          locale,
+          zh: '没有识别到营养数值，请检查粘贴内容，或在下方表单手动填写（可填 0）',
+          hant: '沒有識別到營養數值，請檢查貼上內容，或在下方表單手動填寫（可填 0）',
+          es: 'No se reconocieron valores nutricionales; revisa el contenido pegado o rellena el formulario de abajo a mano (puedes poner 0)',
+          en: 'No nutrient values recognised; check the pasted content, or fill in the form below by hand (0 is allowed)',
+        ),
+      ],
     );
   }
   return label;

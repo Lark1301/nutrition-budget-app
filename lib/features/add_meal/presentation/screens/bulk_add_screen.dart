@@ -1496,7 +1496,13 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
         UnitDropdownItem.gml => S.of(context).gramMilliliterUnit,
         UnitDropdownItem.oz => S.of(context).ozUnit,
         UnitDropdownItem.flOz => S.of(context).flOzUnit,
-        UnitDropdownItem.piece => '颗（1颗≈50g）',
+        UnitDropdownItem.piece => uiText(
+          Localizations.localeOf(context),
+          zh: '颗（1颗≈50g）',
+          hant: '顆（1顆≈50g）',
+          es: 'pieza (1 pieza ≈ 50 g)',
+          en: 'piece (1 piece ≈ 50 g)',
+        ),
         UnitDropdownItem.serving =>
           householdPortionLabel(
                 row.meal?.servingSize,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/domain/entity/user_entity.dart';
 import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_weight_log_usecase.dart';
@@ -21,7 +22,9 @@ Future<void> maybePromptProfileCompletion(BuildContext context) async {
     final user = await locator<GetUserUsecase>().getUserData();
     final invalid = invalidProfileFields(user);
     if (invalid.isEmpty || !context.mounted) return;
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final locale = Localizations.localeOf(context);
+    String t(String zh, String hant, String es, String en) =>
+        uiText(locale, zh: zh, hant: hant, es: es, en: en);
     DateTime? birthday = invalid.contains('birthday') ? null : user.birthday;
     final heightController = TextEditingController(
       text: invalid.contains('height') ? '' : user.heightCM.toString(),
@@ -50,16 +53,26 @@ Future<void> maybePromptProfileCompletion(BuildContext context) async {
           final valid =
               birthday != null && invalidProfileFields(candidate).isEmpty;
           return AlertDialog(
-            title: Text(zh ? '请补全档案' : 'Complete your profile'),
+            title: Text(
+              t(
+                '请补全档案',
+                '請補全檔案',
+                'Completa tu perfil',
+                'Complete your profile',
+              ),
+            ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    zh
-                        ? '生日、身高、体重为必填（诸多计算依据于此），当前档案有缺失或异常值。'
-                        : 'Birthday, height and weight are required; this profile has missing or invalid values.',
+                    t(
+                      '生日、身高、体重为必填（诸多计算依据于此），当前档案有缺失或异常值。',
+                      '生日、身高、體重為必填（諸多計算依據於此），目前檔案有缺失或異常值。',
+                      'Fecha de nacimiento, altura y peso son obligatorios; faltan datos o hay valores no válidos.',
+                      'Birthday, height and weight are required; this profile has missing or invalid values.',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Semantics(
@@ -79,7 +92,12 @@ Future<void> maybePromptProfileCompletion(BuildContext context) async {
                       },
                       child: Text(
                         birthday == null
-                            ? (zh ? '选择生日（必填）' : 'Pick birthday (required)')
+                            ? t(
+                                '选择生日（必填）',
+                                '選擇生日（必填）',
+                                'Elige fecha de nacimiento (obligatorio)',
+                                'Pick birthday (required)',
+                              )
                             : '${birthday!.year}-${birthday!.month.toString().padLeft(2, '0')}-${birthday!.day.toString().padLeft(2, '0')}',
                       ),
                     ),
@@ -90,7 +108,12 @@ Future<void> maybePromptProfileCompletion(BuildContext context) async {
                       decimal: true,
                     ),
                     decoration: InputDecoration(
-                      labelText: zh ? '身高 cm（必填）' : 'Height cm (required)',
+                      labelText: t(
+                        '身高 cm（必填）',
+                        '身高 cm（必填）',
+                        'Altura cm (obligatorio)',
+                        'Height cm (required)',
+                      ),
                     ),
                     onChanged: (_) => setDialogState(() {}),
                   ),
@@ -100,7 +123,12 @@ Future<void> maybePromptProfileCompletion(BuildContext context) async {
                       decimal: true,
                     ),
                     decoration: InputDecoration(
-                      labelText: zh ? '体重 kg（必填）' : 'Weight kg (required)',
+                      labelText: t(
+                        '体重 kg（必填）',
+                        '體重 kg（必填）',
+                        'Peso kg (obligatorio)',
+                        'Weight kg (required)',
+                      ),
                     ),
                     onChanged: (_) => setDialogState(() {}),
                   ),
@@ -110,7 +138,7 @@ Future<void> maybePromptProfileCompletion(BuildContext context) async {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(zh ? '稍后再说' : 'Later'),
+                child: Text(t('稍后再说', '稍後再說', 'Más tarde', 'Later')),
               ),
               Semantics(
                 identifier: 'profile-completion-save',
@@ -137,7 +165,7 @@ Future<void> maybePromptProfileCompletion(BuildContext context) async {
                           }
                         }
                       : null,
-                  child: Text(zh ? '保存' : 'Save'),
+                  child: Text(t('保存', '儲存', 'Guardar', 'Save')),
                 ),
               ),
             ],
@@ -149,7 +177,11 @@ Future<void> maybePromptProfileCompletion(BuildContext context) async {
     weightController.dispose();
     if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(zh ? '档案已补全' : 'Profile completed')),
+        SnackBar(
+          content: Text(
+            t('档案已补全', '檔案已補全', 'Perfil completado', 'Profile completed'),
+          ),
+        ),
       );
     }
   } catch (_) {

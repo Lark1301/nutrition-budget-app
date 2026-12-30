@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrition_label_paste_parser.dart';
@@ -333,11 +334,17 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
         Semantics(
           identifier: 'drained-basis-selector',
           child: SegmentedButton<String>(
-            segments: const [
+            segments: [
               ButtonSegment(
                 value: 'total',
                 label: Text(
-                  '含液体总重',
+                  uiText(
+                    Localizations.localeOf(context),
+                    zh: '含液体总重',
+                    hant: '含液體總重',
+                    es: 'Total c/ líquido',
+                    en: 'Total incl. liquid',
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -345,7 +352,13 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
               ButtonSegment(
                 value: 'drained',
                 label: Text(
-                  '沥干重',
+                  uiText(
+                    Localizations.localeOf(context),
+                    zh: '沥干重',
+                    hant: '瀝乾重',
+                    es: 'Escurrido',
+                    en: 'Drained',
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -358,8 +371,20 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
         const SizedBox(height: 8),
         Text(
           widget.pick == null
-              ? '每100口径为默认假设（可食液体按总重、不可食按沥干），标签明示时请改选。'
-              : '每100口径已按你的选择（标签明示优先）。',
+              ? uiText(
+                  Localizations.localeOf(context),
+                  zh: '每100口径为默认假设（可食液体按总重、不可食按沥干），标签明示时请改选。',
+                  hant: '每100口徑為預設假設（可食液體按總重、不可食按瀝乾），標籤明示時請改選。',
+                  es: 'La base por 100 es una suposición por defecto (líquido comestible por peso total; no comestible, escurrido). Cámbiala si la etiqueta lo indica.',
+                  en: 'The per-100 basis is a default assumption (edible liquid by total weight, inedible drained). Change it if the label says otherwise.',
+                )
+              : uiText(
+                  Localizations.localeOf(context),
+                  zh: '每100口径已按你的选择（标签明示优先）。',
+                  hant: '每100口徑已按你的選擇（標籤明示優先）。',
+                  es: 'Base por 100 según tu elección (la etiqueta manda).',
+                  en: 'Per-100 basis set by your choice (label wording wins).',
+                ),
           softWrap: true,
         ),
         if (widget.onRatioChanged != null) ...[
@@ -369,13 +394,25 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
               final net = _gramsField(
                 _netController,
                 _netFocus,
-                '净含量 g',
+                uiText(
+                  Localizations.localeOf(context),
+                  zh: '净含量 g',
+                  hant: '淨含量 g',
+                  es: 'Peso neto g',
+                  en: 'Net weight g',
+                ),
                 'drained-net-grams-input',
               );
               final dr = _gramsField(
                 _drainedController,
                 _drainedFocus,
-                '沥干重 g',
+                uiText(
+                  Localizations.localeOf(context),
+                  zh: '沥干重 g',
+                  hant: '瀝乾重 g',
+                  es: 'Peso escurrido g',
+                  en: 'Drained weight g',
+                ),
                 'drained-grams-input',
               );
               return c.maxWidth < 360
@@ -393,8 +430,20 @@ class _DrainedBasisSelectorState extends State<DrainedBasisSelector> {
           const SizedBox(height: 4),
           Text(
             ratio == null
-                ? '标签有净含量和沥干重才填；缺一不编沥干率'
-                : '沥干率 ${ratio.toStringAsFixed(1)} g/100g总重（自动算）',
+                ? uiText(
+                    Localizations.localeOf(context),
+                    zh: '标签有净含量和沥干重才填；缺一不编沥干率',
+                    hant: '標籤有淨含量和瀝乾重才填；缺一不編瀝乾率',
+                    es: 'Rellena solo si la etiqueta da peso neto y escurrido; sin uno no se inventa la proporción.',
+                    en: 'Fill in only if the label gives net and drained weights; with either missing no ratio is invented.',
+                  )
+                : uiText(
+                    Localizations.localeOf(context),
+                    zh: '沥干率 ${ratio.toStringAsFixed(1)} g/100g总重（自动算）',
+                    hant: '瀝乾率 ${ratio.toStringAsFixed(1)} g/100g總重（自動算）',
+                    es: 'Proporción escurrida: ${ratio.toStringAsFixed(1)} g/100 g total (calculada)',
+                    en: 'Drained ratio: ${ratio.toStringAsFixed(1)} g/100 g total (calculated)',
+                  ),
             softWrap: true,
           ),
         ],

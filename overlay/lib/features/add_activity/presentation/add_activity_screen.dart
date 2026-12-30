@@ -177,7 +177,7 @@ class _AddActivityScreenState extends State<AddActivityScreen>
                                         Dimens.spacing8,
                                       ),
                                       child: Text(
-                                        category.labelZh,
+                                        category.labelFor(Localizations.localeOf(context)),
                                         style: Theme.of(context)
                                             .textTheme
                                             .titleMedium

@@ -57,3 +57,7 @@ class AppLocale {
     preferredLocales = () => PlatformDispatcher.instance.locales;
   }
 }
+
+/// [AppLocale.localeName] as a [Locale] for uiText-style pickers
+/// outside the widget tree (fix26.48 row27: JSON import errors).
+Locale appLocaleForUiText() => parseLocaleCode(AppLocale.localeName);

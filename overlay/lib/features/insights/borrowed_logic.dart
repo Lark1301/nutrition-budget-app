@@ -215,18 +215,93 @@ class PortionReference {
   final String label;
   final double amount;
   final String unit; // g or ml
-  const PortionReference(this.label, this.amount, this.unit);
+  // fix26.48 (row27): localized chip labels; [label] stays the
+  // Simplified original for existing callers.
+  final String labelHant;
+  final String labelEs;
+  final String labelEn;
+  const PortionReference(
+    this.label,
+    this.amount,
+    this.unit, {
+    this.labelHant = '',
+    this.labelEs = '',
+    this.labelEn = '',
+  });
+
+  String labelFor(String languageCode, {bool traditional = false}) =>
+      switch (languageCode) {
+        'zh' => traditional && labelHant.isNotEmpty ? labelHant : label,
+        'es' => labelEs.isEmpty ? label : labelEs,
+        _ => labelEn.isEmpty ? label : labelEn,
+      };
 }
 
 const List<PortionReference> portionReferences = [
-  PortionReference('一拳米饭≈200g', 200, 'g'),
-  PortionReference('一碗米饭≈150g', 150, 'g'),
-  PortionReference('一掌心肉≈100g', 100, 'g'),
-  PortionReference('一指厚肉≈50g', 50, 'g'),
-  PortionReference('一盘蔬菜≈200g', 200, 'g'),
-  PortionReference('一拇指油脂≈10g', 10, 'g'),
-  PortionReference('一杯牛奶≈250ml', 250, 'ml'),
-  PortionReference('一碗汤≈300ml', 300, 'ml'),
+  PortionReference(
+    '一拳米饭≈200g',
+    200,
+    'g',
+    labelHant: '一拳米飯≈200g',
+    labelEs: 'Un puño de arroz ≈200 g',
+    labelEn: 'A fist of rice ≈200 g',
+  ),
+  PortionReference(
+    '一碗米饭≈150g',
+    150,
+    'g',
+    labelHant: '一碗米飯≈150g',
+    labelEs: 'Un cuenco de arroz ≈150 g',
+    labelEn: 'A bowl of rice ≈150 g',
+  ),
+  PortionReference(
+    '一掌心肉≈100g',
+    100,
+    'g',
+    labelHant: '一掌心肉≈100g',
+    labelEs: 'Una palma de carne ≈100 g',
+    labelEn: 'A palm of meat ≈100 g',
+  ),
+  PortionReference(
+    '一指厚肉≈50g',
+    50,
+    'g',
+    labelHant: '一指厚肉≈50g',
+    labelEs: 'Carne de un dedo de grosor ≈50 g',
+    labelEn: 'Meat one finger thick ≈50 g',
+  ),
+  PortionReference(
+    '一盘蔬菜≈200g',
+    200,
+    'g',
+    labelHant: '一盤蔬菜≈200g',
+    labelEs: 'Un plato de verduras ≈200 g',
+    labelEn: 'A plate of vegetables ≈200 g',
+  ),
+  PortionReference(
+    '一拇指油脂≈10g',
+    10,
+    'g',
+    labelHant: '一拇指油脂≈10g',
+    labelEs: 'Un pulgar de grasa ≈10 g',
+    labelEn: 'A thumb of fat ≈10 g',
+  ),
+  PortionReference(
+    '一杯牛奶≈250ml',
+    250,
+    'ml',
+    labelHant: '一杯牛奶≈250ml',
+    labelEs: 'Un vaso de leche ≈250 ml',
+    labelEn: 'A glass of milk ≈250 ml',
+  ),
+  PortionReference(
+    '一碗汤≈300ml',
+    300,
+    'ml',
+    labelHant: '一碗湯≈300ml',
+    labelEs: 'Un cuenco de sopa ≈300 ml',
+    labelEn: 'A bowl of soup ≈300 ml',
+  ),
 ];
 
 /// Budget nutrient ids that can carry an estimate mark.
@@ -300,7 +375,38 @@ String correctionReportText({
   required String currentValue,
   required String suggestedValue,
   required String source,
+  // fix26.48 (row27): report wording follows the UI locale;
+  // default keeps the Simplified original for existing callers.
+  String languageCode = 'zh',
+  bool traditional = false,
 }) {
+  if (languageCode == 'es') {
+    return '\n'
+        'Alimento: $foodName\n'
+        'Nutriente: $nutrient\n'
+        'Valor actual: $currentValue\n'
+        'Valor sugerido: $suggestedValue\n'
+        'Fuente: $source\n'
+        'Nota: tras comprobarlo, corrige la biblioteca de alimentos y cita la fuente; hasta entonces el valor se muestra como estimación.';
+  }
+  if (languageCode != 'zh') {
+    return '\n'
+        'Food: $foodName\n'
+        'Nutrient: $nutrient\n'
+        'Current value: $currentValue\n'
+        'Suggested value: $suggestedValue\n'
+        'Source: $source\n'
+        'Note: please verify, then correct the food library and cite the source; until corrected the value still shows as an estimate.';
+  }
+  if (traditional) {
+    return '\n'
+        '食物：$foodName\n'
+        '營養素：$nutrient\n'
+        '目前值：$currentValue\n'
+        '建議值：$suggestedValue\n'
+        '依據來源：$source\n'
+        '說明：請核對後修正食物庫，並標註來源；修正前該值仍按估算顯示。';
+  }
   return '\n'
       '食物：$foodName\n'
       '营养素：$nutrient\n'

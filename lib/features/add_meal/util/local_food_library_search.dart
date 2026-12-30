@@ -1,5 +1,9 @@
+import 'dart:ui' show Locale;
+
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/calc/food_library.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/nutrient_plausibility.dart';
 
@@ -325,9 +329,35 @@ String intakeAmountLabel({
   required double amount,
   required String storedUnit,
   String? mealUnit,
+  String? servingUnit,
+  String? servingSize,
   String? name,
   String? brands,
 }) {
+  String fmtNum(double v) {
+    if (v == v.roundToDouble()) return v.toStringAsFixed(0);
+    var t = v.toStringAsFixed(2);
+    while (t.endsWith('0')) {
+      t = t.substring(0, t.length - 1);
+    }
+    if (t.endsWith('.')) t = t.substring(0, t.length - 1);
+    return t;
+  }
+
+  // R035 (Astra 19b): a per-dose supplement keeps its dose unit
+  // everywhere — 1 tablet reads 1粒/1片， never 1g. Legacy rows
+  // (servingSize 1片， unit g) resolve through the same rule as
+  // perDoseUnitOf.
+  final doseUnit = [servingUnit, mealUnit, storedUnit]
+      .map((u) => u?.split('#').first.trim())
+      .whereType<String>()
+      .where(perDoseUnits.contains)
+      .firstOrNull;
+  final legacyDose = servingSize == null
+      ? null
+      : RegExp(r'^\s*1\s*(粒|片|份|胶囊)\s*$').firstMatch(servingSize)?.group(1);
+  final dose = doseUnit ?? legacyDose;
+  if (dose != null) return '${fmtNum(amount)}$dose';
   final liquid = liquidAmountDisplay(
     storedUnit: storedUnit,
     mealUnit: mealUnit,
@@ -335,9 +365,6 @@ String intakeAmountLabel({
     brands: brands,
   );
   final stored = storedUnit.split('#').first.trim().toLowerCase();
-  // A raw litre/fl-oz stored unit still carries its own number;
-  // gram-based liquids already store the canonical gram amount,
-  // which is the ml figure at density ~1.
   final value = switch (stored) {
     'l' => amount * 1000,
     'dl' => amount * 100,
@@ -345,19 +372,19 @@ String intakeAmountLabel({
     'fl oz' || 'fl.oz' => amount * 29.5735,
     _ => amount,
   };
-  final unit = liquid?.unit ?? storedUnit.split('#').first;
-  final number = value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : (value * 10).roundToDouble() / 10 == value
-      ? value.toStringAsFixed(1)
-      : value.toStringAsFixed(0);
-  return '$number$unit${liquid?.densityEstimated == true ? '（估算）' : ''}';
+  final rawUnit = storedUnit.split('#').first.trim().toLowerCase();
+  final unit =
+      liquid?.unit ?? (const {'g', 'ml'}.contains(rawUnit) ? rawUnit : 'g');
+  return '${fmtNum(value)}$unit${liquid?.densityEstimated == true ? '（估算）' : ''}';
 }
 
 const double eggPieceGrams = 50;
 
 /// Library entry as a loggable meal. All values declared estimates.
-MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry) {
+/// fix26.48 (row27): name/brands follow the UI [locale] when given
+/// (canonical Chinese when null, e.g. library-original lookup);
+/// the code stays `library:<nameZh>` as the stable identity.
+MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry, {Locale? locale}) {
   final v = entry.nutrientsPer100g;
   double? pick(String id) => v[id];
   final extra = <String, double>{
@@ -368,8 +395,24 @@ MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry) {
       isWholeEggFoodName(entry.nameZh) || isWholeEggFoodName(entry.nameEs);
   return MealEntity(
     code: 'library:${entry.nameZh}',
-    name: entry.nameZh,
-    brands: '本地食物库·${entry.nameEs}（估算）',
+    name: locale == null
+        ? entry.nameZh
+        : uiText(
+            locale,
+            zh: entry.nameZh,
+            hant: entry.nameZh,
+            es: entry.nameEs,
+            en: entry.nameEn,
+          ),
+    brands: locale == null
+        ? '本地食物库·${entry.nameEs}（估算）'
+        : uiText(
+            locale,
+            zh: '本地食物库·${entry.nameEs}（估算）',
+            hant: '本地食物庫·${entry.nameEs}（估算）',
+            es: 'Biblioteca local · ${entry.nameEs} (estimado)',
+            en: 'Local food library · ${entry.nameEn} (estimate)',
+          ),
     url: null,
     mealQuantity: '100',
     mealUnit: 'g',
@@ -495,7 +538,11 @@ int defaultFormTier(FoodLibraryEntry entry, String query) {
 }
 
 /// Ranked local-library results for [query] (best first, capped).
-List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
+List<MealEntity> searchLocalFoodLibrary(
+  String query, {
+  int limit = 10,
+  Locale? locale,
+}) {
   if (query.trim().length < 2) return const [];
   final scored = <(double, FoodLibraryEntry)>[];
   for (final entry in foodLibraryPhaseA) {
@@ -520,7 +567,10 @@ List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
         e.nutrientsPer100g.values.where((v) => v != 0).length;
     return filled(b.$2).compareTo(filled(a.$2));
   });
-  return [for (final s in scored.take(limit)) mealFromFoodLibraryEntry(s.$2)];
+  return [
+    for (final s in scored.take(limit))
+      mealFromFoodLibraryEntry(s.$2, locale: locale),
+  ];
 }
 
 /// True when a search result carries no usable nutrition at all
@@ -531,10 +581,44 @@ List<MealEntity> searchLocalFoodLibrary(String query, {int limit = 10}) {
 bool mealHasNoNutritionData(MealEntity meal) {
   final n = meal.nutriments;
   bool empty(double? v) => v == null || v == 0;
-  return empty(n.energyKcal100) &&
-      empty(n.carbohydrates100) &&
-      empty(n.fat100) &&
-      empty(n.proteins100);
+  if (!empty(n.energyKcal100) ||
+      !empty(n.carbohydrates100) ||
+      !empty(n.fat100) ||
+      !empty(n.proteins100)) {
+    return false;
+  }
+  // Supplement false alarm (BUILD-14 P1-B): a supplement carrying
+  // only micronutrients (extra map / micro slots, zero macros) is
+  // real data, not an empty entry. Any non-zero nutrient value
+  // anywhere counts.
+  final slots = <double?>[
+    n.sugars100,
+    n.saturatedFat100,
+    n.fiber100,
+    n.monounsaturatedFat100,
+    n.polyunsaturatedFat100,
+    n.transFat100,
+    n.cholesterol100,
+    n.sodium100,
+    n.salt100,
+    n.potassium100,
+    n.magnesium100,
+    n.calcium100,
+    n.iron100,
+    n.zinc100,
+    n.phosphorus100,
+    n.vitaminA100,
+    n.vitaminC100,
+    n.vitaminD100,
+    n.vitaminB6100,
+    n.vitaminB12100,
+    n.niacin100,
+    n.dryResidue100,
+    n.bicarbonate100,
+    n.chloride100,
+  ];
+  if (slots.any((v) => !empty(v))) return false;
+  return !(n.extraNutrients100?.values.any((v) => v != 0) ?? false);
 }
 
 /// Number of filled nutrient fields (dedicated slots + extra map).
@@ -638,8 +722,32 @@ MealEntity? libraryOriginalForCode(String code) {
 /// (a history/favourite snapshot of the original itself) compares
 /// equal on every field and still deduplicates away.
 bool isModifiedLibraryCopy(MealEntity meal, MealEntity original) {
-  if (meal.name != original.name ||
-      meal.brands != original.brands ||
+  // fix26.48 (row27): a copy logged under a Spanish/English UI
+  // carries the localised name/brands; that is not an edit.
+  final entry = () {
+    final code = original.code ?? '';
+    if (!code.startsWith('library:')) return null;
+    final zh = code.substring('library:'.length);
+    for (final e in foodLibraryPhaseA) {
+      if (e.nameZh == zh) return e;
+    }
+    return null;
+  }();
+  final nameVariants = {
+    original.name,
+    if (entry != null) ...[entry.nameZh, entry.nameEs, entry.nameEn],
+  };
+  final brandVariants = {
+    original.brands,
+    if (entry != null) ...[
+      '本地食物库·${entry.nameEs}（估算）',
+      '本地食物庫·${entry.nameEs}（估算）',
+      'Biblioteca local · ${entry.nameEs} (estimado)',
+      'Local food library · ${entry.nameEn} (estimate)',
+    ],
+  };
+  if (!nameVariants.contains(meal.name) ||
+      !brandVariants.contains(meal.brands) ||
       meal.thumbnailImageUrl != original.thumbnailImageUrl ||
       meal.mainImageUrl != original.mainImageUrl ||
       meal.url != original.url ||

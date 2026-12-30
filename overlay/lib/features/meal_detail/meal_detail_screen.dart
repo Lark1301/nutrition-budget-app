@@ -36,6 +36,7 @@ import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_placeholder.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_title_expanded.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/off_disclaimer.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 class MealDetailScreen extends StatefulWidget {
@@ -436,9 +437,14 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Text(
-                  '⚠ 这条没有营养数据（能量和三大营养素全是 0），'
-                  '直接添加会记成 0。建议返回改选本地食物库的完整条目，'
-                  '或点右上角编辑补全后再添加。',
+                  uiText(
+                    Localizations.localeOf(context),
+                    zh: '⚠ 这条没有营养数据（能量和三大营养素全是 0），直接添加会记成 0。建议返回改选本地食物库的完整条目，或点右上角编辑补全后再添加。',
+                    hant:
+                        '⚠ 這條沒有營養資料（能量和三大營養素全是 0），直接添加會記成 0。建議返回改選本地食物庫的完整條目，或點右上角編輯補全後再添加。',
+                    es: '⚠ Sin datos nutricionales (energía y macros a 0); añadirlo lo registraría como 0. Elige una entrada completa de la biblioteca local o complétalo con el editor de arriba a la derecha.',
+                    en: '⚠ No nutrition data (energy and macros are all 0); adding it would log 0. Pick a complete local-library entry, or fill it in via Edit at the top right first.',
+                  ),
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.error,
                     fontWeight: FontWeight.w700,
@@ -599,6 +605,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                   ),
                   for (final violation in impossiblePer100Violations(
                     meal.nutriments,
+                    locale: Localizations.localeOf(context),
                   ))
                     Padding(
                       padding: const EdgeInsets.only(top: Dimens.spacing8),
@@ -691,7 +698,15 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                         );
                       },
                       icon: const Icon(Icons.edit_note_rounded),
-                      label: const Text('补充/修正营养素（存为自定义，下次扫码优先）'),
+                      label: Text(
+                        uiText(
+                          Localizations.localeOf(context),
+                          zh: '补充/修正营养素（存为自定义，下次扫码优先）',
+                          hant: '補充/修正營養素（存為自訂，下次掃碼優先）',
+                          es: 'Completar/corregir nutrientes (se guarda como personalizado; prioritario al escanear)',
+                          en: 'Fill in / fix nutrients (saved as custom, preferred on next scan)',
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: Dimens.spacing24),

@@ -130,6 +130,7 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context);
     final isZh = locale.languageCode == 'zh';
+    final isHant = uiIsTraditionalChinese(locale);
     final isEs = locale.languageCode == 'es';
     final theme = Theme.of(context);
     final points = isEs
@@ -145,6 +146,25 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
             (
               'Tus registros, tu responsabilidad',
               'Comprueba los alimentos, porciones y suplementos que registras; los errores cambian los juicios de límites. Los datos viven solo en este dispositivo, sin cuenta: exporta una copia en Ajustes antes de cambiar de teléfono.',
+            ),
+          ]
+        : isHant
+        ? const [
+            (
+              '不是醫療建議',
+              '本應用只做營養記錄與攝入參考，不提供診斷、治療或用藥建議。'
+                  '有疾病、孕期、哺乳期或正在服藥時，請先諮詢醫生或註冊營養師。',
+            ),
+            (
+              '數字有估算成分',
+              '食物資料來自公開資料庫與標籤；沒有官方參考值的營養素會留空，'
+                  '推算值會單獨標註為「估算」，不與實測混算。守線數字是參考範圍，'
+                  '不是必須精確達成的處方。',
+            ),
+            (
+              '記錄由你負責',
+              '請核對自己錄入的食物、份量與補劑；錄錯或漏記會影響守線判定。'
+                  '資料只存在本機，沒有帳號，換手機前請先在設定裡匯出備份。',
             ),
           ]
         : isZh

@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/domain/entity/user_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_pal_entity.dart';
@@ -246,7 +247,9 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
     var gender = UserGenderEntity.male;
     final heightController = TextEditingController();
     final weightController = TextEditingController();
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final locale = Localizations.localeOf(context);
+    String t(String zh, String hant, String es, String en) =>
+        uiText(locale, zh: zh, hant: hant, es: es, en: en);
     final result = await showDialog<UserEntity>(
       context: context,
       barrierDismissible: false,
@@ -280,16 +283,26 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
               weight >= 2 &&
               weight <= 640;
           return AlertDialog(
-            title: Text(zh ? '演示档案需实填' : 'Demo needs your real basics'),
+            title: Text(
+              t(
+                '演示档案需实填',
+                '演示檔案需實填',
+                'La demo necesita tus datos reales',
+                'Demo needs your real basics',
+              ),
+            ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    zh
-                        ? '生日、身高、体重为必填（诸多计算依据于此），演示档案不豁免。'
-                        : 'Birthday, height and weight are required; the demo profile is not exempt.',
+                    t(
+                      '生日、身高、体重为必填（诸多计算依据于此），演示档案不豁免。',
+                      '生日、身高、體重為必填（諸多計算依據於此），演示檔案不豁免。',
+                      'Fecha de nacimiento, altura y peso son obligatorios; el perfil demo no está exento.',
+                      'Birthday, height and weight are required; the demo profile is not exempt.',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Semantics(
@@ -308,7 +321,12 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
                       },
                       child: Text(
                         birthday == null
-                            ? (zh ? '选择生日（必填）' : 'Pick birthday (required)')
+                            ? t(
+                                '选择生日（必填）',
+                                '選擇生日（必填）',
+                                'Elige fecha de nacimiento (obligatorio)',
+                                'Pick birthday (required)',
+                              )
                             : '${birthday!.year}-${birthday!.month.toString().padLeft(2, '0')}-${birthday!.day.toString().padLeft(2, '0')}',
                       ),
                     ),
@@ -319,7 +337,12 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
                       decimal: true,
                     ),
                     decoration: InputDecoration(
-                      labelText: zh ? '身高 cm（必填）' : 'Height cm (required)',
+                      labelText: t(
+                        '身高 cm（必填）',
+                        '身高 cm（必填）',
+                        'Altura cm (obligatorio)',
+                        'Height cm (required)',
+                      ),
                     ),
                     onChanged: (_) => setDialogState(() {}),
                   ),
@@ -329,7 +352,12 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
                       decimal: true,
                     ),
                     decoration: InputDecoration(
-                      labelText: zh ? '体重 kg（必填）' : 'Weight kg (required)',
+                      labelText: t(
+                        '体重 kg（必填）',
+                        '體重 kg（必填）',
+                        'Peso kg (obligatorio)',
+                        'Weight kg (required)',
+                      ),
                     ),
                     onChanged: (_) => setDialogState(() {}),
                   ),
@@ -338,15 +366,17 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
                     segments: [
                       ButtonSegment(
                         value: UserGenderEntity.male,
-                        label: Text(zh ? '男' : 'Male'),
+                        label: Text(t('男', '男', 'Hombre', 'Male')),
                       ),
                       ButtonSegment(
                         value: UserGenderEntity.female,
-                        label: Text(zh ? '女' : 'Female'),
+                        label: Text(t('女', '女', 'Mujer', 'Female')),
                       ),
                       ButtonSegment(
                         value: UserGenderEntity.nonBinary,
-                        label: Text(zh ? '非二元' : 'Non-binary'),
+                        label: Text(
+                          t('非二元', '非二元', 'No binario', 'Non-binary'),
+                        ),
                       ),
                     ],
                     selected: {gender},
@@ -359,7 +389,7 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text(zh ? '取消' : 'Cancel'),
+                child: Text(t('取消', '取消', 'Cancelar', 'Cancel')),
               ),
               Semantics(
                 identifier: 'onboarding-demo-confirm',
@@ -377,7 +407,9 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
                           ),
                         )
                       : null,
-                  child: Text(zh ? '进入演示' : 'Start demo'),
+                  child: Text(
+                    t('进入演示', '進入演示', 'Entrar en la demo', 'Start demo'),
+                  ),
                 ),
               ),
             ],

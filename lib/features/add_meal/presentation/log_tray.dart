@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/util/local_food_library_search.dart';
+import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_label.dart';
 import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
@@ -43,7 +45,10 @@ class LogTrayItem {
   });
 
   /// Energy for this amount, or 0 when the food carries none.
+  /// [kcalKnown] distinguishes explicit 0 from unknown (P0-02):
+  /// unknown must never render as 0 kcal.
   double get kcal => amount * (meal.nutriments.energyPerUnit ?? 0);
+  bool get kcalKnown => meal.nutriments.energyKcal100 != null;
 }
 
 /// The "To log" list of the add-food screen.
@@ -128,9 +133,9 @@ class LogTray extends ChangeNotifier {
 ///
 /// One serving where the food has one the app can scale, unless the user
 /// prefers raw units (#1126); otherwise 100 g/ml, or 1 oz/fl oz in imperial.
-/// Null when the food lacks the values the detail screen requires before it
-/// lets anything be added — the caller opens that screen instead, so the
-/// user sees why.
+/// Null when the food has unknown macros — the caller opens the
+/// detail screen instead, so the user sees what is unknown before
+/// adding it as unknown (P0-05; adding there is not locked).
 LogTrayItem? defaultLogTrayItem(
   BuildContext context,
   MealEntity meal, {
@@ -161,6 +166,11 @@ LogTrayItem? defaultLogTrayItem(
   required bool usesImperialUnits,
   required bool defaultToRawFoodUnits,
 }) {
+  // P0-01 (fix14): per-dose supplements always open at 1 dose,
+  // even when raw units are preferred for ordinary foods.
+  if (isPerDoseMeal(meal)) {
+    return (1, UnitDropdownItem.serving.toString());
+  }
   if (isWholeEggFoodName(meal.name) && !defaultToRawFoodUnits) {
     return (1, UnitDropdownItem.piece.toString());
   }
@@ -190,6 +200,7 @@ LogTrayItem? defaultLogTrayItem(
 /// ml/l for liquids. Never empty, blank, or duplicated: the wheel
 /// renders exactly this list.
 List<String> quantityUnitOptions(MealEntity meal) {
+  if (isPerDoseMeal(meal)) return [UnitDropdownItem.serving.toString()];
   final units = <String>[];
   if (isWholeEggFoodName(meal.name)) {
     units.add(UnitDropdownItem.piece.toString());
@@ -273,12 +284,24 @@ String logTrayAmountLabel(
   final estimate =
       !meal.isLiquid &&
       isLiquidFoodName(meal.name, meal.brands) &&
-      const {'ml', 'l', 'fl oz', 'fl.oz'}.contains(
-        unit.split('#').first.trim().toLowerCase(),
-      );
+      const {
+        'ml',
+        'l',
+        'fl oz',
+        'fl.oz',
+      }.contains(unit.split('#').first.trim().toLowerCase());
+  final estimateSuffix = estimate
+      ? uiText(
+          Localizations.localeOf(context),
+          zh: '（估算）',
+          hant: '（估算）',
+          es: ' (estimado)',
+          en: ' (estimate)',
+        )
+      : '';
   return '${_formatQuantity(quantity)} '
       '${logTrayUnitLabel(context, unit, meal)}'
-      '${estimate ? '（估算）' : ''}';
+      '$estimateSuffix';
 }
 
 /// The word for [unit] on [meal]: a fixed unit, or the food's own name for
@@ -305,9 +328,16 @@ String logTrayUnitLabel(BuildContext context, String unit, MealEntity meal) {
     UnitDropdownItem.gml => s.gramMilliliterUnit,
     UnitDropdownItem.oz => s.ozUnit,
     UnitDropdownItem.flOz => s.flOzUnit,
-    UnitDropdownItem.piece => '颗（1颗≈50g）',
+    UnitDropdownItem.piece => uiText(
+      Localizations.localeOf(context),
+      zh: '颗（1颗≈50g）',
+      hant: '顆（1顆≈50g）',
+      es: 'pieza (1 pieza ≈ 50 g)',
+      en: 'piece (1 piece ≈ 50 g)',
+    ),
     UnitDropdownItem.serving =>
-      householdPortionLabel(
+      _doseUnitLabel(context, perDoseUnitOf(meal)) ??
+          householdPortionLabel(
             meal.servingSize,
             languageCode: languageCode,
             textIsLocalized: meal.servingSizeIsLocalized,
@@ -316,9 +346,52 @@ String logTrayUnitLabel(BuildContext context, String unit, MealEntity meal) {
   };
 }
 
+/// Display word for a stored per-dose unit （粒/片/份/胶囊/tablet/
+/// capsule). The stored value itself is never rewritten — only
+/// what the tray row reads.
+String? _doseUnitLabel(BuildContext context, String? doseUnit) {
+  if (doseUnit == null) return null;
+  return switch (doseUnit) {
+    '片' || 'tablet' => uiText(
+      Localizations.localeOf(context),
+      zh: '片',
+      hant: '片',
+      es: 'comprimido',
+      en: 'tablet',
+    ),
+    '胶囊' || 'capsule' => uiText(
+      Localizations.localeOf(context),
+      zh: '胶囊',
+      hant: '膠囊',
+      es: 'cápsula',
+      en: 'capsule',
+    ),
+    '份' => uiText(
+      Localizations.localeOf(context),
+      zh: '份',
+      hant: '份',
+      es: 'porción',
+      en: 'serving',
+    ),
+    _ => uiText(
+      Localizations.localeOf(context),
+      zh: '粒',
+      hant: '粒',
+      es: 'unidad',
+      en: 'dose',
+    ),
+  };
+}
+
 /// The energy of [item] as the rest of the app writes it — kcal or kJ.
-String logTrayKcalLabel(BuildContext context, double kcal) =>
-    EnergyDisplay.formatWithUnit(context, kcal);
+/// Unknown energy ([known] false) reads —, never 0 (P0-02).
+String logTrayKcalLabel(
+  BuildContext context,
+  double kcal, {
+  bool known = true,
+}) => known
+    ? EnergyDisplay.formatWithUnit(context, kcal)
+    : '— ${EnergyDisplay.unitLabel(context)}';
 
 String _formatQuantity(double value) {
   final rounded = (value * 100).round() / 100;

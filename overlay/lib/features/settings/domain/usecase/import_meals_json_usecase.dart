@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:opennutritracker/core/utils/app_locale.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
 import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
@@ -94,7 +96,10 @@ class ImportMealsJsonUsecase {
     String jsonContent,
     ProfileStamp startedOn,
   ) async {
-    final parsed = JsonMealImporter.parse(jsonContent);
+    final parsed = JsonMealImporter.parse(
+      jsonContent,
+      locale: appLocaleForUiText(),
+    );
 
     // Pre-compute the names already in the custom-meals box (lower-cased)
     // so we can decide whether to save without hitting the box's linear

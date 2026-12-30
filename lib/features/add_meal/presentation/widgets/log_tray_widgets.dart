@@ -1,16 +1,24 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quantity_dialog.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 /// The "To log" list on the add-food screen: what has been picked so far,
 /// each with a way to take it off again.
 class LogTrayList extends StatelessWidget {
   final LogTray tray;
+
+  /// UL-warning context for the row quantity editor (BUILD-14):
+  /// target day and section; queued tray items count into the
+  /// day total, the edited row excluded. Null = no lines.
+  final DateTime? day;
+  final IntakeTypeEntity? intakeType;
 
   /// Cap on the rows' height; past it the rows scroll under the header.
   /// The header — title and Clear — is never inside that scroll, so
@@ -21,7 +29,13 @@ class LogTrayList extends StatelessWidget {
   /// Null lets the rows take their natural height.
   final double? rowsMaxHeight;
 
-  const LogTrayList({super.key, required this.tray, this.rowsMaxHeight});
+  const LogTrayList({
+    super.key,
+    required this.tray,
+    this.rowsMaxHeight,
+    this.day,
+    this.intakeType,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +109,10 @@ class LogTrayList extends StatelessWidget {
                           meal: item.meal,
                           initialQuantity: item.quantity ?? item.amount,
                           initialUnit: item.displayUnit ?? item.unit,
+                          day: day,
+                          intakeType: intakeType,
+                          logTray: tray,
+                          excludeQueued: item,
                         );
                         if (chosen != null) tray.updateAt(i, chosen);
                       },
@@ -175,7 +193,7 @@ class _LogTrayRow extends StatelessWidget {
                   ),
                   Text(
                     '${item.amountLabel} · '
-                    '${logTrayKcalLabel(context, item.kcal)}',
+                    '${logTrayKcalLabel(context, item.kcal, known: item.kcalKnown)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodyMedium?.copyWith(
@@ -220,10 +238,23 @@ class LogTrayLogButton extends StatelessWidget {
     final label = S.of(context).bulkAddSubmitLabel(tray.length);
     // The sum of the rows as shown above it, not the rounded exact sum,
     // so the list adds up on screen (#1469).
-    final kcal = EnergyDisplay.formatSumWithUnit(
-      context,
-      tray.items.map((item) => item.kcal),
-    );
+    // P0-02: unknown-energy items are not 0 — the total is the
+    // known lower bound and says how many are unknown.
+    final unknownKcal = tray.items.where((i) => !i.kcalKnown).length;
+    final kcal =
+        EnergyDisplay.formatSumWithUnit(
+          context,
+          tray.items.where((i) => i.kcalKnown).map((item) => item.kcal),
+        ) +
+        (unknownKcal > 0
+            ? uiText(
+                Localizations.localeOf(context),
+                zh: ' +$unknownKcal项未知',
+                hant: ' +$unknownKcal項未知',
+                es: ' +$unknownKcal desconocidos',
+                en: ' +$unknownKcal unknown',
+              )
+            : '');
     return Semantics(
       identifier: 'add-meal-tray-log',
       container: true,

@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:ui' show Locale;
+
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:opennutritracker/core/domain/entity/recipe_entity.dart';
 import 'package:opennutritracker/core/domain/entity/recipe_ingredient_entity.dart';
@@ -89,22 +92,37 @@ class JsonRecipeImporter {
   /// Parse a JSON blob. Top-level may be a single recipe object or an array
   /// of recipe objects. The result always returns — never throws — so the
   /// caller can render the error list without try/catch noise.
-  static JsonRecipeImportResult parse(String jsonContent) {
+  static JsonRecipeImportResult parse(
+    String jsonContent, {
+    Locale locale = const Locale('en'),
+  }) {
+    // fix26.48 (row27): user-visible errors localised.
+    String t(String zh, String hant, String es, String en) =>
+        uiText(locale, zh: zh, hant: hant, es: es, en: en);
     final trimmed = jsonContent.trim();
     if (trimmed.isEmpty) {
-      return const JsonRecipeImportResult(
-        recipes: [],
-        errors: ['JSON is empty'],
+      return JsonRecipeImportResult(
+        recipes: const [],
+        errors: [
+          t('JSON 为空', 'JSON 為空', 'El JSON está vacío', 'JSON is empty'),
+        ],
       );
     }
 
     dynamic decoded;
     try {
       decoded = jsonDecode(trimmed);
-    } on FormatException catch (e) {
+    } on FormatException {
       return JsonRecipeImportResult(
         recipes: const [],
-        errors: ['Could not parse: ${e.message}'],
+        errors: [
+          t(
+            '无法解析 JSON，请检查格式',
+            '無法解析 JSON，請檢查格式',
+            'No se pudo analizar el JSON; revisa el formato',
+            'Could not parse: invalid JSON',
+          ),
+        ],
       );
     }
 
@@ -119,15 +137,27 @@ class JsonRecipeImporter {
         } else {
           return JsonRecipeImportResult(
             recipes: const [],
-            errors: ['Could not parse: entry #${i + 1} is not an object'],
+            errors: [
+              t(
+                '无法解析：第 ${i + 1} 条不是对象',
+                '無法解析：第 ${i + 1} 條不是物件',
+                'No se pudo analizar: la entrada ${i + 1} no es un objeto',
+                'Could not parse: entry #${i + 1} is not an object',
+              ),
+            ],
           );
         }
       }
     } else {
-      return const JsonRecipeImportResult(
-        recipes: [],
+      return JsonRecipeImportResult(
+        recipes: const [],
         errors: [
-          'Could not parse: top-level JSON must be an object or an array of objects',
+          t(
+            '无法解析：顶层 JSON 必须是对象或对象数组',
+            '無法解析：頂層 JSON 必須是物件或物件陣列',
+            'No se pudo analizar: el JSON debe ser un objeto o una lista de objetos',
+            'Could not parse: top-level JSON must be an object or an array of objects',
+          ),
         ],
       );
     }
@@ -143,14 +173,26 @@ class JsonRecipeImporter {
 
       final name = _asString(entry[_kName])?.trim();
       if (name == null || name.isEmpty) {
-        errors.add('Recipe $entryNum: missing or empty "name"');
+        errors.add(
+          t(
+            '第 $entryNum 个食谱：缺少 "name" 或为空',
+            '第 $entryNum 個食譜：缺少 "name" 或為空',
+            'Receta $entryNum: falta "name" o está vacío',
+            'Recipe $entryNum: missing or empty "name"',
+          ),
+        );
         continue;
       }
 
       final rawIngredients = entry[_kIngredients];
       if (rawIngredients is! List || rawIngredients.isEmpty) {
         errors.add(
-          'Recipe $entryNum ($name): "ingredients" must be a non-empty array',
+          t(
+            '第 $entryNum 个食谱（$name）："ingredients" 必须是非空数组',
+            '第 $entryNum 個食譜（$name）："ingredients" 必須是非空陣列',
+            'Receta $entryNum ($name): "ingredients" debe ser una lista no vacía',
+            'Recipe $entryNum ($name): "ingredients" must be a non-empty array',
+          ),
         );
         continue;
       }
@@ -162,7 +204,12 @@ class JsonRecipeImporter {
         final ingNum = j + 1;
         if (raw is! Map) {
           errors.add(
-            'Recipe $entryNum ($name) ingredient $ingNum: not an object',
+            t(
+              '第 $entryNum 个食谱（$name）第 $ingNum 个食材：不是对象',
+              '第 $entryNum 個食譜（$name）第 $ingNum 個食材：不是物件',
+              'Receta $entryNum ($name), ingrediente $ingNum: no es un objeto',
+              'Recipe $entryNum ($name) ingredient $ingNum: not an object',
+            ),
           );
           ingredientHadError = true;
           break;
@@ -172,7 +219,12 @@ class JsonRecipeImporter {
         final ingName = _asString(ing[_kIngName])?.trim();
         if (ingName == null || ingName.isEmpty) {
           errors.add(
-            'Recipe $entryNum ($name) ingredient $ingNum: missing or empty "name"',
+            t(
+              '第 $entryNum 个食谱（$name）第 $ingNum 个食材：缺少 "name" 或为空',
+              '第 $entryNum 個食譜（$name）第 $ingNum 個食材：缺少 "name" 或為空',
+              'Receta $entryNum ($name), ingrediente $ingNum: falta "name" o está vacío',
+              'Recipe $entryNum ($name) ingredient $ingNum: missing or empty "name"',
+            ),
           );
           ingredientHadError = true;
           break;
@@ -181,7 +233,12 @@ class JsonRecipeImporter {
         final amount = _asDouble(ing[_kIngAmount]);
         if (amount == null || amount <= 0) {
           errors.add(
-            'Recipe $entryNum ($name) ingredient $ingNum ($ingName): "amount" must be a positive number',
+            t(
+              '第 $entryNum 个食谱（$name）食材 $ingNum（$ingName）："amount" 必须是正数',
+              '第 $entryNum 個食譜（$name）食材 $ingNum（$ingName）："amount" 必須是正數',
+              'Receta $entryNum ($name), ingrediente $ingNum ($ingName): "amount" debe ser un número positivo',
+              'Recipe $entryNum ($name) ingredient $ingNum ($ingName): "amount" must be a positive number',
+            ),
           );
           ingredientHadError = true;
           break;
@@ -190,7 +247,12 @@ class JsonRecipeImporter {
         final unit = _asString(ing[_kIngUnit])?.trim();
         if (unit == null || unit.isEmpty) {
           errors.add(
-            'Recipe $entryNum ($name) ingredient $ingNum ($ingName): "unit" must be a non-empty string',
+            t(
+              '第 $entryNum 个食谱（$name）食材 $ingNum（$ingName）："unit" 必须是非空字符串',
+              '第 $entryNum 個食譜（$name）食材 $ingNum（$ingName）："unit" 必須是非空字串',
+              'Receta $entryNum ($name), ingrediente $ingNum ($ingName): "unit" debe ser un texto no vacío',
+              'Recipe $entryNum ($name) ingredient $ingNum ($ingName): "unit" must be a non-empty string',
+            ),
           );
           ingredientHadError = true;
           break;
@@ -199,7 +261,12 @@ class JsonRecipeImporter {
         final kcal100 = _asDouble(ing[_kIngKcal]);
         if (kcal100 == null) {
           errors.add(
-            'Recipe $entryNum ($name) ingredient $ingNum ($ingName): "kcalPer100" must be a number',
+            t(
+              '第 $entryNum 个食谱（$name）食材 $ingNum（$ingName）："kcalPer100" 必须是数字',
+              '第 $entryNum 個食譜（$name）食材 $ingNum（$ingName）："kcalPer100" 必須是數字',
+              'Receta $entryNum ($name), ingrediente $ingNum ($ingName): "kcalPer100" debe ser un número',
+              'Recipe $entryNum ($name) ingredient $ingNum ($ingName): "kcalPer100" must be a number',
+            ),
           );
           ingredientHadError = true;
           break;
@@ -285,7 +352,12 @@ class JsonRecipeImporter {
       if (totalWeightOverride != null &&
           !(totalWeightOverride > 0 && totalWeightOverride.isFinite)) {
         errors.add(
-          'Recipe $entryNum ($name): "totalWeight" must be a positive finite number',
+          t(
+            '第 $entryNum 个食谱（$name）："totalWeight" 必须是正的有限数字',
+            '第 $entryNum 個食譜（$name）："totalWeight" 必須是正的有限數字',
+            'Receta $entryNum ($name): "totalWeight" debe ser un número positivo y finito',
+            'Recipe $entryNum ($name): "totalWeight" must be a positive finite number',
+          ),
         );
         continue;
       }

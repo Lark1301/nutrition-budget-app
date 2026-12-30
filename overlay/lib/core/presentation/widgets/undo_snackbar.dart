@@ -60,7 +60,10 @@ SnackBar buildUndoSnackBar({
     behavior: SnackBarBehavior.floating,
     margin: undoSnackBarMargin,
     content: Text(message),
-    action: SnackBarAction(label: undoLabel ?? '撤销', onPressed: onUndo),
+    action: SnackBarAction(
+      label: undoLabel ?? undoActionLabel(const Locale('en')),
+      onPressed: onUndo,
+    ),
   );
 }
 
@@ -103,8 +106,8 @@ void showUndoSnackBar(
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
         buildUndoSnackBar(
-          message: locale == null ? '撤销失败，请再点一次撤销' : undoFailedMessage(locale),
-          undoLabel: locale == null ? null : undoActionLabel(locale),
+          message: undoFailedMessage(locale ?? const Locale('en')),
+          undoLabel: undoActionLabel(locale ?? const Locale('en')),
           onUndo: () => unawaited(attempt()),
         ),
       );
@@ -117,7 +120,7 @@ void showUndoSnackBar(
   messenger.showSnackBar(
     buildUndoSnackBar(
       message: message,
-      undoLabel: locale == null ? null : undoActionLabel(locale),
+      undoLabel: undoActionLabel(locale ?? const Locale('en')),
       onUndo: () => unawaited(attempt()),
     ),
   );
