@@ -37,13 +37,22 @@
   DateTime? today,
   String languageCode = 'zh',
 }) {
-  String t(String zh, String hant, String es, String en) =>
-      switch (languageCode) {
-        'zh_Hant' || 'zh_TW' || 'zh_HK' => hant,
-        'es' => es,
-        'en' => en,
-        _ => zh,
-      };
+  // fix26.50 (row27): callers pass full Locale strings
+  // (zh_Hant_TW, es_ES, en_US); exact-match switching dropped
+  // them to the Simplified fallback. Normalise by prefix.
+  final code = languageCode.replaceAll('-', '_');
+  String t(String zh, String hant, String es, String en) {
+    if (code.startsWith('zh') &&
+        (code.contains('Hant') ||
+            code.endsWith('_TW') ||
+            code.endsWith('_HK') ||
+            code.endsWith('_MO'))) {
+      return hant;
+    }
+    if (code.startsWith('es')) return es;
+    if (code.startsWith('en')) return en;
+    return zh;
+  }
   final locked = weightForDay(entries, day);
   if (locked != null) {
     final d = locked.$2;

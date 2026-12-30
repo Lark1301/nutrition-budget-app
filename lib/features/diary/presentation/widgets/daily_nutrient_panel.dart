@@ -342,6 +342,9 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   // the parent/child rows.
   final Set<String> _showContribution = {};
   Future<_PanelData>? _panelDataFuture;
+  // fix26.50 (row27): locked-weight label is baked into the
+  // cached future in the load-time language; reload on switch.
+  Locale? _loadedLocale;
   final Set<String> _showInfo = {};
 
   // 卡顿治理 (audit §6): evaluation + estimates for the DISPLAYED
@@ -371,7 +374,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _panelDataFuture ??= _loadPanelData();
+    final locale = Localizations.localeOf(context);
+    if (_panelDataFuture == null || locale != _loadedLocale) {
+      _loadedLocale = locale;
+      _panelDataFuture = _loadPanelData();
+    }
   }
 
   @override

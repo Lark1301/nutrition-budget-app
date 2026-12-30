@@ -157,6 +157,9 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   static const _prefsBox = 'BudgetPanelPrefsBox';
   static const _largeTextKey = 'budgetPanelLargeText';
   Future<_BudgetData>? _future;
+  // fix26.50 (row27): weightLabel is baked into _future in the
+  // load-time language; a language switch must reload it.
+  Locale? _loadedLocale;
 
   // fix16: the personal sodium goal lives on the selected day's
   // TrackedDay row; saving it changes no intake, so neither the
@@ -233,7 +236,11 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _future ??= _load();
+    final locale = Localizations.localeOf(context);
+    if (_future == null || locale != _loadedLocale) {
+      _loadedLocale = locale;
+      _future = _load();
+    }
     _watchTrackedDay();
   }
 
