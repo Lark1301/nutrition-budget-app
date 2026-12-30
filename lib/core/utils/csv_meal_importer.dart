@@ -35,6 +35,9 @@ class CsvMealImporter {
   // never counted toward the sulfite track / nitrite peak.
   static const _kSulfite = 'sulfite_mg_per_100g';
   static const _kNitrite = 'nitrite_mg_per_100g';
+  // fix26.45 (row25): optional vitamin K2 column (µg/100g);
+  // explicit 0 stays known zero, blank stays unknown.
+  static const _kVitaminK2 = 'vitamin_k2_ug_per_100g';
 
   /// Column order in the sample CSV (also used by the column-name table in
   /// the UI / docs).
@@ -52,6 +55,7 @@ class CsvMealImporter {
     _kServingSize,
     _kSulfite,
     _kNitrite,
+    _kVitaminK2,
   ];
 
   static const requiredColumns = <String>{_kName, _kKcal};
@@ -182,10 +186,12 @@ class CsvMealImporter {
             extraNutrients100: () {
               final sulfite = lodValue(_kSulfite, 'sulfite');
               final nitrite = lodValue(_kNitrite, 'nitrite');
+              final vitaminK2 = lodValue(_kVitaminK2, 'vitaminK2');
               final extra = <String, double>{
                 ...lodExtra,
                 'sulfite': ?sulfite,
                 'nitrite': ?nitrite,
+                'vitaminK2': ?vitaminK2,
               };
               return extra.isEmpty ? null : extra;
             }(),
@@ -206,8 +212,8 @@ class CsvMealImporter {
   static String sampleCsv() {
     final header = orderedColumns.join(',');
     return '$header\n'
-        'Banana,,,89,22.8,0.3,1.1,12.2,0.1,2.6,118,,\n'
-        'Whole Milk 3.25%,Acme Dairy,1234567890123,61,4.8,3.3,3.2,5.1,1.9,0,240,,\n';
+        'Banana,,,89,22.8,0.3,1.1,12.2,0.1,2.6,118,,,\n'
+        'Whole Milk 3.25%,Acme Dairy,1234567890123,61,4.8,3.3,3.2,5.1,1.9,0,240,,,\n';
   }
 
   /// Render `n` as a compact decimal: no trailing `.0` for whole numbers,

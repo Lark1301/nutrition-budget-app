@@ -1133,15 +1133,19 @@ abstract final class BudgetEngine {
       // excess above already returned over.
       status = BudgetStatus.incompleteData;
     } else if (missing > 0 &&
-        !(nb.upper == null && lower != null && total >= lower)) {
+        !(nb.upper == null && lower != null && judgedTotal >= lower)) {
       // Missing records: unknown total. Exception: a floor-only
       // budget already reached on known records stays reached.
+      // fix26.45 (row25, GY 2026-12-29 adequacy claim): reached
+      // means measured-reached — an estimated portion never
+      // counts toward meeting a floor, exactly like the upper
+      // judgement above.
       status = BudgetStatus.incompleteData;
     } else if (upper != null &&
         upper > 0 &&
         judgedTotal >= upper * warningThreshold) {
       status = BudgetStatus.warning;
-    } else if (lower != null && !nb.pureUpperLimit && total < lower) {
+    } else if (lower != null && !nb.pureUpperLimit && judgedTotal < lower) {
       // A floor still applies to no-upper-limit-safe entries: "no
       // cap" does not cancel "reach the recommended intake".
       status = BudgetStatus.belowTarget;

@@ -330,6 +330,11 @@ const _extraTargets = <String, _Target>{
   'vitamink': _Target('vitaminK1', true, 'µg'),
   'vitamink2': _Target('vitaminK2', true, 'µg'),
   'menaquinone': _Target('vitaminK2', true, 'µg'),
+  // fix26.45 (row25): Spanish/Chinese K2 headers were dropped.
+  'vitaminak2': _Target('vitaminK2', true, 'µg'),
+  'menaquinona': _Target('vitaminK2', true, 'µg'),
+  '维生素k2': _Target('vitaminK2', true, 'µg'),
+  '甲基萘醌': _Target('vitaminK2', true, 'µg'),
   'vitamine': _Target('vitaminE', true, 'mg'),
   'alphatocopherol': _Target('vitaminE', true, 'mg'),
   'vitaminb1': _Target('vitaminB1', true, 'mg'),

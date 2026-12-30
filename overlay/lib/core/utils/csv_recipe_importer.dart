@@ -66,6 +66,8 @@ class CsvRecipeImporter {
   // fix26.43 (row24): optional sulfite/nitrite columns (mg/100g).
   static const _kIngredientSulfite = 'ingredient_sulfite_mg_100';
   static const _kIngredientNitrite = 'ingredient_nitrite_mg_100';
+  // fix26.45 (row25): optional vitamin K2 column (µg/100g).
+  static const _kIngredientVitaminK2 = 'ingredient_vitamin_k2_ug_100';
 
   static const orderedColumns = <String>[
     _kRecipeName,
@@ -86,6 +88,7 @@ class CsvRecipeImporter {
     _kIngredientFiber,
     _kIngredientSulfite,
     _kIngredientNitrite,
+    _kIngredientVitaminK2,
   ];
 
   static const requiredColumns = <String>{
@@ -236,6 +239,7 @@ class CsvRecipeImporter {
             CsvRowParser.parseDoubleOrNull(row[_kIngredientFiber]),
             CsvRowParser.parseDoubleOrNull(row[_kIngredientSulfite]),
             CsvRowParser.parseDoubleOrNull(row[_kIngredientNitrite]),
+            CsvRowParser.parseDoubleOrNull(row[_kIngredientVitaminK2]),
           ]),
         ),
         name: ingredientName,
@@ -267,9 +271,13 @@ class CsvRecipeImporter {
             final nitrite = CsvRowParser.parseDoubleOrNull(
               row[_kIngredientNitrite],
             );
+            final vitaminK2 = CsvRowParser.parseDoubleOrNull(
+              row[_kIngredientVitaminK2],
+            );
             final extra = <String, double>{
               'sulfite': ?sulfite,
               'nitrite': ?nitrite,
+              'vitaminK2': ?vitaminK2,
             };
             return extra.isEmpty ? null : extra;
           }(),
@@ -358,9 +366,9 @@ class CsvRecipeImporter {
   static String sampleCsv() {
     final header = orderedColumns.join(',');
     return '$header\n'
-        'Vanilla Cake,Classic vanilla,8,1500,"dessert,baking",Flour,King Arthur,200,g,340,70,1,10,0,0,3\n'
-        'Vanilla Cake,,,,,Sugar,,150,g,387,100,0,0,100,0,0\n'
-        'Vanilla Cake,,,,,Eggs,,200,g,155,1.1,11,13,1.1,3.3,0\n';
+        'Vanilla Cake,Classic vanilla,8,1500,"dessert,baking",Flour,King Arthur,200,g,340,70,1,10,0,0,3,,,\n'
+        'Vanilla Cake,,,,,Sugar,,150,g,387,100,0,0,100,0,0,,,\n'
+        'Vanilla Cake,,,,,Eggs,,200,g,155,1.1,11,13,1.1,3.3,0,,,\n';
   }
 
   // _parseIntOrNull stays local because the recipe importer needs an

@@ -232,6 +232,20 @@ const _labelPatterns = <String, List<String>>{
     '亚硫酸盐',
   ],
   'nitrite': ['nitrites', 'nitrite', 'nitritos', 'nitrito', '亚硝酸盐'],
+  // fix26.45 (row25): line format dropped vitamin K2 entirely
+  // (JSON kept it), so a line import never counted toward the
+  // weekly K2 row. Bare 维生素K/vitamin K is never guessed.
+  'vitaminK2Ug': [
+    'vitamina k2',
+    'vitamin k2',
+    'vitamink2ug',
+    '维生素k2',
+    '维k2',
+    'menaquinone',
+    'menaquinona',
+    '甲基萘醌',
+    'mk-7',
+  ],
 };
 
 ParsedCustomFoods _parseLines(String input) {
@@ -332,6 +346,7 @@ ParsedCustomFoods _parseLines(String input) {
             'methylmercury': 'methylmercury',
             'sulfite': 'sulfite',
             'nitrite': 'nitrite',
+            'vitaminK2Ug': 'vitaminK2',
           };
           return <String, double>{
             if (fields['caffeineMg'] != null) 'caffeine': fields['caffeineMg']!,
@@ -343,6 +358,8 @@ ParsedCustomFoods _parseLines(String input) {
               'methylmercury': fields['methylmercury']!,
             if (fields['sulfite'] != null) 'sulfite': fields['sulfite']!,
             if (fields['nitrite'] != null) 'nitrite': fields['nitrite']!,
+            if (fields['vitaminK2Ug'] != null)
+              'vitaminK2': fields['vitaminK2Ug']!,
             for (final e in lodOpenByKey.entries)
               if (fields[e.key] != null && fields[e.key]! > 0) ...{
                 'lod:${budgetIds[e.key]}': fields[e.key]!,

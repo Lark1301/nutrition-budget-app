@@ -1057,13 +1057,29 @@ BudgetHeadline budgetHeadlineZh(
             crossing == BudgetEstimateCrossing.mayExceed
         ? '，建议避免继续摄入含该污染物的食物（估算口径，非实测超限）'
         : '';
+    // fix26.45 (row25, GY 2026-12-29 adequacy claim): an estimate
+    // that would reach a floor is labelled as such — it never
+    // counts as met; the verdict/percent stay measured-only.
+    final lowerDaily = r.lowerBudget == null
+        ? null
+        : (weekly && !r.weeklyCumulative && !r.dailyRuleInWeekly)
+        ? r.lowerBudget! / 7
+        : r.lowerBudget;
+    final adequacyNote =
+        (lowerDaily != null &&
+            lowerDaily > 0 &&
+            numerator(combined: false) < lowerDaily &&
+            combined >= lowerDaily)
+        ? '，含估算可能达标，估算不算达标（判定按实测）'
+        : '';
     final crossingNote =
         switch (crossing) {
           BudgetEstimateCrossing.none => '',
           BudgetEstimateCrossing.mayExceed => '，含估算可能超过上限',
           BudgetEstimateCrossing.mayReachStrictLine => '，含估算恰达上限，不满足严格上限',
         } +
-        pollutantAdvisory;
+        pollutantAdvisory +
+        adequacyNote;
     if (!weekly) {
       return '；含估算约${_withUnit(r.nutrientId, combined)}$pct$crossingNote';
     }
