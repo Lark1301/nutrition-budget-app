@@ -569,7 +569,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: !_aiHidden,
                   onChanged: (bool value) async {
                     setState(() => _aiHidden = !value);
-                    await _aiCredentials.setHidden(!value);
+                    try {
+                      await _aiCredentials.setHidden(!value);
+                    } catch (_) {
+                      // fix26.57 (row31 R049): failed save rolls the
+                      // switch back instead of showing unstored state.
+                      if (mounted) setState(() => _aiHidden = value);
+                      return;
+                    }
                     await _refreshAiAssistState();
                   },
                 ),

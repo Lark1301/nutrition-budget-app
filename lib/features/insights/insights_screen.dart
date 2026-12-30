@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:opennutritracker/core/utils/save_file_result.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/data/dbo/intake_dbo.dart';
 import 'package:opennutritracker/core/data/repository/config_repository.dart';
@@ -322,7 +323,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                result == null && kIsWeb
+                result == null &&
+                        saveFileResultCountsAsSaved(result, isWeb: kIsWeb)
                     ? _t(
                         context,
                         zh: '已触发下载：$name（请在浏览器下载记录确认）',

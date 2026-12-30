@@ -213,6 +213,22 @@ class _UlWarningLinesState extends State<UlWarningLines> {
         setState(() => _softReferenceOn = on);
       }
     });
+    // fix26.57 (row31 R049): flipping the switch while this sheet
+    // is open must refresh the warning live, like the panels do.
+    softReferenceJudgementNotifier.addListener(_onSoftReferenceChanged);
+  }
+
+  void _onSoftReferenceChanged() {
+    final on = softReferenceJudgementNotifier.value;
+    if (mounted && on != _softReferenceOn) {
+      setState(() => _softReferenceOn = on);
+    }
+  }
+
+  @override
+  void dispose() {
+    softReferenceJudgementNotifier.removeListener(_onSoftReferenceChanged);
+    super.dispose();
   }
 
   @override

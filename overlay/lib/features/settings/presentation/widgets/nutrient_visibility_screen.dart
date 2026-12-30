@@ -47,9 +47,30 @@ class _NutrientVisibilityScreenState extends State<NutrientVisibilityScreen> {
 
   Future<void> _toggle(String key, bool visible) async {
     setState(() => _visibility[key] = visible);
-    await locator<AddConfigUsecase>().setConfigNutrientPanelVisibility(
-      _visibility,
-    );
+    try {
+      await locator<AddConfigUsecase>().setConfigNutrientPanelVisibility(
+        _visibility,
+      );
+    } catch (_) {
+      // fix26.57 (row31 R049): a failed save must not leave the
+      // switch showing a state that was never stored.
+      if (!mounted) return;
+      setState(() => _visibility[key] = !visible);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            uiText(
+              Localizations.localeOf(context),
+              zh: '保存失败，显示设置未更改',
+              hant: '儲存失敗，顯示設定未更改',
+              es: 'No se pudo guardar; sin cambios',
+              en: 'Save failed; visibility unchanged',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     // The Diary panel reads the map when it is rebuilt, which reloading the
     // open day does.
     reloadDiaryAndTrends();

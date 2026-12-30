@@ -465,6 +465,10 @@ Future<void> _restoreProfileIdentity(DemoRegistry registry) async {
 /// fix26.53 R036: importing real data into a demo profile is a
 /// first real record — clear sample rows first, keep the user.
 Future<void> clearDemoBeforeRealImport() async {
+  // fix26.57 (row31 baseline): import usecases also run in tests
+  // without a locator; no registered config means no demo state
+  // to clear, never a crash that fails the whole import.
+  if (!locator.isRegistered<ConfigRepository>()) return;
   final config = await locator<ConfigRepository>().getConfig();
   if (!config.isDemoData) return;
   final db = locator<HiveDBProvider>();
