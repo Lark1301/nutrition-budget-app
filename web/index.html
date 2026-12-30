@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-Hans">
 <head>
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
@@ -11,7 +11,42 @@
   <link rel="apple-touch-icon" href="icons/Icon-512.png">
   <link rel="icon" type="image/png" href="favicon.png"/>
   <title>营养守线</title>
-  <link rel="manifest" href="manifest.json">
+  <script>
+    // fix26.48 (row27): static head surfaces (html lang, meta
+    // description, iOS home-screen title, PWA manifest) follow the
+    // saved in-app language, else the browser preference list —
+    // a Spanish UI must not install as 「营养守线」. The manifest
+    // link is inserted here, before the browser fetches it; all
+    // manifests share start_url/icons so the PWA identity is one.
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem('nutritier-splash-locale'); } catch (e) {}
+      var prefs = saved ? [saved] : (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
+      var key = 'en';
+      for (var i = 0; i < prefs.length; i++) {
+        var lang = (prefs[i] + '').toLowerCase().replace(/_/g, '-');
+        if (lang.indexOf('zh') === 0) { key = /zh-(tw|hk|mo|hant)/.test(lang) ? 'hant' : 'zh'; break; }
+        if (lang.indexOf('es') === 0) { key = 'es'; break; }
+        if (lang.indexOf('en') === 0) { key = 'en'; break; }
+      }
+      var M = {
+        zh: {lang:'zh-Hans', title:'营养守线', desc:'营养守线：按 1-7 级守线方法累加营养摄入的公益记录工具', manifest:'manifest.json'},
+        hant: {lang:'zh-Hant', title:'營養守線', desc:'營養守線：按 1-7 級守線方法累加營養攝入的公益記錄工具', manifest:'manifest-zh-hant.json'},
+        es: {lang:'es', title:'NutriTier', desc:'NutriTier: registro gratuito de nutrición con límites por niveles 1-7', manifest:'manifest-es.json'},
+        en: {lang:'en', title:'NutriTier', desc:'NutriTier: a free nutrition tracker with 1-7 level daily limits', manifest:'manifest-en.json'}
+      }[key];
+      document.documentElement.lang = M.lang;
+      document.title = M.title;
+      var desc = document.querySelector('meta[name="description"]');
+      if (desc) desc.setAttribute('content', M.desc);
+      var apple = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+      if (apple) apple.setAttribute('content', M.title);
+      var link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = M.manifest;
+      document.head.appendChild(link);
+    })();
+  </script>
   <style>
     #loading{font-family:-apple-system,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#333;padding:24px;box-sizing:border-box;text-align:center}
     #ring-wrap{position:relative;width:140px;height:140px}
@@ -37,11 +72,11 @@
       </svg>
       <div id="pct">0%</div>
     </div>
-    <div id="stage">营养守线加载中…</div>
-    <div id="stay">请停留在本页面等待加载完成，切到后台或锁屏会暂停下载。</div>
+    <div id="stage">NutriTier…</div>
+    <div id="stay"></div>
     <div id="diag"></div>
     <div id="ver"></div>
-    <div id="wx">检测到在微信内打开：微信浏览器常无法完成加载（一直转圈）。<br>请点右上角「···」→「在 Safari 中打开」；或复制链接到 Safari 粘贴打开。<br><button id="wx-copy" type="button">复制链接</button></div>
+    <div id="wx"><span id="wx-text"></span><br><button id="wx-copy" type="button"></button></div>
   </div>
   <script>
     (function () {
@@ -56,27 +91,56 @@
       // app_const buildTag、panelComputeBuildTag 三处同步；改戳会
       // 让 nbv 参数与 nb-purged- 键换新，旧 SW 缓存自动清一次，
       // 不碰 IndexedDB/localStorage 记录。
-      var BUILD = '20261227-17.fix26.47';
+      var BUILD = '20261227-17.fix26.48';
+      // Saved in-app language wins over the browser language
+      // (fix26.48, row27): LocaleProvider mirrors the choice to
+      // localStorage so a Spanish UI does not boot through a
+      // Chinese splash on a Chinese browser. First visit (no
+      // mirror yet) falls back to the browser language.
+      var _saved = null;
+      try { _saved = localStorage.getItem('nutritier-splash-locale'); } catch (e) {}
+      // Locale.toString() uses underscores (zh_TW); BCP-47 uses
+      // hyphens. Normalise, and walk the browser preference list
+      // so fr-then-es still lands Spanish.
+      var _prefs = _saved ? [_saved] : (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
+      var _key = 'en';
+      for (var _i = 0; _i < _prefs.length; _i++) {
+        var _lang = (_prefs[_i] + '').toLowerCase().replace(/_/g, '-');
+        if (_lang.indexOf('zh') === 0) { _key = /zh-(tw|hk|mo|hant)/.test(_lang) ? 'hant' : 'zh'; break; }
+        if (_lang.indexOf('es') === 0) { _key = 'es'; break; }
+        if (_lang.indexOf('en') === 0) { _key = 'en'; break; }
+      }
+      var T = {
+        zh: {title:'营养守线', loading:'营养守线加载中…', stay:'请停留在本页面等待加载完成，切到后台或锁屏会暂停下载。', ver:'版本 ', diagStage:'阶段 ', diagWait:'，已等 ', diagSec:' 秒，版本 ', diagShot:'）请截图发给 Luces。', purgeBtn:'清理程序缓存并重试（不动记录数据）', purging:'正在清理旧程序缓存后刷新…', wx:'检测到在微信内打开：微信浏览器常无法完成加载（一直转圈）。请点右上角「···」→「在 Safari 中打开」；或复制链接到 Safari 粘贴打开。', copy:'复制链接', copied:'已复制，去 Safari 粘贴打开', longCopy:'长按复制链接', bg:'已切到后台，下载暂停中。回到本页面将继续。', loadErr:'加载出错：', initErr:'初始化失败：', unknown:'未知错误', init:'正在初始化引擎…', scriptFail:'引擎脚本下载失败，请检查网络。', wxTimeout:'微信内初始化超时。请点右上角「···」用 Safari 打开。', timeout:'初始化超时仍未启动。', sec:' 秒）', downloading:'正在下载程序文件 '},
+        hant: {title:'營養守線', loading:'營養守線載入中…', stay:'請停留在本頁面等待載入完成，切到後台或鎖屏會暫停下載。', ver:'版本 ', diagStage:'階段 ', diagWait:'，已等 ', diagSec:' 秒，版本 ', diagShot:'）請截圖發給 Luces。', purgeBtn:'清理程式快取並重試（不動記錄資料）', purging:'正在清理舊程式快取後重新整理…', wx:'偵測到在微信內開啟：微信瀏覽器常無法完成載入（一直轉圈）。請點右上角「···」→「在 Safari 中開啟」；或複製連結到 Safari 貼上開啟。', copy:'複製連結', copied:'已複製，去 Safari 貼上開啟', longCopy:'長按複製連結', bg:'已切到後台，下載暫停中。回到本頁面將繼續。', loadErr:'載入出錯：', initErr:'初始化失敗：', unknown:'未知錯誤', init:'正在初始化引擎…', scriptFail:'引擎指令碼下載失敗，請檢查網路。', wxTimeout:'微信內初始化逾時。請點右上角「···」用 Safari 開啟。', timeout:'初始化逾時仍未啟動。', sec:' 秒）', downloading:'正在下載程式檔案 '},
+        es: {title:'NutriTier', loading:'Cargando NutriTier…', stay:'Permanece en esta página hasta que termine de cargar; pasar a segundo plano o bloquear la pantalla pausa la descarga.', ver:'Versión ', diagStage:'etapa ', diagWait:', esperados ', diagSec:' s, versión ', diagShot:'). Haz una captura y envíala a Luces.', purgeBtn:'Limpiar caché del programa y reintentar (sin tocar tus registros)', purging:'Limpiando la caché antigua y recargando…', wx:'Abierto dentro de WeChat: su navegador suele no completar la carga. Toca «···» arriba a la derecha → «Abrir en Safari», o copia el enlace y pégalo en Safari.', copy:'Copiar enlace', copied:'Copiado; pégalo en Safari', longCopy:'Mantén pulsado para copiar el enlace', bg:'En segundo plano: la descarga está en pausa. Vuelve a esta página para continuar.', loadErr:'Error de carga: ', initErr:'Error de inicialización: ', unknown:'error desconocido', init:'Inicializando el motor…', scriptFail:'No se pudo descargar el motor; revisa tu conexión.', wxTimeout:'Tiempo de inicialización agotado en WeChat. Toca «···» y ábrelo en Safari.', timeout:'La inicialización tardó demasiado y no arrancó.', sec:' s)', downloading:'Descargando archivos del programa '},
+        en: {title:'NutriTier', loading:'Loading NutriTier…', stay:'Stay on this page until loading finishes; switching to the background or locking the screen pauses the download.', ver:'Version ', diagStage:'stage ', diagWait:', waited ', diagSec:'s, version ', diagShot:'). Please screenshot this for Luces.', purgeBtn:'Clear program cache and retry (records untouched)', purging:'Clearing old program cache and reloading…', wx:'Opened inside WeChat: its browser often cannot finish loading. Tap “···” at top right → “Open in Safari”, or copy the link and paste it into Safari.', copy:'Copy link', copied:'Copied — paste it in Safari', longCopy:'Long-press to copy the link', bg:'In the background: download paused. Return to this page to continue.', loadErr:'Loading error: ', initErr:'Initialization failed: ', unknown:'unknown error', init:'Initializing engine…', scriptFail:'Engine script download failed; check your network.', wxTimeout:'Initialization timed out in WeChat. Tap “···” and open in Safari.', timeout:'Initialization timed out and did not start.', sec:'s)', downloading:'Downloading program files '}
+      }[_key];
+      document.title = T.title;
+      stageEl.textContent = T.loading;
+      document.getElementById('stay').textContent = T.stay;
+      document.getElementById('wx-text').textContent = T.wx;
+      document.getElementById('wx-copy').textContent = T.copy;
       var tPage = Date.now();
       window.__nbStage = 'index';
-      document.getElementById('ver').textContent = '版本 ' + BUILD;
+      document.getElementById('ver').textContent = T.ver + BUILD;
       function elapsed() { return Math.round((Date.now() - tPage) / 1000); }
       function showDiag(msg) {
         var d = document.getElementById('diag');
         d.style.display = 'block';
         d.innerHTML = '';
         var t = document.createElement('div');
-        t.textContent = msg + '（阶段 ' + window.__nbStage + '，已等 ' + elapsed() + ' 秒，版本 ' + BUILD + '）请截图发给 Luces。';
+        t.textContent = msg + ' (' + T.diagStage + window.__nbStage + T.diagWait + elapsed() + T.diagSec + BUILD + T.diagShot;
         var b = document.createElement('button');
         b.type = 'button';
-        b.textContent = '清理程序缓存并重试（不动记录数据）';
+        b.textContent = T.purgeBtn;
         b.addEventListener('click', function () { purgeAndReload(true); });
         d.appendChild(t); d.appendChild(b);
       }
       // 只清 Service Worker 与 Cache Storage（程序文件缓存），
       // 绝不碰 IndexedDB/localStorage，记录数据不受影响。
       function purgeAndReload(force) {
-        stageEl.textContent = '正在清理旧程序缓存后刷新…';
+        stageEl.textContent = T.purging;
         var jobs = [];
         if ('serviceWorker' in navigator) {
           jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
@@ -106,10 +170,10 @@
         document.getElementById('wx').style.display = 'block';
         document.getElementById('wx-copy').addEventListener('click', function () {
           var url = location.href;
-          function done() { document.getElementById('wx-copy').textContent = '已复制，去 Safari 粘贴打开'; }
+          function done() { document.getElementById('wx-copy').textContent = T.copied; }
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(done, function () { window.prompt('长按复制链接', url); });
-          } else { window.prompt('长按复制链接', url); }
+            navigator.clipboard.writeText(url).then(done, function () { window.prompt(T.longCopy, url); });
+          } else { window.prompt(T.longCopy, url); }
         });
       }
 
@@ -123,12 +187,12 @@
 
       document.addEventListener('visibilitychange', function () {
         if (document.hidden && !document.querySelector('flutter-view')) {
-          stageEl.textContent = '已切到后台，下载暂停中。回到本页面将继续。';
+          stageEl.textContent = T.bg;
         }
       });
       window.addEventListener('error', function (e) {
         if (!document.querySelector('flutter-view')) {
-          showDiag('加载出错：' + (e.message || e.type));
+          showDiag(T.loadErr + (e.message || e.type));
         }
       });
       // CanvasKit wasm 编译/引擎初始化失败是 promise 拒绝，旧版只听
@@ -136,18 +200,18 @@
       window.addEventListener('unhandledrejection', function (e) {
         if (!document.querySelector('flutter-view')) {
           var r = e.reason;
-          showDiag('初始化失败：' + ((r && (r.message || r)) || '未知错误'));
+          showDiag(T.initErr + ((r && (r.message || r)) || T.unknown));
         }
       });
 
       function startApp() {
         if (started) return;
         started = true;
-        setProgress(1, '正在初始化引擎…');
+        setProgress(1, T.init);
         window.__nbStage = 'bootstrap';
         var s = document.createElement('script');
         s.src = 'flutter_bootstrap.js?nbv=' + BUILD;
-        s.onerror = function () { showDiag('引擎脚本下载失败，请检查网络。'); };
+        s.onerror = function () { showDiag(T.scriptFail); };
         s.async = true;
         document.body.appendChild(s);
         var t0 = Date.now();
@@ -159,7 +223,7 @@
           } else if (Date.now() - t0 > (inWeChat ? 25000 : 30000)) {
             clearInterval(timer);
             if (inWeChat) {
-              showDiag('微信内初始化超时。请点右上角「···」用 Safari 打开。');
+              showDiag(T.wxTimeout);
               return;
             }
             // 30 秒还没出画面：多半是旧 SW 混版缓存（新旧 main.dart.js /
@@ -170,9 +234,9 @@
               purgeAndReload(false);
               return;
             }
-            showDiag('初始化超时仍未启动。');
+            showDiag(T.timeout);
           } else if (!document.querySelector('flutter-view')) {
-            stageEl.textContent = '正在初始化引擎…（' + elapsed() + ' 秒）';
+            stageEl.textContent = T.init + ' (' + elapsed() + T.sec;
           }
         }, 300);
       }
@@ -188,7 +252,7 @@
         var got = assets.reduce(function (a, x) { return a + x.got; }, 0);
         var total = Math.max(totalExpected, got);
         setProgress(Math.min(0.99, got / total),
-          '正在下载程序文件 ' + mb(got) + ' / ' + mb(total) + ' MB');
+          T.downloading + mb(got) + ' / ' + mb(total) + ' MB');
       }
       function fetchAsset(asset) {
         return fetch(asset.url).then(function (resp) {
