@@ -467,7 +467,12 @@ class MealEntity extends Equatable {
     return MealEntity(
       code: foodItem.foodId?.toString(),
       name: foodItem.displayName,
-      brands: foodItem.brands,
+      // Row28: record-level source code survives persistence.
+      brands: foodItem.sourceCode == null || foodItem.sourceCode!.isEmpty
+          ? foodItem.brands
+          : [foodItem.brands, '${foodItem.source}:${foodItem.sourceCode}']
+              .where((e) => e != null && e.isNotEmpty)
+              .join(' · '),
       // Only USDA FDC foods have a public detail page to link to; foods
       // from the other backend sources (BLS, INDB, TBCA...) link nowhere.
       url: foodItem.isFdc

@@ -3,6 +3,7 @@ import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
+import 'package:opennutritracker/core/utils/calc/precision_display.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/widgets/meal_detail_nutriments_table.dart';
@@ -81,6 +82,9 @@ class MealEnergyRing extends StatelessWidget {
       (sum, s) => sum + (s.$2 == null ? 0 : s.$2! * s.$3),
     );
     if (totalEnergy <= 0) return const SizedBox.shrink();
+    // Row28: largest-remainder percents sum to 100.
+    final percents = sharePercents(
+        [for (final s in segments) s.$2 == null ? 0 : s.$2! * s.$3]);
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -131,7 +135,7 @@ class MealEnergyRing extends StatelessWidget {
               // unknown alcohol gets no legend row at all (unlike the
               // four macros, whose missing placeholder is deliberate),
               // so ordinary foods do not gain a permanent "酒精 —".
-              for (final s in segments)
+              for (final (segIndex, s) in segments.indexed)
                 if (!(s.$1 == alcoholLabel && alcoholG == null))
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
@@ -161,7 +165,7 @@ class MealEnergyRing extends StatelessWidget {
                           s.$2 == null
                               ? '${s.$1} $missingNutrientPlaceholder'
                               : '${s.$1} ${s.$2!.roundToPrecision(1)} g'
-                                    ' · ${_shareLabel(s.$2! * s.$3 / totalEnergy * 100)}',
+                                    ' · ${_shareLabel(s.$2! * s.$3 / totalEnergy * 100, percents[segIndex])}',
                         ),
                       ],
                     ),
@@ -191,8 +195,8 @@ class MealEnergyRing extends StatelessWidget {
 
 /// Share label: a present macro under 0.5% is '<1%', never '0%'
 /// (0% reads as absent); an explicit zero stays '0%'.
-String _shareLabel(double pct) =>
-    pct > 0 && pct < 0.5 ? '<1%' : '${pct.round()}%';
+String _shareLabel(double pct, int rounded) =>
+    pct > 0 && pct < 0.5 ? '<1%' : '$rounded%';
 
 class _RingPainter extends CustomPainter {
   final List<(String, double?, double, Color)> segments;

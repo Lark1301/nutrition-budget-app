@@ -23,6 +23,8 @@ import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/core/utils/vertical_list_popup_menu_selections.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
+import 'package:opennutritracker/features/budget_levels/budget_day_sync.dart';
+import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_sort_type.dart';
@@ -33,7 +35,18 @@ import 'package:opennutritracker/features/home/presentation/screens/import_meal_
 import 'package:opennutritracker/features/home/presentation/widgets/shared_meal_import_dialogs.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/shared_meal_importer.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
+import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
+
+String _t(
+  BuildContext context, {
+  required String zh,
+  required String hant,
+  required String es,
+  required String en,
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 class IntakeVerticalList extends StatefulWidget {
   final DateTime day;
@@ -45,6 +58,16 @@ class IntakeVerticalList extends StatefulWidget {
   final bool showMealMacros;
   final Function(IntakeEntity intake, TrackedDayEntity? trackedDayEntity)
   onDeleteIntakeCallback;
+
+  /// Whole-section delete as ONE action (BUILD-14 P1-B): when
+  /// provided, "delete all" hands the whole list over at once
+  /// so the caller shows a single undo bar restoring every
+  /// entry, instead of per-entry bars replacing each other.
+  final Function(
+    List<IntakeEntity> intakes,
+    TrackedDayEntity? trackedDayEntity,
+  )?
+  onDeleteAllIntakesCallback;
   final Function(BuildContext, IntakeEntity)? onItemLongPressedCallback;
   final Function(bool)? onItemDragCallback;
 
@@ -95,6 +118,7 @@ class IntakeVerticalList extends StatefulWidget {
     required this.usesImperialUnits,
     this.showMealMacros = true,
     required this.onDeleteIntakeCallback,
+    this.onDeleteAllIntakesCallback,
     this.onItemLongPressedCallback,
     this.onItemDragCallback,
     this.onEntryPointerDown,
@@ -217,12 +241,17 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
           (sum, i) => sum + EnergyDisplay.displayValue(context, i.totalKcal),
         )
         .toString();
+    // Fix15: consumed/target are already converted to the
+    // selected energy unit, so the suffix must be that unit —
+    // the old string hard-coded kcal and read e.g. "4184 / 8368
+    // kcal" in kJ mode.
     final kcalLine = _hasMealKcalTarget
         ? S
               .of(context)
               .diaryMealKcalConsumedOfTarget(
                 consumed,
                 EnergyDisplay.formatValue(context, widget.mealKcalTarget!),
+                EnergyDisplay.unitLabel(context),
               )
         : EnergyDisplay.formatSumWithUnit(
             context,
@@ -230,9 +259,9 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
           );
     if (widget.showMealMacros && totalKcal > 0) {
       return '$kcalLine\n'
-          '${totalCarbsGram.toInt()} ${S.of(context).carbsLabelShort}  '
-          '${totalFatsGram.toInt()} ${S.of(context).fatLabelShort}  '
-          '${totalProteinsGram.toInt()} ${S.of(context).proteinLabelShort}';
+          '${totalCarbsGram.round()} ${S.of(context).carbsLabelShort}  '
+          '${totalFatsGram.round()} ${S.of(context).fatLabelShort}  '
+          '${totalProteinsGram.round()} ${S.of(context).proteinLabelShort}';
     }
     return kcalLine;
   }
@@ -244,6 +273,11 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     final accent = Theme.of(context).colorScheme.primary;
     final textTheme = Theme.of(context).textTheme;
     return DragTarget<IntakeEntity>(
+      // Opaque: the whole section (padding, gaps between cards)
+      // is a drop zone, not only the painted children — a drop
+      // into a gap previously fell through and read as "drag
+      // does not move" (Orion BUILD-17).
+      hitTestBehavior: HitTestBehavior.opaque,
       onMove: _onDragMove,
       onLeave: (_) => _resetDropSignal(),
       onAcceptWithDetails: (details) {
@@ -369,8 +403,14 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                                             const DeleteAllDialog(),
                                       );
                                   if (shouldDeleteIntakes != null) {
-                                    for (IntakeEntity intake in intakes) {
-                                      onDeleteIntake(intake, trackedDay);
+                                    final onDeleteAll =
+                                        widget.onDeleteAllIntakesCallback;
+                                    if (onDeleteAll != null) {
+                                      onDeleteAll(List.of(intakes), trackedDay);
+                                    } else {
+                                      for (IntakeEntity intake in intakes) {
+                                        onDeleteIntake(intake, trackedDay);
+                                      }
                                     }
                                     break;
                                   }
@@ -389,7 +429,11 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                                       arguments: ImportMealScannerArguments(
                                         widget.addMealType.getIntakeType(),
                                         widget.addMealType,
-                                        widget.day,
+                                        // Noon (BUILD-14): midnight of
+                                        // the selected day rolls into
+                                        // the previous logical day
+                                        // under a day-start offset.
+                                        noonOfDay(widget.day),
                                       ),
                                     );
                                   }
@@ -406,7 +450,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                                       context,
                                       widget.addMealType.getIntakeType(),
                                       widget.addMealType,
-                                      widget.day,
+                                      noonOfDay(widget.day),
                                     ).importPayload(payload);
                                     if (imported && context.mounted) {
                                       ScaffoldMessenger.of(
@@ -471,6 +515,11 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                   onPointerDown: (event) =>
                       widget.onEntryPointerDown?.call(event.pointer),
                   child: LongPressDraggable<IntakeEntity>(
+                    // Shorter than the 500ms default: on web a
+                    // mouse long-press at the default delay loses
+                    // to scroll/selection and the drag never
+                    // starts (Orion BUILD-17).
+                    delay: const Duration(milliseconds: 350),
                     key: ValueKey(intakeEntity.id),
                     data: intakeEntity,
                     onDragStarted: () {
@@ -533,8 +582,20 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                           );
                         }
                       },
-                      onEdit: () {
-                        Navigator.of(context).pushNamed(
+                      onEdit: () async {
+                        // fix17 (P1-A13 edit-refresh): saving in the
+                        // editor rewrites this entry's snapshot in
+                        // storage, but this list and the panels hold
+                        // the pre-edit IntakeEntity list — without a
+                        // reload on return they keep serving the old
+                        // nutrients (B6 11→5 saved, day total stayed
+                        // 13.0 until an amount edit reloaded). Await
+                        // the editor, then reload every surface that
+                        // reads intakes, like the amount-edit path.
+                        // The panel cache fingerprint covers nutrient
+                        // values/amount/estimated ids, so the fresh
+                        // list recomputes instead of hitting stale.
+                        await Navigator.of(context).pushNamed(
                           NavigationOptions.editMealRoute,
                           arguments: EditMealScreenArguments(
                             widget.day,
@@ -545,6 +606,20 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                             intakeId: intakeEntity.id,
                           ),
                         );
+                        locator<CalendarDayBloc>().add(
+                          const RefreshCalendarDayEvent(),
+                        );
+                        locator<DiaryBloc>()
+                          ..add(const LoadDiaryYearEvent())
+                          ..updateHomePage();
+                        try {
+                          locator<TrendsBloc>().add(
+                            const RefreshTrendsEvent(),
+                          );
+                        } catch (_) {
+                          // Partial/test locator: Trends loads fresh
+                          // on open.
+                        }
                       },
                       firstListElement: false,
                       usesImperialUnits: widget.usesImperialUnits,
@@ -609,7 +684,15 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('二维码弹窗打开失败，下面是分享代码，复制后发给对方导入：'),
+                  Text(
+                    _t(
+                      context,
+                      zh: '二维码弹窗打开失败，下面是分享代码，复制后发给对方导入：',
+                      hant: '二維碼彈窗打開失敗，下面是分享代碼，複製後發給對方匯入：',
+                      es: 'El QR no se abrió; copia este código para compartir:',
+                      en: 'QR dialog failed — copy this share code instead:',
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   SelectableText(code!),
                 ],
@@ -620,24 +703,60 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: code!));
                   if (dialogContext.mounted) {
-                    ScaffoldMessenger.of(
-                      dialogContext,
-                    ).showSnackBar(const SnackBar(content: Text('分享代码已复制')));
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          _t(
+                            dialogContext,
+                            zh: '分享代码已复制',
+                            hant: '分享代碼已複製',
+                            es: 'Código copiado',
+                            en: 'Share code copied',
+                          ),
+                        ),
+                      ),
+                    );
                   }
                 },
-                child: const Text('复制代码'),
+                child: Text(
+                  _t(
+                    dialogContext,
+                    zh: '复制代码',
+                    hant: '複製代碼',
+                    es: 'Copiar código',
+                    en: 'Copy code',
+                  ),
+                ),
               ),
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('关闭'),
+                child: Text(
+                  _t(
+                    dialogContext,
+                    zh: '关闭',
+                    hant: '關閉',
+                    es: 'Cerrar',
+                    en: 'Close',
+                  ),
+                ),
               ),
             ],
           ),
         );
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('分享失败：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _t(
+                context,
+                zh: '分享失败：$e',
+                hant: '分享失敗：$e',
+                es: 'Error al compartir: $e',
+                en: 'Share failed: $e',
+              ),
+            ),
+          ),
+        );
       }
     }
   }
@@ -689,7 +808,11 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     Navigator.pushNamed(
       context,
       NavigationOptions.addMealRoute,
-      arguments: AddMealScreenArguments(widget.addMealType, widget.day),
+      // Noon of the selected day (BUILD-14), see noonOfDay.
+      arguments: AddMealScreenArguments(
+        widget.addMealType,
+        noonOfDay(widget.day),
+      ),
     );
   }
 
@@ -704,6 +827,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
 
   Future<void> _onItemDropped(IntakeEntity entity) async {
     if (!_movingIntakeIds.add(entity.id)) return;
+    IntakeEntity? moved;
     try {
       // One move under one tracked-day lock (#1317): taken apart, a profile
       // switch queued during the add could run before the delete, which
@@ -711,7 +835,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
       // with the entry in both meals. The refreshes below wait for both,
       // so Home does not reload with the entry in both meals either.
       await withTrackedDayLockOnProfile(() async {
-        await _mealDetailBloc.addIntake(
+        moved = await _mealDetailBloc.addIntake(
           context,
           entity.unit,
           entity.amount.toString(),
@@ -724,9 +848,44 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
           dayLabel: widget.trackedDayLabel,
         );
       });
-    } finally {
+    } catch (_) {
+      // A failed move must not be silent (Orion: drag across
+      // meals "does not move" with no feedback) and must not
+      // leave the entry in both meals: roll the copy back.
+      final copy = moved;
+      if (copy != null) {
+        try {
+          await locator<CalendarDayBloc>().deleteIntakeItem(
+            context,
+            copy,
+            copy.dateTime,
+          );
+        } catch (_) {
+          // Rollback failed too; the refresh below shows the
+          // real state and the message tells the user to check.
+        }
+      }
       _movingIntakeIds.remove(entity.id);
+      locator<HomeBloc>().add(const LoadItemsEvent());
+      locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+      locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            uiText(
+              Localizations.localeOf(context),
+              zh: '移动失败，条目留在原餐次，请重试',
+              hant: '移動失敗，條目留在原餐次，請重試',
+              es: 'No se pudo mover; sigue en su comida. Inténtalo otra vez',
+              en: 'Move failed — entry stayed in its meal. Try again',
+            ),
+          ),
+        ),
+      );
+      return;
     }
+    _movingIntakeIds.remove(entity.id);
 
     // Refresh Home Page
     locator<HomeBloc>().add(const LoadItemsEvent());
@@ -734,5 +893,49 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     // Refresh Diary Page
     locator<DiaryBloc>().add(const LoadDiaryYearEvent());
     locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+
+    // BUILD-17 P1: a cross-meal move previously had no bar at all;
+    // it now gets the same 5s undo as add/delete/copy. Undo deletes
+    // the moved copy and re-logs the entry in its original meal at
+    // its original timestamp.
+    final movedIntake = moved;
+    if (!mounted || movedIntake == null) return;
+    final undoContext = context;
+    showUndoableSnackBar(
+      ScaffoldMessenger.of(context),
+      message: uiText(
+        Localizations.localeOf(context),
+        zh: '已移动 ${entity.meal.name ?? '条目'}',
+        hant: '已移動 ${entity.meal.name ?? '條目'}',
+        es: 'Movido: ${entity.meal.name ?? 'registro'}',
+        en: 'Moved ${entity.meal.name ?? 'entry'}',
+      ),
+      undoneMessage: uiText(
+        Localizations.localeOf(context),
+        zh: '已撤销移动',
+        hant: '已撤銷移動',
+        es: 'Movimiento deshecho',
+        en: 'Move undone',
+      ),
+      onUndo: () async {
+        await locator<CalendarDayBloc>().deleteIntakeItem(
+          undoContext,
+          movedIntake,
+          movedIntake.dateTime,
+        );
+        await _mealDetailBloc.addIntake(
+          undoContext,
+          entity.unit,
+          entity.amount.toString(),
+          entity.type,
+          entity.meal,
+          entity.dateTime,
+          countsAsRealRecord: false,
+        );
+        locator<HomeBloc>().add(const LoadItemsEvent());
+        locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+        locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+      },
+    );
   }
 }

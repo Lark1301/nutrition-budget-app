@@ -906,7 +906,7 @@ class _MacrosTrendCard extends StatelessWidget {
       }
     }
     String todayPart(String label, double? intake, double? goal) =>
-        '$label ${(intake ?? 0).toInt()}/${(goal ?? 0).toInt()}';
+        '$label ${(intake ?? 0).round()}/${(goal ?? 0).round()}';
     return AppCard(
       padding: const EdgeInsets.all(Dimens.spacing20),
       child: Column(
@@ -963,8 +963,8 @@ class _MacrosTrendCard extends StatelessWidget {
                 const SizedBox(width: Dimens.spacing8),
                 Text(
                   goal.denominator == 0
-                      ? '${intake.toInt()} / — g'
-                      : '${intake.toInt()} / ${goal.average.toInt()} g',
+                      ? '${intake.round()} / — g'
+                      : '${intake.round()} / ${goal.average.round()} g',
                   style: text.bodySmall?.copyWith(
                     color: palette.textStrong,
                     fontWeight: FontWeight.w700,

@@ -405,13 +405,13 @@ MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry, {Locale? locale}) {
             en: entry.nameEn,
           ),
     brands: locale == null
-        ? '本地食物库·${entry.nameEs}（估算）'
+        ? '本地食物库·USDA SR Legacy 2018-04·${entry.usdaDescription}（估算）'
         : uiText(
             locale,
-            zh: '本地食物库·${entry.nameEs}（估算）',
-            hant: '本地食物庫·${entry.nameEs}（估算）',
-            es: 'Biblioteca local · ${entry.nameEs} (estimado)',
-            en: 'Local food library · ${entry.nameEn} (estimate)',
+            zh: '本地食物库·USDA SR Legacy 2018-04·${entry.usdaDescription}（估算）',
+            hant: '本地食物庫·USDA SR Legacy 2018-04·${entry.usdaDescription}（估算）',
+            es: 'Biblioteca local · USDA SR Legacy 2018-04 · ${entry.usdaDescription} (estimado)',
+            en: 'Local food library · USDA SR Legacy 2018-04 · ${entry.usdaDescription} (estimate)',
           ),
     url: null,
     mealQuantity: '100',
@@ -445,6 +445,7 @@ MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry, {Locale? locale}) {
       estimatedNutrientIds: v.keys.toList(),
     ),
     source: MealSourceEntity.custom,
+    backendSource: 'local_library',
     detailed: true,
   );
 }

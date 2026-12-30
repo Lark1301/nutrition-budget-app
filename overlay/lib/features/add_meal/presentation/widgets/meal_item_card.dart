@@ -536,6 +536,10 @@ class MealItemCard extends StatelessWidget {
   String? _sourceLabel() {
     final backendLabel = SPConst.foodSourceShortNames[mealEntity.backendSource];
     if (backendLabel != null) return backendLabel;
+    if (mealEntity.backendSource != null &&
+        mealEntity.backendSource!.isNotEmpty) {
+      return mealEntity.backendSource;
+    }
     if (mealEntity.source == MealSourceEntity.off) {
       return OFFConst.offSourceName;
     }

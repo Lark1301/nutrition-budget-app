@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
+import 'package:opennutritracker/core/utils/calc/precision_display.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart'
@@ -85,13 +86,21 @@ String mealDetailTrayBreakdownText({
   bool useKj = false,
 }) {
   // Display-only conversion (fix16), storage stays kcal.
-  String n(double v) => (useKj ? v * 4.184 : v).toStringAsFixed(0);
+  // Row28: parts rounded so they sum to the rounded total.
+  final conv = useKj ? 4.184 : 1.0;
+  final parts = roundedDisplayParts(
+      [loggedKcal * conv, trayKcal * conv, currentKcal * conv]);
+  String n(double v) => v == loggedKcal
+      ? '${parts[0]}'
+      : v == trayKcal
+          ? '${parts[1]}'
+          : v == currentKcal
+              ? '${parts[2]}'
+              : (v * conv).round().toString();
   final unit = useKj ? 'kJ' : 'kcal';
-  final projected = loggedKcal + trayKcal + currentKcal;
   // Meal subtotal still to add (tray + this selection), listed
   // separately from the projected day total (Astra D-12: the
   // 2974 figure is the day, not the meal).
-  final mealPending = trayKcal + currentKcal;
   final hant = locale.languageCode == 'zh' && isTraditionalChinese(locale);
   if (demoMode) {
     // Sample logged total must not read as the real day: the
@@ -99,37 +108,37 @@ String mealDetailTrayBreakdownText({
     return switch (locale.languageCode) {
       'zh' when hant =>
         '示例已記 ${n(loggedKcal)} + 本次 ${n(currentKcal)}'
-            ' → 示例合計 ${n(projected)} $unit（加入真實記錄後示例清除，不計入真實合計）',
+            ' → 示例合計 ${'${parts[0] + parts[1] + parts[2]}'} $unit（加入真實記錄後示例清除，不計入真實合計）',
       'zh' =>
         '示例已记 ${n(loggedKcal)} + 本次 ${n(currentKcal)}'
-            ' → 示例合计 ${n(projected)} $unit（加入真实记录后示例清除，不计入真实合计）',
+            ' → 示例合计 ${'${parts[0] + parts[1] + parts[2]}'} $unit（加入真实记录后示例清除，不计入真实合计）',
       'es' =>
         'Ejemplo registrado ${n(loggedKcal)} + esto ${n(currentKcal)}'
-            ' → total de ejemplo ${n(projected)} $unit (el ejemplo se borra al registrar de verdad)',
+            ' → total de ejemplo ${'${parts[0] + parts[1] + parts[2]}'} $unit (el ejemplo se borra al registrar de verdad)',
       _ =>
         'Sample logged ${n(loggedKcal)} + this ${n(currentKcal)}'
-            ' → sample total ${n(projected)} $unit (sample clears on first real record)',
+            ' → sample total ${'${parts[0] + parts[1] + parts[2]}'} $unit (sample clears on first real record)',
     };
   }
   return switch (locale.languageCode) {
     'zh' when hant =>
-      '全天已記 ${n(loggedKcal)} + 本餐待加 ${n(mealPending)}'
+      '全天已記 ${n(loggedKcal)} + 本餐待加 ${'${parts[1] + parts[2]}'}'
           '（待記 ${n(trayKcal)}（$trayCount項）+ 本次 ${n(currentKcal)}）'
-          ' → 加入後全天合計 ${n(projected)} $unit',
+          ' → 加入後全天合計 ${'${parts[0] + parts[1] + parts[2]}'} $unit',
     'zh' =>
-      '全天已记 ${n(loggedKcal)} + 本餐待加 ${n(mealPending)}'
+      '全天已记 ${n(loggedKcal)} + 本餐待加 ${'${parts[1] + parts[2]}'}'
           '（待记 ${n(trayKcal)}（$trayCount项）+ 本次 ${n(currentKcal)}）'
-          ' → 加入后全天合计 ${n(projected)} $unit',
+          ' → 加入后全天合计 ${'${parts[0] + parts[1] + parts[2]}'} $unit',
     'es' =>
       'Día registrado ${n(loggedKcal)} + comida por añadir '
-          '${n(mealPending)} (en espera ${n(trayKcal)} ($trayCount) '
+          '${'${parts[1] + parts[2]}'} (en espera ${n(trayKcal)} ($trayCount) '
           '+ esto ${n(currentKcal)}) → total del día tras añadir '
-          '${n(projected)} $unit',
+          '${'${parts[0] + parts[1] + parts[2]}'} $unit',
     _ =>
-      'Day logged ${n(loggedKcal)} + meal to add ${n(mealPending)} '
+      'Day logged ${n(loggedKcal)} + meal to add ${'${parts[1] + parts[2]}'} '
           '(queued ${n(trayKcal)} ($trayCount) + this '
           '${n(currentKcal)}) → day total after adding '
-          '${n(projected)} $unit',
+          '${'${parts[0] + parts[1] + parts[2]}'} $unit',
   };
 }
 

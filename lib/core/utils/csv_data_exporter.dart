@@ -39,6 +39,7 @@ class CsvDataExporter {
     'meal_name',
     'meal_brands',
     'meal_source',
+    'meal_backend_source',
     'meal_quantity',
     'meal_unit',
     'meal_serving_quantity',
@@ -158,6 +159,7 @@ class CsvDataExporter {
         _cell(meal.name),
         _cell(meal.brands),
         _cell(meal.source.name),
+        _cell(meal.backendSource),
         _cell(meal.mealQuantity?.withDotDecimal()),
         _cell(meal.mealUnit),
         _num(meal.servingQuantity),
@@ -333,6 +335,7 @@ class CsvDataExporter {
         servingUnit: _nullable(row['meal_serving_unit']),
         servingSize: _nullable(row['meal_serving_size']),
         source: _parseMealSource(row['meal_source']),
+        backendSource: _nullable(row['meal_backend_source']),
         nutriments: nutriments,
         dataVersion: _double(row['meal_data_version'])?.toInt(),
       );
