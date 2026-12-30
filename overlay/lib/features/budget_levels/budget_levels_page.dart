@@ -55,6 +55,7 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
   List<IntakeEntity>? _weekIntakes;
   DateTime? _day;
   DateTime? _logicalToday;
+  int _dayStartOffsetMinutes = 0;
   bool _loadFailed = false;
 
   /// Drops stale loads: calendar reloads can queue several of these,
@@ -171,6 +172,7 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
         // have moved (an edit on another day of the window).
         if (_loadFailed ||
             (weekIntakes != null && !listEquals(_weekIntakes, weekIntakes))) {
+          _dayStartOffsetMinutes = config.dayStartOffsetTotalMinutes;
           setState(() {
             _loadFailed = false;
             if (weekIntakes != null) _weekIntakes = weekIntakes;
@@ -181,6 +183,7 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
       setState(() {
         _day = day;
         _logicalToday = today;
+        _dayStartOffsetMinutes = config.dayStartOffsetTotalMinutes;
         _intakes = intakes;
         if (weekIntakes != null) _weekIntakes = weekIntakes;
         _loadFailed = false;
@@ -294,6 +297,7 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
             dayIntakes: intakes,
             weekIntakes: _weekIntakes,
             anchor: _day ?? DateTime.now(),
+            dayStartOffsetMinutes: _dayStartOffsetMinutes,
           ),
         ],
       ),

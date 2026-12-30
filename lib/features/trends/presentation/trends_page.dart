@@ -94,6 +94,7 @@ class _TrendsView extends StatelessWidget {
               priorWeek: state.priorWeek,
               rangeDays: state.windowDays,
               palette: palette,
+              logicalToday: state.logicalToday,
             ),
             const SizedBox(height: Dimens.spacing16),
             _RangeSelector(rangeDays: state.rangeDays),
@@ -103,6 +104,7 @@ class _TrendsView extends StatelessWidget {
               compositionByDay: state.energyCompositionByDay,
               rangeDays: state.windowDays,
               palette: palette,
+              logicalToday: state.logicalToday,
             ),
             const SizedBox(height: Dimens.spacing16),
             _MacrosTrendCard(
@@ -111,6 +113,7 @@ class _TrendsView extends StatelessWidget {
               palette: palette,
               recordedDayKeys: state.energyCompositionByDay.keys.toSet(),
               unknownEnergyCount: state.unknownEnergyCount,
+              logicalToday: state.logicalToday,
             ),
             const SizedBox(height: Dimens.spacing16),
             _WaterTrendCard(
@@ -120,6 +123,7 @@ class _TrendsView extends StatelessWidget {
               rangeDays: state.windowDays,
               palette: palette,
               usesImperialUnits: state.usesImperialFoodUnits,
+              logicalToday: state.logicalToday,
             ),
             const SizedBox(height: Dimens.spacing16),
             _WeightCard(
@@ -170,11 +174,13 @@ class _StreakCard extends StatelessWidget {
   final List<TrackedDayEntity> priorWeek;
   final int rangeDays;
   final AppPalette palette;
+  final DateTime? logicalToday;
   const _StreakCard({
     required this.days,
     required this.priorWeek,
     required this.rangeDays,
     required this.palette,
+    this.logicalToday,
   });
 
   @override
@@ -182,8 +188,10 @@ class _StreakCard extends StatelessWidget {
     final accent = Theme.of(context).colorScheme.primary;
     final errorColor = Theme.of(context).colorScheme.error;
     final text = Theme.of(context).textTheme;
+    // fix26.41 (row22): anchor on the logical today, not the
+    // calendar day, matching the diary/day-boundary bucketing.
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = logicalToday ?? DateTime(now.year, now.month, now.day);
     final windowStart = DateTime(
       today.year,
       today.month,
@@ -345,11 +353,13 @@ class _EnergyCompositionCard extends StatelessWidget {
   final Map<DateTime, DailyEnergyComposition> compositionByDay;
   final int rangeDays;
   final AppPalette palette;
+  final DateTime? logicalToday;
   const _EnergyCompositionCard({
     required this.days,
     required this.compositionByDay,
     required this.rangeDays,
     required this.palette,
+    this.logicalToday,
   });
 
   // Macro colours come from MacroColors, the single definition
@@ -365,8 +375,10 @@ class _EnergyCompositionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final s = S.of(context);
+    // fix26.41 (row22): anchor on the logical today, not the
+    // calendar day, matching the diary/day-boundary bucketing.
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = logicalToday ?? DateTime(now.year, now.month, now.day);
     final shownDays = rangeDays > 90 ? 90 : rangeDays;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     double conv(double kcal) => EnergyDisplay.convert(context, kcal);
@@ -419,7 +431,8 @@ class _EnergyCompositionCard extends StatelessWidget {
       return t > m ? t : m;
     });
     // fix25: maxTotal is kcal, avgGoal already converted (kJ).
-    final maxY = [conv(maxTotal), avgGoal].reduce((a, b) => a > b ? a : b) * 1.15 + 1;
+    final maxY =
+        [conv(maxTotal), avgGoal].reduce((a, b) => a > b ? a : b) * 1.15 + 1;
     final barWidth = shownDays <= 7
         ? 20.0
         : shownDays <= 30
@@ -635,6 +648,7 @@ class _WaterTrendCard extends StatelessWidget {
   final int rangeDays;
   final AppPalette palette;
   final bool usesImperialUnits;
+  final DateTime? logicalToday;
   const _WaterTrendCard({
     required this.waterByDay,
     required this.goalMl,
@@ -642,6 +656,7 @@ class _WaterTrendCard extends StatelessWidget {
     required this.palette,
     this.goalIsCustom = false,
     this.usesImperialUnits = false,
+    this.logicalToday,
   });
 
   // #1306: plot, label and tooltip in fl oz with imperial food units, the way
@@ -655,8 +670,10 @@ class _WaterTrendCard extends StatelessWidget {
     // Water identity blue; palette.protein is the macro blue
     // (five-colour set) and must not colour water.
     final color = nutrientIdentityColor('water', palette.brightness);
+    // fix26.41 (row22): anchor on the logical today, not the
+    // calendar day, matching the diary/day-boundary bucketing.
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = logicalToday ?? DateTime(now.year, now.month, now.day);
     // Daily bars, not a line (GY 2026-12-26 batch A: no line charts
     // on the trends page); a day with no water logged is a gap.
     final values = <double?>[];
@@ -803,12 +820,14 @@ class _MacrosTrendCard extends StatelessWidget {
   /// intakes (tests); then any positive tracked value counts.
   final Set<DateTime> recordedDayKeys;
   final int unknownEnergyCount;
+  final DateTime? logicalToday;
   const _MacrosTrendCard({
     required this.days,
     required this.palette,
     required this.rangeDays,
     this.recordedDayKeys = const {},
     this.unknownEnergyCount = 0,
+    this.logicalToday,
   });
 
   bool _recorded(TrackedDayEntity d) {
@@ -875,8 +894,10 @@ class _MacrosTrendCard extends StatelessWidget {
     // Same-day reconciliation line: today's live totals in the
     // diary card's own truncation, so the average above can be
     // checked against the diary for the same day at a glance.
+    // fix26.41 (row22): anchor on the logical today, not the
+    // calendar day, matching the diary/day-boundary bucketing.
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = logicalToday ?? DateTime(now.year, now.month, now.day);
     TrackedDayEntity? todayRow;
     for (final d in days) {
       if (DateTime(d.day.year, d.day.month, d.day.day) == today &&

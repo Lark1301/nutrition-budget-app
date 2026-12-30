@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart'
     show FreeSugarsLowerBound;
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart'
     show isTraditionalChinese;
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 
 /// BUILD-16 summary cards hosted under the budget panel on the
@@ -51,7 +52,10 @@ String freeSugarsLowerBoundText(Locale locale, FreeSugarsLowerBound bound) {
 }
 
 /// Rolling-7-day energy summary over [anchor]-6 .. [anchor]
-/// (calendar days, mirroring the panel's weekly window filter).
+/// (logical days under [dayStartOffsetMinutes], mirroring the
+/// panel's weekly window filter — fix26.41 row22: this used to
+/// re-bucket by calendar day, so a 02:00 entry under a 04:00 day
+/// start counted on a different day here than in the panel).
 class WeeklyEnergySummary {
   final double totalKcal;
 
@@ -75,16 +79,16 @@ class WeeklyEnergySummary {
 
 WeeklyEnergySummary weeklyEnergySummaryFromIntakes(
   List<IntakeEntity> intakes,
-  DateTime anchor,
-) {
+  DateTime anchor, {
+  int dayStartOffsetMinutes = 0,
+}) {
   final anchorDay = DateTime(anchor.year, anchor.month, anchor.day);
   final windowStart = anchorDay.subtract(const Duration(days: 6));
   final perDay = <DateTime, double>{};
   for (final intake in intakes) {
-    final day = DateTime(
-      intake.dateTime.year,
-      intake.dateTime.month,
-      intake.dateTime.day,
+    final day = DayBoundaryCalc.logicalDayOfMinutes(
+      intake.dateTime,
+      dayStartOffsetMinutes,
     );
     if (day.isBefore(windowStart) || day.isAfter(anchorDay)) continue;
     perDay[day] = (perDay[day] ?? 0) + intake.totalKcal;
@@ -161,12 +165,14 @@ class BudgetSummaryCards extends StatelessWidget {
   final List<IntakeEntity> dayIntakes;
   final List<IntakeEntity>? weekIntakes;
   final DateTime anchor;
+  final int dayStartOffsetMinutes;
 
   const BudgetSummaryCards({
     super.key,
     required this.dayIntakes,
     required this.weekIntakes,
     required this.anchor,
+    this.dayStartOffsetMinutes = 0,
   });
 
   @override
@@ -205,7 +211,11 @@ class BudgetSummaryCards extends StatelessWidget {
               Text(
                 weeklyEnergySummaryText(
                   locale,
-                  weeklyEnergySummaryFromIntakes(week, anchor),
+                  weeklyEnergySummaryFromIntakes(
+                    week,
+                    anchor,
+                    dayStartOffsetMinutes: dayStartOffsetMinutes,
+                  ),
                   useKj: EnergyDisplay.usesKj(context),
                 ),
               ),

@@ -175,6 +175,10 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
             waterGoalIsCustom: config.dailyWaterGoalMl != null,
             usesImperialFoodUnits: config.usesImperialFoodUnits,
             energyCompositionByDay: energyCompositionByDay,
+            logicalToday: DayBoundaryCalc.logicalDayOfMinutes(
+              now,
+              offsetMinutes,
+            ),
             unknownEnergyCount: windowIntakes
                 .where((i) => i.meal.nutriments.energyKcal100 == null)
                 .length,

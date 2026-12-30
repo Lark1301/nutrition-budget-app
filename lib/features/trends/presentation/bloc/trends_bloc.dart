@@ -113,13 +113,17 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
           dayStartOffsetMinutes: offsetMinutes,
         );
 
-        // Water totalled per calendar day; the card fills missing days with 0.
+        // Drinking water per logical day, same source as the diary
+        // chip: quick-water entries + meal liquids at water-content
+        // ratio (food moisture excluded), day-start offset applied.
+        // Quick entries alone by calendar day understated days whose
+        // water came as meal liquids (BUILD-17 residuals 2+4).
         final waterEntries = await _getWaterIntakeUsecase.getAllEntries();
-        final waterByDay = <DateTime, int>{};
-        for (final e in waterEntries) {
-          final d = DateTime(e.dateTime.year, e.dateTime.month, e.dateTime.day);
-          waterByDay[d] = (waterByDay[d] ?? 0) + e.amountMl;
-        }
+        final waterByDay = drinkingWaterMlByDay(
+          waterEntries: waterEntries,
+          intakes: windowIntakes,
+          dayStartOffsetMinutes: offsetMinutes,
+        );
 
         // For a fixed chip the window is the chip; for "All" it stretches back
         // to exactly the earliest data point (across days, weight, and water)
@@ -168,8 +172,16 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
               user.gender,
               caloriesProfile: user.caloriesProfile,
             ),
+            waterGoalIsCustom: config.dailyWaterGoalMl != null,
             usesImperialFoodUnits: config.usesImperialFoodUnits,
             energyCompositionByDay: energyCompositionByDay,
+            logicalToday: DayBoundaryCalc.logicalDayOfMinutes(
+              now,
+              offsetMinutes,
+            ),
+            unknownEnergyCount: windowIntakes
+                .where((i) => i.meal.nutriments.energyKcal100 == null)
+                .length,
           ),
         );
       } catch (e) {

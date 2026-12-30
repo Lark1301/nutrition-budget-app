@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
+import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
 import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
@@ -513,12 +514,19 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     final avg = recorded.isEmpty
                         ? null
                         : recorded.reduce((a, b) => a + b) / recorded.length;
+                    // fix26.41 (row22): energy series follows the
+                    // kJ preference and every series names its unit.
+                    final useKj = EnergyDisplay.usesKj(context);
+                    final unit = trendDisplayUnit(_trendNutrient, useKj: useKj);
+                    String shown(double v) => trendDisplayValue(
+                      v,
+                      _trendNutrient,
+                      useKj: useKj,
+                    ).toStringAsFixed(0);
                     final series = trend
-                        .map((v) => v == null ? '—' : v.toStringAsFixed(0))
+                        .map((v) => v == null ? '—' : shown(v))
                         .join(' / ');
-                    final avgText = avg == null
-                        ? '—'
-                        : avg.toStringAsFixed(0);
+                    final avgText = avg == null ? '—' : shown(avg);
                     final nutrientName = budgetNutrientName(
                       Localizations.localeOf(context),
                       _trendNutrient,
@@ -526,10 +534,10 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     return Text(
                       _t(
                         context,
-                        zh: '最近$_trendDays天 $nutrientName（实测，估算不混入；空柱=无记录）：$series\n日均 $avgText（按有记录的 ${recorded.length} 天平均，空日不计入）',
-                        hant: '最近$_trendDays天 $nutrientName（實測，估算不混入；空柱=無記錄）：$series\n日均 $avgText（按有記錄的 ${recorded.length} 天平均，空日不計入）',
-                        es: 'Últimos $_trendDays días, $nutrientName (medido, sin estimaciones; vacío = sin registro): $series\nMedia diaria $avgText (sobre ${recorded.length} días con registro)',
-                        en: 'Last $_trendDays days, $nutrientName (measured, estimates excluded; blank = no record): $series\nDaily average $avgText (over ${recorded.length} recorded days)',
+                        zh: '最近$_trendDays天 $nutrientName（$unit，实测，估算不混入；空柱=无记录）：$series\n日均 $avgText $unit（按有记录的 ${recorded.length} 天平均，空日不计入）',
+                        hant: '最近$_trendDays天 $nutrientName（$unit，實測，估算不混入；空柱=無記錄）：$series\n日均 $avgText $unit（按有記錄的 ${recorded.length} 天平均，空日不計入）',
+                        es: 'Últimos $_trendDays días, $nutrientName ($unit, medido, sin estimaciones; vacío = sin registro): $series\nMedia diaria $avgText $unit (sobre ${recorded.length} días con registro)',
+                        en: 'Last $_trendDays days, $nutrientName ($unit, measured, estimates excluded; blank = no record): $series\nDaily average $avgText $unit (over ${recorded.length} recorded days)',
                       ),
                     );
                   },

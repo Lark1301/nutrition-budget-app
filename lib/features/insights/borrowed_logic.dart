@@ -57,14 +57,18 @@ List<double?> dailyTrend(
   // a 02:00 entry under a 04:00 day start belongs to the prior day,
   // not the calendar day this used to bucket by.
   final anchorDay = DayBoundaryCalc.logicalDayOfMinutes(
-      anchor, dayStartOffsetMinutes);
+    anchor,
+    dayStartOffsetMinutes,
+  );
   return [
     for (var back = days - 1; back >= 0; back--)
       () {
         final day = anchorDay.subtract(Duration(days: back));
         final dayIntakes = intakes.where((i) {
           return DayBoundaryCalc.logicalDayOfMinutes(
-                  i.dateTime, dayStartOffsetMinutes) ==
+                i.dateTime,
+                dayStartOffsetMinutes,
+              ) ==
               day;
         }).toList();
         if (dayIntakes.isEmpty) return null;
@@ -81,6 +85,22 @@ List<double?> dailyTrend(
       }(),
   ];
 }
+
+/// Display value/unit for an insights trend series (fix26.41
+/// row22): energy follows the kJ display preference, every other
+/// nutrient stays in its canonical unit, and the unit is always
+/// shown — the series used to print bare canonical kcal numbers
+/// with no unit at all, in kJ mode too.
+double trendDisplayValue(
+  double canonical,
+  String nutrientId, {
+  required bool useKj,
+}) => nutrientId == 'energy' && useKj ? canonical * 4.184 : canonical;
+
+String trendDisplayUnit(String nutrientId, {required bool useKj}) =>
+    nutrientId == 'energy'
+    ? (useKj ? 'kJ' : 'kcal')
+    : (NutrientUnits.canonical[nutrientId] ?? '');
 
 String _csvCell(Object? v) {
   final s = '${v ?? ''}';
@@ -124,7 +144,10 @@ String intakesToCsv(List<IntakeEntity> intakes) {
       'amount',
       'unit',
       'source',
-      ...nutrientIds,
+      // fix26.41 (row22): energy values are canonical kcal in
+      // every display mode; the header says so instead of a bare
+      // 'energy' a kJ reader could take for kJ.
+      for (final id in nutrientIds) id == 'energy' ? 'energy_kcal' : id,
       // fix26.21: salt/sodium traceability in the copyable CSV —
       // both printed originals per 100 plus the chosen basis, so
       // the readable channel carries what the zip CSV carries.
@@ -173,7 +196,10 @@ String intakesToCsv(List<IntakeEntity> intakes) {
         // + auto estimates, split from measured by construction.
         (budgetEstimatesFromIntakes([i]).entries.toList()
               ..sort((a, b) => a.key.compareTo(b.key)))
-            .map((e) => '${e.key}=${e.value.total.toStringAsFixed(2)}')
+            .map(
+              (e) =>
+                  '${e.key == 'energy' ? 'energy_kcal' : e.key}=${e.value.total.toStringAsFixed(2)}',
+            )
             .join(';'),
         (i.meal.nutriments.estimatedNutrientIds ?? const []).join(';'),
       ].map(_csvCell).join(','),

@@ -41,6 +41,11 @@ class TrendsLoaded extends TrendsState {
   // Entries in the window whose energy is unknown (P0-02): trend
   // totals are known lower bounds, never plain zeros.
   final int unknownEnergyCount;
+  // Logical today under the configured day boundary (fix26.41
+  // row22): chart windows anchor here, not the calendar day, so
+  // before the boundary hour the last bar is the logical today
+  // the diary shows. Null in seeded tests = calendar today.
+  final DateTime? logicalToday;
 
   const TrendsLoaded({
     required this.rangeDays,
@@ -56,6 +61,7 @@ class TrendsLoaded extends TrendsState {
     this.usesImperialFoodUnits = false,
     this.energyCompositionByDay = const {},
     this.unknownEnergyCount = 0,
+    this.logicalToday,
   });
 
   @override
@@ -73,6 +79,7 @@ class TrendsLoaded extends TrendsState {
     usesImperialFoodUnits,
     energyCompositionByDay,
     unknownEnergyCount,
+    logicalToday,
   ];
 }
 
