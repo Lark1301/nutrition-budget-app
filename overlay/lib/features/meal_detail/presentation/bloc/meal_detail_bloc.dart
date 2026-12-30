@@ -174,6 +174,7 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
     MealEntity meal,
     DateTime day, {
     bool countsAsRealRecord = true,
+    String? preservedIntakeId,
 
     /// fix24 meal-event id (epoch minutes) shared by one log
     /// batch; null stamps the current minute. Stored on the
@@ -189,7 +190,9 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
     );
 
     final intakeEntity = IntakeEntity(
-      id: IdGenerator.getUniqueID(),
+      // fix26.53 R036: Undo restore reuses the original id so a
+      // restored demo row stays inside the demo registry.
+      id: preservedIntakeId ?? IdGenerator.getUniqueID(),
       // Amount arrives converted to the base unit, so a litre entry
       // (already x1000) is stored as millilitres, never "1500 l".
       unit: unit == 'l' ? 'ml' : unit,

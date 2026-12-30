@@ -355,9 +355,14 @@ class HiveDBProvider extends ChangeNotifier {
   /// closed-connection abort guarantees it did not). Profile-switch
   /// races wait briefly and retry. Other errors rethrow at once.
   Future<T> withSaveRetry<T>(Future<T> Function() op) async {
+    // fix26.53 R036: a retry after a profile switch would replay
+    // the outgoing profile's write into the incoming profile's
+    // boxes (getters re-resolve). Refuse instead of leaking.
+    final startedProfileId = _activeProfileId;
     try {
       return await op();
     } catch (e) {
+      if (_activeProfileId != startedProfileId) rethrow;
       switch (saveFailureKind(e)) {
         case 'idb':
           try {
@@ -387,10 +392,24 @@ class HiveDBProvider extends ChangeNotifier {
   /// stay resident — mirroring how switching profiles closes the outgoing
   /// box-set. A no-op if the box isn't open.
   Future<void> closeScopedBox<E>(String baseName, String boxSuffix) async {
+    // fix26.53 R036: never close the now-active profile's boxes if a
+    // scoped operation raced a switch into that profile.
+    if (boxSuffix == _activeBoxSuffix) return;
     final name = boxNameFor(baseName, boxSuffix);
     if (Hive.isBoxOpen(name)) {
       await Hive.box<E>(name).close();
     }
+  }
+
+  /// Whether [boxSuffix]'s profile finished onboarding (has a user
+  /// row). Used to pick a delete fallback that lands on main, not
+  /// stranded onboarding. Does not disturb the active box-set.
+  Future<bool> profileHasUserData(String boxSuffix) async {
+    if (boxSuffix == _activeBoxSuffix) return userBox.isNotEmpty;
+    final box = await openScopedBox<UserDBO>(userBoxName, boxSuffix);
+    final has = box.isNotEmpty;
+    await closeScopedBox<UserDBO>(userBoxName, boxSuffix);
+    return has;
   }
 
   /// Permanently removes the box-set belonging to [boxSuffix] from disk.

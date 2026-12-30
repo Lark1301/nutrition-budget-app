@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_config_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/add_user_activity_usercase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_tracked_day_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/delete_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/delete_user_activity_usecase.dart';
@@ -59,14 +60,25 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
       emit(CalendarDayLoading());
       final day = _dateLabel(event.day);
       _currentDay = day;
-      await _loadCalendarDay(day, emit);
+      await _loadCalendarDay(day, emit, ProfileStamp.now());
     });
 
     on<RefreshCalendarDayEvent>((event, emit) async {
       if (_currentDay != null) {
         emit(CalendarDayLoading());
-        await _loadCalendarDay(_currentDay!, emit);
+        await _loadCalendarDay(_currentDay!, emit, ProfileStamp.now());
       }
+    });
+
+    // fix20 R036: profile switch / onboarding exit. Clearing
+    // _currentDay also suppresses any in-flight load of the old
+    // profile's day (its `day != _currentDay` check in
+    // _loadCalendarDay), and returning to Initial makes the
+    // recreated DiaryPage load its selected day (today) instead of
+    // rendering the stale Loaded state under today's calendar.
+    on<ResetCalendarDayEvent>((event, emit) {
+      _currentDay = null;
+      emit(CalendarDayInitial());
     });
   }
 
@@ -85,6 +97,7 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
   Future<void> _loadCalendarDay(
     DateTime day,
     Emitter<CalendarDayState> emit,
+    ProfileStamp stamp,
   ) async {
     // #139: when the user has a configured day-start offset, the
     // intake/activity queries need to know about it so entries logged
@@ -159,7 +172,10 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
     // left can finish last: a Refresh of the old day racing the Load of
     // the new "today" after a day-boundary change (#1360), or two quick
     // taps on the calendar. Only the day last asked for may be shown.
-    if (day != _currentDay) return;
+    // fix26.53 R036: same-day stale load from the outgoing profile
+    // must not emit into the incoming profile (date equality alone
+    // let it through after Reset + Load(today)).
+    if (day != _currentDay || !stamp.isCurrent) return;
 
     emit(
       CalendarDayLoaded(
@@ -285,6 +301,36 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
         carbsAmount: carbsAmount,
         fatAmount: fatAmount,
         proteinAmount: proteinAmount,
+      );
+    });
+    _updateDiaryPage(day);
+  }
+
+  /// Undo half of [deleteUserActivityItem] (BUILD-14 P1-B):
+  /// re-logs the same activity and re-credits the day goal by
+  /// exactly what the delete debited. Not a real record for
+  /// demo-flag purposes.
+  Future<void> restoreUserActivityItem(
+    UserActivityEntity activityEntity,
+    DateTime day,
+  ) async {
+    day = _dateLabel(day);
+    await withTrackedDayLockOnProfile(() async {
+      await locator<AddUserActivityUsecase>().addUserActivity(
+        activityEntity,
+        countsAsRealRecord: false,
+      );
+      await _addTrackedDayUsecase.increaseDayCalorieGoal(
+        day,
+        activityEntity.burnedKcal,
+      );
+      await _addTrackedDayUsecase.increaseDayMacroGoals(
+        day,
+        carbsAmount: MacroCalc.getTotalCarbsGoal(activityEntity.burnedKcal),
+        fatAmount: MacroCalc.getTotalFatsGoal(activityEntity.burnedKcal),
+        proteinAmount: MacroCalc.getTotalProteinsGoal(
+          activityEntity.burnedKcal,
+        ),
       );
     });
     _updateDiaryPage(day);

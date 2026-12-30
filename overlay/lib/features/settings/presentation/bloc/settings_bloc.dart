@@ -47,6 +47,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   ) : super(SettingsInitial()) {
     on<LoadSettingsEvent>((event, emit) async {
       emit(SettingsLoadingState());
+      final stamp = ProfileStamp.now();
 
       final userConfig = await _getConfigUsecase.getConfig();
       final appVersion = await AppConst.getVersionNumber();
@@ -55,6 +56,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       final offCacheSizeBytes = await _cachedOffMealDataSource
           .getStorageSizeBytes();
 
+      if (!stamp.isCurrent) return;
       emit(
         SettingsLoadedState(
           appVersion,

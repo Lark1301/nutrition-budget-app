@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -15,7 +13,10 @@ import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
 import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
+import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/profile_scoped_prefs.dart';
+import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
@@ -29,7 +30,8 @@ String _t(
   required String hant,
   required String es,
   required String en,
-}) => uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
+}) =>
+    uiText(Localizations.localeOf(context), zh: zh, hant: hant, es: es, en: en);
 
 /// Borrowed-features hub (GY 2026-12-21): frequent foods one-tap
 /// re-log, combo meals, 7/30-day trends, CSV export, food-library
@@ -50,7 +52,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
   int _dayStartOffsetMinutes = 0;
   List<Map<String, dynamic>> _combos = [];
 
-  static const _comboKey = 'combo_meals_v1';
+  String get _comboKey =>
+      comboMealsPrefsKey(locator<HiveDBProvider>().activeProfileId);
 
   @override
   void initState() {
@@ -59,11 +62,12 @@ class _InsightsScreenState extends State<InsightsScreen> {
   }
 
   Future<void> _load() async {
+    final stamp = ProfileStamp.now();
     final dbos = await locator<IntakeRepository>().getAllIntakesDBO();
     final config = await locator<ConfigRepository>().getConfig();
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_comboKey);
-    if (!mounted) return;
+    if (!mounted || !stamp.isCurrent) return;
     setState(() {
       _intakes = dbos.map(IntakeEntity.fromIntakeDBO).toList();
       _dayStartOffsetMinutes = config.dayStartOffsetTotalMinutes;
@@ -100,8 +104,20 @@ class _InsightsScreenState extends State<InsightsScreen> {
       final undoContext = context;
       showUndoableSnackBar(
         ScaffoldMessenger.of(context),
-        message: _t(context, zh: '已再记：${intake.meal.name ?? ''}', hant: '已再記：${intake.meal.name ?? ''}', es: 'Registrado otra vez: ${intake.meal.name ?? ''}', en: 'Logged again: ${intake.meal.name ?? ''}'),
-        undoneMessage: _t(context, zh: '已撤销再记', hant: '已撤銷再記', es: 'Registro deshecho', en: 'Re-log undone'),
+        message: _t(
+          context,
+          zh: '已再记：${intake.meal.name ?? ''}',
+          hant: '已再記：${intake.meal.name ?? ''}',
+          es: 'Registrado otra vez: ${intake.meal.name ?? ''}',
+          en: 'Logged again: ${intake.meal.name ?? ''}',
+        ),
+        undoneMessage: _t(
+          context,
+          zh: '已撤销再记',
+          hant: '已撤銷再記',
+          es: 'Registro deshecho',
+          en: 'Re-log undone',
+        ),
         onUndo: () async {
           await locator<CalendarDayBloc>().deleteIntakeItem(
             undoContext,
@@ -125,30 +141,74 @@ class _InsightsScreenState extends State<InsightsScreen> {
           d.day == today.day;
     }).toList();
     if (todayItems.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(_t(context, zh: '今天还没有记录，先记一餐再存组合', hant: '今天還沒有記錄，先記一餐再存組合', es: 'Hoy no hay registros; registra una comida primero', en: 'Nothing logged today yet — log a meal first'))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _t(
+              context,
+              zh: '今天还没有记录，先记一餐再存组合',
+              hant: '今天還沒有記錄，先記一餐再存組合',
+              es: 'Hoy no hay registros; registra una comida primero',
+              en: 'Nothing logged today yet — log a meal first',
+            ),
+          ),
+        ),
+      );
       return;
     }
-    final controller = TextEditingController(text: _t(context, zh: '我的固定搭配', hant: '我的固定搭配', es: 'Mi combinación', en: 'My usual combo'));
+    final controller = TextEditingController(
+      text: _t(
+        context,
+        zh: '我的固定搭配',
+        hant: '我的固定搭配',
+        es: 'Mi combinación',
+        en: 'My usual combo',
+      ),
+    );
     final name = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(_t(c, zh: '存为组合餐', hant: '存為組合餐', es: 'Guardar como combinación', en: 'Save as combo')),
+        title: Text(
+          _t(
+            c,
+            zh: '存为组合餐',
+            hant: '存為組合餐',
+            es: 'Guardar como combinación',
+            en: 'Save as combo',
+          ),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_t(c, zh: '将今天 ${todayItems.length} 条记录存为组合，量和估算标记原样保留。', hant: '將今天 ${todayItems.length} 條記錄存為組合，量和估算標記原樣保留。', es: 'Guarda los ${todayItems.length} registros de hoy como combinación, con cantidades y marcas de estimación.', en: 'Save today’s ${todayItems.length} entries as a combo, amounts and estimate marks kept.')),
+            Text(
+              _t(
+                c,
+                zh: '将今天 ${todayItems.length} 条记录存为组合，量和估算标记原样保留。',
+                hant: '將今天 ${todayItems.length} 條記錄存為組合，量和估算標記原樣保留。',
+                es: 'Guarda los ${todayItems.length} registros de hoy como combinación, con cantidades y marcas de estimación.',
+                en: 'Save today’s ${todayItems.length} entries as a combo, amounts and estimate marks kept.',
+              ),
+            ),
             TextField(
               controller: controller,
-              decoration: InputDecoration(labelText: _t(c, zh: '组合名称', hant: '組合名稱', es: 'Nombre', en: 'Combo name')),
+              decoration: InputDecoration(
+                labelText: _t(
+                  c,
+                  zh: '组合名称',
+                  hant: '組合名稱',
+                  es: 'Nombre',
+                  en: 'Combo name',
+                ),
+              ),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
-            child: Text(_t(c, zh: '取消', hant: '取消', es: 'Cancelar', en: 'Cancel')),
+            child: Text(
+              _t(c, zh: '取消', hant: '取消', es: 'Cancelar', en: 'Cancel'),
+            ),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, controller.text.trim()),
@@ -194,8 +254,20 @@ class _InsightsScreenState extends State<InsightsScreen> {
       final undoContext = context;
       showUndoableSnackBar(
         ScaffoldMessenger.of(context),
-        message: _t(context, zh: '组合「${combo['name']}」已记入今天', hant: '組合「${combo['name']}」已記入今天', es: 'Combinación «${combo['name']}» registrada hoy', en: 'Combo "${combo['name']}" logged today'),
-        undoneMessage: _t(context, zh: '已撤销组合 ${created.length} 条', hant: '已撤銷組合 ${created.length} 條', es: 'Combinación deshecha (${created.length})', en: 'Combo undone (${created.length} entries)'),
+        message: _t(
+          context,
+          zh: '组合「${combo['name']}」已记入今天',
+          hant: '組合「${combo['name']}」已記入今天',
+          es: 'Combinación «${combo['name']}» registrada hoy',
+          en: 'Combo "${combo['name']}" logged today',
+        ),
+        undoneMessage: _t(
+          context,
+          zh: '已撤销组合 ${created.length} 条',
+          hant: '已撤銷組合 ${created.length} 條',
+          es: 'Combinación deshecha (${created.length})',
+          en: 'Combo undone (${created.length} entries)',
+        ),
         onUndo: () async {
           for (final intake in created) {
             await locator<CalendarDayBloc>().deleteIntakeItem(
@@ -323,31 +395,87 @@ class _InsightsScreenState extends State<InsightsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(_t(c, zh: '食物库纠错报告', hant: '食物庫糾錯報告', es: 'Informe de corrección', en: 'Food-library correction')),
+        title: Text(
+          _t(
+            c,
+            zh: '食物库纠错报告',
+            hant: '食物庫糾錯報告',
+            es: 'Informe de corrección',
+            en: 'Food-library correction',
+          ),
+        ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_t(c, zh: '无后台：生成报告文本后复制，发到群组或 GitHub Issues；核对后修正食物库并标注来源。', hant: '無後台：生成報告文字後複製，發到群組或 GitHub Issues；核對後修正食物庫並標註來源。', es: 'Sin servidor: copia el informe y envíalo al grupo o a GitHub Issues.', en: 'No backend: copy the report and send it to the group or GitHub Issues.')),
+              Text(
+                _t(
+                  c,
+                  zh: '无后台：生成报告文本后复制，发到群组或 GitHub Issues；核对后修正食物库并标注来源。',
+                  hant: '無後台：生成報告文字後複製，發到群組或 GitHub Issues；核對後修正食物庫並標註來源。',
+                  es: 'Sin servidor: copia el informe y envíalo al grupo o a GitHub Issues.',
+                  en: 'No backend: copy the report and send it to the group or GitHub Issues.',
+                ),
+              ),
               TextField(
                 controller: food,
-                decoration: InputDecoration(labelText: _t(c, zh: '食物', hant: '食物', es: 'Alimento', en: 'Food')),
+                decoration: InputDecoration(
+                  labelText: _t(
+                    c,
+                    zh: '食物',
+                    hant: '食物',
+                    es: 'Alimento',
+                    en: 'Food',
+                  ),
+                ),
               ),
               TextField(
                 controller: nutrient,
-                decoration: InputDecoration(labelText: _t(c, zh: '营养素', hant: '營養素', es: 'Nutriente', en: 'Nutrient')),
+                decoration: InputDecoration(
+                  labelText: _t(
+                    c,
+                    zh: '营养素',
+                    hant: '營養素',
+                    es: 'Nutriente',
+                    en: 'Nutrient',
+                  ),
+                ),
               ),
               TextField(
                 controller: current,
-                decoration: InputDecoration(labelText: _t(c, zh: '当前值（每100g）', hant: '目前值（每100g）', es: 'Valor actual (por 100 g)', en: 'Current value (per 100 g)')),
+                decoration: InputDecoration(
+                  labelText: _t(
+                    c,
+                    zh: '当前值（每100g）',
+                    hant: '目前值（每100g）',
+                    es: 'Valor actual (por 100 g)',
+                    en: 'Current value (per 100 g)',
+                  ),
+                ),
               ),
               TextField(
                 controller: suggested,
-                decoration: InputDecoration(labelText: _t(c, zh: '建议值（每100g）', hant: '建議值（每100g）', es: 'Valor sugerido (por 100 g)', en: 'Suggested value (per 100 g)')),
+                decoration: InputDecoration(
+                  labelText: _t(
+                    c,
+                    zh: '建议值（每100g）',
+                    hant: '建議值（每100g）',
+                    es: 'Valor sugerido (por 100 g)',
+                    en: 'Suggested value (per 100 g)',
+                  ),
+                ),
               ),
               TextField(
                 controller: source,
-                decoration: InputDecoration(labelText: _t(c, zh: '依据来源', hant: '依據來源', es: 'Fuente', en: 'Source')),
+                decoration: InputDecoration(
+                  labelText: _t(
+                    c,
+                    zh: '依据来源',
+                    hant: '依據來源',
+                    es: 'Fuente',
+                    en: 'Source',
+                  ),
+                ),
               ),
             ],
           ),
@@ -355,11 +483,21 @@ class _InsightsScreenState extends State<InsightsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: Text(_t(c, zh: '取消', hant: '取消', es: 'Cancelar', en: 'Cancel')),
+            child: Text(
+              _t(c, zh: '取消', hant: '取消', es: 'Cancelar', en: 'Cancel'),
+            ),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: Text(_t(c, zh: '生成并复制', hant: '生成並複製', es: 'Generar y copiar', en: 'Generate and copy')),
+            child: Text(
+              _t(
+                c,
+                zh: '生成并复制',
+                hant: '生成並複製',
+                es: 'Generar y copiar',
+                en: 'Generate and copy',
+              ),
+            ),
           ),
         ],
       ),
@@ -376,9 +514,19 @@ class _InsightsScreenState extends State<InsightsScreen> {
     );
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(_t(context, zh: '纠错报告已复制，可粘贴发送', hant: '糾錯報告已複製，可貼上傳送', es: 'Informe copiado, listo para pegar', en: 'Report copied — paste to send'))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _t(
+              context,
+              zh: '纠错报告已复制，可粘贴发送',
+              hant: '糾錯報告已複製，可貼上傳送',
+              es: 'Informe copiado, listo para pegar',
+              en: 'Report copied — paste to send',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -397,26 +545,75 @@ class _InsightsScreenState extends State<InsightsScreen> {
       (a, b) => a > b ? a : b,
     );
     return Scaffold(
-      appBar: AppBar(title: Text(_t(context, zh: '常用 · 趋势 · 导出', hant: '常用 · 趨勢 · 匯出', es: 'Frecuentes · Tendencias · Exportar', en: 'Frequent · Trends · Export'))),
+      appBar: AppBar(
+        title: Text(
+          _t(
+            context,
+            zh: '常用 · 趋势 · 导出',
+            hant: '常用 · 趨勢 · 匯出',
+            es: 'Frecuentes · Tendencias · Exportar',
+            en: 'Frequent · Trends · Export',
+          ),
+        ),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  _t(context, zh: '常用食物（一键再记）', hant: '常用食物（一鍵再記）', es: 'Alimentos frecuentes (un toque)', en: 'Frequent foods (one-tap re-log)'),
+                  _t(
+                    context,
+                    zh: '常用食物（一键再记）',
+                    hant: '常用食物（一鍵再記）',
+                    es: 'Alimentos frecuentes (un toque)',
+                    en: 'Frequent foods (one-tap re-log)',
+                  ),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                if (frequent.isEmpty) Text(_t(context, zh: '还没有记录，记几餐后这里会出现常用食物。', hant: '還沒有記錄，記幾餐後這裡會出現常用食物。', es: 'Sin registros aún; tus frecuentes aparecerán aquí.', en: 'No records yet — frequent foods will appear here.')),
+                if (frequent.isEmpty)
+                  Text(
+                    _t(
+                      context,
+                      zh: '还没有记录，记几餐后这里会出现常用食物。',
+                      hant: '還沒有記錄，記幾餐後這裡會出現常用食物。',
+                      es: 'Sin registros aún; tus frecuentes aparecerán aquí.',
+                      en: 'No records yet — frequent foods will appear here.',
+                    ),
+                  ),
                 for (final f in frequent)
                   ListTile(
-                    title: Text(f.latest.meal.name ?? _t(context, zh: '（未命名）', hant: '（未命名）', es: '(sin nombre)', en: '(unnamed)')),
+                    title: Text(
+                      f.latest.meal.name ??
+                          _t(
+                            context,
+                            zh: '（未命名）',
+                            hant: '（未命名）',
+                            es: '(sin nombre)',
+                            en: '(unnamed)',
+                          ),
+                    ),
                     subtitle: Text(
-                      _t(context, zh: '记过 ${f.count} 次 · 上次 ${f.latest.amount}${f.latest.unit.split('#').first}', hant: '記過 ${f.count} 次 · 上次 ${f.latest.amount}${f.latest.unit.split('#').first}', es: '${f.count} veces · última ${f.latest.amount}${f.latest.unit.split('#').first}', en: '${f.count} times · last ${f.latest.amount}${f.latest.unit.split('#').first}'),
+                      _t(
+                        context,
+                        zh: '记过 ${f.count} 次 · 上次 ${f.latest.amount}${f.latest.unit.split('#').first}',
+                        hant:
+                            '記過 ${f.count} 次 · 上次 ${f.latest.amount}${f.latest.unit.split('#').first}',
+                        es: '${f.count} veces · última ${f.latest.amount}${f.latest.unit.split('#').first}',
+                        en: '${f.count} times · last ${f.latest.amount}${f.latest.unit.split('#').first}',
+                      ),
                     ),
                     trailing: FilledButton(
                       onPressed: () => _relog(f.latest),
-                      child: Text(_t(context, zh: '再记一次', hant: '再記一次', es: 'Registrar otra vez', en: 'Log again')),
+                      child: Text(
+                        _t(
+                          context,
+                          zh: '再记一次',
+                          hant: '再記一次',
+                          es: 'Registrar otra vez',
+                          en: 'Log again',
+                        ),
+                      ),
                     ),
                   ),
                 const Divider(),
@@ -424,26 +621,65 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        _t(context, zh: '组合餐（固定搭配）', hant: '組合餐（固定搭配）', es: 'Combinaciones guardadas', en: 'Saved combos'),
+                        _t(
+                          context,
+                          zh: '组合餐（固定搭配）',
+                          hant: '組合餐（固定搭配）',
+                          es: 'Combinaciones guardadas',
+                          en: 'Saved combos',
+                        ),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
                     OutlinedButton(
                       onPressed: _saveCombo,
-                      child: Text(_t(context, zh: '存今天为组合', hant: '存今天為組合', es: 'Guardar hoy como combinación', en: 'Save today as combo')),
+                      child: Text(
+                        _t(
+                          context,
+                          zh: '存今天为组合',
+                          hant: '存今天為組合',
+                          es: 'Guardar hoy como combinación',
+                          en: 'Save today as combo',
+                        ),
+                      ),
                     ),
                   ],
                 ),
-                if (_combos.isEmpty) Text(_t(context, zh: '暂无组合。把今天的固定搭配存下来，下次一键记入。', hant: '暫無組合。把今天的固定搭配存下來，下次一鍵記入。', es: 'Sin combinaciones. Guarda la de hoy para registrarla de un toque.', en: 'No combos yet. Save today’s usual meal for one-tap logging.')),
+                if (_combos.isEmpty)
+                  Text(
+                    _t(
+                      context,
+                      zh: '暂无组合。把今天的固定搭配存下来，下次一键记入。',
+                      hant: '暫無組合。把今天的固定搭配存下來，下次一鍵記入。',
+                      es: 'Sin combinaciones. Guarda la de hoy para registrarla de un toque.',
+                      en: 'No combos yet. Save today’s usual meal for one-tap logging.',
+                    ),
+                  ),
                 for (final (index, combo) in _combos.indexed)
                   ListTile(
                     title: Text('${combo['name']}'),
-                    subtitle: Text(_t(context, zh: '${(combo['items'] as List).length} 条', hant: '${(combo['items'] as List).length} 條', es: '${(combo['items'] as List).length} registros', en: '${(combo['items'] as List).length} entries')),
+                    subtitle: Text(
+                      _t(
+                        context,
+                        zh: '${(combo['items'] as List).length} 条',
+                        hant: '${(combo['items'] as List).length} 條',
+                        es: '${(combo['items'] as List).length} registros',
+                        en: '${(combo['items'] as List).length} entries',
+                      ),
+                    ),
                     trailing: Wrap(
                       children: [
                         FilledButton(
                           onPressed: () => _useCombo(combo),
-                          child: Text(_t(context, zh: '记入今天', hant: '記入今天', es: 'Registrar hoy', en: 'Log today')),
+                          child: Text(
+                            _t(
+                              context,
+                              zh: '记入今天',
+                              hant: '記入今天',
+                              es: 'Registrar hoy',
+                              en: 'Log today',
+                            ),
+                          ),
                         ),
                         IconButton(
                           icon: const Icon(Icons.delete_outline),
@@ -457,7 +693,13 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   ),
                 const Divider(),
                 Text(
-                  _t(context, zh: '趋势报告（实测）', hant: '趨勢報告（實測）', es: 'Tendencia (medido)', en: 'Trend (measured)'),
+                  _t(
+                    context,
+                    zh: '趋势报告（实测）',
+                    hant: '趨勢報告（實測）',
+                    es: 'Tendencia (medido)',
+                    en: 'Trend (measured)',
+                  ),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Wrap(
@@ -473,13 +715,26 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       'sodium',
                     ])
                       ChoiceChip(
-                        label: Text(budgetNutrientName(Localizations.localeOf(context), id)),
+                        label: Text(
+                          budgetNutrientName(
+                            Localizations.localeOf(context),
+                            id,
+                          ),
+                        ),
                         selected: _trendNutrient == id,
                         onSelected: (_) => setState(() => _trendNutrient = id),
                       ),
                     for (final d in [7, 30])
                       ChoiceChip(
-                        label: Text(_t(context, zh: '$d天', hant: '$d天', es: '$d días', en: '$d days')),
+                        label: Text(
+                          _t(
+                            context,
+                            zh: '$d天',
+                            hant: '$d天',
+                            es: '$d días',
+                            en: '$d days',
+                          ),
+                        ),
                         selected: _trendDays == d,
                         onSelected: (_) => setState(() => _trendDays = d),
                       ),
@@ -537,7 +792,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       _t(
                         context,
                         zh: '最近$_trendDays天 $nutrientName（$unit，实测，估算不混入；空柱=无记录）：$series\n日均 $avgText $unit（按有记录的 ${recorded.length} 天平均，空日不计入）',
-                        hant: '最近$_trendDays天 $nutrientName（$unit，實測，估算不混入；空柱=無記錄）：$series\n日均 $avgText $unit（按有記錄的 ${recorded.length} 天平均，空日不計入）',
+                        hant:
+                            '最近$_trendDays天 $nutrientName（$unit，實測，估算不混入；空柱=無記錄）：$series\n日均 $avgText $unit（按有記錄的 ${recorded.length} 天平均，空日不計入）',
                         es: 'Últimos $_trendDays días, $nutrientName ($unit, medido, sin estimaciones; vacío = sin registro): $series\nMedia diaria $avgText $unit (sobre ${recorded.length} días con registro)',
                         en: 'Last $_trendDays days, $nutrientName ($unit, measured, estimates excluded; blank = no record): $series\nDaily average $avgText $unit (over ${recorded.length} recorded days)',
                       ),
@@ -545,21 +801,54 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   },
                 ),
                 const Divider(),
-                Text(_t(context, zh: '导出与纠错', hant: '匯出與糾錯', es: 'Exportar y corregir', en: 'Export and corrections'), style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  _t(
+                    context,
+                    zh: '导出与纠错',
+                    hant: '匯出與糾錯',
+                    es: 'Exportar y corregir',
+                    en: 'Export and corrections',
+                  ),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 Wrap(
                   spacing: 8,
                   children: [
                     FilledButton(
                       onPressed: () => _exportCsv(download: true),
-                      child: Text(_t(context, zh: '下载 CSV', hant: '下載 CSV', es: 'Descargar CSV', en: 'Download CSV')),
+                      child: Text(
+                        _t(
+                          context,
+                          zh: '下载 CSV',
+                          hant: '下載 CSV',
+                          es: 'Descargar CSV',
+                          en: 'Download CSV',
+                        ),
+                      ),
                     ),
                     OutlinedButton(
                       onPressed: () => _exportCsv(download: false),
-                      child: Text(_t(context, zh: '复制 CSV', hant: '複製 CSV', es: 'Copiar CSV', en: 'Copy CSV')),
+                      child: Text(
+                        _t(
+                          context,
+                          zh: '复制 CSV',
+                          hant: '複製 CSV',
+                          es: 'Copiar CSV',
+                          en: 'Copy CSV',
+                        ),
+                      ),
                     ),
                     OutlinedButton(
                       onPressed: _correctionReport,
-                      child: Text(_t(context, zh: '食物库纠错', hant: '食物庫糾錯', es: 'Corregir base de alimentos', en: 'Correct food library')),
+                      child: Text(
+                        _t(
+                          context,
+                          zh: '食物库纠错',
+                          hant: '食物庫糾錯',
+                          es: 'Corregir base de alimentos',
+                          en: 'Correct food library',
+                        ),
+                      ),
                     ),
                     OutlinedButton(
                       onPressed: () {
@@ -568,16 +857,38 @@ class _InsightsScreenState extends State<InsightsScreen> {
                         Navigator.of(context).popUntil((r) => r.isFirst);
                         BubbleGuideReplay.request();
                       },
-                      child: Text(_t(context, zh: '新手引导', hant: '新手引導', es: 'Guía inicial', en: 'Starter guide')),
+                      child: Text(
+                        _t(
+                          context,
+                          zh: '新手引导',
+                          hant: '新手引導',
+                          es: 'Guía inicial',
+                          en: 'Starter guide',
+                        ),
+                      ),
                     ),
                   ],
                 ),
                 const Divider(),
                 Text(
-                  _t(context, zh: '份量参考（没秤时估算）', hant: '份量參考（沒秤時估算）', es: 'Referencias de porción (sin báscula)', en: 'Portion references (no scale)'),
+                  _t(
+                    context,
+                    zh: '份量参考（没秤时估算）',
+                    hant: '份量參考（沒秤時估算）',
+                    es: 'Referencias de porción (sin báscula)',
+                    en: 'Portion references (no scale)',
+                  ),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                Text(_t(context, zh: '在食物详情数量区点份量参考即可填入，整条按估算标记，不进实测判定。', hant: '在食物詳情數量區點份量參考即可填入，整條按估算標記，不進實測判定。', es: 'En el detalle, toca una referencia para rellenar; se marca como estimación y no entra en el juicio medido.', en: 'In food detail, tap a portion reference to fill it in; the entry is marked estimated and stays out of measured judgement.')),
+                Text(
+                  _t(
+                    context,
+                    zh: '在食物详情数量区点份量参考即可填入，整条按估算标记，不进实测判定。',
+                    hant: '在食物詳情數量區點份量參考即可填入，整條按估算標記，不進實測判定。',
+                    es: 'En el detalle, toca una referencia para rellenar; se marca como estimación y no entra en el juicio medido.',
+                    en: 'In food detail, tap a portion reference to fill it in; the entry is marked estimated and stays out of measured judgement.',
+                  ),
+                ),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -596,7 +907,14 @@ class _InsightsScreenState extends State<InsightsScreen> {
                 ),
                 const Divider(),
                 Text(
-                  _t(context, zh: '健康同步：Apple Health / Health Connect 同步在原生版设置里；网页版无法同步，请手动记体重和活动，TDEE 按资料与活动量计算。', hant: '健康同步：Apple Health / Health Connect 同步在原生版設定裡；網頁版無法同步，請手動記體重和活動，TDEE 按資料與活動量計算。', es: 'Salud: Apple Health / Health Connect se sincroniza en la app nativa; en web registra peso y actividad a mano.', en: 'Health sync: Apple Health / Health Connect syncs in the native app; on web, log weight and activity manually.'),
+                  _t(
+                    context,
+                    zh: '健康同步：Apple Health / Health Connect 同步在原生版设置里；网页版无法同步，请手动记体重和活动，TDEE 按资料与活动量计算。',
+                    hant:
+                        '健康同步：Apple Health / Health Connect 同步在原生版設定裡；網頁版無法同步，請手動記體重和活動，TDEE 按資料與活動量計算。',
+                    es: 'Salud: Apple Health / Health Connect se sincroniza en la app nativa; en web registra peso y actividad a mano.',
+                    en: 'Health sync: Apple Health / Health Connect syncs in the native app; on web, log weight and activity manually.',
+                  ),
                 ),
               ],
             ),

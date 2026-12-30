@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/domain/usecase/get_water_intake_usecase.da
 import 'package:opennutritracker/core/domain/usecase/get_weight_log_usecase.dart';
 import 'package:opennutritracker/core/utils/calc/calendar_day_calc.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
+import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_live_totals.dart';
 
 part 'trends_event.dart';
@@ -43,6 +44,7 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
     });
 
     on<LoadTrendsEvent>((event, emit) async {
+      final stamp = ProfileStamp.now();
       _rangeDays = event.rangeDays;
       emit(const TrendsLoading());
       try {
@@ -158,6 +160,7 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
                 );
         }
 
+        if (!stamp.isCurrent) return;
         emit(
           TrendsLoaded(
             rangeDays: event.rangeDays,

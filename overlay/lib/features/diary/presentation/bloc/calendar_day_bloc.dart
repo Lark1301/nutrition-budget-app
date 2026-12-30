@@ -60,13 +60,13 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
       emit(CalendarDayLoading());
       final day = _dateLabel(event.day);
       _currentDay = day;
-      await _loadCalendarDay(day, emit);
+      await _loadCalendarDay(day, emit, ProfileStamp.now());
     });
 
     on<RefreshCalendarDayEvent>((event, emit) async {
       if (_currentDay != null) {
         emit(CalendarDayLoading());
-        await _loadCalendarDay(_currentDay!, emit);
+        await _loadCalendarDay(_currentDay!, emit, ProfileStamp.now());
       }
     });
 
@@ -97,6 +97,7 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
   Future<void> _loadCalendarDay(
     DateTime day,
     Emitter<CalendarDayState> emit,
+    ProfileStamp stamp,
   ) async {
     // #139: when the user has a configured day-start offset, the
     // intake/activity queries need to know about it so entries logged
@@ -171,7 +172,10 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
     // left can finish last: a Refresh of the old day racing the Load of
     // the new "today" after a day-boundary change (#1360), or two quick
     // taps on the calendar. Only the day last asked for may be shown.
-    if (day != _currentDay) return;
+    // fix26.53 R036: same-day stale load from the outgoing profile
+    // must not emit into the incoming profile (date equality alone
+    // let it through after Reset + Load(today)).
+    if (day != _currentDay || !stamp.isCurrent) return;
 
     emit(
       CalendarDayLoaded(

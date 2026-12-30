@@ -30,6 +30,7 @@ import 'package:opennutritracker/core/utils/calc/macro_calc.dart';
 import 'package:opennutritracker/core/utils/calc/met_calc.dart';
 import 'package:opennutritracker/core/utils/demo/demo_content.dart';
 import 'package:opennutritracker/core/utils/demo/demo_registry.dart';
+import 'package:opennutritracker/core/utils/demo_data_signal.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/demo/unsplash_attribution.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
@@ -169,6 +170,18 @@ Future<void> seedDemoData(
   final now = DateTime.now();
   final startOfToday = DateTime(now.year, now.month, now.day);
   final user = realUser ?? _demoUser(startOfToday);
+  // fix26.53 R036: registry + flag first, so a mid-seed failure
+  // still leaves a visible, exitable demo instead of a stranded
+  // half-seeded profile with no banner.
+  await writeDemoRegistry(
+    DemoRegistry(
+      profileId: profileId,
+      hasRealUserBasics: realUser != null,
+      previousProfileName: previousProfileName,
+      previousProfileImagePath: previousProfileImagePath,
+    ),
+  );
+  await locator<AddConfigUsecase>().setConfigIsDemoData(true);
   await locator<AddUserUsecase>().addUser(user);
   await locator<AcknowledgeFastingWarningUseCase>()();
 
@@ -443,6 +456,18 @@ Future<void> _restoreProfileIdentity(DemoRegistry registry) async {
 /// Legacy demo data has no registry, so sample rows cannot be
 /// separated safely; the explicit banner exit keeps the old full
 /// wipe for that case only.
+/// fix26.53 R036: importing real data into a demo profile is a
+/// first real record — clear sample rows first, keep the user.
+Future<void> clearDemoBeforeRealImport() async {
+  final config = await locator<ConfigRepository>().getConfig();
+  if (!config.isDemoData) return;
+  final db = locator<HiveDBProvider>();
+  final registry = await readDemoRegistry(db.activeProfileId);
+  if (registry != null) await clearRegisteredDemoRows(db, registry);
+  await locator<AddConfigUsecase>().setConfigIsDemoData(false);
+  DemoDataSignal.notifyCleared();
+}
+
 Future<void> exitDemoMode() async {
   final db = locator<HiveDBProvider>();
   final profileId = db.activeProfileId;
@@ -450,9 +475,12 @@ Future<void> exitDemoMode() async {
 
   if (registry != null && registry.profileId == profileId) {
     await clearRegisteredDemoRows(db, registry);
-    await db.userBox.clear();
+    // Real basics the user typed for the demo are theirs; only
+    // the fictional persona's user row is cleared.
+    if (!registry.hasRealUserBasics) await db.userBox.clear();
     await _restoreProfileIdentity(registry);
     await locator<AddConfigUsecase>().setConfigIsDemoData(false);
+    DemoDataSignal.notifyCleared();
     try {
       await HomeWidgetCalorieStore().clear();
     } catch (e) {
@@ -573,8 +601,7 @@ List<WeightLogDBO> _buildWeightLog(
   var daysAgo = totalDays;
   while (daysAgo > 0) {
     final progress = totalDays == 0 ? 1.0 : 1 - daysAgo / totalDays;
-    final trendWeight =
-        startKg + (currentWeightKg - startKg) * progress;
+    final trendWeight = startKg + (currentWeightKg - startKg) * progress;
     final jitter = (demoRng.nextDouble() - 0.5) * 0.6; // +/- 0.3kg
     entries.add(
       WeightLogDBO.fromWeightLogEntity(

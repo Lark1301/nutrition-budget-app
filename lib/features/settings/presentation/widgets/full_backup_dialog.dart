@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:opennutritracker/core/utils/demo/demo_seeder.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:file_picker/file_picker.dart';
@@ -591,6 +592,7 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
   });
 
   Future<void> _import() async {
+    await clearDemoBeforeRealImport();
     final FullBackupData backup;
     try {
       backup = decodeFullBackup(_pasteController.text);

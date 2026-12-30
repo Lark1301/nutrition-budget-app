@@ -931,6 +931,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
           entity.meal,
           entity.dateTime,
           countsAsRealRecord: false,
+          preservedIntakeId: intake.id,
         );
         locator<HomeBloc>().add(const LoadItemsEvent());
         locator<DiaryBloc>().add(const LoadDiaryYearEvent());

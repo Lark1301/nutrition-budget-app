@@ -13,6 +13,7 @@ import 'package:opennutritracker/features/profile/presentation/bloc/profile_bloc
 import 'package:opennutritracker/features/recipes/presentation/bloc/recipes_bloc.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/custom_meals_bloc.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
+import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 
 /// Owns the ordering of a profile switch so it lives in exactly one place:
 /// swap the open box-set first, then refresh the cached tab BLoCs, then
@@ -35,7 +36,21 @@ class ProfileSwitchCoordinator {
     CalorieWidgetStore? calorieWidgetStore,
   }) : _calorieWidgetStore = calorieWidgetStore ?? HomeWidgetCalorieStore();
 
+  static bool _switchInProgress = false;
+
   Future<void> switchTo(BuildContext context, ProfileEntity profile) async {
+    // fix26.53 R036: a second switch racing the first could route
+    // from stale hasUserData/context and strand the user.
+    if (_switchInProgress) return;
+    _switchInProgress = true;
+    try {
+      await _switchTo(context, profile);
+    } finally {
+      _switchInProgress = false;
+    }
+  }
+
+  Future<void> _switchTo(BuildContext context, ProfileEntity profile) async {
     // Remember where we came from. If we end up routing into onboarding
     // (the target has no user data yet — e.g. a just-added profile), this
     // is the profile to fall back to if the user backs out before
@@ -51,15 +66,28 @@ class ProfileSwitchCoordinator {
     // A Home load already reading the outgoing profile is dropped by the
     // store's generation check.
     await _clearCalorieWidget();
-    if (!context.mounted) return;
+    if (!context.mounted) {
+      // Data already switched: still drop the outgoing profile's
+      // tab state / picked day even though routing is impossible.
+      if (hasUserData) {
+        reloadTabBlocs();
+      } else {
+        if (locator.isRegistered<CalendarDayBloc>()) {
+          locator<CalendarDayBloc>().add(const ResetCalendarDayEvent());
+        }
+      }
+      return;
+    }
 
     if (hasUserData) {
       reloadTabBlocs();
-      Navigator.of(context).pushNamedAndRemoveUntil(
-        NavigationOptions.mainRoute,
-        (route) => false,
-      );
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(NavigationOptions.mainRoute, (route) => false);
     } else {
+      if (locator.isRegistered<CalendarDayBloc>()) {
+        locator<CalendarDayBloc>().add(const ResetCalendarDayEvent());
+      }
       Navigator.of(context).pushNamedAndRemoveUntil(
         NavigationOptions.onboardingRoute,
         (route) => false,
@@ -80,6 +108,7 @@ class ProfileSwitchCoordinator {
   /// profile's boxes. Safe to call only once the active profile has user
   /// data (post-onboarding).
   static void reloadTabBlocs() {
+    if (!locator.isRegistered<HomeBloc>()) return;
     locator<HomeBloc>().add(const LoadItemsEvent());
     locator<DiaryBloc>().add(const LoadDiaryYearEvent());
     // fix20 R036: reset, not refresh. Refresh reloaded the outgoing
@@ -91,10 +120,15 @@ class ProfileSwitchCoordinator {
     // the logical today until it does. This is the single choke
     // point for profile switch, onboarding completion/cancel and
     // demo seeding, so no path can carry a day across profiles.
-    locator<CalendarDayBloc>().add(const ResetCalendarDayEvent());
+    if (locator.isRegistered<CalendarDayBloc>()) {
+      locator<CalendarDayBloc>().add(const ResetCalendarDayEvent());
+    }
     locator<ProfileBloc>().add(LoadProfileEvent());
     locator<RecipesBloc>().add(LoadRecipesEvent());
     locator<CustomMealsBloc>().add(LoadCustomMealsEvent());
     locator<SettingsBloc>().add(LoadSettingsEvent());
+    if (locator.isRegistered<TrendsBloc>()) {
+      locator<TrendsBloc>().add(const RefreshTrendsEvent());
+    }
   }
 }

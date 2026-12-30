@@ -306,6 +306,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
           intake.meal,
           intake.dateTime,
           countsAsRealRecord: false,
+          preservedIntakeId: intake.id,
         );
         _diaryBloc.add(const LoadDiaryYearEvent());
         // Reload the day the entry was deleted from, captured
@@ -752,6 +753,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
             intake.meal,
             intake.dateTime,
             countsAsRealRecord: false,
+            preservedIntakeId: intake.id,
           );
         }
         _diaryBloc.add(const LoadDiaryYearEvent());

@@ -527,6 +527,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           intake.meal,
           intake.dateTime,
           countsAsRealRecord: false,
+          preservedIntakeId: intake.id,
         );
         _homeBloc.add(const LoadItemsEvent());
         messenger.hideCurrentSnackBar();
@@ -577,6 +578,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             intake.meal,
             intake.dateTime,
             countsAsRealRecord: false,
+            preservedIntakeId: intake.id,
           );
         }
         _homeBloc.add(const LoadItemsEvent());

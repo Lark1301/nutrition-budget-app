@@ -1037,6 +1037,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 intake.meal,
                 intake.dateTime,
                 countsAsRealRecord: false,
+                preservedIntakeId: intake.id,
               );
             }
             locator<HomeBloc>().add(const LoadItemsEvent());

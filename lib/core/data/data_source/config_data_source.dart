@@ -67,6 +67,9 @@ class ConfigDataSource {
       merged.healthDeletedExternalIds = profile.healthDeletedExternalIds;
       merged.healthDeletedWorkouts = profile.healthDeletedWorkouts;
       merged.trackedDaysOffsetMinutes = profile.trackedDaysOffsetMinutes;
+      // fix26.53 R036: demo flag is per-profile; a null in this
+      // profile's box means not demo, never inherit the shared copy.
+      merged.isDemoData = profile.isDemoData ?? false;
       // Imperial units are per-profile (fix26.12). Only an explicit
       // per-profile choice overrides; a null sub-field means this profile
       // never chose, so it inherits the legacy shared value already in
@@ -101,6 +104,7 @@ class ConfigDataSource {
       merged.healthDeletedExternalIds = null;
       merged.healthDeletedWorkouts = null;
       merged.trackedDaysOffsetMinutes = null;
+      merged.isDemoData = false;
     }
     return merged;
   }

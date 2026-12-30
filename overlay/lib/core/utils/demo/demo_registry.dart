@@ -61,6 +61,7 @@ class DemoRegistry {
 
   /// Profile identity before the seed renamed it to the demo
   /// persona; restored on exit.
+  final bool hasRealUserBasics;
   final String? previousProfileName;
   final String? previousProfileImagePath;
 
@@ -74,6 +75,7 @@ class DemoRegistry {
     this.trackedDayKeys = const [],
     this.recipeIds = const [],
     this.templates = const [],
+    this.hasRealUserBasics = false,
     this.previousProfileName,
     this.previousProfileImagePath,
   });
@@ -93,6 +95,7 @@ class DemoRegistry {
       for (final t in templates)
         {'name': t.name, 'typicalKcal': t.typicalKcal, 'notes': t.notes},
     ],
+    'hasRealUserBasics': hasRealUserBasics,
     'previousProfileName': previousProfileName,
     'previousProfileImagePath': previousProfileImagePath,
   };
@@ -130,6 +133,7 @@ class DemoRegistry {
               notes: t['notes'] as String?,
             ),
       ],
+      hasRealUserBasics: raw['hasRealUserBasics'] == true,
       previousProfileName: raw['previousProfileName'] as String?,
       previousProfileImagePath: raw['previousProfileImagePath'] as String?,
     );

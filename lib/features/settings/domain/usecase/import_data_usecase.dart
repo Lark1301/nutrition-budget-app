@@ -19,6 +19,7 @@ import 'package:opennutritracker/core/data/repository/tracked_day_repository.dar
 import 'package:opennutritracker/core/data/repository/user_activity_repository.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
 import 'package:opennutritracker/core/utils/csv_data_exporter.dart';
+import 'package:opennutritracker/core/utils/demo/demo_seeder.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/off_micronutrient_repair.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
@@ -98,6 +99,7 @@ class ImportDataUsecase {
     String goalSettingsJsonFileName = 'goal_settings.json',
     String favouriteJsonFileName = 'user_favourites.json',
   }) async {
+    await clearDemoBeforeRealImport();
     final startedOn = ProfileStamp.now();
     final archive = await _pickAndDecodeArchive();
 
@@ -244,6 +246,7 @@ class ImportDataUsecase {
     String userIntakeCsvFileName = 'user_intake.csv',
     String trackedDayCsvFileName = 'user_tracked_day.csv',
   }) async {
+    await clearDemoBeforeRealImport();
     final startedOn = ProfileStamp.now();
     final archive = await _pickAndDecodeArchive();
 
