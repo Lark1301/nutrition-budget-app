@@ -903,8 +903,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             ),
       useKj: EnergyDisplay.usesKj(context),
     );
-    final combinedForAlarm = r.dailyRuleInWeekly
-        ? (r.highestDayTotal ?? 0)
+    // fix26.43 (row24): daily-rule rows alarm on the combined
+    // highest day (headline fractions are peak/bound), so a
+    // measured-under + estimate-over peak reads estimateOver.
+    final combinedForAlarm = r.dailyRuleInWeekly && bound != null
+        ? (headline.measuredFraction + headline.estimateFraction) * bound
         : (_weekly && !r.weeklyCumulative && bound != null)
         ? (headline.measuredFraction + headline.estimateFraction) * bound
         : r.total + (est?.total ?? 0);
@@ -996,45 +999,48 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             ),
           // Empty glass slot kept for unknown/no-record/no-bound
           // rows (GY 2026-12-27): no fill, no percent; estimate
-          // striped bars unchanged when showBar.
-          NutrientGlassBar(
-            nutrientId: r.nutrientId,
-            measuredFraction: !headline.showBar
-                ? 0
-                : bound == null
-                ? noBoundReferenceFraction(r.nutrientId, r.total)
-                : headline.measuredFraction,
-            estimateFraction: !headline.showBar
-                ? 0
-                : bound == null
-                ? (est == null
-                      ? 0
-                      : noBoundReferenceFraction(
-                              r.nutrientId,
-                              r.total + est.total,
-                            ) -
-                            noBoundReferenceFraction(r.nutrientId, r.total))
-                : headline.estimateFraction,
-            onTap: () => showNutrientContributionSheet(
-              context,
+          // striped bars unchanged when showBar. fix26.43 (row24):
+          // sulfite gets NO bar at all (withdrawn ADI, no quota
+          // track); contribution still opens from the row name.
+          if (r.nutrientId != 'sulfite')
+            NutrientGlassBar(
               nutrientId: r.nutrientId,
-              // Computed on tap only, then memoised per nutrient
-              // in the cached window result.
-              measured: computed.measuredDetailsFor(r.nutrientId, r.scope),
-              estimate: est,
-              unknownDetails:
-                  computed.splits[r.nutrientId]?.unknownDetails ?? const [],
-              windowLabel: _weekly
-                  ? budgetPanelText(
-                      locale,
-                      '近7天',
-                      'últimos 7 días',
-                      'last 7 days',
-                      hant: '近7天',
-                    )
-                  : budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日'),
+              measuredFraction: !headline.showBar
+                  ? 0
+                  : bound == null
+                  ? noBoundReferenceFraction(r.nutrientId, r.total)
+                  : headline.measuredFraction,
+              estimateFraction: !headline.showBar
+                  ? 0
+                  : bound == null
+                  ? (est == null
+                        ? 0
+                        : noBoundReferenceFraction(
+                                r.nutrientId,
+                                r.total + est.total,
+                              ) -
+                              noBoundReferenceFraction(r.nutrientId, r.total))
+                  : headline.estimateFraction,
+              onTap: () => showNutrientContributionSheet(
+                context,
+                nutrientId: r.nutrientId,
+                // Computed on tap only, then memoised per nutrient
+                // in the cached window result.
+                measured: computed.measuredDetailsFor(r.nutrientId, r.scope),
+                estimate: est,
+                unknownDetails:
+                    computed.splits[r.nutrientId]?.unknownDetails ?? const [],
+                windowLabel: _weekly
+                    ? budgetPanelText(
+                        locale,
+                        '近7天',
+                        'últimos 7 días',
+                        'last 7 days',
+                        hant: '近7天',
+                      )
+                    : budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日'),
+              ),
             ),
-          ),
           if (showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,

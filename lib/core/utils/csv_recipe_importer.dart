@@ -63,6 +63,9 @@ class CsvRecipeImporter {
   static const _kIngredientSugars = 'ingredient_sugars_100';
   static const _kIngredientSatFat = 'ingredient_sat_fat_100';
   static const _kIngredientFiber = 'ingredient_fiber_100';
+  // fix26.43 (row24): optional sulfite/nitrite columns (mg/100g).
+  static const _kIngredientSulfite = 'ingredient_sulfite_mg_100';
+  static const _kIngredientNitrite = 'ingredient_nitrite_mg_100';
 
   static const orderedColumns = <String>[
     _kRecipeName,
@@ -81,6 +84,8 @@ class CsvRecipeImporter {
     _kIngredientSugars,
     _kIngredientSatFat,
     _kIngredientFiber,
+    _kIngredientSulfite,
+    _kIngredientNitrite,
   ];
 
   static const requiredColumns = <String>{
@@ -229,6 +234,8 @@ class CsvRecipeImporter {
             CsvRowParser.parseDoubleOrNull(row[_kIngredientSugars]),
             CsvRowParser.parseDoubleOrNull(row[_kIngredientSatFat]),
             CsvRowParser.parseDoubleOrNull(row[_kIngredientFiber]),
+            CsvRowParser.parseDoubleOrNull(row[_kIngredientSulfite]),
+            CsvRowParser.parseDoubleOrNull(row[_kIngredientNitrite]),
           ]),
         ),
         name: ingredientName,
@@ -253,6 +260,19 @@ class CsvRecipeImporter {
             row[_kIngredientSatFat],
           ),
           fiber100: CsvRowParser.parseDoubleOrNull(row[_kIngredientFiber]),
+          extraNutrients100: () {
+            final sulfite = CsvRowParser.parseDoubleOrNull(
+              row[_kIngredientSulfite],
+            );
+            final nitrite = CsvRowParser.parseDoubleOrNull(
+              row[_kIngredientNitrite],
+            );
+            final extra = <String, double>{
+              'sulfite': ?sulfite,
+              'nitrite': ?nitrite,
+            };
+            return extra.isEmpty ? null : extra;
+          }(),
         ),
         source: MealSourceEntity.custom,
       );

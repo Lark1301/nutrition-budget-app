@@ -945,11 +945,21 @@ BudgetHeadline budgetHeadlineZh(
   double? lodHighestDayWidth,
 }) {
   final state = r.dataState;
+  // fix26.43 (row24): sulfite's no-quota wording rides every data
+  // state, including empty/not-applicable weeks — the track must
+  // never read as a quota row waiting for data.
+  final sulfiteSuffix = r.nutrientId == 'sulfite' ? '；无数值额度（EFSA撤回临时ADI）' : '';
   if (state == BudgetDataState.noRecords) {
-    return BudgetHeadline(amountText: _noRecordsLabelZh(r), showBar: false);
+    return BudgetHeadline(
+      amountText: '${_noRecordsLabelZh(r)}$sulfiteSuffix',
+      showBar: false,
+    );
   }
   if (state == BudgetDataState.notApplicable) {
-    return BudgetHeadline(amountText: _notApplicableLabelZh(r), showBar: false);
+    return BudgetHeadline(
+      amountText: '${_notApplicableLabelZh(r)}$sulfiteSuffix',
+      showBar: false,
+    );
   }
   final bound = r.upperBudget ?? r.lowerBudget;
   final dailyBound = (weekly && !r.weeklyCumulative && !r.dailyRuleInWeekly)

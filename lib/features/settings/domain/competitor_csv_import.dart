@@ -306,6 +306,16 @@ const _extraTargets = <String, _Target>{
   '咖啡因mg': _Target('caffeine', true, 'mg'),
   'dha': _Target('dha', true, 'mg'),
   'sulfite': _Target('sulfite', true, 'mg'),
+  // fix26.43 (row24): nitrite column was dropped+listed; sulfite
+  // Spanish/Chinese headers likewise never counted.
+  'sulphite': _Target('sulfite', true, 'mg'),
+  'sulfito': _Target('sulfite', true, 'mg'),
+  'sulfitos': _Target('sulfite', true, 'mg'),
+  '亚硫酸盐': _Target('sulfite', true, 'mg'),
+  'nitrite': _Target('nitrite', true, 'mg'),
+  'nitrito': _Target('nitrite', true, 'mg'),
+  'nitritos': _Target('nitrite', true, 'mg'),
+  '亚硝酸盐': _Target('nitrite', true, 'mg'),
   'epa': _Target('epa', true, 'mg'),
   'betacarotene': _Target('betaCarotene', true, 'µg'),
   'otherprovitamina': _Target('otherProvitaminA', true, 'µg'),

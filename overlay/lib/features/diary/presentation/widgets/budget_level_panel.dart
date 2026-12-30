@@ -1169,8 +1169,11 @@ class _BudgetRowState extends State<_BudgetRow> {
     // weekly daily-derived rows compare the combined valid-day
     // average scaled to the week bound; daily-rule rows compare
     // the highest day, never the week sum.
-    final combinedForAlarm = r.dailyRuleInWeekly
-        ? (r.highestDayTotal ?? 0)
+    // fix26.43 (row24): daily-rule rows alarm on the combined
+    // highest day (headline fractions are peak/bound), so a
+    // measured-under + estimate-over peak reads estimateOver.
+    final combinedForAlarm = r.dailyRuleInWeekly && bound != null
+        ? (headline.measuredFraction + headline.estimateFraction) * bound
         : (widget.weekly && !r.weeklyCumulative && bound != null)
         ? (headline.measuredFraction + headline.estimateFraction) * bound
         : r.total + (estimate?.total ?? 0);
@@ -1274,34 +1277,37 @@ class _BudgetRowState extends State<_BudgetRow> {
             ),
           // Empty glass slot kept for unknown/no-record/no-bound
           // rows (GY 2026-12-27): no fill, no percent; estimate
-          // striped bars unchanged when showBar.
-          NutrientGlassBar(
-            nutrientId: r.nutrientId,
-            measuredFraction: !headline.showBar
-                ? 0
-                : bound == null
-                ? noBoundReferenceFraction(r.nutrientId, r.total)
-                : headline.measuredFraction,
-            estimateFraction: !headline.showBar
-                ? 0
-                : bound == null
-                ? (estimate == null
-                      ? 0
-                      : noBoundReferenceFraction(
-                              r.nutrientId,
-                              r.total + estimate!.total,
-                            ) -
-                            noBoundReferenceFraction(r.nutrientId, r.total))
-                : headline.estimateFraction,
-            // Measured detail loads on tap only (lazy, memoised).
-            onTap: () => showNutrientContributionSheet(
-              context,
+          // striped bars unchanged when showBar. fix26.43 (row24):
+          // sulfite gets NO bar at all (withdrawn ADI, no quota
+          // track); contribution still opens from the row name.
+          if (r.nutrientId != 'sulfite')
+            NutrientGlassBar(
               nutrientId: r.nutrientId,
-              measured: _measured,
-              estimate: estimate,
-              unknownDetails: _missingDetails,
+              measuredFraction: !headline.showBar
+                  ? 0
+                  : bound == null
+                  ? noBoundReferenceFraction(r.nutrientId, r.total)
+                  : headline.measuredFraction,
+              estimateFraction: !headline.showBar
+                  ? 0
+                  : bound == null
+                  ? (estimate == null
+                        ? 0
+                        : noBoundReferenceFraction(
+                                r.nutrientId,
+                                r.total + estimate!.total,
+                              ) -
+                              noBoundReferenceFraction(r.nutrientId, r.total))
+                  : headline.estimateFraction,
+              // Measured detail loads on tap only (lazy, memoised).
+              onTap: () => showNutrientContributionSheet(
+                context,
+                nutrientId: r.nutrientId,
+                measured: _measured,
+                estimate: estimate,
+                unknownDetails: _missingDetails,
+              ),
             ),
-          ),
           if (_showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,

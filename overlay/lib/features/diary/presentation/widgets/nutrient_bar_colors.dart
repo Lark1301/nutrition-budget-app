@@ -71,6 +71,12 @@ NutrientAlarmState nutrientAlarmState(
   }
   final upper = r.upperBudget;
   final combined = combinedTotal ?? r.total;
+  // fix26.43 (row24): a daily-rule row in the weekly table (nitrite)
+  // is judged by its highest day; the week sum must never drive the
+  // estimate-over/warning colour (4mg x 7 days is not near 4.9mg/day).
+  final measuredCaliber = r.dailyRuleInWeekly
+      ? (r.highestDayTotal ?? 0)
+      : r.total;
   // P1-08/P1-05: estimate-inclusive crossing is estimateOver
   // （可能超过）, including exactly reaching a strict bound
   // (sodium <2000mg: combined == 2000 already fails the strict
@@ -78,7 +84,7 @@ NutrientAlarmState nutrientAlarmState(
   final strict = r.upperComparator == BudgetComparator.lt;
   if (upper != null &&
       upper > 0 &&
-      (strict ? r.total < upper : r.total <= upper) &&
+      (strict ? measuredCaliber < upper : measuredCaliber <= upper) &&
       (combined > upper + upper.abs() * 1e-9 ||
           (strict && (combined - upper).abs() <= upper.abs() * 1e-9))) {
     return NutrientAlarmState.estimateOver;
@@ -87,8 +93,8 @@ NutrientAlarmState nutrientAlarmState(
       (upper != null &&
           upper > 0 &&
           r.pureUpperLimit &&
-          r.total >= upper * BudgetEngine.warningThreshold &&
-          r.total <= upper)) {
+          measuredCaliber >= upper * BudgetEngine.warningThreshold &&
+          measuredCaliber <= upper)) {
     return NutrientAlarmState.warning;
   }
   if (r.status == BudgetStatus.lowerIsBetter) {

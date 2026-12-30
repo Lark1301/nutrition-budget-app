@@ -218,6 +218,20 @@ const _labelPatterns = <String, List<String>>{
   // toward the weekly cadmium/methylmercury rows.
   'cadmium': ['cadmium', 'cadmio', '镉'],
   'methylmercury': ['methylmercury', 'metilmercurio', '甲基汞'],
+  // fix26.43 (row24): line format dropped sulfite/nitrite entirely
+  // (JSON kept them), so a line import never counted toward the
+  // sulfite track / nitrite peak. Longest labels first so
+  // 亚硫酸盐 never reads as a shorter nested label.
+  'sulfite': [
+    'sulfites',
+    'sulfite',
+    'sulphites',
+    'sulphite',
+    'sulfitos',
+    'sulfito',
+    '亚硫酸盐',
+  ],
+  'nitrite': ['nitrites', 'nitrite', 'nitritos', 'nitrito', '亚硝酸盐'],
 };
 
 ParsedCustomFoods _parseLines(String input) {
@@ -316,6 +330,8 @@ ParsedCustomFoods _parseLines(String input) {
             'epaMg': 'epa',
             'cadmium': 'cadmium',
             'methylmercury': 'methylmercury',
+            'sulfite': 'sulfite',
+            'nitrite': 'nitrite',
           };
           return <String, double>{
             if (fields['caffeineMg'] != null) 'caffeine': fields['caffeineMg']!,
@@ -325,6 +341,8 @@ ParsedCustomFoods _parseLines(String input) {
             if (fields['cadmium'] != null) 'cadmium': fields['cadmium']!,
             if (fields['methylmercury'] != null)
               'methylmercury': fields['methylmercury']!,
+            if (fields['sulfite'] != null) 'sulfite': fields['sulfite']!,
+            if (fields['nitrite'] != null) 'nitrite': fields['nitrite']!,
             for (final e in lodOpenByKey.entries)
               if (fields[e.key] != null && fields[e.key]! > 0) ...{
                 'lod:${budgetIds[e.key]}': fields[e.key]!,

@@ -30,6 +30,11 @@ class CsvMealImporter {
   static const _kSatFat = 'saturated_fat_per_100g';
   static const _kFiber = 'fiber_per_100g';
   static const _kServingSize = 'serving_size';
+  // fix26.43 (row24): optional sulfite/nitrite columns (mg/100g);
+  // previously such columns were silently ignored, so a custom CSV
+  // never counted toward the sulfite track / nitrite peak.
+  static const _kSulfite = 'sulfite_mg_per_100g';
+  static const _kNitrite = 'nitrite_mg_per_100g';
 
   /// Column order in the sample CSV (also used by the column-name table in
   /// the UI / docs).
@@ -45,6 +50,8 @@ class CsvMealImporter {
     _kSatFat,
     _kFiber,
     _kServingSize,
+    _kSulfite,
+    _kNitrite,
   ];
 
   static const requiredColumns = <String>{_kName, _kKcal};
@@ -172,7 +179,16 @@ class CsvMealImporter {
             sugars100: lodValue(_kSugars, 'sugars'),
             saturatedFat100: lodValue(_kSatFat, 'saturatedFat'),
             fiber100: lodValue(_kFiber, 'fibre'),
-            extraNutrients100: lodExtra.isEmpty ? null : lodExtra,
+            extraNutrients100: () {
+              final sulfite = lodValue(_kSulfite, 'sulfite');
+              final nitrite = lodValue(_kNitrite, 'nitrite');
+              final extra = <String, double>{
+                ...lodExtra,
+                'sulfite': ?sulfite,
+                'nitrite': ?nitrite,
+              };
+              return extra.isEmpty ? null : extra;
+            }(),
           ),
           source: MealSourceEntity.custom,
         ),
@@ -190,8 +206,8 @@ class CsvMealImporter {
   static String sampleCsv() {
     final header = orderedColumns.join(',');
     return '$header\n'
-        'Banana,,,89,22.8,0.3,1.1,12.2,0.1,2.6,118\n'
-        'Whole Milk 3.25%,Acme Dairy,1234567890123,61,4.8,3.3,3.2,5.1,1.9,0,240\n';
+        'Banana,,,89,22.8,0.3,1.1,12.2,0.1,2.6,118,,\n'
+        'Whole Milk 3.25%,Acme Dairy,1234567890123,61,4.8,3.3,3.2,5.1,1.9,0,240,,\n';
   }
 
   /// Render `n` as a compact decimal: no trailing `.0` for whole numbers,

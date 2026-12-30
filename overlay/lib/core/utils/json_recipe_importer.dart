@@ -79,6 +79,10 @@ class JsonRecipeImporter {
   static const _kIngCarbs = 'carbsPer100';
   static const _kIngProtein = 'proteinPer100';
   static const _kIngFat = 'fatPer100';
+  // fix26.43 (row24): optional sulfite/nitrite per-100 (mg); the
+  // recipe aggregate already sums extra nutrients generically.
+  static const _kIngSulfite = 'sulfiteMgPer100';
+  static const _kIngNitrite = 'nitriteMgPer100';
 
   /// Parse a JSON blob. Top-level may be a single recipe object or an array
   /// of recipe objects. The result always returns — never throws — so the
@@ -216,6 +220,8 @@ class JsonRecipeImporter {
               _asDouble(ing[_kIngCarbs]),
               _asDouble(ing[_kIngFat]),
               _asDouble(ing[_kIngProtein]),
+              _asDouble(ing[_kIngSulfite]),
+              _asDouble(ing[_kIngNitrite]),
             ]),
           ),
           name: ingName,
@@ -233,6 +239,15 @@ class JsonRecipeImporter {
             sugars100: null,
             saturatedFat100: null,
             fiber100: null,
+            extraNutrients100: () {
+              final sulfite = _asDouble(ing[_kIngSulfite]);
+              final nitrite = _asDouble(ing[_kIngNitrite]);
+              final extra = <String, double>{
+                'sulfite': ?sulfite,
+                'nitrite': ?nitrite,
+              };
+              return extra.isEmpty ? null : extra;
+            }(),
           ),
           source: MealSourceEntity.custom,
         );

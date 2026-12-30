@@ -1018,6 +1018,10 @@ abstract final class BudgetEngine {
     var knownRecords = 0;
     final recordedDaySet = <DateTime>{};
     final perDay = <DateTime, double>{};
+    // fix26.43 (row24): measured-only per-day totals. The nitrite
+    // peak judgement must exclude the estimated portion exactly
+    // like every other row's total-estimated judgement.
+    final perDayMeasured = <DateTime, double>{};
     for (final r in inWindow) {
       if (!_inScope(nb.scope, r.source)) continue;
       inScopeRecords++;
@@ -1031,6 +1035,9 @@ abstract final class BudgetEngine {
         estimated += r.estimatedAmounts[nb.nutrientId] ?? 0;
         final day = DateTime(r.date.year, r.date.month, r.date.day);
         perDay[day] = (perDay[day] ?? 0) + v;
+        perDayMeasured[day] =
+            (perDayMeasured[day] ?? 0) +
+            (v - (r.estimatedAmounts[nb.nutrientId] ?? 0));
         // Known floor present but remainder unknown (free sugars).
         if (r.unknownNutrientIds.contains(nb.nutrientId)) missing++;
       }
@@ -1086,8 +1093,9 @@ abstract final class BudgetEngine {
     // known total already past the bound is a proven excess).
     // fix26.13 H3: proven excess judges measured known only;
     // estimates are split out, never judged as measured.
-    final judgedTotal =
-        nb.dailyRuleInWeekly ? (highestDayTotal ?? 0) : total - estimated;
+    final judgedTotal = nb.dailyRuleInWeekly
+        ? perDayMeasured.values.fold<double>(0, (m, v) => v > m ? v : m)
+        : total - estimated;
     // P1-07: an external soft reference (vitamin C / choline /
     // phosphorus IOM figures) does not judge while the user's
     // soft-reference switch is off (the default): no over, no
