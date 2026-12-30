@@ -89,20 +89,20 @@ class TrackedDayRepository {
     // fix26.36 (row18 historical goal locking): backfilling a past
     // blank day must not stamp it with today's recomputed goal.
     // Inherit the nearest prior stored day's goals (calorie/macro/
-    // personal nutrient/split snapshot); today/future days and a
-    // past day with no prior row keep the caller-supplied goals.
+    // personal nutrient/split snapshot).
+    // fix26.40 (row21 personal sodium goal): a newly created
+    // today/future day keeps the caller-supplied calorie/macro
+    // goals but inherits the nearest prior row's personal
+    // nutrient goals — a personal goal set yesterday (e.g.
+    // sodium 1900) must not silently reset to the public 2000
+    // just because a new day row was created. A reset (nearest
+    // prior null) propagates the same way and never resurrects
+    // an older goal. Existing rows are never touched.
     final dayLabel = DateTime(day.year, day.month, day.day);
     final now = DateTime.now();
     final todayLabel = DateTime(now.year, now.month, now.day);
+    final prior = await _nearestPriorRow(dayLabel);
     if (dayLabel.isBefore(todayLabel)) {
-      TrackedDayDBO? prior;
-      for (final row in await _trackedDayDataSource.getAllTrackedDays()) {
-        final rowDay = DateTime(row.day.year, row.day.month, row.day.day);
-        if (rowDay.isBefore(dayLabel) &&
-            (prior == null || rowDay.isAfter(prior.day))) {
-          prior = row;
-        }
-      }
       if (prior != null) {
         return await _trackedDayDataSource.saveTrackedDayIfAbsent(
           TrackedDayDBO(
@@ -132,15 +132,54 @@ class TrackedDayRepository {
         );
       }
     }
-    return await _trackedDayDataSource.saveTrackedDayIfAbsent(
-      _emptyTrackedDay(
-        day,
-        totalKcalGoal,
-        totalCarbsGoal,
-        totalFatGoal,
-        totalProteinGoal,
-      ),
+    final fresh = _emptyTrackedDay(
+      day,
+      totalKcalGoal,
+      totalCarbsGoal,
+      totalFatGoal,
+      totalProteinGoal,
     );
+    if (prior != null) {
+      fresh
+        ..fibreGoal = prior.fibreGoal
+        ..satFatGoal = prior.satFatGoal
+        ..sugarsGoal = prior.sugarsGoal
+        ..sodiumGoal = prior.sodiumGoal
+        ..calciumGoal = prior.calciumGoal
+        ..ironGoal = prior.ironGoal
+        ..potassiumGoal = prior.potassiumGoal
+        ..vitaminDGoal = prior.vitaminDGoal
+        ..vitaminB12Goal = prior.vitaminB12Goal
+        ..magnesiumGoal = prior.magnesiumGoal;
+    }
+    return await _trackedDayDataSource.saveTrackedDayIfAbsent(fresh);
+  }
+
+  /// Nearest stored row strictly before [dayLabel], or null.
+  Future<TrackedDayDBO?> _nearestPriorRow(DateTime dayLabel) async {
+    TrackedDayDBO? prior;
+    DateTime? priorDay;
+    for (final row in await _trackedDayDataSource.getAllTrackedDays()) {
+      final rowDay = DateTime(row.day.year, row.day.month, row.day.day);
+      if (rowDay.isBefore(dayLabel) &&
+          (priorDay == null || rowDay.isAfter(priorDay))) {
+        prior = row;
+        priorDay = rowDay;
+      }
+    }
+    return prior;
+  }
+
+  /// The nearest prior day's row as an entity (fix26.40 row21):
+  /// settings reads personal goals through here when today's row
+  /// does not exist yet, so the screen shows the carried-forward
+  /// goal instead of the public default and an unrelated save
+  /// cannot wipe it.
+  Future<TrackedDayEntity?> getNearestPriorTrackedDay(DateTime day) async {
+    final prior = await _nearestPriorRow(
+      DateTime(day.year, day.month, day.day),
+    );
+    return prior == null ? null : TrackedDayEntity.fromTrackedDayDBO(prior);
   }
 
   TrackedDayDBO _emptyTrackedDay(

@@ -231,12 +231,27 @@ class UlWarning {
     };
     // Fix15 dual line: projected total (day + this portion)
     // against personal goal AND public <2000, side by side.
+    // fix26.40 (row21): two-layer estimate caliber, same as the
+    // diary/守线 panels — the personal/public verdict reads the
+    // MEASURED projected total, estimates ride along as a
+    // labelled 含估算约 combined figure instead of silently
+    // deciding 超个人目标. An unknown candidate marks the
+    // projected total incomplete.
+    final dualHasSplit =
+        estimateInvolved &&
+        measuredTotal != null &&
+        estimateTotal != null &&
+        estimateTotal! > 0;
     final dual = nutrientId == 'sodium'
         ? sodiumDualGoalText(
             locale,
-            totalMg: todayTotal + candidateAmount,
+            totalMg: dualHasSplit
+                ? measuredTotal!
+                : todayTotal + candidateAmount,
             personalMg: personalSodiumGoalMg,
             projected: true,
+            estimateMg: dualHasSplit ? estimateTotal! : 0,
+            incomplete: !candidateKnown,
           )
         : null;
     final dualSuffix = dual == null
@@ -1020,7 +1035,11 @@ List<UlWarning> ulWarningsForCandidates({
         (hasPersonalSodiumGoal(personalGoal) &&
                 (dayTotal > personalGoal! ||
                     (amount > 0 && dayTotal + amount > personalGoal) ||
-                    (amount > 0 && dayTotal >= 0.9 * personalGoal))
+                    // fix26.40 (row21): an unknown-sodium candidate
+                    // near the personal goal must prompt too —
+                    // unknown is not 0 and may cross either line.
+                    ((amount > 0 || !candidateKnown) &&
+                        dayTotal >= 0.9 * personalGoal))
             ? UlWarningState.personalGoal
             : null);
     if (effectiveState == null) return;
