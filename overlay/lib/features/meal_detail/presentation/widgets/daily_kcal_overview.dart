@@ -90,13 +90,11 @@ String mealDetailTrayBreakdownText({
   final conv = useKj ? 4.184 : 1.0;
   final parts = roundedDisplayParts(
       [loggedKcal * conv, trayKcal * conv, currentKcal * conv]);
-  String n(double v) => v == loggedKcal
-      ? '${parts[0]}'
-      : v == trayKcal
-          ? '${parts[1]}'
-          : v == currentKcal
-              ? '${parts[2]}'
-              : (v * conv).round().toString();
+  // Parts by index, never by value: equal tray/current (0.4/0.4)
+  // must not alias to the same part (row28 D2 residual).
+  final loggedS = '${parts[0]}';
+  final trayS = '${parts[1]}';
+  final currentS = '${parts[2]}';
   final unit = useKj ? 'kJ' : 'kcal';
   // Meal subtotal still to add (tray + this selection), listed
   // separately from the projected day total (Astra D-12: the
@@ -107,37 +105,37 @@ String mealDetailTrayBreakdownText({
     // first real record clears the demo (P0-01).
     return switch (locale.languageCode) {
       'zh' when hant =>
-        '示例已記 ${n(loggedKcal)} + 本次 ${n(currentKcal)}'
+        '示例已記 $loggedS + 本次 $currentS'
             ' → 示例合計 ${'${parts[0] + parts[1] + parts[2]}'} $unit（加入真實記錄後示例清除，不計入真實合計）',
       'zh' =>
-        '示例已记 ${n(loggedKcal)} + 本次 ${n(currentKcal)}'
+        '示例已记 $loggedS + 本次 $currentS'
             ' → 示例合计 ${'${parts[0] + parts[1] + parts[2]}'} $unit（加入真实记录后示例清除，不计入真实合计）',
       'es' =>
-        'Ejemplo registrado ${n(loggedKcal)} + esto ${n(currentKcal)}'
+        'Ejemplo registrado $loggedS + esto $currentS'
             ' → total de ejemplo ${'${parts[0] + parts[1] + parts[2]}'} $unit (el ejemplo se borra al registrar de verdad)',
       _ =>
-        'Sample logged ${n(loggedKcal)} + this ${n(currentKcal)}'
+        'Sample logged $loggedS + this $currentS'
             ' → sample total ${'${parts[0] + parts[1] + parts[2]}'} $unit (sample clears on first real record)',
     };
   }
   return switch (locale.languageCode) {
     'zh' when hant =>
-      '全天已記 ${n(loggedKcal)} + 本餐待加 ${'${parts[1] + parts[2]}'}'
-          '（待記 ${n(trayKcal)}（$trayCount項）+ 本次 ${n(currentKcal)}）'
+      '全天已記 $loggedS + 本餐待加 ${'${parts[1] + parts[2]}'}'
+          '（待記 $trayS（$trayCount項）+ 本次 $currentS）'
           ' → 加入後全天合計 ${'${parts[0] + parts[1] + parts[2]}'} $unit',
     'zh' =>
-      '全天已记 ${n(loggedKcal)} + 本餐待加 ${'${parts[1] + parts[2]}'}'
-          '（待记 ${n(trayKcal)}（$trayCount项）+ 本次 ${n(currentKcal)}）'
+      '全天已记 $loggedS + 本餐待加 ${'${parts[1] + parts[2]}'}'
+          '（待记 $trayS（$trayCount项）+ 本次 $currentS）'
           ' → 加入后全天合计 ${'${parts[0] + parts[1] + parts[2]}'} $unit',
     'es' =>
-      'Día registrado ${n(loggedKcal)} + comida por añadir '
-          '${'${parts[1] + parts[2]}'} (en espera ${n(trayKcal)} ($trayCount) '
-          '+ esto ${n(currentKcal)}) → total del día tras añadir '
+      'Día registrado $loggedS + comida por añadir '
+          '${'${parts[1] + parts[2]}'} (en espera $trayS ($trayCount) '
+          '+ esto $currentS) → total del día tras añadir '
           '${'${parts[0] + parts[1] + parts[2]}'} $unit',
     _ =>
-      'Day logged ${n(loggedKcal)} + meal to add ${'${parts[1] + parts[2]}'} '
-          '(queued ${n(trayKcal)} ($trayCount) + this '
-          '${n(currentKcal)}) → day total after adding '
+      'Day logged $loggedS + meal to add ${'${parts[1] + parts[2]}'} '
+          '(queued $trayS ($trayCount) + this '
+          '$currentS) → day total after adding '
           '${'${parts[0] + parts[1] + parts[2]}'} $unit',
   };
 }
