@@ -207,7 +207,7 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
     if (intakes == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final locale = Localizations.localeOf(context);
     return Semantics(
       identifier: 'budget-levels-page',
       container: true,
@@ -272,17 +272,28 @@ class _BudgetLevelsPageState extends State<BudgetLevelsPage>
                 children: [
                   Expanded(
                     child: Text(
-                      isZh
-                          ? '该日记录读取失败，下面可能不是最新数据。'
-                          : "This day's entries could not be loaded; "
-                                'the panel below may be out of date.',
+                      uiText(
+                        locale,
+                        zh: '该日记录读取失败，下面可能不是最新数据。',
+                        hant: '該日記錄讀取失敗，下面可能不是最新資料。',
+                        es: 'No se pudieron cargar los registros de este día; el panel siguiente puede estar desactualizado.',
+                        en: "This day's entries could not be loaded; the panel below may be out of date.",
+                      ),
                     ),
                   ),
                   Semantics(
                     identifier: 'budget-levels-retry',
                     child: TextButton(
                       onPressed: _load,
-                      child: Text(isZh ? '重试' : 'Retry'),
+                      child: Text(
+                        uiText(
+                          locale,
+                          zh: '重试',
+                          hant: '重試',
+                          es: 'Reintentar',
+                          en: 'Retry',
+                        ),
+                      ),
                     ),
                   ),
                 ],

@@ -666,10 +666,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: S.of(context).settingsNotificationsLabel,
                   subtitle: state.notificationsEnabled
                       ? '${S.of(context).settingsNotificationsTimeLabel(_formatNotificationTime(state.notificationHour, state.notificationMinute))}'
-                            '${isZh ? '；关闭后不再提醒记录，已记数据不受影响。' : '; turning off stops reminders, data is unaffected.'}'
-                      : (isZh
-                            ? '关闭状态：不会收到每日记录提醒。'
-                            : 'Off: no daily logging reminder.'),
+                            '${tr4('；关闭后不再提醒记录，已记数据不受影响。', '；關閉後不再提醒記錄，已記資料不受影響。', '; al desactivarlo dejan de llegar los recordatorios, los datos no se ven afectados.', '; turning off stops reminders, data is unaffected.')}'
+                      : tr4(
+                          '关闭状态：不会收到每日记录提醒。',
+                          '關閉狀態：不會收到每日記錄提醒。',
+                          'Desactivado: no recibirás el recordatorio diario de registro.',
+                          'Off: no daily logging reminder.',
+                        ),
                   value: state.notificationsEnabled,
                   onChanged: (bool value) =>
                       _onNotificationToggled(context, value, state),
@@ -951,8 +954,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   showChevron: true,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) =>
-                          FeedbackScreen(fromPage: isZh ? '设置' : 'Settings'),
+                      builder: (_) => FeedbackScreen(
+                        fromPage: tr4('设置', '設定', 'Ajustes', 'Settings'),
+                      ),
                     ),
                   ),
                 ),

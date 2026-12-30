@@ -1478,5 +1478,112 @@
   "supportTipLeft": "你已经打赏过——谢谢！",
   "supportTipLoadFailed": "无法加载打赏。打赏仅在 App Store 和 Google Play 版本可用。",
   "supportTipPending": "你的打赏正在等待付款完成。",
-  "supportTipFailed": "打赏没有完成。"
+  "supportTipFailed": "打赏没有完成。",
+  "addToSectionLabel": "加入{section}",
+  "hourShortLabel": "小时",
+  "onboardingPageProgressSemantic": "第 {current} 页，共 {total} 页",
+  "onboardingMacrosChangeLaterHint": "之后可在设置 → {category} → {item} 中修改。",
+  "shareCodeErrorLabel": "分享代码失败，请重试或改为复制。",
+  "shareQrTooLargeLabel": "代码太长，无法生成二维码图片，请改为复制或以文本分享。",
+  "shareQrUnavailableLabel": "无法生成二维码图片，请改为复制或以文本分享。",
+  "logWaterAmountLabelFlOz": "添加 {amount} fl.oz",
+  "waterChipLabelFlOz": "{current} / {goal} fl.oz",
+  "voiceInputStartTooltip": "说出你的餐食",
+  "voiceInputStopTooltip": "停止聆听",
+  "voiceInputLanguageTooltip": "听写语言：{language}。点按切换。",
+  "voiceInputPermissionDenied": "请允许麦克风和语音识别权限，以便口述餐食。",
+  "voiceInputUnavailable": "此设备不支持语音识别。",
+  "aiAssistDisclosureOwnServerGemini": "保存地址后，你在多项添加页输入的文本、以及你在该页选择读取的照片，会发送到 {host} 的 Google Gemini API。这不是你自己运行的服务器：Google 会收到这些内容，本项目与 Google 没有关系。使用未付费的 Gemini API 时，Google 可能用你发送的内容改进其产品和机器学习，人工审核员也可能阅读。付费使用时，以及在欧洲经济区、瑞士和英国的全部使用中，Google 不会用其改进产品，但会限时记录以检测滥用。",
+  "aiAssistModelCheaperThanRecommendedLabel": "比推荐模型更便宜",
+  "supportShareLinks": "App Store：{appStoreUrl}\nGoogle Play：{playStoreUrl}",
+  "calendarPreviousMonthLabel": "上个月",
+  "calendarNextMonthLabel": "下个月",
+  "removeIngredientLabel": "移除配料",
+  "@addToSectionLabel": {
+    "description": "Screen reader label of the plus at the foot of a meal or activity list, e.g. 'Add to Breakfast'.",
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "@hourShortLabel": {
+    "description": "Short unit after a number of hours, e.g. '4 h', read by a screen reader on the day boundary slider."
+  },
+  "@onboardingPageProgressSemantic": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@onboardingMacrosChangeLaterHint": {
+    "description": "Under the macro gram targets on the onboarding overview. Says the values are not edited here and where they can be changed. {category} is the Settings group name and {item} the row name, both filled in from their own strings.",
+    "placeholders": {
+      "category": {
+        "type": "String",
+        "example": "Goals & nutrition"
+      },
+      "item": {
+        "type": "String",
+        "example": "Macro split"
+      }
+    }
+  },
+  "@logWaterAmountLabelFlOz": {
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "@waterChipLabelFlOz": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "goal": {
+        "type": "int"
+      }
+    }
+  },
+  "@voiceInputLanguageTooltip": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "@aiAssistDisclosureOwnServerGemini": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "@aiAssistModelCheaperThanRecommendedLabel": {
+    "description": "Note under a model in the AI settings: it costs less than the first (recommended) model. A price fact only, no claim about quality."
+  },
+  "@supportShareLinks": {
+    "placeholders": {
+      "appStoreUrl": {
+        "type": "String"
+      },
+      "playStoreUrl": {
+        "type": "String"
+      }
+    }
+  },
+  "@calendarPreviousMonthLabel": {
+    "description": "Screen reader label of the Diary calendar's left arrow."
+  },
+  "@calendarNextMonthLabel": {
+    "description": "Screen reader label of the Diary calendar's right arrow."
+  },
+  "@removeIngredientLabel": {
+    "description": "Tooltip and screen reader label of the delete button on a recipe ingredient row."
+  }
 }

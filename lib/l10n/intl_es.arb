@@ -403,13 +403,16 @@
   "policyChangeNoticeBody": "Nada de lo que hace la aplicación ha cambiado. Lo que ha cambiado es cuánto te contamos de ello.\n\nLos servicios que siempre recibían tus búsquedas ahora están nombrados. Hay una nueva sección sobre datos de salud, para la importación de entrenamientos que puedes activar. Y ahora revelamos la ubicación aproximada que nuestro backend de búsqueda de alimentos registra junto a una petición y conserva durante 24 horas.\n\nTu diario permanece en tu dispositivo, como siempre.",
   "policyChangeNoticeReadAction": "Leer la política",
   "policyChangeNoticeDismissAction": "Entendido",
-  "diaryMealKcalConsumedOfTarget": "{consumed} / {target} kcal",
+  "diaryMealKcalConsumedOfTarget": "{consumed} / {target} {unit}",
   "@diaryMealKcalConsumedOfTarget": {
     "placeholders": {
       "consumed": {
         "type": "String"
       },
       "target": {
+        "type": "String"
+      },
+      "unit": {
         "type": "String"
       }
     }
@@ -1132,6 +1135,8 @@
   "settingsShowActivityTracking": "Mostrar registro de actividades",
   "settingsShowMealMacros": "Mostrar macros de las comidas",
   "settingsShowMicronutrientsLabel": "Mostrar micronutrientes",
+  "settingsShowAiFeaturesLabel": "Mostrar funciones de IA",
+  "settingsShowAiFeaturesSubtitle": "Foto de comida y asistencia de IA. Al desactivarlo, no se envía nada a un modelo de IA.",
   "settingsSodiumGoalDescription": "Límite diario de sodio en miligramos. La referencia por defecto es 2300 mg.",
   "settingsSodiumGoalLabel": "Objetivo de sodio",
   "settingsSourceCodeLabel": "Código fuente",
@@ -1158,6 +1163,7 @@
   "settingsVolumeLabel": "Volumen",
   "shareActivityLabel": "Compartir entrenamiento",
   "shareCodeLabel": "Compartir código",
+  "shareFoodLabel": "Compartir alimento",
   "shareMealLabel": "Compartir comida",
   "shareRecipeLabel": "Compartir receta",
   "snackExample": "ej. manzana, helado, chocolate ...",
@@ -1682,5 +1688,230 @@
   "supportTipLeft": "Dejaste una propina: ¡gracias!",
   "supportTipLoadFailed": "No se pudieron cargar las propinas. Las propinas funcionan en las versiones de App Store y Google Play.",
   "supportTipPending": "Tu propina está esperando a que se complete el pago.",
-  "supportTipFailed": "La propina no se completó."
+  "supportTipFailed": "La propina no se completó.",
+  "addToSectionLabel": "Añadir a {section}",
+  "calorieWidgetAccessibilityLabel": "{consumed} de {goal} kilocalorías",
+  "calorieWidgetDescription": "Calorías consumidas hoy y tu objetivo.",
+  "calorieWidgetGoalLabel": "de {goal}",
+  "calorieWidgetOpenAppHint": "Abrir la app",
+  "errorLoadingFavourites": "Error al cargar los favoritos",
+  "favouriteAddTooltip": "Añadir a favoritos",
+  "favouriteRemoveTooltip": "Quitar de favoritos",
+  "favouritesEmptySubtitle": "Toca la estrella de cualquier alimento o comida para guardarlo aquí, listo para registrar.",
+  "favouritesEmptyTitle": "Aún no hay favoritos",
+  "favouritesLabel": "Favoritos",
+  "trendsEnergyCompositionLabel": "Composición energética diaria",
+  "alcoholLabel": "Alcohol",
+  "trendsEnergyCompositionNote": "Convertido desde gramos: proteínas/carbohidratos netos 4, fibra 2, grasa 9, alcohol 7 kcal/g, por lo que los totales pueden diferir de la energía registrada. Los huecos son días sin registro, no ingesta cero.",
+  "sharedMealParseLabel": "Analizar",
+  "sharedMealInvalidCodeLabel": "Introduce un código de comida compartida válido.",
+  "sharedMealUnnamedLabel": "Alimento sin nombre",
+  "sharedMealUnavailableLabel": "No disponible: este elemento se omitirá.",
+  "sharedMealTotalLabel": "Total",
+  "sharedMealPartialTotalLabel": "Total (incompleto)",
+  "hourShortLabel": "h",
+  "minuteShortLabel": "min",
+  "missingProductInfoFields": "Falta: {fields}",
+  "noResultsSearchAll": "Buscar en todo",
+  "partialResultsNotice": "Una fuente de alimentos no respondió. Pueden faltar algunos resultados.",
+  "partialResultsAllSourcesDownNotice": "Ninguna fuente de alimentos en línea respondió. Solo se muestran tus alimentos guardados.",
+  "onboardingPageProgressSemantic": "Página {current} de {total}",
+  "onboardingMacrosChangeLaterHint": "Puedes cambiarlo después en Ajustes → {category} → {item}.",
+  "paCalisthenicsVigorous": "calistenia (intensa)",
+  "paCalisthenicsVigorousDesc": "esfuerzo intenso (p. ej., flexiones, abdominales, dominadas, saltos, burpees)",
+  "paCircuitTraining": "entrenamiento en circuito",
+  "paCircuitTrainingDesc": "incluye pesas rusas, algo de movimiento aeróbico con descanso mínimo, intensidad alta",
+  "paEllipticalTrainer": "elíptica",
+  "paRowingMachine": "máquina de remo",
+  "paStairTreadmillErgometer": "escaladora",
+  "paTrackField1": "atletismo (lanzamientos)",
+  "paTrackField2": "atletismo (saltos y jabalina)",
+  "paTrackField3": "atletismo (vallas)",
+  "paYoga": "yoga",
+  "paYogaDesc": "general, hatha",
+  "recipeTotalWeightCalculatedHelper": "Calculado desde los ingredientes. Líquidos aproximados como 1 ml ≈ 1 g.",
+  "recipeTotalWeightManualHelper": "Introducido manualmente, cambiar los ingredientes no lo modificará.",
+  "recipeTotalWeightUseIngredientTotalButton": "Usar el total de ingredientes",
+  "settingsKjAdjustmentLabel": "Ajuste diario en kJ",
+  "settingsDefaultToRawFoodUnitsLabel": "Peso o volumen por defecto, no porciones",
+  "settingsDefaultToRawFoodUnitsSubtitle": "Cuando un alimento tiene porción, registrar por peso o volumen. Aún puedes elegir porciones en el desplegable de unidades.",
+  "shareCodeErrorLabel": "No se pudo compartir el código. Inténtalo de nuevo o cópialo.",
+  "shareQrTooLargeLabel": "Este código es demasiado grande para una imagen QR. Copia o comparte el código como texto.",
+  "shareQrUnavailableLabel": "No se pudo crear una imagen QR. Copia o comparte el código como texto.",
+  "logWaterAmountLabelFlOz": "Añadir {amount} fl.oz",
+  "waterChipLabelFlOz": "{current} / {goal} fl.oz",
+  "voiceInputStartTooltip": "Dicta tu comida",
+  "voiceInputStopTooltip": "Dejar de escuchar",
+  "voiceInputLanguageTooltip": "Idioma de dictado: {language}. Toca para cambiar.",
+  "voiceInputPermissionDenied": "Permite el acceso al micrófono y al reconocimiento de voz para dictar una comida.",
+  "voiceInputUnavailable": "El reconocimiento de voz no está disponible en este dispositivo.",
+  "aiAssistDisclosureOwnServerGemini": "Con una dirección guardada, el texto que escribas en la pantalla de añadir varios elementos, y cualquier foto que elijas leer allí, se envía a la API de Gemini de Google en {host}. No es un servidor tuyo: Google lo recibe y el proyecto no tiene relación con Google. En el uso gratuito de la API de Gemini, Google puede usar lo que envíes para mejorar sus productos y aprendizaje automático, y revisores humanos pueden leerlo. En el uso de pago, y en todo uso en el EEE, Suiza y el Reino Unido, Google no lo usa para mejorar sus productos, pero lo registra por un tiempo limitado para detectar abusos.",
+  "aiAssistModelCheaperThanRecommendedLabel": "Más barato que el modelo recomendado",
+  "addMealSnapMealLabel": "Foto de la comida",
+  "addMealDescribeLabel": "Describir",
+  "bulkAddReviewTitle": "Revisar elementos",
+  "bulkAddUpdateMatchesLabel": "Actualizar coincidencias",
+  "bulkAddYourPhotoLabel": "Tu foto",
+  "bulkAddRetakeLabel": "Repetir foto",
+  "addToListLabel": "Añadir a la lista",
+  "bulkAddToListLabel": "{count, plural, =1{Añadir 1 elemento} other{Añadir {count} elementos}}",
+  "logTrayTitle": "Por registrar · {count}",
+  "logTrayRemoveLabel": "Quitar de la lista",
+  "logTrayAddedLabel": "Añadido a la lista",
+  "logTrayLogFailedLabel": "No se pudieron registrar estos elementos. Inténtalo de nuevo.",
+  "supportShareLinks": "App Store: {appStoreUrl}\nGoogle Play: {playStoreUrl}",
+  "calendarPreviousMonthLabel": "Mes anterior",
+  "calendarNextMonthLabel": "Mes siguiente",
+  "removeIngredientLabel": "Quitar ingrediente",
+  "supplementLabel": "Suplementos",
+  "addFoodLabel": "Añadir alimento",
+  "addSupplementLabel": "Añadir suplemento",
+  "literUnit": "L",
+  "dryResidueLabel": "residuo seco",
+  "bicarbonateLabel": "bicarbonato",
+  "chlorideLabel": "cloruro",
+  "quickAddMineralsHint": "Minerales (opcional)",
+  "quickAddPer100Hint": "Valores por 100 g/ml como en la etiqueta. Etiquetas de agua en mg/L: por 100 ml = mg/L / 10.",
+  "quickAddTotalHint": "Los valores son totales de esta entrada.",
+  "quickAddAmountLabel": "Cantidad",
+  "quickAddBasisTotalLabel": "Total",
+  "quickAddBasisPer100Label": "Por 100 g/ml",
+  "@addToSectionLabel": {
+    "description": "Screen reader label of the plus at the foot of a meal or activity list, e.g. 'Add to Breakfast'.",
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "@calorieWidgetAccessibilityLabel": {
+    "description": "Spoken by VoiceOver for the iOS home-screen calorie widget.",
+    "placeholders": {
+      "consumed": {
+        "type": "String"
+      },
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "@calorieWidgetDescription": {
+    "description": "Subtitle of the calorie widget in the iOS widget gallery."
+  },
+  "@calorieWidgetGoalLabel": {
+    "description": "Shown under the kcal eaten inside the calorie widget's progress ring, e.g. 'of 2000'.",
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "@calorieWidgetOpenAppHint": {
+    "description": "Calorie widget placeholder, shown until the app has written today's figures."
+  },
+  "@hourShortLabel": {
+    "description": "Short unit after a number of hours, e.g. '4 h', read by a screen reader on the day boundary slider."
+  },
+  "@minuteShortLabel": {
+    "description": "Short unit after a duration of activity in minutes, e.g. '30 min'."
+  },
+  "@missingProductInfoFields": {
+    "description": "Under the missing-information warning on the food detail screen; names the required values the food lacks. {fields} is a comma-separated list of the nutrient labels, e.g. 'Missing: fat, protein'.",
+    "placeholders": {
+      "fields": {
+        "type": "String",
+        "example": "fat, protein"
+      }
+    }
+  },
+  "@onboardingPageProgressSemantic": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@onboardingMacrosChangeLaterHint": {
+    "description": "Under the macro gram targets on the onboarding overview. Says the values are not edited here and where they can be changed. {category} is the Settings group name and {item} the row name, both filled in from their own strings.",
+    "placeholders": {
+      "category": {
+        "type": "String",
+        "example": "Goals & nutrition"
+      },
+      "item": {
+        "type": "String",
+        "example": "Macro split"
+      }
+    }
+  },
+  "@logWaterAmountLabelFlOz": {
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "@waterChipLabelFlOz": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "goal": {
+        "type": "int"
+      }
+    }
+  },
+  "@voiceInputLanguageTooltip": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "@aiAssistDisclosureOwnServerGemini": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "@aiAssistModelCheaperThanRecommendedLabel": {
+    "description": "Note under a model in the AI settings: it costs less than the first (recommended) model. A price fact only, no claim about quality."
+  },
+  "@bulkAddToListLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@logTrayTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@supportShareLinks": {
+    "placeholders": {
+      "appStoreUrl": {
+        "type": "String"
+      },
+      "playStoreUrl": {
+        "type": "String"
+      }
+    }
+  },
+  "@calendarPreviousMonthLabel": {
+    "description": "Screen reader label of the Diary calendar's left arrow."
+  },
+  "@calendarNextMonthLabel": {
+    "description": "Screen reader label of the Diary calendar's right arrow."
+  },
+  "@removeIngredientLabel": {
+    "description": "Tooltip and screen reader label of the delete button on a recipe ingredient row."
+  }
 }

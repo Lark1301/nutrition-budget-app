@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/presentation/widgets/wheel_selector.dart';
 import 'package:opennutritracker/core/utils/bounds/validator.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -236,13 +237,22 @@ class _BirthdayWheelDialogState extends State<BirthdayWheelDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final locale = Localizations.localeOf(context);
+    final isZh = locale.languageCode == 'zh';
     final years = [for (var y = _firstYear; y <= _lastYear; y++) y];
     final dayCount = daysInMonth(_year, _month);
     final picked = birthdayFromWheels(_year, _month, _day);
     final age = ageOn(picked);
     return AlertDialog(
-      title: Text(isZh ? '选择生日' : 'Select birthday'),
+      title: Text(
+        uiText(
+          locale,
+          zh: '选择生日',
+          hant: '選擇生日',
+          es: 'Selecciona tu fecha de nacimiento',
+          en: 'Select birthday',
+        ),
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -296,9 +306,13 @@ class _BirthdayWheelDialogState extends State<BirthdayWheelDialog> {
           Semantics(
             identifier: 'birthday-wheel-summary',
             child: Text(
-              isZh
-                  ? '${picked.year}年${picked.month}月${picked.day}日 · $age岁'
-                  : '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')} · Age $age',
+              uiText(
+                locale,
+                zh: '${picked.year}年${picked.month}月${picked.day}日 · $age岁',
+                hant: '${picked.year}年${picked.month}月${picked.day}日 · $age歲',
+                es: '${picked.day}/${picked.month}/${picked.year} · $age años',
+                en: '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')} · Age $age',
+              ),
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),

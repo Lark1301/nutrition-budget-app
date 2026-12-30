@@ -1,5 +1,6 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
 import 'package:opennutritracker/core/presentation/sources_screen.dart';
@@ -286,12 +287,15 @@ class _OnboardingAboutYouPageBodyState
   /// summary, so the chosen year can be sanity-checked at a glance.
   /// Display only; the stored value stays the picked [DateTime].
   String _birthdayFieldText(DateTime birthday) {
-    final date = MaterialLocalizations.of(
-      context,
-    ).formatCompactDate(birthday);
+    final date = MaterialLocalizations.of(context).formatCompactDate(birthday);
     final age = ageOn(birthday);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    return isZh ? '$date · $age岁' : '$date · Age $age';
+    return uiText(
+      Localizations.localeOf(context),
+      zh: '$date · $age岁',
+      hant: '$date · $age歲',
+      es: '$date · $age años',
+      en: '$date · Age $age',
+    );
   }
 
   void checkCorrectInput() {

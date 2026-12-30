@@ -146,7 +146,7 @@ void main() {
         message: '钠含量不对',
         appVersion: '1.0.5+6',
         fromPage: '设置',
-        isZh: true,
+        locale: const Locale('zh'),
       );
       expect(uri.scheme, 'mailto');
       expect(uri.path, 'nutritier.support@gmail.com');

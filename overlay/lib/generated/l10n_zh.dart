@@ -24,7 +24,7 @@ class SZh extends S {
 
   @override
   String addToSectionLabel(String section) {
-    return 'Add to $section';
+    return '加入$section';
   }
 
   @override
@@ -1070,7 +1070,7 @@ class SZh extends S {
   String get kjLabel => 'kJ';
 
   @override
-  String get hourShortLabel => 'h';
+  String get hourShortLabel => '小时';
 
   @override
   String get minuteShortLabel => '分钟';
@@ -1480,12 +1480,12 @@ class SZh extends S {
 
   @override
   String onboardingPageProgressSemantic(int current, int total) {
-    return 'Page $current of $total';
+    return '第 $current 页，共 $total 页';
   }
 
   @override
   String onboardingMacrosChangeLaterHint(String category, String item) {
-    return 'You can change these later in Settings → $category → $item.';
+    return '之后可在设置 → $category → $item 中修改。';
   }
 
   @override
@@ -2818,8 +2818,7 @@ class SZh extends S {
   String get shareActivityLabel => '分享运动';
 
   @override
-  String get shareCodeErrorLabel =>
-      'Couldn\'t share the code. Try again or copy it instead.';
+  String get shareCodeErrorLabel => '分享代码失败，请重试或改为复制。';
 
   @override
   String get shareCodeLabel => '分享代码';
@@ -2831,12 +2830,10 @@ class SZh extends S {
   String get shareMealLabel => '分享餐食';
 
   @override
-  String get shareQrTooLargeLabel =>
-      'This code is too large for a QR image. Copy or share the code as text instead.';
+  String get shareQrTooLargeLabel => '代码太长，无法生成二维码图片，请改为复制或以文本分享。';
 
   @override
-  String get shareQrUnavailableLabel =>
-      'Couldn\'t create a QR image. Copy or share the code as text instead.';
+  String get shareQrUnavailableLabel => '无法生成二维码图片，请改为复制或以文本分享。';
 
   @override
   String get shareRecipeLabel => '分享食谱';
@@ -2984,7 +2981,7 @@ class SZh extends S {
 
   @override
   String logWaterAmountLabelFlOz(int amount) {
-    return 'Add $amount fl.oz';
+    return '添加 $amount fl.oz';
   }
 
   @override
@@ -3218,23 +3215,21 @@ class SZh extends S {
   String get bulkAddParseLabel => '查找食物';
 
   @override
-  String get voiceInputStartTooltip => 'Speak your meal';
+  String get voiceInputStartTooltip => '说出你的餐食';
 
   @override
-  String get voiceInputStopTooltip => 'Stop listening';
+  String get voiceInputStopTooltip => '停止聆听';
 
   @override
   String voiceInputLanguageTooltip(String language) {
-    return 'Dictation language: $language. Tap to switch.';
+    return '听写语言：$language。点按切换。';
   }
 
   @override
-  String get voiceInputPermissionDenied =>
-      'Allow microphone and speech recognition access to dictate a meal.';
+  String get voiceInputPermissionDenied => '请允许麦克风和语音识别权限，以便口述餐食。';
 
   @override
-  String get voiceInputUnavailable =>
-      'Speech recognition is not available on this device.';
+  String get voiceInputUnavailable => '此设备不支持语音识别。';
 
   @override
   String bulkAddSubmitLabel(int count) {
@@ -3378,7 +3373,7 @@ class SZh extends S {
 
   @override
   String aiAssistDisclosureOwnServerGemini(String host) {
-    return 'With an address saved, the text you type on the multi-item add screen, and any photo you choose to read there, is sent to Google\'s Gemini API at $host. This is not a server you run: Google receives it, and the project has no relationship with Google. On unpaid Gemini API use, Google may use what you send to improve its products and machine learning, and human reviewers may read it. On paid use, and on all use in the EEA, Switzerland and the UK, Google does not use it to improve its products, but logs it for a limited time to detect misuse.';
+    return '保存地址后，你在多项添加页输入的文本、以及你在该页选择读取的照片，会发送到 $host 的 Google Gemini API。这不是你自己运行的服务器：Google 会收到这些内容，本项目与 Google 没有关系。使用未付费的 Gemini API 时，Google 可能用你发送的内容改进其产品和机器学习，人工审核员也可能阅读。付费使用时，以及在欧洲经济区、瑞士和英国的全部使用中，Google 不会用其改进产品，但会限时记录以检测滥用。';
   }
 
   @override
@@ -3480,8 +3475,7 @@ class SZh extends S {
   String get aiAssistModelCheapestLabel => '此列表中最便宜';
 
   @override
-  String get aiAssistModelCheaperThanRecommendedLabel =>
-      'Cheaper than the recommended model';
+  String get aiAssistModelCheaperThanRecommendedLabel => '比推荐模型更便宜';
 
   @override
   String get aiAssistNoKeyForProviderLabel => '尚未为该服务商保存密钥。';
@@ -3803,17 +3797,17 @@ class SZh extends S {
 
   @override
   String supportShareLinks(String appStoreUrl, String playStoreUrl) {
-    return 'App Store: $appStoreUrl\nGoogle Play: $playStoreUrl';
+    return 'App Store：$appStoreUrl\nGoogle Play：$playStoreUrl';
   }
 
   @override
-  String get calendarPreviousMonthLabel => 'Previous month';
+  String get calendarPreviousMonthLabel => '上个月';
 
   @override
-  String get calendarNextMonthLabel => 'Next month';
+  String get calendarNextMonthLabel => '下个月';
 
   @override
-  String get removeIngredientLabel => 'Remove ingredient';
+  String get removeIngredientLabel => '移除配料';
 
   @override
   String get supplementLabel => '补剂';
@@ -3871,6 +3865,11 @@ class SZhTw extends SZh {
 
   @override
   String get addLabel => '新增';
+
+  @override
+  String addToSectionLabel(String section) {
+    return '加入$section';
+  }
 
   @override
   String get additionalInfoLabelCompendium2011 => '資訊由\n\'2024年體力活動指南\'\n提供';
@@ -4915,6 +4914,9 @@ class SZhTw extends SZh {
   String get kjLabel => 'kJ';
 
   @override
+  String get hourShortLabel => '小時';
+
+  @override
   String get minuteShortLabel => '分鐘';
 
   @override
@@ -5319,6 +5321,16 @@ class SZhTw extends SZh {
 
   @override
   String get onboardingYourMacrosGoalLabel => '您的宏量營養素目標：';
+
+  @override
+  String onboardingPageProgressSemantic(int current, int total) {
+    return '第 $current 頁，共 $total 頁';
+  }
+
+  @override
+  String onboardingMacrosChangeLaterHint(String category, String item) {
+    return '之後可在設定 → $category → $item 中修改。';
+  }
 
   @override
   String get ozUnit => 'oz';
@@ -6650,6 +6662,9 @@ class SZhTw extends SZh {
   String get shareActivityLabel => '分享運動';
 
   @override
+  String get shareCodeErrorLabel => '分享代碼失敗，請重試或改為複製。';
+
+  @override
   String get shareCodeLabel => '分享程式碼';
 
   @override
@@ -6657,6 +6672,12 @@ class SZhTw extends SZh {
 
   @override
   String get shareMealLabel => '分享餐食';
+
+  @override
+  String get shareQrTooLargeLabel => '代碼太長，無法產生 QR Code 圖片，請改為複製或以文字分享。';
+
+  @override
+  String get shareQrUnavailableLabel => '無法產生 QR Code 圖片，請改為複製或以文字分享。';
 
   @override
   String get shareRecipeLabel => '分享食譜';
@@ -6803,6 +6824,11 @@ class SZhTw extends SZh {
   }
 
   @override
+  String logWaterAmountLabelFlOz(int amount) {
+    return '新增 $amount fl.oz';
+  }
+
+  @override
   String get logWaterDialogTitle => '記錄飲水量';
 
   @override
@@ -6823,6 +6849,11 @@ class SZhTw extends SZh {
   @override
   String waterChipLabel(int current, int goal) {
     return '$current / $goal 毫升';
+  }
+
+  @override
+  String waterChipLabelFlOz(int current, int goal) {
+    return '$current / $goal fl.oz';
   }
 
   @override
@@ -7028,6 +7059,23 @@ class SZhTw extends SZh {
   String get bulkAddParseLabel => '查詢食物';
 
   @override
+  String get voiceInputStartTooltip => '說出你的餐食';
+
+  @override
+  String get voiceInputStopTooltip => '停止聆聽';
+
+  @override
+  String voiceInputLanguageTooltip(String language) {
+    return '聽寫語言：$language。點按切換。';
+  }
+
+  @override
+  String get voiceInputPermissionDenied => '請允許麥克風和語音辨識權限，以便口述餐食。';
+
+  @override
+  String get voiceInputUnavailable => '此裝置不支援語音辨識。';
+
+  @override
   String bulkAddSubmitLabel(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -7168,6 +7216,11 @@ class SZhTw extends SZh {
   }
 
   @override
+  String aiAssistDisclosureOwnServerGemini(String host) {
+    return '儲存位址後，你在多項新增頁輸入的文字、以及你在該頁選擇讀取的照片，會傳送到 $host 的 Google Gemini API。這不是你自己運行的伺服器：Google 會收到這些內容，本專案與 Google 沒有關係。使用未付費的 Gemini API 時，Google 可能用你傳送的內容改進其產品和機器學習，人工審核員也可能閱讀。付費使用時，以及在歐洲經濟區、瑞士和英國的全部使用中，Google 不會用其改進產品，但會限時記錄以偵測濫用。';
+  }
+
+  @override
   String get aiAssistEndpointInvalidLabel => '請輸入以 http:// 或 https:// 開頭的地址';
 
   @override
@@ -7264,6 +7317,9 @@ class SZhTw extends SZh {
 
   @override
   String get aiAssistModelCheapestLabel => '此列表中最便宜';
+
+  @override
+  String get aiAssistModelCheaperThanRecommendedLabel => '比推薦模型更便宜';
 
   @override
   String get aiAssistNoKeyForProviderLabel => '尚未為該服務商儲存金鑰。';
@@ -7582,6 +7638,20 @@ class SZhTw extends SZh {
 
   @override
   String get supportTipFailed => '打賞沒有完成。';
+
+  @override
+  String supportShareLinks(String appStoreUrl, String playStoreUrl) {
+    return 'App Store：$appStoreUrl\nGoogle Play：$playStoreUrl';
+  }
+
+  @override
+  String get calendarPreviousMonthLabel => '上個月';
+
+  @override
+  String get calendarNextMonthLabel => '下個月';
+
+  @override
+  String get removeIngredientLabel => '移除配料';
 
   @override
   String get supplementLabel => '補劑';

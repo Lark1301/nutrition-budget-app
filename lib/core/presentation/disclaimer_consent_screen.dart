@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/safe_url_launcher.dart';
 import 'package:opennutritracker/core/utils/url_const.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -91,21 +92,34 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
     Navigator.of(context).pushReplacementNamed(widget.nextRoute);
   }
 
-  void _onDecline(bool isZh) {
+  void _onDecline(Locale locale) {
     showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(isZh ? '需要同意才能使用' : 'Consent required'),
+        title: Text(
+          uiText(
+            locale,
+            zh: '需要同意才能使用',
+            hant: '需要同意才能使用',
+            es: 'Se requiere tu consentimiento',
+            en: 'Consent required',
+          ),
+        ),
         content: Text(
-          isZh
-              ? '不同意上述说明就无法进入应用。你可以关闭应用，或勾选同意后继续。'
-              : 'Without agreeing to the notes above the app cannot be '
-                    'used. You can close the app, or tick the box to continue.',
+          uiText(
+            locale,
+            zh: '不同意上述说明就无法进入应用。你可以关闭应用，或勾选同意后继续。',
+            hant: '不同意上述說明就無法進入應用。你可以關閉應用，或勾選同意後繼續。',
+            es: 'Sin aceptar las notas anteriores no se puede usar la app. Puedes cerrar la app o marcar la casilla para continuar.',
+            en: 'Without agreeing to the notes above the app cannot be used. You can close the app, or tick the box to continue.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
-            child: Text(isZh ? '知道了' : 'OK'),
+            child: Text(
+              uiText(locale, zh: '知道了', hant: '知道了', es: 'Entendido', en: 'OK'),
+            ),
           ),
         ],
       ),
@@ -114,9 +128,26 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final locale = Localizations.localeOf(context);
+    final isZh = locale.languageCode == 'zh';
+    final isEs = locale.languageCode == 'es';
     final theme = Theme.of(context);
-    final points = isZh
+    final points = isEs
+        ? const [
+            (
+              'No es consejo médico',
+              'Esta app solo registra la nutrición y muestra referencias de límites de ingesta. No diagnostica, trata ni aconseja sobre medicación. Si tienes una enfermedad, estás embarazada o en lactancia, o tomas medicación, consulta primero a un médico o dietista registrado.',
+            ),
+            (
+              'Algunos números son estimaciones',
+              'Los datos de alimentos vienen de bases públicas y etiquetas. Los nutrientes sin valor de referencia oficial quedan en blanco y los valores derivados se marcan como estimaciones, nunca mezclados con totales medidos. Los límites son rangos de referencia, no prescripciones.',
+            ),
+            (
+              'Tus registros, tu responsabilidad',
+              'Comprueba los alimentos, porciones y suplementos que registras; los errores cambian los juicios de límites. Los datos viven solo en este dispositivo, sin cuenta: exporta una copia en Ajustes antes de cambiar de teléfono.',
+            ),
+          ]
+        : isZh
         ? const [
             (
               '不是医疗建议',
@@ -168,7 +199,13 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                isZh ? '使用前请先了解' : 'Before you start',
+                uiText(
+                  locale,
+                  zh: '使用前请先了解',
+                  hant: '使用前請先了解',
+                  es: 'Antes de empezar',
+                  en: 'Before you start',
+                ),
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -195,7 +232,15 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
                         identifier: 'consent-privacy-link',
                         child: TextButton.icon(
                           icon: const Icon(Icons.policy_rounded, size: 18),
-                          label: Text(isZh ? '隐私政策' : 'Privacy policy'),
+                          label: Text(
+                            uiText(
+                              locale,
+                              zh: '隐私政策',
+                              hant: '隱私政策',
+                              es: 'Política de privacidad',
+                              en: 'Privacy policy',
+                            ),
+                          ),
                           onPressed: () => tryLaunchExternalUrl(
                             URLConst.privacyPolicyFor(
                               Localizations.localeOf(context).languageCode,
@@ -216,9 +261,13 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
                   value: _agreed,
                   onChanged: (v) => setState(() => _agreed = v ?? false),
                   title: Text(
-                    isZh
-                        ? '我已阅读并同意以上说明'
-                        : 'I have read and agree to the notes above',
+                    uiText(
+                      locale,
+                      zh: '我已阅读并同意以上说明',
+                      hant: '我已閱讀並同意以上說明',
+                      es: 'He leído y acepto las notas anteriores',
+                      en: 'I have read and agree to the notes above',
+                    ),
                   ),
                 ),
               ),
@@ -227,14 +276,30 @@ class _DisclaimerConsentScreenState extends State<DisclaimerConsentScreen> {
                 identifier: 'consent-agree',
                 child: FilledButton(
                   onPressed: _agreed && !_saving ? _onAgree : null,
-                  child: Text(isZh ? '同意并继续' : 'Agree and continue'),
+                  child: Text(
+                    uiText(
+                      locale,
+                      zh: '同意并继续',
+                      hant: '同意並繼續',
+                      es: 'Aceptar y continuar',
+                      en: 'Agree and continue',
+                    ),
+                  ),
                 ),
               ),
               Semantics(
                 identifier: 'consent-decline',
                 child: TextButton(
-                  onPressed: () => _onDecline(isZh),
-                  child: Text(isZh ? '不同意' : 'I do not agree'),
+                  onPressed: () => _onDecline(locale),
+                  child: Text(
+                    uiText(
+                      locale,
+                      zh: '不同意',
+                      hant: '不同意',
+                      es: 'No acepto',
+                      en: 'I do not agree',
+                    ),
+                  ),
                 ),
               ),
             ],

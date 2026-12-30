@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/profile_wheel_pickers.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -47,7 +48,7 @@ class _SetHeightDialogState extends State<SetHeightDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final locale = Localizations.localeOf(context);
     final min = _imperial ? _minInch : _minCm;
     final max = _imperial ? _maxInch : _maxCm;
     final values = [for (var v = min; v <= max; v++) v];
@@ -64,7 +65,15 @@ class _SetHeightDialogState extends State<SetHeightDialog> {
                 ButtonSegment(value: false, label: Text(S.of(context).cmLabel)),
                 ButtonSegment(
                   value: true,
-                  label: Text(isZh ? '英寸 (in)' : 'inch'),
+                  label: Text(
+                    uiText(
+                      locale,
+                      zh: '英寸 (in)',
+                      hant: '英寸 (in)',
+                      es: 'pulgadas (in)',
+                      en: 'inch',
+                    ),
+                  ),
                 ),
               ],
               selected: {_imperial},

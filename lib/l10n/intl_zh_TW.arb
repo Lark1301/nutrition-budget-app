@@ -1,0 +1,1589 @@
+{
+  "@@locale": "zh_TW",
+  "activityExample": "例如：跑步、騎車、瑜伽...",
+  "activityLabel": "活動",
+  "addItemLabel": "新增新專案：",
+  "addLabel": "新增",
+  "additionalInfoLabelCompendium2011": "資訊由\n'2024年體力活動指南'\n提供",
+  "additionalInfoLabelCustom": "自定義餐食專案",
+  "additionalInfoLabelFDC": "更多資訊請檢視\nFoodData Central",
+  "additionalInfoLabelSource": "更多資訊請檢視\n{sourceName}",
+  "foodSourcesAlwaysEnabledLabel": "始終啟用",
+  "foodSourcesHelpText": "搜尋結果來自這些食品資料庫。Open Food Facts 提供產品和條形碼搜尋，始終處於啟用狀態。",
+  "machineTranslatedNameHint": "名稱為自動翻譯",
+  "measureUnitBar": "{count, plural, other{条}}",
+  "@measureUnitBar": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitBottle": "{count, plural, other{瓶}}",
+  "@measureUnitBottle": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitCan": "{count, plural, other{罐}}",
+  "@measureUnitCan": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitCup": "{count, plural, other{杯}}",
+  "@measureUnitCup": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitEgg": "{count, plural, other{個}}",
+  "@measureUnitEgg": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitPackage": "{count, plural, other{包}}",
+  "@measureUnitPackage": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitPiece": "{count, plural, other{塊}}",
+  "@measureUnitPiece": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitPortion": "{count, plural, other{份}}",
+  "@measureUnitPortion": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitServing": "{count, plural, other{份}}",
+  "@measureUnitServing": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitSlice": "{count, plural, other{片}}",
+  "@measureUnitSlice": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitTablespoon": "{count, plural, other{湯匙}}",
+  "@measureUnitTablespoon": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "measureUnitTeaspoon": "{count, plural, other{茶匙}}",
+  "@measureUnitTeaspoon": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "settingsFoodSourcesLabel": "食品資料庫",
+  "settingsFoodSourcesSubtitle": "選擇食品搜尋結果的來源",
+  "onboardingOtherOptionsLabel": "其他選項",
+  "onboardingOtherOptionsSubtitle": "個性化應用——所有設定以後都可以在設定中更改",
+  "additionalInfoLabelOFF": "更多資訊請檢視\nOpenFoodFacts",
+  "additionalInfoLabelRecipe": "自定義食譜",
+  "additionalInfoLabelUnknown": "未知餐食專案",
+  "ageLabel": "年齡",
+  "allItemsLabel": "全部",
+  "alphaVersionName": "[Alpha]",
+  "appDescription": "NutriTier是一款免費開源的卡路里和營養追蹤應用，尊重您的隱私。",
+  "appLicenseLabel": "GPL-3.0 許可證",
+  "appTitle": "NutriTier",
+  "appVersionName": "版本 {versionNumber}",
+  "barcodeInvalidEan13CheckDigit": "這個 13 位條形碼看起來輸入有誤：最後一位與前面的數字不匹配",
+  "baseQuantityLabel": "營養基準",
+  "bmiInfo": "體重指數（BMI）是用於分類成人超重和肥胖的指標。它定義為體重（千克）除以身高（米）的平方（kg/m²）。\n\nBMI不區分脂肪和肌肉質量，對某些人可能有誤導性。",
+  "bmiInfoClassificationSection": "WHO 分類",
+  "bmiInfoFormulaSection": "公式",
+  "bmiInfoScreenTitle": "您的 BMI 如何計算",
+  "bmiLabel": "BMI",
+  "breakfastExample": "例如：燕麥、雞蛋、牛奶...",
+  "breakfastLabel": "早餐",
+  "burnedLabel": "消耗",
+  "buttonNextLabel": "下一步",
+  "buttonResetLabel": "重置",
+  "buttonSaveLabel": "儲存",
+  "buttonStartLabel": "開始",
+  "buttonYesLabel": "是",
+  "calciumLabel": "鈣",
+  "calculationsMacronutrientsDistributionLabel": "宏量營養素分佈",
+  "calculationsMacrosDistribution": "{pctCarbs}% 碳水，{pctFats}% 脂肪，{pctProteins}% 蛋白質",
+  "calculationsRecommendedLabel": "（推薦）",
+  "calculationsTDEEIOM2006Label": "醫學研究所方程式 (2005)",
+  "calculationsTDEELabel": "TDEE方程式",
+  "caloriesProfileAveragedLabel": "平均參考(預設)",
+  "caloriesProfileEstrogenTypicalLabel": "雌激素型參考",
+  "caloriesProfileInfoBody": "目前沒有公開的非二元性別熱量基準——參考方程是基於男性和女性樣本建立的。我們預設使用兩者的平均值作為中性起點，不會要求您透露更多關於您身體的資訊。設定中的千卡滑塊始終可用於精細調整；這只是一個起點，並非精確估算。",
+  "caloriesProfileInfoTitle": "熱量參考",
+  "caloriesProfileTestosteroneTypicalLabel": "睪酮型參考",
+  "carbohydrateLabel": "碳水化合物",
+  "carbsLabel": "碳水",
+  "carbsLabelShort": "碳",
+  "cholesterolLabel": "膽固醇",
+  "chooseWeeklyWeightGoalLabel": "每週體重速率",
+  "chooseWeightGoalLabel": "選擇體重目標",
+  "clearOffCacheConfirmContent": "移除本地快取的 Open Food Facts 和 FDC 搜尋及掃描結果。快取會在您搜尋和掃描產品時自動重建。您的自定義餐食不會受影響。",
+  "clearOffCacheConfirmTitle": "清除快取？",
+  "clearOffCacheLabel": "清除快取",
+  "clearOffCacheSubtitle": "{count} 項 · {size}",
+  "@clearOffCacheSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "cmLabel": "釐米",
+  "codeCopiedLabel": "程式碼已複製",
+  "copyCodeLabel": "複製程式碼",
+  "copyDialogTitle": "您想複製到哪種餐食型別？",
+  "copyOrDeleteTimeDialogContent": "使用\"複製到今天\"可以將餐食複製到今天。使用\"刪除\"可以刪除餐食。",
+  "copyOrDeleteTimeDialogTitle": "您想做什麼？",
+  "createCustomDialogContent": "您想建立自定義餐食專案嗎？",
+  "createCustomDialogTitle": "建立自定義餐食專案？",
+  "createRecipeTitle": "建立食譜",
+  "csvImportContributeOffAndroidLink": "Android",
+  "csvImportContributeOffIosLink": "iOS",
+  "csvImportContributeOffPrefix": "有條形碼？請把產品貢獻到 Open Food Facts：",
+  "csvImportErrorLabel": "無法讀取 CSV 檔案。請檢查格式後重試。",
+  "csvImportPartialLabel": "已匯入 {imported} 項餐食；因資料無效跳過 {skipped} 行。",
+  "@csvImportPartialLabel": {
+    "placeholders": {
+      "imported": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "csvImportSuccessLabel": "已匯入 {count} 項餐食。",
+  "@csvImportSuccessLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "customActivityDescription": "直接輸入消耗的卡路里，適用於列表中沒有的訓練或來自健身追蹤器的讀數",
+  "customActivityDescriptionKj": "直接輸入消耗的千焦，適用於列表中沒有的訓練或來自健身追蹤器的讀數",
+  "customActivityKcalHint": "例如 250",
+  "customActivityKcalLabel": "消耗的卡路里",
+  "customActivityName": "自定義活動",
+  "customActivityNameFieldHint": "例如 晚間騎行通勤",
+  "customActivityNameFieldLabel": "名稱（可選）",
+  "customActivityPickFromTemplate": "從已儲存的模板中選擇",
+  "customActivitySaveAsTemplate": "儲存為模板以便下次使用",
+  "customActivityTemplatesEmpty": "你還沒有儲存任何模板。勾選「儲存為模板以便下次使用」以便日後記住自定義活動。",
+  "customMealBarcodeHint": "掃描或輸入條形碼，以便日後呼叫此餐食",
+  "customMealBarcodeInvalid": "條形碼必須為 8 到 14 位數字",
+  "customMealBarcodeLabel": "條形碼",
+  "customMealBarcodeScanButton": "掃描條形碼",
+  "customMealFormAdvanced": "高階",
+  "customMealFormAdvancedHelp": "設定份量和每 100 克/毫升的數值以進行精確換算。",
+  "customMealFormModeLabel": "表單檢視",
+  "customMealFormSimple": "簡單",
+  "customMealFormSimpleHelp": "輸入一份的總量。",
+  "customMealFormSimpleFieldHelper": "每份 {unit}",
+  "@customMealFormSimpleFieldHelper": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "customMealsDeleteConfirmContent": "此檔案中使用該食物的所有日記記錄也會被一併刪除。",
+  "customMealsDeleteConfirmTitle": "刪除自定義餐食？",
+  "customMealsEmptyLabel": "尚未儲存自定義餐食。",
+  "dailyKcalAdjustmentLabel": "每日卡路里調整：",
+  "dailyKjAdjustmentLabel": "每日千焦調整：",
+  "dataCollectionLabel": "傳送崩潰報告以幫助修復錯誤。不包含飲食記錄或體重。",
+  "deleteAllLabel": "刪除全部",
+  "settingsDeleteAllDataLabel": "重置檔案資料",
+  "settingsDeleteAllDataSubtitle": "個人資訊、飲食、活動、體重歷史和斷食記錄",
+  "settingsDeleteAllDataConfirmTitle": "重置檔案資料？",
+  "settingsDeleteAllDataConfirmContent": "此操作僅針對當前檔案，移除該檔案的個人資訊、飲食記錄、活動記錄、體重歷史和斷食記錄。同時還會移除 AI 功能的 API 金鑰和伺服器地址，它們由本裝置上的所有檔案共用。共享內容（自定義飲食、食譜、活動模板）以及 Open Food Facts 與 USDA Food Data Central 資料庫不受影響。此操作無法撤銷。",
+  "policyChangeNoticeTitle": "我們更新了隱私政策",
+  "policyChangeNoticeBody": "應用所做的事情沒有任何變化。變化的是我們向你說明了多少。\n\n一直在接收你搜尋內容的服務，現在都已具名列出。新增了關於健康資料的章節，對應你可以自行開啟的訓練匯入功能。我們還公開了食物搜尋後端隨請求記錄、並儲存 24 小時的大致位置。\n\n你的飲食記錄一如既往地儲存在你的裝置上。",
+  "policyChangeNoticeReadAction": "閱讀政策",
+  "policyChangeNoticeDismissAction": "知道了",
+  "settingsDeleteAllDataConfirmAction": "重置檔案",
+  "lowKcalWarningTitle": "此每日目標偏低",
+  "lowKcalWarningBody": "在沒有醫療指導的情況下，成年人不宜長期每天攝入低於 {threshold} 千卡的熱量。在維持這麼低的目標之前，請考慮諮詢醫療專業人員。",
+  "@lowKcalWarningBody": {
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "lowKcalWarningViewDisclaimer": "檢視免責宣告",
+  "deleteSelectedRecipesConfirmTitle": "刪除 {count} 個食譜？",
+  "@deleteSelectedRecipesConfirmTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteTimeDialogContent": "您想刪除選定的專案嗎？",
+  "deleteTimeDialogPluralContent": "您想刪除此餐食的所有專案嗎？",
+  "deleteTimeDialogPluralTitle": "刪除專案？",
+  "deleteTimeDialogTitle": "刪除專案？",
+  "dialogCancelLabel": "取消",
+  "dialogCopyLabel": "複製到今天",
+  "dialogDeleteLabel": "刪除",
+  "dialogOKLabel": "確定",
+  "diaryFutureDateWarning": "您正在編輯未來的日期",
+  "diaryLabel": "日記",
+  "diaryMealKcalConsumedOfTarget": "{consumed} / {target} {unit}",
+  "@diaryMealKcalConsumedOfTarget": {
+    "placeholders": {
+      "consumed": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "diaryNutrientPanelDataDisclaimer": "此處僅彙總你已記錄餐食中已追蹤的營養素。如果某餐缺少某項數值,它就不會計入該營養素的總和,因此總量可能偏低。",
+  "diaryNutrientPanelTitle": "今日營養素",
+  "driPanelInfoTitle": "參考攝入量",
+  "driPanelInfoBody": "這些參考量取自 IOM 成人膳食營養素參考攝入量,會因年齡和性別而異。它們只是參考,並非目標——你自身的需要可能有所不同。",
+  "driPanelInfoLinkLabel": "來源：IOM Dietary Reference Intakes",
+  "driPanelReferenceLabel": "參考 {value}",
+  "@driPanelReferenceLabel": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "diarySortByCarbs": "碳水化合物（從高到低）",
+  "diarySortByFat": "脂肪（從高到低）",
+  "diarySortByKcal": "卡路里（從高到低）",
+  "diarySortByLabel": "排序方式",
+  "diarySortByProtein": "蛋白質（從高到低）",
+  "diarySortByTime": "新增時間",
+  "dinnerExample": "例如：豆腐、雞胸、綠葉菜...",
+  "dinnerLabel": "晚餐",
+  "discardChangesConfirmLabel": "放棄",
+  "discardChangesContent": "您未儲存的更改將丟失。",
+  "discardChangesTitle": "放棄更改？",
+  "disclaimerAcknowledgeLabel": "我明白了",
+  "disclaimerText": "NutriTier不是醫療應用程式。提供的所有資料均未經驗證，應謹慎使用。請保持健康的生活方式，如有任何問題請諮詢專業人士。不建議在患病、懷孕或哺乳期使用。每一項計算所依據的同行評審來源，請點選「首頁」或「個人資料」頁面的資訊圖示檢視。",
+  "downloadSampleCsvAction": "示例餐食 (csv)",
+  "downloadSampleJsonAction": "示例餐食 (json)",
+  "downloadSampleRecipesCsvAction": "示例食譜 (csv)",
+  "downloadSampleRecipesJsonAction": "示例食譜 (json)",
+  "duplicateMealDialogContent": "此食物今天已新增到此餐次。再次新增？",
+  "duplicateRecipeLabel": "複製",
+  "duplicateRecipeNameSuffix": "（副本）",
+  "editItemDialogTitle": "編輯專案",
+  "editMealLabel": "編輯餐食",
+  "editRecipeTitle": "編輯食譜",
+  "energyLabel": "能量",
+  "energyLeftLabel": "剩餘",
+  "energyTooMuchLabel": "過多",
+  "energyUnitKcalLabel": "千卡（kcal）",
+  "energyUnitKjLabel": "千焦（kJ）",
+  "errorFetchingProductData": "獲取產品資料時出錯",
+  "errorLoadingActivities": "載入活動時出錯",
+  "errorMealSave": "儲存餐食時出錯。您是否輸入了正確的餐食資訊？",
+  "errorOpeningBrowser": "開啟瀏覽器應用時出錯",
+  "errorOpeningEmail": "開啟郵件應用時出錯",
+  "errorProductNotFound": "未找到產品",
+  "exportAction": "匯出",
+  "exportImportAppDataLabel": "匯出 / 匯入應用資料",
+  "exportImportCsvRecipesNote": "CSV 會儲存活動、飲食日誌和已記錄的日期。食譜和新增的照片僅儲存在 JSON 中——如果想納入備份，請切換到 JSON。",
+  "exportImportDescription": "您可以將應用資料匯出到zip檔案並稍後匯入。這在您想要備份資料或傳輸到另一臺裝置時很有用。\n\n應用不會使用任何雲服務儲存您的資料。",
+  "exportImportErrorLabel": "匯出/匯入錯誤",
+  "exportImportErrorUnreadableLabel": "無法讀取所選檔案。請選擇 NutriTier 匯出的 .zip 備份檔案。",
+  "exportImportErrorWriteFailedLabel": "無法將檔案儲存到所選位置。請嘗試其他資料夾。",
+  "exportImportSuccessLabel": "匯出/匯入成功",
+  "fatLabel": "脂肪",
+  "fatLabelShort": "脂",
+  "fiberLabel": "膳食纖維",
+  "flOzUnit": "fl.oz",
+  "ftLabel": "英尺",
+  "inLabel": "英寸",
+  "genderFemaleLabel": "女性",
+  "genderLabel": "性別",
+  "genderMaleLabel": "男性",
+  "genderNonBinaryLabel": "非二元",
+  "goalGainWeight": "增重",
+  "goalLabel": "目標",
+  "goalLoseWeight": "減重",
+  "goalMaintainWeight": "維持體重",
+  "gramMilliliterUnit": "g/ml",
+  "gramUnit": "g",
+  "heightLabel": "身高",
+  "homeLabel": "主頁",
+  "homeFirstMealHint": "點按 + 記錄你的第一餐或運動",
+  "homeDemoBannerLabel": "您正在檢視示例資料",
+  "homeDemoBannerAction": "設定您的個人資料",
+  "homeDemoBannerConfirmTitle": "設定自己的個人資料？",
+  "homeDemoBannerConfirmContent": "示例資料將被清除，您將設定自己的個人資料。此操作無法撤銷。",
+  "homeDemoBannerConfirmAction": "繼續",
+  "trendsDailyAverageLabel": "每日平均",
+  "trendsLabel": "趨勢",
+  "youLabel": "我的",
+  "trendsCaloriesLabel": "卡路里",
+  "trendsEnergyCompositionLabel": "每日能量構成",
+  "alcoholLabel": "酒精",
+  "trendsEnergyCompositionNote": "按克換算：蛋白/淨碳水 4、纖維 2、脂肪 9、酒精 7 kcal/g，與記錄總能量可有差。空缺為無記錄日，不按 0 攝入計。",
+  "trendsDaysOnTrack": "本週達標天數",
+  "trendsDayStreakLabel": "連續天數",
+  "trendsBestStreakLabel": "最佳",
+  "trendsPerWeekSuffix": "/周",
+  "trendsWeeksToGoalLabel": "周到目標",
+  "trendsWaterLabel": "水",
+  "importAction": "匯入",
+  "importActivityConfirmContent": "這些活動將被新增到今天。",
+  "importActivityConfirmTitle": "匯入 {count} 項活動？",
+  "@importActivityConfirmTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importActivityLabel": "匯入共享運動",
+  "importActivitySuccessLabel": "運動已匯入",
+  "importCustomFoodDataDescription": "從 CSV 檔案或貼上 JSON 匯入自己的餐食。下載示例以檢視預期格式和必填欄位。",
+  "importCustomFoodDataLabel": "匯入自定義食品資料",
+  "importMealConfirmContent": "這些專案將新增到：{mealType}。",
+  "@importMealConfirmContent": {
+    "placeholders": {
+      "mealType": {
+        "type": "String"
+      }
+    }
+  },
+  "importMealConfirmTitle": "匯入 {count} 個專案？",
+  "@importMealConfirmTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importMealErrorLabel": "無效的二維碼",
+  "importMealLabel": "匯入分享的餐食",
+  "importMealSuccessLabel": "餐食已匯入",
+  "importMealsCsvAction": "匯入餐食 (csv)",
+  "importMealsJsonAction": "匯入餐食 (json)",
+  "importOffFetchFailedLabel": "無法從OpenFoodFacts獲取 {count} 個專案。",
+  "@importOffFetchFailedLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importRecipeConfirmContent": "匯入這道含有 {count} 種食材的食譜？",
+  "@importRecipeConfirmContent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importRecipeErrorLabel": "無法解析食譜程式碼",
+  "importRecipeLabel": "匯入食譜",
+  "importRecipeSuccessLabel": "食譜已匯入",
+  "importRecipesCsvAction": "匯入食譜 (csv)",
+  "importRecipesJsonAction": "匯入食譜 (json)",
+  "inconsistentNutritionWarningBody": "這些數值對不太上 — 您輸入的卡路里與碳水、脂肪和蛋白質所含的能量不一致。仍要儲存，還是再看一下？",
+  "inconsistentNutritionWarningEdit": "再看一下",
+  "inconsistentNutritionWarningSaveAnyway": "仍要儲存",
+  "inconsistentNutritionWarningTitle": "數字對不太上",
+  "infoAddedActivityLabel": "新增了新活動",
+  "infoAddedIntakeLabel": "新增了新攝入",
+  "ironLabel": "鐵",
+  "itemDeletedSnackbar": "專案已刪除",
+  "itemUpdatedSnackbar": "專案已更新",
+  "kcalGoalInfoActivityExplanation": "記錄的活動所消耗的熱量會加到您的目標上，這樣在訓練日您計劃的熱量缺口或盈餘保持不變。",
+  "kcalGoalInfoActivitySection": "第 4 步 · 今日運動",
+  "kcalGoalInfoAdjustmentExplanationFlat": "您的體重目標應用固定的每日調整：減重 −500 千卡，增重 +500 千卡，保持體重為 0。",
+  "kcalGoalInfoAdjustmentExplanationWeekly": "每日調整由您設定的每週速度決定。1 千克體脂約儲存 7700 千卡，因此每週每千克會使目標每天變動約 1100 千卡。",
+  "kcalGoalInfoAdjustmentSection": "第 2 步 · 體重目標調整",
+  "kcalGoalInfoAppliedAdjustmentLabel": "實際應用的調整",
+  "kcalGoalInfoAveragedNote": "使用平均參考時，您的 TDEE 是男性與女性參考結果的中間值。",
+  "kcalGoalInfoBaseAdjustmentLabel": "目標調整",
+  "kcalGoalInfoEstimateNote": "所有公式都是基於人群的估算——個體需求各不相同。目標只是起點，並非醫療建議。",
+  "kcalGoalInfoFemaleReferenceLabel": "女性參考",
+  "kcalGoalInfoInputsSection": "您的輸入",
+  "kcalGoalInfoIntro": "您的每日熱量目標僅根據以下數值、按照已發表的科學公式計算。本頁展示了構成今日目標的每一個數字。",
+  "kcalGoalInfoLearnMoreLabel": "完整計算文件",
+  "kcalGoalInfoMacroExplanation": "您的熱量目標會按照您的宏量營養素比例分配到碳水化合物、脂肪和蛋白質（預設：碳水 60%、脂肪 25%、蛋白質 15%——可在設定中調整）。克數目標由能量密度得出：碳水化合物和蛋白質每克提供 4 千卡，脂肪每克提供 9 千卡。",
+  "kcalGoalInfoMacroSection": "宏量營養素分配",
+  "kcalGoalInfoMaleReferenceLabel": "男性參考",
+  "kcalGoalInfoManualExplanation": "您在設定中自行設定的固定偏移——當您知道自己的需求與估算不同時使用。",
+  "kcalGoalInfoManualSection": "第 3 步 · 手動調整",
+  "kcalGoalInfoPaRowLabel": "活動係數（PA）",
+  "kcalGoalInfoPalRowLabel": "身體活動水平（PAL）",
+  "kcalGoalInfoResultSection": "今日熱量目標",
+  "kcalGoalInfoTaperNote": "由於已開啟目標體重漸減，調整量會隨著接近目標體重而減小（距離超過 5 千克時全額生效，1 千克以內轉為維持）。",
+  "kcalGoalInfoTdeeExplanation": "您的每日總能量消耗（TDEE）——即您在平常一天中消耗的能量——根據年齡、體重、身高和活動水平，用 IOM 2005 公式估算。",
+  "kcalGoalInfoTdeeResultLabel": "您的 TDEE",
+  "kcalGoalInfoTdeeSection": "第 1 步 · 維持能量（TDEE）",
+  "kcalLabel": "kcal",
+  "kjLabel": "kJ",
+  "kcalLeftLabel": "剩餘卡路里",
+  "kcalTooMuchLabel": "卡路里過多",
+  "kgLabel": "千克",
+  "lbsLabel": "磅",
+  "stLabel": "英石",
+  "lunchExample": "例如：糙米、魚、蔬菜...",
+  "lunchLabel": "午餐",
+  "macroDistributionLabel": "宏量營養素分佈：",
+  "magnesiumLabel": "鎂",
+  "mealBrandsLabel": "品牌",
+  "mealCarbsLabel": "碳水化合物",
+  "mealDetailCurrentSelectionLabel": "（+{kcal} 千卡 當前選擇）",
+  "mealDetailDayTotalLabel": "今日總計：{consumed} / {goal}",
+  "mealEnergyLabel": "能量",
+  "mealFatLabel": "脂肪",
+  "mealImageLabel": "新增照片",
+  "mealImagePickFromGallery": "從相簿選擇",
+  "mealImageRemove": "移除照片",
+  "mealImageReplace": "更換照片",
+  "mealImageTakePhoto": "拍照",
+  "mealKcalLabel": "卡路里每",
+  "mealNameLabel": "餐食名稱",
+  "mealNameValidationError": "餐食名稱必須至少包含一個字母",
+  "mealNutrientsPerQtyLabel": "每 {qty} {unit}",
+  "mealNutrientsTotalLabel": "總量",
+  "mealPatternFiveSmall": "五餐",
+  "mealPatternMediterranean": "地中海",
+  "mealPatternOmad": "一日一餐",
+  "mealPatternPresetsLabel": "快速預設",
+  "mealPatternStandard": "標準",
+  "mealPatternTwoMeal": "兩餐",
+  "mealProteinLabel": "蛋白質",
+  "mealSizeLabel": "包裝大小",
+  "mealSizeLabelImperial": "包裝大小 (盎司/液量盎司)",
+  "mealUnitLabel": "餐食單位",
+  "micronutrientsLabel": "微量營養素",
+  "milliliterUnit": "ml",
+  "missingProductInfo": "產品缺少必要的卡路里或宏量營養素資訊",
+  "monounsaturatedFatLabel": "單不飽和脂肪",
+  "newCustomMealLabel": "新建自定義食物",
+  "niacinLabel": "煙酸 (B3)",
+  "noActivityRecentlyAddedLabel": "最近未新增活動",
+  "noMealsRecentlyAddedLabel": "最近未新增餐食",
+  "noResultsFound": "未找到結果",
+  "noResultsSubtitle": "沒有找到與該搜尋匹配的食物。請嘗試其他名稱、掃描條形碼或建立自定義食物。",
+  "noResultsScanBarcode": "掃描條形碼",
+  "noResultsCreateCustomFood": "建立自定義食物",
+  "notAvailableLabel": "不可用",
+  "nothingAddedLabel": "未新增任何內容",
+  "notificationsDailyReminderBody": "別忘了記錄您今天的飲食！",
+  "notificationsDailyReminderChannelName": "每日提醒",
+  "notificationsDailyReminderChannelDescription": "每日記錄餐食的提醒",
+  "notificationsDailyReminderTitle": "NutriTier",
+  "notificationsPermissionDeniedSnack": "通知許可權被拒絕。",
+  "nutrientPanelAllHiddenLabel": "所有營養素都已隱藏 — 請到設定 → 營養素中開啟。",
+  "nutrientPanelLimitLabel": "上限",
+  "nutrientPanelDayLabel": "日",
+  "nutrientPanelWeekLabel": "周",
+  "nutritionInfoLabel": "營養資訊",
+  "nutritionalStatusNormalWeight": "正常體重",
+  "nutritionalStatusObeseClassI": "肥胖 I 級",
+  "nutritionalStatusObeseClassII": "肥胖 II 級",
+  "nutritionalStatusObeseClassIII": "肥胖 III 級",
+  "nutritionalStatusPreObesity": "超重",
+  "nutritionalStatusRiskAverage": "平均",
+  "nutritionalStatusRiskIncreased": "增加",
+  "nutritionalStatusRiskLabel": "併發症風險：{riskValue}",
+  "nutritionalStatusRiskLow": "低 \n(但其他 \n臨床問題風險增加)",
+  "nutritionalStatusRiskModerate": "中等",
+  "nutritionalStatusRiskSevere": "嚴重",
+  "nutritionalStatusRiskVerySevere": "非常嚴重",
+  "nutritionalStatusUnderweight": "體重過輕",
+  "offDisclaimer": "本應用提供的資料來自Open Food Facts資料庫。無法保證所提供資訊的準確性、完整性或可靠性。資料按\"原樣\"提供，資料的原始來源（Open Food Facts）不對因使用資料而產生的任何損害承擔責任。",
+  "onboardingActivityQuestionSubtitle": "您的活動水平如何？（不包括鍛鍊）",
+  "onboardingAdultEquationNotice": "熱量目標使用成人參考公式計算。未滿 19 歲請諮詢醫生或營養師確認結果。",
+  "onboardingBirthdayHint": "輸入日期",
+  "onboardingBirthdayQuestionSubtitle": "您的生日是什麼時候？",
+  "onboardingBlockedActivitySnack": "請選擇您的活動水平以繼續",
+  "onboardingBlockedBodySnack": "請輸入有效的身高和體重以繼續",
+  "onboardingBlockedDemoPolicySnack": "請接受隱私政策以試用演示",
+  "onboardingBlockedGoalSnack": "請選擇您的體重目標以繼續",
+  "onboardingBlockedOverviewSnack": "還有資訊未填寫。請返回並完成前面的步驟。",
+  "onboardingBlockedPolicySnack": "請接受隱私政策以繼續",
+  "onboardingBlockedProfileSnack": "請選擇您的性別並填寫出生日期以繼續",
+  "onboardingEnterBirthdayLabel": "生日",
+  "onboardingGenderQuestionSubtitle": "您的性別是什麼？",
+  "onboardingGoalQuestionSubtitle": "您當前的體重目標是什麼？",
+  "onboardingFoodSourcesEnabledCount": "已啟用 {total} 箇中的 {enabled} 個",
+  "onboardingGoalSuggestedBadge": "建議",
+  "onboardingGoalSuggestionBmi": "您的 BMI 為 {bmi}——世界衛生組織：{status}。",
+  "onboardingGoalSuggestionTarget": "根據您填寫的目標體重。",
+  "onboardingHeightExampleHintCm": "例如：170",
+  "onboardingHeightExampleHintFt": "例如：5.8",
+  "onboardingHeightQuestionSubtitle": "您當前的身高是多少？",
+  "onboardingHealthyRangeApply": "使用 {weight}",
+  "onboardingHealthyRangeLabel": "{height} 的健康範圍：{range}",
+  "onboardingHealthyRangeSource": "世界衛生組織，BMI 18.5–24.9",
+  "onboardingImplausibleChange": "修改",
+  "onboardingImplausibleHeightBody": "{value} 是不常見的身高。要保留嗎？",
+  "onboardingImplausibleKeep": "保留",
+  "onboardingImplausibleTitle": "請核對該數值",
+  "onboardingImplausibleWeightBody": "{value} 是不常見的體重。要保留嗎？",
+  "onboardingIntroDescription": "開始使用前，應用需要一些關於您的資訊來計算您的每日卡路里目標。\n所有關於您的資訊都安全儲存在您的裝置上。",
+  "onboardingIntroSourcesLinkLabel": "檢視我們的醫學計算參考來源",
+  "onboardingTryDemoLabel": "試用演示",
+  "onboardingTryDemoSubtitle": "跳過設定，使用示例資料探索應用。請先接受隱私政策。",
+  "onboardingTryDemoDisclaimer": "僅使用虛構示例資料。除非你稍後開啟，否則崩潰報告保持關閉。示例圖片和食物搜尋可能會使用網路。",
+  "onboardingTryDemoError": "無法設定演示。請重試。",
+  "onboardingKcalPerDayLabel": "每日卡路里",
+  "onboardingKjPerDayLabel": "每日千焦",
+  "onboardingNonBinaryDisclaimer": "目前沒有公開的非二元性別熱量基準，所以我們預設使用男性和女性公式的平均值——這是一個起點，並非精確估算。你可以隨時在 設定 → 計算 中進行調整。",
+  "onboardingOverviewLabel": "概覽",
+  "onboardingSaveUserError": "輸入錯誤，請重試",
+  "onboardingTargetWeightHintOptional": "可選",
+  "onboardingTargetWeightSubtitle": "你有想要達到的目標體重嗎？可以留空，也可以稍後在“個人資料”中修改。",
+  "onboardingWeightExampleHintKg": "例如：60",
+  "onboardingWeightExampleHintLbs": "例如：132",
+  "onboardingWeightQuestionSubtitle": "您當前的體重是多少？",
+  "onboardingFoodUnitsSubtitle": "您如何記錄食物和飲品",
+  "onboardingWelcomeLabel": "歡迎使用",
+  "onboardingWrongHeightLabel": "請輸入正確的身高",
+  "onboardingWrongWeightLabel": "請輸入正確的體重",
+  "onboardingYourGoalLabel": "您的卡路里目標：",
+  "onboardingYourMacrosGoalLabel": "您的宏量營養素目標：",
+  "ozUnit": "oz",
+  "paActiveVideoGames": "體感影片遊戲",
+  "paActiveVideoGamesDesc": "Wii Sports、跳舞機，一般",
+  "paAmericanFootballGeneral": "美式橄欖球",
+  "paAmericanFootballGeneralDesc": "觸身賽、旗式足球，一般",
+  "paArcheryGeneral": "射箭",
+  "paArcheryGeneralDesc": "非狩獵",
+  "paAutoRacing": "賽車",
+  "paAutoRacingDesc": "開輪式",
+  "paBackpackingGeneral": "揹包旅行",
+  "paBackpackingGeneralDesc": "一般",
+  "paBadmintonGeneral": "羽毛球",
+  "paBadmintonGeneralDesc": "社交單打和雙打，一般",
+  "paBasketballGeneral": "籃球",
+  "paBasketballGeneralDesc": "一般",
+  "paBicyclingGeneral": "騎腳踏車",
+  "paBicyclingGeneralDesc": "一般",
+  "paBicyclingMountainGeneral": "山地腳踏車",
+  "paBicyclingMountainGeneralDesc": "一般",
+  "paBicyclingStationaryGeneral": "固定腳踏車",
+  "paBicyclingStationaryGeneralDesc": "一般",
+  "paBilliardsGeneral": "檯球",
+  "paBilliardsGeneralDesc": "一般",
+  "paBowlingGeneral": "保齡球",
+  "paBowlingGeneralDesc": "一般",
+  "paBoxingBag": "拳擊（打沙袋）",
+  "paBoxingBagDesc": "沙袋",
+  "paBoxingGeneral": "拳擊",
+  "paBoxingGeneralDesc": "場內，一般",
+  "paBroomball": "掃帚球",
+  "paBroomballDesc": "一般",
+  "paCalisthenicsGeneral": "健美操",
+  "paCalisthenicsGeneralDesc": "輕度或中度強度，一般（例如：背部練習）",
+  "paCanoeingGeneral": "獨木舟",
+  "paCanoeingGeneralDesc": "划船，休閒，一般",
+  "paCatch": "足球或棒球",
+  "paCatchDesc": "傳球練習",
+  "paCheerleading": "啦啦隊",
+  "paCheerleadingDesc": "體操動作，競技",
+  "paChildrenGame": "兒童遊戲",
+  "paChildrenGameDesc": "（例如：跳房子、四人方塊、躲避球、 playground器械、T球、 tetherball、彈珠、街機遊戲），中等強度",
+  "paClimbingHillsNoLoadGeneral": "爬山，無負重",
+  "paClimbingHillsNoLoadGeneralDesc": "無負重",
+  "paCricket": "板球",
+  "paCricketDesc": "擊球、投球、防守",
+  "paCroquet": "槌球",
+  "paCroquetDesc": "一般",
+  "paCrossCountrySkiing": "越野滑雪",
+  "paCrossCountrySkiingDesc": "越野滑雪，一般",
+  "paCurling": "冰壺",
+  "paCurlingDesc": "一般",
+  "paDancingAerobicGeneral": "有氧舞蹈",
+  "paDancingAerobicGeneralDesc": "一般",
+  "paDancingGeneral": "一般舞蹈",
+  "paDancingGeneralDesc": "例如：迪斯科、民間舞、愛爾蘭踢踏舞、排舞、波爾卡、對舞、鄉村舞",
+  "paDartsWall": "飛鏢",
+  "paDartsWallDesc": "牆式或草坪",
+  "paDivingGeneral": "潛水",
+  "paDivingGeneralDesc": "自由潛水、水肺潛水，一般",
+  "paDivingSpringboardPlatform": "跳水（跳板或跳臺）",
+  "paDivingSpringboardPlatformDesc": "跳板或跳臺",
+  "paFencing": "擊劍",
+  "paFencingDesc": "一般",
+  "paFrisbee": "飛盤",
+  "paFrisbeeDesc": "一般",
+  "paGeneralDesc": "一般",
+  "paGolfGeneral": "高爾夫",
+  "paGolfGeneralDesc": "一般",
+  "paGymnasticsGeneral": "體操",
+  "paGymnasticsGeneralDesc": "一般",
+  "paHackySack": "踢沙包",
+  "paHackySackDesc": "一般",
+  "paHandballGeneral": "手球",
+  "paHandballGeneralDesc": "一般",
+  "paHangGliding": "懸掛滑翔",
+  "paHangGlidingDesc": "一般",
+  "paHeadingBicycling": "騎腳踏車",
+  "paHeadingConditionalExercise": "調節性運動",
+  "paHeadingDancing": "舞蹈",
+  "paHeadingRunning": "跑步",
+  "paHeadingSports": "運動",
+  "paHeadingWalking": "步行",
+  "paHeadingWaterActivities": "水上活動",
+  "paHeadingWinterActivities": "冬季活動",
+  "paHighIntensityIntervalExercise": "高強度間歇訓練",
+  "paHighIntensityIntervalExerciseDesc": "中等強度",
+  "paHighIntensityIntervalExerciseVigorous": "高強度間歇訓練",
+  "paHighIntensityIntervalExerciseVigorousDesc": "波比跳、登山者、深蹲跳、塔巴塔，高強度",
+  "paHikingCrossCountry": "徒步",
+  "paHikingCrossCountryDesc": "越野",
+  "paHockeyField": "場地曲棍球",
+  "paHockeyFieldDesc": "一般",
+  "paHorseRidingGeneral": "騎馬",
+  "paHorseRidingGeneralDesc": "一般",
+  "paIceHockeyGeneral": "冰球",
+  "paIceHockeyGeneralDesc": "一般",
+  "paIceSkatingGeneral": "滑冰",
+  "paIceSkatingGeneralDesc": "一般",
+  "paJaiAlai": "回力球",
+  "paJaiAlaiDesc": "一般",
+  "paJoggingGeneral": "慢跑",
+  "paJoggingGeneralDesc": "一般",
+  "paJuggling": "雜耍",
+  "paJugglingDesc": "一般",
+  "paKayakingModerate": "皮划艇",
+  "paKayakingModerateDesc": "中等強度",
+  "paKickball": "踢踢球",
+  "paKickballDesc": "一般",
+  "paLacrosse": "長曲棍球",
+  "paLacrosseDesc": "一般",
+  "paLawnBowling": "草地滾球",
+  "paLawnBowlingDesc": "室外地擲球",
+  "paMartialArtsModerate": "武術",
+  "paMartialArtsModerateDesc": "不同型別，中等速度（例如：柔道、柔術、空手道、踢拳、跆拳道、跆搏、泰拳）",
+  "paMartialArtsSlower": "武術（慢速）",
+  "paMartialArtsSlowerDesc": "不同型別，較慢速度，初學者，練習",
+  "paMotoCross": "越野摩托車",
+  "paMotoCrossDesc": "越野摩托運動，全地形車，一般",
+  "paMountainClimbing": "攀巖",
+  "paMountainClimbingDesc": "攀巖或登山",
+  "paNordicWalking": "北歐式健走",
+  "paOrienteering": "定向越野",
+  "paOrienteeringDesc": "一般",
+  "paPaddleBoarding": "槳板",
+  "paPaddleBoardingDesc": "站立式",
+  "paPaddleBoat": "腳踏船",
+  "paPaddleBoatDesc": "一般",
+  "paPaddleball": "paddleball",
+  "paPaddleballDesc": "休閒，一般",
+  "paPickleball": "匹克球",
+  "paPilates": "普拉提",
+  "paPoloHorse": "馬球",
+  "paPoloHorseDesc": "騎馬",
+  "paRacquetball": "壁球",
+  "paRacquetballDesc": "一般",
+  "paResistanceTraining": "阻力訓練",
+  "paResistanceTrainingDesc": "舉重，自由重量，諾德士或萬能器材",
+  "paResistanceTrainingVigorous": "力量訓練（劇烈）",
+  "paResistanceTrainingVigorousDesc": "劇烈強度，力量舉或健美",
+  "paRodeoSportGeneralModerate": "牛仔競技",
+  "paRodeoSportGeneralModerateDesc": "一般，中等強度",
+  "paRollerbladingLight": "直排輪滑",
+  "paRollerbladingLightDesc": "直排輪滑",
+  "paRopeJumpingGeneral": "跳繩",
+  "paRopeJumpingGeneralDesc": "中等速度，100-120次/分鐘，一般，雙腳跳，普通彈跳",
+  "paRopeSkippingGeneral": "跳繩",
+  "paRopeSkippingGeneralDesc": "一般",
+  "paRugbyCompetitive": "橄欖球",
+  "paRugbyCompetitiveDesc": "聯盟，團隊，競技",
+  "paRugbyNonCompetitive": "觸式橄欖球",
+  "paRugbyNonCompetitiveDesc": "觸式，非競技",
+  "paRunningGeneral": "跑步",
+  "paRunningGeneralDesc": "一般",
+  "paSailingGeneral": "帆船",
+  "paSailingGeneralDesc": "船和板帆船，帆板，冰上帆船，一般",
+  "paShuffleboard": "沙壺球",
+  "paShuffleboardDesc": "一般",
+  "paSkateboardingGeneral": "滑板",
+  "paSkateboardingGeneralDesc": "一般，中等強度",
+  "paSkatingRoller": "輪滑",
+  "paSkatingRollerDesc": "一般",
+  "paSkiingGeneral": "滑雪",
+  "paSkiingGeneralDesc": "一般",
+  "paSkiingWaterWakeboarding": "滑水",
+  "paSkiingWaterWakeboardingDesc": "滑水或尾波滑水",
+  "paSkydiving": "跳傘",
+  "paSkydivingDesc": "跳傘，定點跳傘，高空彈跳",
+  "paSnorkeling": "浮潛",
+  "paSnorkelingDesc": "一般",
+  "paSnowShovingModerate": "剷雪",
+  "paSnowShovingModerateDesc": "手工，中等強度",
+  "paSnowshoeing": "雪鞋健行",
+  "paSoccerGeneral": "足球",
+  "paSoccerGeneralDesc": "休閒，一般",
+  "paSoftballBaseballGeneral": "壘球/棒球",
+  "paSoftballBaseballGeneralDesc": "快投或慢投，一般",
+  "paSquashGeneral": "壁球",
+  "paSquashGeneralDesc": "一般",
+  "paStretching": "拉伸",
+  "paStretchingDesc": "輕度，一般",
+  "paSurfing": "衝浪",
+  "paSurfingDesc": "身體或板，一般",
+  "paSwimmingGeneral": "游泳",
+  "paSwimmingGeneralDesc": "踩水，中等強度，一般",
+  "paTableTennisGeneral": "乒乓球",
+  "paTableTennisGeneralDesc": "乒乓球，桌球",
+  "paTaiChiQiGongGeneral": "太極，氣功",
+  "paTaiChiQiGongGeneralDesc": "一般",
+  "paTennisGeneral": "網球",
+  "paTennisGeneralDesc": "一般",
+  "paTrackField1Desc": "（例如：鉛球、鐵餅、鏈球）",
+  "paTrackField2Desc": "（例如：跳高、跳遠、三級跳、標槍、撐杆跳）",
+  "paTrackField3Desc": "（例如：障礙跑、跨欄）",
+  "paTrampolineLight": "蹦床",
+  "paTrampolineLightDesc": "娛樂",
+  "paTreadmillRunning": "跑步機跑步",
+  "paTreadmillRunningDesc": "跑步機上,一般",
+  "paUnicyclingGeneral": "獨輪車",
+  "paUnicyclingGeneralDesc": "一般",
+  "paVolleyballGeneral": "排球",
+  "paVolleyballGeneralDesc": "非競技，6-9人團隊，一般",
+  "paWalkingForPleasure": "步行",
+  "paWalkingForPleasureDesc": "休閒",
+  "paWalkingTheDog": "遛狗",
+  "paWalkingTheDogDesc": "一般",
+  "paWallyball": "牆排球",
+  "paWallyballDesc": "一般",
+  "paWaterAerobics": "水中運動",
+  "paWaterAerobicsDesc": "水中有氧運動，水中健美操",
+  "paWaterPolo": "水球",
+  "paWaterPoloDesc": "一般",
+  "paWaterVolleyball": "水中排球",
+  "paWaterVolleyballDesc": "一般",
+  "paWateraerobicsCalisthenics": "水中有氧運動",
+  "paWateraerobicsCalisthenicsDesc": "水中有氧運動，水中健美操",
+  "paWrestling": "摔跤",
+  "paWrestlingDesc": "一般",
+  "palActiveDescriptionLabel": "工作中大部分時間站立或行走，空閒時間活動活躍",
+  "palActiveLabel": "活躍",
+  "palLowActiveDescriptionLabel": "例如：工作中坐著或站立，空閒時間活動輕微",
+  "palLowLActiveLabel": "低活躍",
+  "palSedentaryDescriptionLabel": "例如：辦公室工作，空閒時間大部分坐著",
+  "palSedentaryLabel": "久坐",
+  "palVeryActiveDescriptionLabel": "工作中大部分時間行走、跑步或負重，空閒時間活動活躍",
+  "palVeryActiveLabel": "非常活躍",
+  "pasteCodeHint": "在此貼上分享的餐食程式碼",
+  "pasteCodeLabel": "貼上程式碼",
+  "per100gmlLabel": "每 100克/毫升",
+  "perServingLabel": "每份量",
+  "phosphorusLabel": "磷",
+  "polyunsaturatedFatLabel": "多不飽和脂肪",
+  "potassiumLabel": "鉀",
+  "privacyPolicyLabel": "隱私政策",
+  "profileLabel": "個人資料",
+  "profileTargetWeightClearAction": "清除",
+  "profileTargetWeightLabel": "目標體重",
+  "profileTargetWeightNotSetLabel": "未設定",
+  "profileTargetWeightReached": "你已達到目標",
+  "profileTargetWeightToGo": "距離目標還差 {value}",
+  "@profileTargetWeightToGo": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "profileWeightHistoryTitle": "體重歷史",
+  "proteinLabel": "蛋白質",
+  "proteinLabelShort": "蛋",
+  "quantityLabel": "數量",
+  "quickAddAddedSnack": "已新增到{mealType}",
+  "quickAddBottomSheetTitle": "快速新增",
+  "quickAddCardLabel": "快速新增",
+  "quickAddCarbsHint": "碳水化合物（克，可選）",
+  "quickAddDefaultName": "快速新增",
+  "quickAddEnergyLabelKcal": "能量（kcal）",
+  "quickAddEnergyLabelKj": "能量（kJ）",
+  "quickAddFatHint": "脂肪（克，可選）",
+  "quickAddProteinHint": "蛋白質（克，可選）",
+  "quickAddSubmitLabel": "新增",
+  "quickAddTitleHint": "標題",
+  "readLabel": "我已閱讀並接受隱私政策。",
+  "recentlyAddedLabel": "最近",
+  "recipeAddIngredientLabel": "新增食材",
+  "recipeDeleteConfirmContent": "從此食譜記錄的歷史日記條目將保留。",
+  "recipeDeleteConfirmTitle": "刪除食譜？",
+  "recipeDescriptionLabel": "描述（可選）",
+  "recipeImageLabel": "新增照片",
+  "recipeImagePickFromGallery": "從相簿選擇",
+  "recipeImageRemove": "移除照片",
+  "recipeImageReplace": "更換照片",
+  "recipeImageTakePhoto": "拍照",
+  "recipeIngredientAmountLabel": "數量",
+  "recipeIngredientCountLabel": "{count} 種食材",
+  "@recipeIngredientCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "recipeIngredientUnitLabel": "單位",
+  "recipeIngredientsLabel": "食材",
+  "recipeInvalidTotalWeightLabel": "總重量必須大於零",
+  "recipeLogCtaLabel": "記錄此食譜",
+  "recipeNameLabel": "食譜名稱",
+  "recipeNameRequiredLabel": "食譜需要一個名稱",
+  "recipeNeedsIngredientsLabel": "至少新增一種食材",
+  "recipeNoIngredientsLabel": "暫無食材",
+  "recipeNutritionPer100Label": "每 100 克",
+  "recipeNutritionPreviewLabel": "營養（總計）",
+  "recipeSaveErrorLabel": "無法儲存食譜。",
+  "recipeSaveForLaterDescription": "開啟以將此餐食保留在已儲存的列表中，以備下次使用。如果是不會再吃的一次性餐食，請保持關閉。",
+  "recipeSaveForLaterLabel": "儲存以備下次",
+  "recipeSaveLabel": "儲存食譜",
+  "recipeServingsCountHelper": "允許按份記錄此食譜，而非按克。",
+  "recipeServingsCountLabel": "份數（可選）",
+  "recipeTagsHelper": "用逗號分隔，例如\"早餐，素食\"",
+  "recipeTagsLabel": "標籤",
+  "recipeTotalWeightLabel": "總重量（克）",
+  "recipesEmptyHint": "用多種食材組合一道餐品，像普通食物一樣重複使用。",
+  "recipesEmptyLabel": "暫無食譜",
+  "recipesFilterAllLabel": "全部",
+  "recipesLabel": "食譜",
+  "recipesLoadErrorLabel": "無法載入食譜。請稍後重試。",
+  "reportErrorDialogText": "您想向開發者報告錯誤嗎？",
+  "retryLabel": "重試",
+  "saturatedFatLabel": "飽和脂肪",
+  "scanProductLabel": "掃描產品",
+  "scannerManualEntryButton": "手動輸入條碼",
+  "scannerManualEntryCancel": "取消",
+  "scannerManualEntryDialogTitle": "輸入條碼",
+  "scannerManualEntryFieldHint": "8 到 14 位數字",
+  "scannerManualEntryInvalid": "此條碼似乎無效。請檢查數字後重試。",
+  "scannerManualEntrySubmit": "查詢",
+  "searchDefaultLabel": "請輸入搜尋詞",
+  "searchFoodPage": "食物",
+  "searchLabel": "搜尋",
+  "searchProductsPage": "產品",
+  "searchResultsLabel": "搜尋結果",
+  "selectGenderDialogLabel": "選擇性別",
+  "selectHeightDialogLabel": "選擇身高",
+  "selectPalCategoryLabel": "選擇活動水平",
+  "selectWeightDialogLabel": "選擇體重",
+  "selectionCountLabel": "已選 {count} 項",
+  "@selectionCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendCrashReports": "傳送崩潰報告",
+  "servingLabel": "份量",
+  "servingSizeLabelImperial": "單份分量 (盎司/液量盎司)",
+  "servingSizeLabelMetric": "單份分量",
+  "settingAboutLabel": "關於",
+  "settingFeedbackLabel": "反饋",
+  "settingsCalciumGoalDescription": "每日鈣目標（毫克）。預設參考值為 1000 毫克。",
+  "settingsCalciumGoalLabel": "鈣目標",
+  "settingsCaloriesTaperDescription": "逐漸減小每日熱量缺口，讓最後幾公斤不再像一堵牆。",
+  "settingsCaloriesTaperLabel": "接近目標時調整卡路里目標",
+  "settingsCustomMealsLabel": "自定義餐食",
+  "settingsDayStartLabel": "一天開始於",
+  "settingsDayStartDescription": "選擇一天開始的時刻。在這個時刻之前記錄的餐食和活動將計入前一天 —— 適合上夜班或晚餐較晚的使用者。",
+  "settingsDayStartHourLabel": "{hour}:00",
+  "@settingsDayStartHourLabel": {
+    "placeholders": {
+      "hour": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsDayStartHoursPickerLabel": "小時",
+  "settingsDayStartMinutesPickerLabel": "分鐘",
+  "settingsDayStartTimeLabel": "{hour}:{minute}",
+  "@settingsDayStartTimeLabel": {
+    "placeholders": {
+      "hour": {
+        "type": "int"
+      },
+      "minute": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsDisclaimerLabel": "免責宣告",
+  "settingsDistanceLabel": "距離",
+  "settingsEnergyUnitLabel": "能量單位",
+  "settingsFibreGoalDescription": "每日膳食纖維目標（克），預設值因年齡和性別而異（21 克至 38 克）。",
+  "settingsFibreGoalLabel": "纖維目標",
+  "settingsImperialLabel": "英制（磅、英尺、盎司）",
+  "settingsKcalAdjustmentLabel": "每日千卡調整",
+  "settingsKcalGoalInfoLabel": "您的目標如何計算",
+  "settingsIronGoalDescription": "每日鐵目標（毫克）。預設值因性別而異（男性 8 毫克，女性 18 毫克，其他 14 毫克）。",
+  "settingsIronGoalLabel": "鐵目標",
+  "settingsCategoryAbout": "關於",
+  "settingsCategoryAppearance": "外觀",
+  "settingsCategoryData": "資料",
+  "settingsCategoryDisplay": "顯示",
+  "settingsCategoryGoals": "目標與營養",
+  "settingsCategoryUnits": "單位與能量",
+  "settingsLabel": "設定",
+  "settingsLanguageLabel": "語言",
+  "settingsMaterialYouTitle": "使用系統顏色",
+  "settingsMaterialYouSubtitle": "在 Android 12 及更高版本上,使用你桌布的強調色。",
+  "settingsAccentColourTitle": "強調色",
+  "settingsAccentSubtitleMaterialYou": "Material You",
+  "settingsAccentSubtitleCustom": "自定義",
+  "settingsAccentSubtitleDefault": "預設",
+  "settingsAccentPresetsHeader": "選擇顏色",
+  "settingsAccentCustomColour": "自定義顏色…",
+  "settingsAccentCustomSubtitle": "開啟色相滑塊進行精確選擇",
+  "settingsAccentHexLabel": "十六進位制程式碼",
+  "settingsAccentHexInvalid": "這個十六進位制程式碼看起來不對 — 需要六個字元,0-9 和 A-F。",
+  "settingsAccentHueTitle": "強調色",
+  "settingsAccentHueDisabledHint": "關閉系統顏色以選擇自定義強調色。",
+  "settingsAccentHueReset": "重置",
+  "settingsMacroSplitLabel": "宏量營養素分配",
+  "settingsLicensesLabel": "許可證",
+  "settingsMagnesiumGoalDescription": "每日鎂目標（毫克）。預設值因性別而異（男性 400 毫克，女性 310 毫克，其他 355 毫克）。",
+  "settingsMagnesiumGoalLabel": "鎂目標",
+  "settingsMassLabel": "質量",
+  "settingsMetricLabel": "公制（千克、釐米、毫升）",
+  "settingsNotificationsLabel": "每日提醒",
+  "settingsNotificationsTimeLabel": "提醒時間：{time}",
+  "settingsNutrientGoalsHint": "每日面板中每種營養素的個人目標。一旦設定，日記將使用這些值代替預設的每日參考值。",
+  "settingsNutrientGoalsLabel": "營養目標",
+  "settingsNutrientsHelp": "選擇每日面板中顯示哪些營養素。隱藏的可以隨時重新開啟。",
+  "settingsNutrientsLabel": "營養素",
+  "settingsNutrientsSubtitle": "選擇在日記面板中顯示哪些營養素",
+  "settingsPerMealKcalShareBreakfast": "早餐",
+  "settingsPerMealKcalShareDescription": "將每日千卡目標分配到早餐、午餐、晚餐和零食。各佔比之和必須為 100%。",
+  "settingsPerMealKcalShareDinner": "晚餐",
+  "settingsPerMealKcalShareLabel": "每餐千卡佔比",
+  "settingsPerMealKcalShareLunch": "午餐",
+  "settingsPerMealKcalShareSnack": "零食",
+  "settingsPotassiumGoalDescription": "每日鉀目標（毫克）。預設參考值為 3500 毫克。",
+  "settingsPotassiumGoalLabel": "鉀目標",
+  "settingsPrivacySettings": "隱私設定",
+  "settingsDemoPrivacyNote": "檢視示例資料時無法使用崩潰報告。請先設定你自己的個人資料。",
+  "settingsReportErrorLabel": "報告錯誤",
+  "settingsSaturatedFatGoalDescription": "每日飽和脂肪上限（克）。預設參考值為 20 克。",
+  "settingsSaturatedFatGoalLabel": "飽和脂肪目標",
+  "settingsShowActivityTracking": "顯示活動追蹤",
+  "settingsShowMealMacros": "顯示餐食宏量",
+  "settingsShowMicronutrientsLabel": "顯示微量營養素",
+  "settingsShowAiFeaturesLabel": "顯示 AI 功能",
+  "settingsShowAiFeaturesSubtitle": "拍餐與 AI 餐食輔助。關閉時不會向 AI 模型傳送任何內容。",
+  "settingsSodiumGoalDescription": "每日鈉攝入上限（毫克）。預設參考值為 2300 毫克。",
+  "settingsSodiumGoalLabel": "鈉目標",
+  "settingsSourceCodeLabel": "原始碼",
+  "settingsSourcesLabel": "來源與參考",
+  "settingsSugarsGoalDescription": "每日糖攝入上限（克）。預設參考值為 50 克。",
+  "settingsSugarsGoalLabel": "糖目標",
+  "settingsSystemLabel": "系統",
+  "settingsThemeDarkLabel": "深色",
+  "settingsThemeLabel": "主題",
+  "settingsThemeLightLabel": "淺色",
+  "settingsThemeSystemDefaultLabel": "系統預設",
+  "settingsUnitsLabel": "單位",
+  "settingsFoodUnitsLabel": "食物單位",
+  "settingsHeightUnitsLabel": "身高單位",
+  "settingsBodyWeightUnitLabel": "體重單位",
+  "settingsFoodUnitsMetric": "公制（克、千克、毫升、升）",
+  "settingsFoodUnitsImperial": "英制（磅、盎司、液量盎司）",
+  "settingsHeightUnitsMetric": "公制（毫米、釐米、米）",
+  "settingsHeightUnitsImperial": "英制（英尺、英寸）",
+  "settingsVitaminB12GoalDescription": "每日維生素 B12 目標（微克）。預設參考值為 2.4 微克。",
+  "settingsVitaminB12GoalLabel": "維生素 B12 目標",
+  "settingsVitaminDGoalDescription": "每日維生素 D 目標（微克）。預設參考值為 15 微克。",
+  "settingsVitaminDGoalLabel": "維生素 D 目標",
+  "settingsVolumeLabel": "體積",
+  "shareActivityLabel": "分享運動",
+  "shareCodeLabel": "分享程式碼",
+  "shareFoodLabel": "分享食物",
+  "shareMealLabel": "分享餐食",
+  "shareRecipeLabel": "分享食譜",
+  "snackExample": "例如：堅果、酸奶、水果...",
+  "snackLabel": "零食",
+  "sodiumLabel": "鈉",
+  "sourcesActivityDescription": "活動中消耗的卡路里按 MET × 體重（千克）× 時長（小時）估算，所用數值來自 Adult Compendium of Physical Activities。",
+  "sourcesActivityTitle": "活動消耗的卡路里 (MET 數值)",
+  "sourcesBmiDescription": "BMI 等於體重（千克）除以身高（米）的平方。健康分類（偏瘦、正常、偏胖前期、I–III 級肥胖）遵循世界衛生組織成人 BMI 分類標準。",
+  "sourcesBmiTitle": "身體質量指數 (BMI)",
+  "sourcesEnergyDescription": "每日卡路里目標、基礎代謝率以及身體活動係數均採用美國醫學研究所 (Institute of Medicine) 的方程。來源：Institute of Medicine (2005). Dietary Reference Intakes for Energy, Carbohydrate, Fiber, Fat, Fatty Acids, Cholesterol, Protein, and Amino Acids，第 5 章及表 5-5。",
+  "sourcesEnergyTitle": "能量需求 (TDEE、基礎代謝與活動水平)",
+  "sourcesIconTooltip": "檢視來源",
+  "sourcesMacrosDescription": "預設的 60% 碳水化合物、25% 脂肪、15% 蛋白質比例落在 WHO 推薦的人群營養攝入範圍內。你可以在 設定 → 計算 中調整。來源：WHO Technical Report Series 916 (2003), Diet, Nutrition and the Prevention of Chronic Diseases。",
+  "sourcesMacrosTitle": "宏量營養素分配",
+  "sourcesNonBinaryDescription": "能量消耗的研究歷史上一直只採用二元性別分類，因此目前並不存在一條經過驗證的、適用於非二元性別人士的 TDEE 公式。NutriTier 因此在 設定 → 計算 中提供平均參考、雌激素型參考、睪酮型參考三種選項供你選擇。如果精確數值對你確實重要，請諮詢瞭解你激素狀況的臨床醫師。",
+  "sourcesNutrientReferenceTitle": "營養參考攝入量",
+  "sourcesNutrientReferenceDescription": "日記營養面板中顯示的每日參考量來自美國醫學研究所(Institute of Medicine)的膳食參考攝入量(DRI)彙總報告,涵蓋成人各項營養素目標。",
+  "sourcesNonBinaryTitle": "非二元性別人士的卡路里估算",
+  "sourcesOpenSourceLabel": "開啟來源",
+  "sourcesScreenIntro": "NutriTier 的每一項計算都採用成熟的、經同行評審的方法。以下引用直接連結到原始文獻，你可以自行核對其中的每一個數值。",
+  "sugarLabel": "糖",
+  "suggestedLabel": "建議",
+  "suppliedLabel": "提供",
+  "transFatLabel": "反式脂肪",
+  "unitLabel": "單位",
+  "vitaminALabel": "維生素 A",
+  "vitaminB12Label": "維生素 B12",
+  "vitaminB6Label": "維生素 B6",
+  "vitaminCLabel": "維生素 C",
+  "vitaminDLabel": "維生素 D",
+  "warningLabel": "警告",
+  "weeklyWeightGoalKgPerWeek": "{rate} 千克/周",
+  "weeklyWeightGoalLabel": "每週速率",
+  "weeklyWeightGoalLbsPerWeek": "{rate} 磅/周",
+  "weeklyWeightGoalNoneLabel": "未設定",
+  "weightHistoryAddEntry": "新增記錄",
+  "weightHistoryChartEmptyState": "至少記錄兩天的資料才能檢視變化趨勢。",
+  "weightHistoryDateLabel": "日期",
+  "weightHistoryNoEntries": "暫無體重記錄。新增第一條以開始記錄變化趨勢。",
+  "weightHistoryNoteLabel": "備註（可選）",
+  "weightHistoryWeightLabel": "體重",
+  "weightLabel": "體重",
+  "yearsLabel": "{age} 歲",
+  "logWaterAmountLabel": "新增 {amount} 毫升",
+  "logWaterDialogTitle": "記錄飲水量",
+  "logWaterNothingToUndoLabel": "沒有可撤銷的記錄",
+  "logWaterUndoLabel": "撤銷最後一次",
+  "mlLabel": "毫升",
+  "settingsWaterGoalDescription": "主螢幕上的飲水提示使用此目標。",
+  "settingsWaterGoalLabel": "每日飲水目標",
+  "waterChipLabel": "{current} / {goal} 毫升",
+  "zincLabel": "鋅",
+  "profileFastingEntry": "斷食計時器",
+  "fastingTitle": "斷食計時器",
+  "fastingSubtitle": "用來追蹤兩餐之間時間的簡單計時器。沒有連勝,沒有目標,只是時鐘。",
+  "fastingWarningTitle": "開始之前",
+  "fastingWarningBody": "記錄斷食時間對某些人有幫助,但對另一些人(尤其是有進食障礙經歷的人)可能造成困擾。如果你屬於這種情況,請先照顧好自己。BEAT(英國)和 NEDA(美國)提供專業支援。",
+  "fastingWarningDecline": "不適合我",
+  "fastingWarningAccept": "我瞭解,啟用計時器",
+  "fastingPresetCustom": "自定義",
+  "fastingStart": "開始計時",
+  "fastingCancel": "結束斷食",
+  "fastingCancelConfirmTitle": "現在結束斷食?",
+  "fastingCancelConfirmBody": "這將關閉當前會話。",
+  "fastingComplete": "會話完成",
+  "fastingLinkBeat": "BEAT(英國)",
+  "fastingLinkNeda": "NEDA(美國)",
+  "fastingElapsedLabel": "已用",
+  "fastingRemainingValue": "剩餘 {value}",
+  "@fastingRemainingValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "fastingTargetValue": "目標:{value}",
+  "@fastingTargetValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "hoursLabel": "小時",
+  "dialogCloseLabel": "關閉",
+  "customMealsRowMoreTooltip": "更多操作",
+  "customMealsMergeAction": "與另一項自定義食物合併",
+  "customMealsMergePickerTitle": "選擇要合併的自定義食物",
+  "customMealsMergeChooseSurvivorTitle": "保留哪一項?",
+  "customMealsMergeContinueAction": "繼續",
+  "customMealsMergeConfirmTitle": "合併自定義食物?",
+  "customMealsMergeConfirmContent": "這會把所有用 {loser} 記錄的條目改為顯示 {winner},並把 {loser} 從你的自定義食物中移除。此操作無法撤銷。",
+  "@customMealsMergeConfirmContent": {
+    "placeholders": {
+      "loser": {
+        "type": "String"
+      },
+      "winner": {
+        "type": "String"
+      }
+    }
+  },
+  "customMealsMergeConfirmAction": "合併",
+  "customMealsMergeSuccessSnackbarOne": "已合併 — {winner} 現在有 1 條記錄。",
+  "@customMealsMergeSuccessSnackbarOne": {
+    "placeholders": {
+      "winner": {
+        "type": "String"
+      }
+    }
+  },
+  "customMealsMergeSuccessSnackbarOther": "已合併 — {winner} 現在有 {count} 條記錄。",
+  "@customMealsMergeSuccessSnackbarOther": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "winner": {
+        "type": "String"
+      }
+    }
+  },
+  "fastingHomeChipBody": "禁食中 · 剩餘 {remaining}",
+  "@fastingHomeChipBody": {
+    "placeholders": {
+      "remaining": {
+        "type": "String"
+      }
+    }
+  },
+  "fastingNotificationChannelName": "斷食計時器",
+  "fastingNotificationChannelDescription": "斷食達到目標時的一次性提醒。",
+  "fastingNotificationCompleteTitle": "禁食時間到了",
+  "fastingNotificationCompleteBody": "已達到你的目標時間。",
+  "profileImageLabel": "新增照片",
+  "profileImageReplace": "更換照片",
+  "profileImageRemove": "移除照片",
+  "switchProfileLabel": "切換檔案",
+  "addProfileLabel": "新增檔案",
+  "manageProfilesLabel": "管理檔案",
+  "editProfileTitle": "編輯檔案",
+  "profileNameLabel": "名稱",
+  "profileNameHint": "檔案名稱",
+  "defaultProfileName": "檔案 1",
+  "profileActiveLabel": "當前",
+  "deleteProfileConfirmTitle": "刪除檔案？",
+  "deleteProfileConfirmContent": "這將永久刪除該檔案及其所有資料，此操作無法撤銷。",
+  "copyToProfileLabel": "複製到檔案",
+  "copiedToProfileSnackbar": "餐食已複製到檔案",
+  "copyActionLabel": "複製",
+  "quickAddActivityTitleLabel": "快速新增活動",
+  "quickAddActivityDurationLabel": "時長（分鐘，可選）",
+  "quickAddActivityEnergyLabelKcal": "消耗能量（kcal）",
+  "quickAddActivityEnergyLabelKj": "消耗能量（kJ）",
+  "quickAddActivityAddedSnack": "已新增活動",
+  "quickAddActivityNameLabel": "名稱（可選）",
+  "scannerLockOrientationTooltip": "鎖定為豎屏",
+  "scannerUnlockOrientationTooltip": "允許旋轉",
+  "bulkAddTitle": "批次新增",
+  "bulkAddInputHint": "100g 吐司，250ml 牛奶，黑咖啡",
+  "bulkAddParseLabel": "查詢食物",
+  "bulkAddSubmitLabel": "\"{count, plural, =1{记录 1 项} other{记录 {count} 項}}\"",
+  "bulkAddNoMatchLabel": "未找到匹配的食物",
+  "bulkAddUncertainLabel": "請核對此匹配",
+  "bulkAddSkipLabel": "跳過",
+  "bulkAddIncludeLabel": "包含",
+  "bulkAddChooseFoodLabel": "選擇其他食物",
+  "bulkAddNothingToLogLabel": "暫無可記錄的內容",
+  "bulkAddSearchFailedLabel": "無法搜尋這些食物",
+  "bulkAddCheckAmountLabel": "請核對此數量的單位",
+  "bulkAddDefaultAmountLabel": "未說明數量",
+  "bulkAddErrorInvalidName": "第 {number} 項：食物名稱無效",
+  "bulkAddErrorQuantityTooSmall": "第 {number} 項：數量必須大於 0",
+  "bulkAddErrorQuantityTooLarge": "第 {number} 項：數量不能超過 {bound}",
+  "bulkAddRowQuantityInvalid": "請輸入最多保留兩位小數的數字",
+  "bulkAddRowQuantityTooSmall": "數量必須大於 0",
+  "bulkAddRowQuantityTooLarge": "數量不能超過 {bound}",
+  "settingsAiAssistLabel": "AI 輔助",
+  "settingsAiAssistNotConfiguredLabel": "已關閉 — 未儲存金鑰",
+  "settingsAiAssistOnLabel": "已開啟",
+  "settingsAiAssistPausedLabel": "已暫停 — 金鑰已儲存",
+  "settingsAiAssistEnabledLabel": "使用 AI 輔助",
+  "aiAssistExperimentalLabel": "實驗性功能",
+  "aiAssistExperimentalNote": "此功能可能會更改或被移除，所提供的服務商和模型也可能隨之更改。",
+  "aiConsentTitle": "開啟之前",
+  "bulkAddModelHintLabel": "模型可以為你讀取這些內容",
+  "bulkAddModelHintKeyLabel": "使用你自己的 API 金鑰",
+  "aiConsentChangeProviderNote": "你之後可以更換服務商。每個服務商的條款都在設定中，在你使用該功能之前，你輸入或拍攝的任何內容都不會被髮送。",
+  "aiConsentOwnServerCheckNote": "儲存你的伺服器地址時，還會詢問該伺服器提供哪些模型，並進行一次配置檢查——只傳送一行固定的示例文字和一張本應用自帶的示例照片，絕不會傳送你自己的任何內容。",
+  "aiConsentAgreeLabel": "我已瞭解",
+  "aiAssistDisclosureCommon": "您的日記和您的個人資料永遠不會被髮送。營養數值始終來自食物資料庫，而非模型。金鑰僅儲存在本裝置上：NutriTier 永遠看不到它，也不會為其使用付費。",
+  "aiAssistDisclosureAnthropic": "儲存金鑰後，您在多項新增介面輸入的文字——以及您選擇在那裡識別的任何照片——會傳送給 Anthropic。照片僅為該次請求傳送，絕不儲存。",
+  "aiAssistDisclosureOpenRouter": "儲存金鑰後，您在多項新增介面輸入的文字——以及您選擇在那裡識別的任何照片——會傳送給 OpenRouter，再由其轉發給提供所選模型的服務商。OpenRouter 還會在每次請求時向該服務商轉發一個賬戶級標識，且無法關閉。除濫用檢測、安全、計費或法律合規所需外，OpenRouter 不會在轉發請求之外保留您的內容。 提供所選模型的服務商會依據其自身政策保留所收到的內容。",
+  "aiAssistDisclosureOpenAI": "儲存金鑰後，您在多項新增介面輸入的文字——以及您選擇在那裡識別的任何照片——會傳送給 OpenAI。OpenAI 會將您傳送的內容保留最多 30 天以進行濫用檢測；若法律要求，或為保護其服務或第三方免受損害而屬合理必要，則保留更久。",
+  "aiAssistProviderOwnServerLabel": "您自己的伺服器",
+  "aiAssistEndpointFieldLabel": "伺服器地址",
+  "aiAssistModelFieldLabel": "模型名稱",
+  "aiAssistDisclosureOwnServerSecure": "儲存地址後，您在多項新增介面輸入的文字，以及您選擇在那裡讀取的任何照片，會傳送到 {host}——由您自己執行的伺服器。沒有第三方會收到它，本專案與該機器沒有任何關係，也無法就其保留內容做出任何承諾。連線是加密的。",
+  "@aiAssistDisclosureOwnServerSecure": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "aiAssistDisclosureOwnServerPlaintext": "儲存地址後，您在多項新增介面輸入的文字，以及您選擇在那裡讀取的任何照片，會傳送到 {host}——由您自己執行的伺服器。沒有第三方會收到它，本專案與該機器沒有任何關係，也無法就其保留內容做出任何承諾。該地址為明文 HTTP，因此連線未加密：本手機與該伺服器之間網路上的任何裝置都能讀取所傳送的內容。",
+  "@aiAssistDisclosureOwnServerPlaintext": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "aiAssistEndpointInvalidLabel": "請輸入以 http:// 或 https:// 開頭的地址",
+  "aiAssistModelRequiredLabel": "請填寫該伺服器要使用的模型名稱。",
+  "aiAssistEndpointPublicPlaintextLabel": "該地址是公網地址且未加密，因此發往它的請求會被拒絕。請使用 https 或私有地址。",
+  "aiAssistProbeSectionLabel": "配置檢查",
+  "aiAssistProbeRunningLabel": "正在檢查該伺服器。兩項檢查依次進行，最多可能需要 {minutes, plural, other{{minutes} 分鐘}}——您可以關閉此視窗，回來時結果就在這裡。",
+  "aiAssistProbeCheckLabel": "檢查該伺服器",
+  "aiAssistProbeTextLabel": "餐食文字",
+  "aiAssistProbePhotoLabel": "照片",
+  "aiAssistProbePassedLabel": "已檢查——該伺服器返回了條目。",
+  "aiAssistProbeUnknownLabel": "尚未檢查。",
+  "aiAssistProbeNoAnswerLabel": "已檢查——沒有收到任何回應，因此未能瞭解該伺服器的情況。等它啟動並可訪問後再試一次。",
+  "aiAssistProbeTextFailedLabel": "已檢查——該模型沒有返回任何條目。您輸入的餐食仍由離線解析器讀取，您也仍可以試用。",
+  "aiAssistProbePhotoFailedLabel": "已檢查——該模型對照片沒有返回任何條目，因此該伺服器不提供照片識別。",
+  "aiAssistLoadModelsLabel": "載入模型",
+  "aiAssistPickModelLabel": "請選擇模型",
+  "aiAssistModelsUnreachableLabel": "無法連線 {host}。它可能已休眠、位於其他網路，或處於未開啟的 VPN 之後——請改為手動輸入模型名稱。",
+  "aiAssistModelsEmptyLabel": "{host} 已響應，但未列出任何模型。請手動輸入模型名稱。",
+  "aiAssistModelsRejectedLabel": "{host} 已響應，但返回的不是模型列表。請檢查地址，或手動輸入模型名稱。",
+  "aiAssistModelsInsecureLabel": "未傳送任何內容：該地址是公網地址且未加密。請使用 https，或手動輸入模型名稱。",
+  "aiAssistProviderLabel": "服務商",
+  "aiAssistModelLabel": "模型",
+  "aiAssistServedByLabel": "由 {provider} 提供",
+  "aiAssistModelRecommendedLabel": "推薦",
+  "aiAssistModelCheaperLabel": "更便宜，但在低質量照片上表現較弱",
+  "aiAssistModelMoreItemsLabel": "從照片中列出更多專案",
+  "aiAssistModelCheapestLabel": "此列表中最便宜",
+  "aiAssistNoKeyForProviderLabel": "尚未為該服務商儲存金鑰。",
+  "aiAssistKeyFieldLabel": "{provider} API 金鑰",
+  "aiAssistKeySavedLabel": "金鑰已儲存",
+  "aiAssistRemoveKeyLabel": "移除金鑰",
+  "bulkAddReadByModelLabel": "由 AI 解析 — 請檢查每一行",
+  "bulkAddModelKeyRejectedLabel": "未使用 AI：您的 API 金鑰被拒絕。",
+  "bulkAddModelUnsupportedLabel": "未使用 AI：無法使用所選模型。",
+  "bulkAddModelNoCreditLabel": "未執行 AI：您的服務商賬戶餘額不足。",
+  "bulkAddModelInsecureServerLabel": "未執行 AI：該地址是公網地址且未加密。",
+  "bulkAddModelTimedOutLabel": "未執行 AI：您的伺服器未能及時響應。",
+  "bulkAddWaitElapsedLabel": "正在等待您的伺服器 · {seconds} 秒",
+  "bulkAddWaitModelLoadingLabel": "您的伺服器可能正在載入模型。間隔一段時間後的第一次請求可能需要一到兩分鐘，這是正常的。",
+  "bulkAddWaitCancelLabel": "取消",
+  "bulkAddPhotoLabel": "解析照片",
+  "bulkAddPhotoDisclosureCommon": "NutriTier 不會自行保留副本，該照片也絕不會出現在您的匯出中。",
+  "bulkAddPhotoDisclosureAnthropic": "該照片將傳送給 Anthropic，以識別其中的食物。",
+  "bulkAddPhotoDisclosureOpenRouter": "該照片將傳送給 OpenRouter，再由其轉發給 {provider} 以識別其中的食物。",
+  "bulkAddPhotoDisclosureOpenAI": "該照片將傳送給 OpenAI，以識別其中的食物。OpenAI 會將其保留最多 30 天以進行濫用檢測；若法律要求，或為保護其服務或第三方免受損害而屬合理必要，則保留更久。",
+  "bulkAddPhotoDisclosureOwnServer": "該照片將傳送到 {host}，以識別其中的食物。",
+  "bulkAddReadFromPhotoLabel": "由照片解析 — 請檢查每種食物和分量",
+  "bulkAddPhotoUnavailableLabel": "請在設定中開啟 AI 用餐助手以解析照片",
+  "bulkAddPhotoKeyRejectedLabel": "API 金鑰被拒絕。請在設定中檢查。",
+  "bulkAddPhotoCameraFailedLabel": "無法開啟相機。請檢查相機許可權後重試。",
+  "bulkAddPhotoFailedLabel": "無法解析照片。請檢查網路連線後重試。",
+  "bulkAddPhotoUnreadableLabel": "無法使用該圖片。請換一張照片。",
+  "bulkAddPhotoUnsupportedLabel": "該模型無法讀取照片。請在設定中選擇其他模型，或手動輸入條目。",
+  "bulkAddPhotoNoCreditLabel": "此請求無法支付：您的服務商賬戶餘額不足。請在服務商處充值，或手動輸入食物。",
+  "bulkAddPhotoNoFoodLabel": "未在該照片中識別到食物。請換一張照片，或手動輸入條目。",
+  "settingsHealthSyncSubtitle": "匯入鍛鍊",
+  "healthSyncAutoImportLabel": "自動從{platform}匯入鍛鍊",
+  "healthSyncKcalMultiplierLabel": "鍛鍊熱量計入比例",
+  "healthSyncKcalMultiplierSubtitle": "身體通常會在一天中的其餘時間少消耗一些熱量來補償運動。設為 100% 時，鍛鍊消耗的每一卡路里都會計入你的每日目標。",
+  "healthSyncKcalMultiplierValueLabel": "{percent}%",
+  "healthSyncSuggestedLabel": "為你推薦：{percent}%",
+  "healthSyncImportNowLabel": "立即匯入",
+  "healthSyncLastImportLabel": "上次匯入：{time}",
+  "healthSyncNeverImportedLabel": "尚未匯入任何鍛鍊",
+  "healthSyncImportedCountLabel": "{count, plural, =0{没有新的锻炼} other{已导入 {count} 項鍛鍊}}",
+  "healthSyncPermissionDeniedLabel": "未獲得{platform}的訪問許可權。請允許 NutriTier 讀取鍛鍊資料後再匯入。",
+  "healthSyncDisclosureTitle": "從 {platform} 匯入運動記錄？",
+  "healthSyncDisclosureBody": "NutriTier 將從 {platform} 讀取你已完成的運動記錄——型別、發生時間、持續時長以及記錄的能量消耗。\n\n運動記錄會作為活動寫入你的日記，你可以編輯或刪除；記錄的能量會按你設定的比例提高當天的卡路里目標。",
+  "healthSyncDisclosureBodyFatAddendum": "NutriTier 還會讀取 {platform} 中最新的體脂率。體脂率用於為你建議這個比例。",
+  "healthSyncDisclosureFooter": "不會向 {platform} 寫回任何內容，也不會把這些資料傳送到任何地方——它們都留在本機。\n\n你可以隨時關閉；關閉後就不會再讀取任何資料。",
+  "healthSyncDisclosureContinueAction": "繼續",
+  "healthSyncUnavailableLabel": "此裝置上無法使用健康資料。匯入鍛鍊需要 Android 上的 Health Connect 或 iOS 上的 Apple Health。",
+  "sourcesEnergyCompensationTitle": "鍛鍊熱量計入比例",
+  "sourcesEnergyCompensationDescription": "匯入的鍛鍊計入的熱量少於裝置報告的數值。人體會在一天中的其餘時間少消耗熱量來補償運動，平均約為 28%，體脂率越高補償越多。建議值來自該研究，你可以在設定 → 健康同步中修改。熱量數值由記錄該鍛鍊的應用或裝置提供，並非由應用內的 MET 公式計算。",
+  "calorieWidgetAccessibilityLabel": "已消耗 {goal} 千卡中的 {consumed} 千卡",
+  "@calorieWidgetAccessibilityLabel": {
+    "description": "Spoken by VoiceOver for the iOS home-screen calorie widget.",
+    "placeholders": {
+      "consumed": {
+        "type": "String"
+      },
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "calorieWidgetDescription": "今天攝入的卡路里和你的目標。",
+  "@calorieWidgetDescription": {
+    "description": "Subtitle of the calorie widget in the iOS widget gallery."
+  },
+  "calorieWidgetOpenAppHint": "開啟app",
+  "@calorieWidgetOpenAppHint": {
+    "description": "Calorie widget placeholder, shown until the app has written today's figures."
+  },
+  "calorieWidgetGoalLabel": "{goal}的",
+  "@calorieWidgetGoalLabel": {
+    "description": "Shown under the kcal eaten inside the calorie widget's progress ring, e.g. 'of 2000'.",
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "favouriteAddTooltip": "加入收藏夾",
+  "favouriteRemoveTooltip": "從收藏夾中刪除",
+  "favouritesEmptySubtitle": "點選任意餐食旁的星標，可將其儲存下來，方便後續記錄。",
+  "favouritesEmptyTitle": "暫無收藏",
+  "favouritesLabel": "收藏",
+  "errorLoadingFavourites": "載入活動時出錯",
+  "settingsKjAdjustmentLabel": "每日千焦調整",
+  "bulkAddUpdateMatchesLabel": "更新匹配",
+  "bulkAddYourPhotoLabel": "照片",
+  "sharedMealParseLabel": "確定",
+  "sharedMealInvalidCodeLabel": "輸入有效的餐食程式碼。",
+  "sharedMealUnnamedLabel": "未命名食物",
+  "sharedMealUnavailableLabel": "無法獲取 — 將跳過此項。",
+  "sharedMealTotalLabel": "合計",
+  "sharedMealPartialTotalLabel": "合計（不完整）",
+  "minuteShortLabel": "分鐘",
+  "@minuteShortLabel": {
+    "description": "Short unit after a duration of activity in minutes, e.g. '30 min'."
+  },
+  "missingProductInfoFields": "缺失：{fields}",
+  "@missingProductInfoFields": {
+    "description": "Under the missing-information warning on the food detail screen; names the required values the food lacks. {fields} is a comma-separated list of the nutrient labels, e.g. 'Missing: fat, protein'.",
+    "placeholders": {
+      "fields": {
+        "type": "String",
+        "example": "fat, protein"
+      }
+    }
+  },
+  "noResultsSearchAll": "搜尋全部",
+  "partialResultsNotice": "有一個食物來源未響應，部分結果可能缺失。",
+  "partialResultsAllSourcesDownNotice": "沒有線上食物來源響應，僅顯示已儲存的食物。",
+  "paCalisthenicsVigorous": "自重訓練（高強度）",
+  "paCalisthenicsVigorousDesc": "高強度運動（例如：俯臥撐、仰臥起坐、引體向上、開合跳、波比跳）",
+  "paCircuitTraining": "迴圈訓練",
+  "paCircuitTrainingDesc": "包含壺鈴訓練，少量休息的有氧動作，高強度",
+  "paEllipticalTrainer": "橢圓機",
+  "paRowingMachine": "划船機",
+  "paStairTreadmillErgometer": "爬樓機",
+  "paTrackField1": "田徑（投擲專案）",
+  "paTrackField2": "田徑（跳躍與標槍）",
+  "paTrackField3": "田徑（跨欄與障礙賽）",
+  "paYoga": "瑜伽",
+  "paYogaDesc": "一般瑜伽、哈他瑜伽",
+  "recipeTotalWeightCalculatedHelper": "由配料計算得出，液體按 1 毫升 ≈ 1 克估算。",
+  "recipeTotalWeightManualHelper": "已手動輸入，修改配料不會改變此值。",
+  "recipeTotalWeightUseIngredientTotalButton": "使用配料合計",
+  "settingsDefaultToRawFoodUnitsLabel": "預設使用重量或體積，而不是份",
+  "settingsDefaultToRawFoodUnitsSubtitle": "食物有份量設定時，改用重量或體積記錄，你仍可在單位下拉中選擇份。",
+  "addMealSnapMealLabel": "拍照識別",
+  "addMealDescribeLabel": "描述",
+  "bulkAddReviewTitle": "核對條目",
+  "bulkAddRetakeLabel": "重拍",
+  "addToListLabel": "先攢一餐",
+  "bulkAddToListLabel": "\"{count, plural, =1{加入 1 项} other{加入 {count} 項}}\"",
+  "@bulkAddToListLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logTrayTitle": "待記錄 · {count}",
+  "@logTrayTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logTrayRemoveLabel": "從列表中移除",
+  "logTrayAddedLabel": "已加入列表",
+  "logTrayLogFailedLabel": "無法記錄這些條目，請重試。",
+  "supplementLabel": "補劑",
+  "addFoodLabel": "加食品",
+  "addSupplementLabel": "加補劑",
+  "literUnit": "L",
+  "dryResidueLabel": "幹殘渣",
+  "bicarbonateLabel": "碳酸氫鹽",
+  "chlorideLabel": "氯化物",
+  "quickAddMineralsHint": "礦物質（選填）",
+  "quickAddPer100Hint": "按標籤每100g/ml填寫。礦泉水標籤為mg/L時：每100ml = mg/L÷10。",
+  "quickAddTotalHint": "按本次總量填寫。",
+  "quickAddAmountLabel": "份量",
+  "quickAddBasisTotalLabel": "按總量",
+  "quickAddBasisPer100Label": "按每100g/ml",
+  "settingsSupportLabel": "支援 NutriTier",
+  "settingsSupportSubtitle": "打賞、翻譯、寫程式碼、評分",
+  "supportHeader": "NutriTier 免費、無廣告、開源，由志願者開發。如果它幫到了你，這裡有幾種回饋它的方式。",
+  "supportGroupSpreadWord": "幫忙宣傳",
+  "supportGroupSkills": "貢獻技能",
+  "supportGroupMoney": "出錢支援",
+  "supportRateTitle": "給應用評分",
+  "supportRateSubtitle": "一個評分能幫更多人找到 NutriTier。",
+  "supportShareTitle": "分享給朋友",
+  "supportShareSubtitle": "用任意應用傳送連結。",
+  "supportStarTitle": "在 GitHub 點星",
+  "supportStarSubtitle": "在開發者常看的地方給專案一點支援。",
+  "supportTranslateTitle": "幫忙翻譯",
+  "supportTranslateSubtitle": "在瀏覽器裡用 Weblate 翻譯，不需要寫程式碼。",
+  "supportReportTitle": "報告問題或想法",
+  "supportReportSubtitle": "在 GitHub 開一個 issue，其他人可以檢視和投票。",
+  "supportCodeTitle": "貢獻程式碼",
+  "supportCodeSubtitle": "Flutter 和 Dart。先看貢獻指南。",
+  "supportTipTitle": "打賞一下",
+  "supportTipSubtitle": "透過商店一次性打賞。不解鎖任何功能，只是幫忙。",
+  "supportTipSmall": "小額打賞",
+  "supportTipMedium": "中額打賞",
+  "supportTipLarge": "大額打賞",
+  "supportTipThanksTitle": "謝謝！",
+  "supportTipThanksBody": "你的{tipName}（{price}）讓 NutriTier 繼續免費。",
+  "supportTipLeft": "你已經打賞過——謝謝！",
+  "supportTipLoadFailed": "無法載入打賞。打賞僅在 App Store 和 Google Play 版本可用。",
+  "supportTipPending": "你的打賞正在等待付款完成。",
+  "supportTipFailed": "打賞沒有完成。",
+  "addToSectionLabel": "加入{section}",
+  "hourShortLabel": "小時",
+  "onboardingPageProgressSemantic": "第 {current} 頁，共 {total} 頁",
+  "onboardingMacrosChangeLaterHint": "之後可在設定 → {category} → {item} 中修改。",
+  "shareCodeErrorLabel": "分享代碼失敗，請重試或改為複製。",
+  "shareQrTooLargeLabel": "代碼太長，無法產生 QR Code 圖片，請改為複製或以文字分享。",
+  "shareQrUnavailableLabel": "無法產生 QR Code 圖片，請改為複製或以文字分享。",
+  "logWaterAmountLabelFlOz": "新增 {amount} fl.oz",
+  "waterChipLabelFlOz": "{current} / {goal} fl.oz",
+  "voiceInputStartTooltip": "說出你的餐食",
+  "voiceInputStopTooltip": "停止聆聽",
+  "voiceInputLanguageTooltip": "聽寫語言：{language}。點按切換。",
+  "voiceInputPermissionDenied": "請允許麥克風和語音辨識權限，以便口述餐食。",
+  "voiceInputUnavailable": "此裝置不支援語音辨識。",
+  "aiAssistDisclosureOwnServerGemini": "儲存位址後，你在多項新增頁輸入的文字、以及你在該頁選擇讀取的照片，會傳送到 {host} 的 Google Gemini API。這不是你自己運行的伺服器：Google 會收到這些內容，本專案與 Google 沒有關係。使用未付費的 Gemini API 時，Google 可能用你傳送的內容改進其產品和機器學習，人工審核員也可能閱讀。付費使用時，以及在歐洲經濟區、瑞士和英國的全部使用中，Google 不會用其改進產品，但會限時記錄以偵測濫用。",
+  "aiAssistModelCheaperThanRecommendedLabel": "比推薦模型更便宜",
+  "supportShareLinks": "App Store：{appStoreUrl}\nGoogle Play：{playStoreUrl}",
+  "calendarPreviousMonthLabel": "上個月",
+  "calendarNextMonthLabel": "下個月",
+  "removeIngredientLabel": "移除配料",
+  "@addToSectionLabel": {
+    "description": "Screen reader label of the plus at the foot of a meal or activity list, e.g. 'Add to Breakfast'.",
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "@hourShortLabel": {
+    "description": "Short unit after a number of hours, e.g. '4 h', read by a screen reader on the day boundary slider."
+  },
+  "@onboardingPageProgressSemantic": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@onboardingMacrosChangeLaterHint": {
+    "description": "Under the macro gram targets on the onboarding overview. Says the values are not edited here and where they can be changed. {category} is the Settings group name and {item} the row name, both filled in from their own strings.",
+    "placeholders": {
+      "category": {
+        "type": "String",
+        "example": "Goals & nutrition"
+      },
+      "item": {
+        "type": "String",
+        "example": "Macro split"
+      }
+    }
+  },
+  "@logWaterAmountLabelFlOz": {
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "@waterChipLabelFlOz": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "goal": {
+        "type": "int"
+      }
+    }
+  },
+  "@voiceInputLanguageTooltip": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "@aiAssistDisclosureOwnServerGemini": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "@aiAssistModelCheaperThanRecommendedLabel": {
+    "description": "Note under a model in the AI settings: it costs less than the first (recommended) model. A price fact only, no claim about quality."
+  },
+  "@supportShareLinks": {
+    "placeholders": {
+      "appStoreUrl": {
+        "type": "String"
+      },
+      "playStoreUrl": {
+        "type": "String"
+      }
+    }
+  },
+  "@calendarPreviousMonthLabel": {
+    "description": "Screen reader label of the Diary calendar's left arrow."
+  },
+  "@calendarNextMonthLabel": {
+    "description": "Screen reader label of the Diary calendar's right arrow."
+  },
+  "@removeIngredientLabel": {
+    "description": "Tooltip and screen reader label of the delete button on a recipe ingredient row."
+  }
+}

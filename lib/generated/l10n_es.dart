@@ -24,7 +24,7 @@ class SEs extends S {
 
   @override
   String addToSectionLabel(String section) {
-    return 'Add to $section';
+    return 'Añadir a $section';
   }
 
   @override
@@ -306,20 +306,20 @@ class SEs extends S {
 
   @override
   String calorieWidgetAccessibilityLabel(String consumed, String goal) {
-    return '$consumed of $goal kilocalories';
+    return '$consumed de $goal kilocalorías';
   }
 
   @override
   String get calorieWidgetDescription =>
-      'Today\'s calories eaten and your goal.';
+      'Calorías consumidas hoy y tu objetivo.';
 
   @override
   String calorieWidgetGoalLabel(String goal) {
-    return 'of $goal';
+    return 'de $goal';
   }
 
   @override
-  String get calorieWidgetOpenAppHint => 'Open the app';
+  String get calorieWidgetOpenAppHint => 'Abrir la app';
 
   @override
   String get caloriesProfileAveragedLabel =>
@@ -600,8 +600,12 @@ class SEs extends S {
   String get diaryLabel => 'Diario';
 
   @override
-  String diaryMealKcalConsumedOfTarget(String consumed, String target) {
-    return '$consumed / $target kcal';
+  String diaryMealKcalConsumedOfTarget(
+    String consumed,
+    String target,
+    String unit,
+  ) {
+    return '$consumed / $target $unit';
   }
 
   @override
@@ -719,7 +723,7 @@ class SEs extends S {
   String get errorLoadingActivities => 'Error cargando actividades';
 
   @override
-  String get errorLoadingFavourites => 'Error while loading favourites';
+  String get errorLoadingFavourites => 'Error al cargar los favoritos';
 
   @override
   String get errorMealSave =>
@@ -770,20 +774,20 @@ class SEs extends S {
   String get fatLabelShort => 'g';
 
   @override
-  String get favouriteAddTooltip => 'Add to favourites';
+  String get favouriteAddTooltip => 'Añadir a favoritos';
 
   @override
-  String get favouriteRemoveTooltip => 'Remove from favourites';
+  String get favouriteRemoveTooltip => 'Quitar de favoritos';
 
   @override
   String get favouritesEmptySubtitle =>
-      'Tap the star on any food or meal to keep it here, ready to log.';
+      'Toca la estrella de cualquier alimento o comida para guardarlo aquí, listo para registrar.';
 
   @override
-  String get favouritesEmptyTitle => 'No favourites yet';
+  String get favouritesEmptyTitle => 'Aún no hay favoritos';
 
   @override
-  String get favouritesLabel => 'Favourites';
+  String get favouritesLabel => 'Favoritos';
 
   @override
   String get fiberLabel => 'fibra';
@@ -866,14 +870,14 @@ class SEs extends S {
   String get trendsCaloriesLabel => 'Calorías';
 
   @override
-  String get trendsEnergyCompositionLabel => 'Daily energy composition';
+  String get trendsEnergyCompositionLabel => 'Composición energética diaria';
 
   @override
   String get alcoholLabel => 'Alcohol';
 
   @override
   String get trendsEnergyCompositionNote =>
-      'Converted from grams: protein/net carbs 4, fiber 2, fat 9, alcohol 7 kcal/g, so totals can differ from recorded energy. Gaps are days with no record, not zero intake.';
+      'Convertido desde gramos: proteínas/carbohidratos netos 4, fibra 2, grasa 9, alcohol 7 kcal/g, por lo que los totales pueden diferir de la energía registrada. Los huecos son días sin registro, no ingesta cero.';
 
   @override
   String get trendsDaysOnTrack => 'días logrados esta semana';
@@ -936,23 +940,24 @@ class SEs extends S {
   String get importMealLabel => 'Importar comida compartida';
 
   @override
-  String get sharedMealParseLabel => 'Parse';
+  String get sharedMealParseLabel => 'Analizar';
 
   @override
-  String get sharedMealInvalidCodeLabel => 'Enter a valid shared meal code.';
+  String get sharedMealInvalidCodeLabel =>
+      'Introduce un código de comida compartida válido.';
 
   @override
-  String get sharedMealUnnamedLabel => 'Unnamed food';
+  String get sharedMealUnnamedLabel => 'Alimento sin nombre';
 
   @override
   String get sharedMealUnavailableLabel =>
-      'Unavailable — this item will be skipped.';
+      'No disponible: este elemento se omitirá.';
 
   @override
   String get sharedMealTotalLabel => 'Total';
 
   @override
-  String get sharedMealPartialTotalLabel => 'Total (incomplete)';
+  String get sharedMealPartialTotalLabel => 'Total (incompleto)';
 
   @override
   String get importMealSuccessLabel => 'Comida importada';
@@ -1241,7 +1246,7 @@ class SEs extends S {
 
   @override
   String missingProductInfoFields(String fields) {
-    return 'Missing: $fields';
+    return 'Falta: $fields';
   }
 
   @override
@@ -1275,15 +1280,15 @@ class SEs extends S {
   String get noResultsCreateCustomFood => 'Crear alimento personalizado';
 
   @override
-  String get noResultsSearchAll => 'Search all';
+  String get noResultsSearchAll => 'Buscar en todo';
 
   @override
   String get partialResultsNotice =>
-      'One food source didn\'t respond. Some results might be missing.';
+      'Una fuente de alimentos no respondió. Pueden faltar algunos resultados.';
 
   @override
   String get partialResultsAllSourcesDownNotice =>
-      'No online food source responded. Showing your saved foods only.';
+      'Ninguna fuente de alimentos en línea respondió. Solo se muestran tus alimentos guardados.';
 
   @override
   String get notAvailableLabel => 'N/D';
@@ -1558,12 +1563,12 @@ class SEs extends S {
 
   @override
   String onboardingPageProgressSemantic(int current, int total) {
-    return 'Page $current of $total';
+    return 'Página $current de $total';
   }
 
   @override
   String onboardingMacrosChangeLaterHint(String category, String item) {
-    return 'You can change these later in Settings → $category → $item.';
+    return 'Puedes cambiarlo después en Ajustes → $category → $item.';
   }
 
   @override
@@ -1669,11 +1674,11 @@ class SEs extends S {
       'esfuerzo ligero o moderado, en general (p. ej., ejercicios de espalda)';
 
   @override
-  String get paCalisthenicsVigorous => 'calisthenics (vigorous)';
+  String get paCalisthenicsVigorous => 'calistenia (intensa)';
 
   @override
   String get paCalisthenicsVigorousDesc =>
-      'vigorous effort (e.g., pushups, sit-ups, pull-ups, jumping jacks, burpees)';
+      'esfuerzo intenso (p. ej., flexiones, abdominales, dominadas, saltos, burpees)';
 
   @override
   String get paCanoeingGeneral => 'piragüismo';
@@ -1701,11 +1706,11 @@ class SEs extends S {
       '(p. ej., rayuela, cuatro esquinas, balón prisionero, aparatos de parque, béisbol tee, tetherball, canicas, máquinas recreativas), esfuerzo moderado';
 
   @override
-  String get paCircuitTraining => 'circuit training';
+  String get paCircuitTraining => 'entrenamiento en circuito';
 
   @override
   String get paCircuitTrainingDesc =>
-      'including kettlebells, some aerobic movement with minimal rest, vigorous intensity';
+      'incluye pesas rusas, algo de movimiento aeróbico con descanso mínimo, intensidad alta';
 
   @override
   String get paClimbingHillsNoLoadGeneral => 'subir cuestas sin carga';
@@ -1769,7 +1774,7 @@ class SEs extends S {
   String get paDivingSpringboardPlatformDesc => 'trampolín o plataforma';
 
   @override
-  String get paEllipticalTrainer => 'elliptical trainer';
+  String get paEllipticalTrainer => 'elíptica';
 
   @override
   String get paFencing => 'esgrima';
@@ -2040,7 +2045,7 @@ class SEs extends S {
   String get paRopeSkippingGeneralDesc => 'en general';
 
   @override
-  String get paRowingMachine => 'rowing machine';
+  String get paRowingMachine => 'máquina de remo';
 
   @override
   String get paRugbyCompetitive => 'rugby';
@@ -2138,7 +2143,7 @@ class SEs extends S {
   String get paSquashGeneralDesc => 'en general';
 
   @override
-  String get paStairTreadmillErgometer => 'stair-treadmill ergometer';
+  String get paStairTreadmillErgometer => 'escaladora';
 
   @override
   String get paStretching => 'estiramientos';
@@ -2178,20 +2183,20 @@ class SEs extends S {
   String get paTennisGeneralDesc => 'en general';
 
   @override
-  String get paTrackField1 => 'track and field (throws)';
+  String get paTrackField1 => 'atletismo (lanzamientos)';
 
   @override
   String get paTrackField1Desc => '(p. ej., peso, disco, martillo)';
 
   @override
-  String get paTrackField2 => 'track and field (jumps and javelin)';
+  String get paTrackField2 => 'atletismo (saltos y jabalina)';
 
   @override
   String get paTrackField2Desc =>
       '(p. ej., salto de altura, salto de longitud, triple salto, jabalina, pértiga)';
 
   @override
-  String get paTrackField3 => 'track and field (hurdles)';
+  String get paTrackField3 => 'atletismo (vallas)';
 
   @override
   String get paTrackField3Desc => '(p. ej., 3000 m obstáculos, vallas)';
@@ -2497,18 +2502,18 @@ class SEs extends S {
 
   @override
   String get recipeTotalWeightCalculatedHelper =>
-      'Calculated from ingredients. Liquids approximated as 1 ml ≈ 1 g.';
+      'Calculado desde los ingredientes. Líquidos aproximados como 1 ml ≈ 1 g.';
 
   @override
   String get recipeTotalWeightManualHelper =>
-      'Entered manually, so changing ingredients won\'t change it.';
+      'Introducido manualmente, cambiar los ingredientes no lo modificará.';
 
   @override
   String get recipeTotalWeightLabel => 'Peso total (g)';
 
   @override
   String get recipeTotalWeightUseIngredientTotalButton =>
-      'Use ingredient total';
+      'Usar el total de ingredientes';
 
   @override
   String get recipesEmptyHint =>
@@ -2673,7 +2678,7 @@ class SEs extends S {
   String get settingsKcalAdjustmentLabel => 'Ajuste diario de kcal';
 
   @override
-  String get settingsKjAdjustmentLabel => 'Daily kJ adjustment';
+  String get settingsKjAdjustmentLabel => 'Ajuste diario en kJ';
 
   @override
   String get settingsKcalGoalInfoLabel => 'Cómo se calcula tu objetivo';
@@ -2853,19 +2858,19 @@ class SEs extends S {
   String get settingsShowMicronutrientsLabel => 'Mostrar micronutrientes';
 
   @override
-  String get settingsShowAiFeaturesLabel => 'Show AI Features';
+  String get settingsShowAiFeaturesLabel => 'Mostrar funciones de IA';
 
   @override
   String get settingsShowAiFeaturesSubtitle =>
-      'Snap meal and AI meal assistance. While off, nothing is sent to an AI model.';
+      'Foto de comida y asistencia de IA. Al desactivarlo, no se envía nada a un modelo de IA.';
 
   @override
   String get settingsDefaultToRawFoodUnitsLabel =>
-      'Default to weight or volume, not servings';
+      'Peso o volumen por defecto, no porciones';
 
   @override
   String get settingsDefaultToRawFoodUnitsSubtitle =>
-      'When a food has a serving, log by weight or volume instead. You can still pick servings from the unit dropdown.';
+      'Cuando un alimento tiene porción, registrar por peso o volumen. Aún puedes elegir porciones en el desplegable de unidades.';
 
   @override
   String get settingsSodiumGoalDescription =>
@@ -2948,24 +2953,24 @@ class SEs extends S {
 
   @override
   String get shareCodeErrorLabel =>
-      'Couldn\'t share the code. Try again or copy it instead.';
+      'No se pudo compartir el código. Inténtalo de nuevo o cópialo.';
 
   @override
   String get shareCodeLabel => 'Compartir código';
 
   @override
-  String get shareFoodLabel => 'Share food';
+  String get shareFoodLabel => 'Compartir alimento';
 
   @override
   String get shareMealLabel => 'Compartir comida';
 
   @override
   String get shareQrTooLargeLabel =>
-      'This code is too large for a QR image. Copy or share the code as text instead.';
+      'Este código es demasiado grande para una imagen QR. Copia o comparte el código como texto.';
 
   @override
   String get shareQrUnavailableLabel =>
-      'Couldn\'t create a QR image. Copy or share the code as text instead.';
+      'No se pudo crear una imagen QR. Copia o comparte el código como texto.';
 
   @override
   String get shareRecipeLabel => 'Compartir receta';
@@ -3118,7 +3123,7 @@ class SEs extends S {
 
   @override
   String logWaterAmountLabelFlOz(int amount) {
-    return 'Add $amount fl.oz';
+    return 'Añadir $amount fl.oz';
   }
 
   @override
@@ -3359,23 +3364,23 @@ class SEs extends S {
   String get bulkAddParseLabel => 'Buscar alimentos';
 
   @override
-  String get voiceInputStartTooltip => 'Speak your meal';
+  String get voiceInputStartTooltip => 'Dicta tu comida';
 
   @override
-  String get voiceInputStopTooltip => 'Stop listening';
+  String get voiceInputStopTooltip => 'Dejar de escuchar';
 
   @override
   String voiceInputLanguageTooltip(String language) {
-    return 'Dictation language: $language. Tap to switch.';
+    return 'Idioma de dictado: $language. Toca para cambiar.';
   }
 
   @override
   String get voiceInputPermissionDenied =>
-      'Allow microphone and speech recognition access to dictate a meal.';
+      'Permite el acceso al micrófono y al reconocimiento de voz para dictar una comida.';
 
   @override
   String get voiceInputUnavailable =>
-      'Speech recognition is not available on this device.';
+      'El reconocimiento de voz no está disponible en este dispositivo.';
 
   @override
   String bulkAddSubmitLabel(int count) {
@@ -3517,7 +3522,7 @@ class SEs extends S {
 
   @override
   String aiAssistDisclosureOwnServerGemini(String host) {
-    return 'With an address saved, the text you type on the multi-item add screen, and any photo you choose to read there, is sent to Google\'s Gemini API at $host. This is not a server you run: Google receives it, and the project has no relationship with Google. On unpaid Gemini API use, Google may use what you send to improve its products and machine learning, and human reviewers may read it. On paid use, and on all use in the EEA, Switzerland and the UK, Google does not use it to improve its products, but logs it for a limited time to detect misuse.';
+    return 'Con una dirección guardada, el texto que escribas en la pantalla de añadir varios elementos, y cualquier foto que elijas leer allí, se envía a la API de Gemini de Google en $host. No es un servidor tuyo: Google lo recibe y el proyecto no tiene relación con Google. En el uso gratuito de la API de Gemini, Google puede usar lo que envíes para mejorar sus productos y aprendizaje automático, y revisores humanos pueden leerlo. En el uso de pago, y en todo uso en el EEE, Suiza y el Reino Unido, Google no lo usa para mejorar sus productos, pero lo registra por un tiempo limitado para detectar abusos.';
   }
 
   @override
@@ -3626,7 +3631,7 @@ class SEs extends S {
 
   @override
   String get aiAssistModelCheaperThanRecommendedLabel =>
-      'Cheaper than the recommended model';
+      'Más barato que el modelo recomendado';
 
   @override
   String get aiAssistNoKeyForProviderLabel =>
@@ -3740,50 +3745,51 @@ class SEs extends S {
       'No se encontró comida en esa foto. Prueba con otra foto, o escribe los elementos en su lugar.';
 
   @override
-  String get addMealSnapMealLabel => 'Snap meal';
+  String get addMealSnapMealLabel => 'Foto de la comida';
 
   @override
-  String get addMealDescribeLabel => 'Describe';
+  String get addMealDescribeLabel => 'Describir';
 
   @override
-  String get bulkAddReviewTitle => 'Review items';
+  String get bulkAddReviewTitle => 'Revisar elementos';
 
   @override
-  String get bulkAddUpdateMatchesLabel => 'Update matches';
+  String get bulkAddUpdateMatchesLabel => 'Actualizar coincidencias';
 
   @override
-  String get bulkAddYourPhotoLabel => 'Your photo';
+  String get bulkAddYourPhotoLabel => 'Tu foto';
 
   @override
-  String get bulkAddRetakeLabel => 'Retake';
+  String get bulkAddRetakeLabel => 'Repetir foto';
 
   @override
-  String get addToListLabel => 'Add to list';
+  String get addToListLabel => 'Añadir a la lista';
 
   @override
   String bulkAddToListLabel(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Add $count items',
-      one: 'Add 1 item',
+      other: 'Añadir $count elementos',
+      one: 'Añadir 1 elemento',
     );
     return '$_temp0';
   }
 
   @override
   String logTrayTitle(int count) {
-    return 'To log · $count';
+    return 'Por registrar · $count';
   }
 
   @override
-  String get logTrayRemoveLabel => 'Remove from list';
+  String get logTrayRemoveLabel => 'Quitar de la lista';
 
   @override
-  String get logTrayAddedLabel => 'Added to list';
+  String get logTrayAddedLabel => 'Añadido a la lista';
 
   @override
-  String get logTrayLogFailedLabel => 'Couldn\'t log these items. Try again.';
+  String get logTrayLogFailedLabel =>
+      'No se pudieron registrar estos elementos. Inténtalo de nuevo.';
 
   @override
   String get settingsHealthSyncSubtitle => 'Importar entrenamientos';
@@ -3980,51 +3986,51 @@ class SEs extends S {
   }
 
   @override
-  String get calendarPreviousMonthLabel => 'Previous month';
+  String get calendarPreviousMonthLabel => 'Mes anterior';
 
   @override
-  String get calendarNextMonthLabel => 'Next month';
+  String get calendarNextMonthLabel => 'Mes siguiente';
 
   @override
-  String get removeIngredientLabel => 'Remove ingredient';
+  String get removeIngredientLabel => 'Quitar ingrediente';
 
   @override
-  String get supplementLabel => 'Supplements';
+  String get supplementLabel => 'Suplementos';
 
   @override
-  String get addFoodLabel => 'Add food';
+  String get addFoodLabel => 'Añadir alimento';
 
   @override
-  String get addSupplementLabel => 'Add supplement';
+  String get addSupplementLabel => 'Añadir suplemento';
 
   @override
   String get literUnit => 'L';
 
   @override
-  String get dryResidueLabel => 'dry residue';
+  String get dryResidueLabel => 'residuo seco';
 
   @override
-  String get bicarbonateLabel => 'bicarbonate';
+  String get bicarbonateLabel => 'bicarbonato';
 
   @override
-  String get chlorideLabel => 'chloride';
+  String get chlorideLabel => 'cloruro';
 
   @override
-  String get quickAddMineralsHint => 'Minerals (optional)';
+  String get quickAddMineralsHint => 'Minerales (opcional)';
 
   @override
   String get quickAddPer100Hint =>
-      'Values per 100 g/ml as on the label. Water labels in mg/L: per 100 ml = mg/L / 10.';
+      'Valores por 100 g/ml como en la etiqueta. Etiquetas de agua en mg/L: por 100 ml = mg/L / 10.';
 
   @override
-  String get quickAddTotalHint => 'Values are totals for this entry.';
+  String get quickAddTotalHint => 'Los valores son totales de esta entrada.';
 
   @override
-  String get quickAddAmountLabel => 'Amount';
+  String get quickAddAmountLabel => 'Cantidad';
 
   @override
   String get quickAddBasisTotalLabel => 'Total';
 
   @override
-  String get quickAddBasisPer100Label => 'Per 100 g/ml';
+  String get quickAddBasisPer100Label => 'Por 100 g/ml';
 }
