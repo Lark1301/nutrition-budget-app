@@ -604,11 +604,19 @@ Future<void> initLocator() async {
     () => GetWeightLogUsecase(locator()),
   );
   locator.registerLazySingleton<AddWeightLogUsecase>(
-    () => AddWeightLogUsecase(locator(), locator(),
-        onRealRecord: _clearDemoOnFirstRealRecord),
+    () => AddWeightLogUsecase(
+      locator(),
+      locator(),
+      onRealRecord: _clearDemoOnFirstRealRecord,
+      // fix26.46 (row26): file a "now" reading under the
+      // logical day, same boundary as the diary.
+      boundaryMinutes: () async =>
+          (await locator<ConfigRepository>().getConfig())
+              .dayStartOffsetTotalMinutes,
+    ),
   );
   locator.registerLazySingleton<DeleteWeightLogUsecase>(
-    () => DeleteWeightLogUsecase(locator()),
+    () => DeleteWeightLogUsecase(locator(), userRepository: locator()),
   );
   locator.registerLazySingleton<GetFavouriteMealsUsecase>(
     () => GetFavouriteMealsUsecase(locator()),
@@ -617,8 +625,10 @@ Future<void> initLocator() async {
     () => ToggleFavouriteMealUsecase(locator()),
   );
   locator.registerLazySingleton<AddWaterIntakeUsecase>(
-    () => AddWaterIntakeUsecase(locator(),
-        onRealRecord: _clearDemoOnFirstRealRecord),
+    () => AddWaterIntakeUsecase(
+      locator(),
+      onRealRecord: _clearDemoOnFirstRealRecord,
+    ),
   );
   locator.registerLazySingleton<GetWaterIntakeUsecase>(
     () => GetWaterIntakeUsecase(locator()),
@@ -688,7 +698,12 @@ Future<void> initLocator() async {
   locator.registerLazySingleton(() => ImportRecipesJsonUsecase(locator()));
 
   // Fasting use cases (#84)
-  locator.registerFactory(() => StartFastingUseCase(locator(), onRealRecord: _clearDemoOnFirstRealRecord));
+  locator.registerFactory(
+    () => StartFastingUseCase(
+      locator(),
+      onRealRecord: _clearDemoOnFirstRealRecord,
+    ),
+  );
   locator.registerFactory(() => CancelFastingUseCase(locator()));
   locator.registerFactory(() => CompleteFastingUseCase(locator()));
   locator.registerFactory(() => GetActiveFastingSessionUseCase(locator()));

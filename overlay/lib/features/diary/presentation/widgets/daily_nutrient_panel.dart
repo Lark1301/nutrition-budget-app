@@ -431,6 +431,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     // fix25 weight lock (GY 11:55 ruling): historical day uses
     // that day's locked weight here too, not current profile.
     Future<(double?, String)?> loadLockedWeight() async {
+      final localeCode = Localizations.localeOf(context).toString();
       try {
         final user = await loadUser();
         if (user == null) return null;
@@ -441,6 +442,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           ),
           day: widget.selectedDay ?? DateTime.now(),
           profileKg: user.weightKG,
+          today: DateTime.now(),
+          languageCode: localeCode,
         );
       } catch (_) {
         return null;

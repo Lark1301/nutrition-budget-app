@@ -260,15 +260,22 @@ class _UlWarningLinesState extends State<UlWarningLines> {
       age = user.age;
       // fix25 weight lock: warnings for a historical target day
       // use that day's locked weight, not current profile.
-      weight = user.weightKG;
       try {
         final logs = await locator<WeightLogRepository>().getAllEntries();
         weight = resolveLockedWeight(
-          entries: logs.map((e) => (date: e.filedDay ?? e.date, kg: e.weightKg)),
+          entries: logs.map(
+            (e) => (date: e.filedDay ?? e.date, kg: e.weightKg),
+          ),
           day: day,
           profileKg: user.weightKG,
+          today: DateTime.now(),
         ).$1;
-      } catch (_) {}
+      } catch (_) {
+        // fix26.46 (row26): log load failure must not silently
+        // backfill a historical day with current profile weight;
+        // per-kg warnings pause (pending) instead.
+        weight = null;
+      }
       tdee = estimatePersonalEnergy(
         sex: sex,
         ageYears: user.age,

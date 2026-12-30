@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/entity/user_entity.dart';
+import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/add_weight_log_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/add_user_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
@@ -119,6 +121,17 @@ Future<void> maybePromptProfileCompletion(BuildContext context) async {
                           user.heightCM = height!;
                           user.weightKG = weight!;
                           await locator<AddUserUsecase>().addUser(user);
+                          // fix26.46 (row26): completion weight is a
+                          // reading, not only profile state — log it
+                          // (logical day) so per-kg history locks it
+                          // instead of profile-fallback backfill.
+                          final now = DateTime.now();
+                          await locator<AddWeightLogUsecase>().addEntry(
+                            WeightLogEntity(
+                              date: DateTime(now.year, now.month, now.day),
+                              weightKg: weight,
+                            ),
+                          );
                           if (dialogContext.mounted) {
                             Navigator.of(dialogContext).pop(true);
                           }

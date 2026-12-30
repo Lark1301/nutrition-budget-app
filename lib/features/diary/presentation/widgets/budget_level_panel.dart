@@ -263,23 +263,33 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       })
     >
     loadProfile() async {
+      final localeCode = Localizations.localeOf(context).toString();
       try {
         final user = await locator<GetUserUsecase>().getUserData();
         // fix23 weight lock: selected day uses latest weight
         // log on/before it; profile only as labelled fallback.
         final anchor = widget.selectedDay ?? DateTime.now();
         var entries = const <({DateTime date, double kg})>[];
+        var logsLoaded = true;
         try {
           final logs = await locator<WeightLogRepository>().getAllEntries();
           entries = logs
               .map((e) => (date: e.filedDay ?? e.date, kg: e.weightKg))
               .toList();
-        } catch (_) {}
-        final resolved = resolveLockedWeight(
-          entries: entries,
-          day: anchor,
-          profileKg: user.weightKG,
-        );
+        } catch (_) {
+          logsLoaded = false;
+        }
+        // fix26.46 (row26): a failed log load is pending, never a
+        // labelled profile fallback claiming "no weight log".
+        final resolved = logsLoaded
+            ? resolveLockedWeight(
+                entries: entries,
+                day: anchor,
+                profileKg: user.weightKG,
+                today: DateTime.now(),
+                languageCode: localeCode,
+              )
+            : (null, '体重记录读取失败，周参考待核');
         return (
           weightKg: resolved.$1,
           weightLabel: resolved.$2,
