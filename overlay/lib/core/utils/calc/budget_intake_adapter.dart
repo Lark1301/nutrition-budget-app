@@ -1421,6 +1421,34 @@ bool _scopeIncludes(SourceScope scope, IntakeSource source) => switch (scope) {
     source == IntakeSource.supplement || source == IntakeSource.fortifiedFood,
 };
 
+/// fix26.59 (row13 residual): F/G/S fields themselves imply
+/// supplement/fortified source for T2 occupancy, even when the
+/// intake is logged as an ordinary meal without a source label.
+/// Measured records already promote source on occupancy; declared
+/// estimates must mirror that per-nutrient, without promoting the
+/// whole intake (other nutrients must not leak into scoped rows).
+bool _hasDeclaredSyntheticFolateEstimate(IntakeEntity intake) {
+  final n = intake.meal.nutriments;
+  for (final id in const [
+    'folicAcidSynthetic',
+    'folate5MthfFortified',
+    'folate5MthfSupplement',
+  ]) {
+    final v = n.extraNutrients100?[id];
+    if (n.isEstimated(id) && v != null && v.isFinite) return true;
+  }
+  return false;
+}
+
+bool _syntheticFolateEstimateInScope(
+  SourceScope scope,
+  IntakeEntity intake,
+  String nutrientId,
+) =>
+    scope == SourceScope.supplementAndFortified &&
+    nutrientId == 'folicAcidSynthetic' &&
+    _hasDeclaredSyntheticFolateEstimate(intake);
+
 /// Measured per-record breakdown for one nutrient (feedback 32,
 /// GY 2026-12-21): the measured total expands exactly like the
 /// estimate total. Mirrors [budgetRecordFromIntake] amount-for-
@@ -1461,7 +1489,11 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
     }
     final mainPart = totalValue - fortifiedPart;
     final value =
-        (_scopeIncludes(scope, intakeSourceOf(i)) ? mainPart : 0.0) +
+        ((_scopeIncludes(scope, intakeSourceOf(i)) ||
+                (nutrientId == 'folicAcidSynthetic' &&
+                    _scopeIncludes(scope, record.source)))
+            ? mainPart
+            : 0.0) +
         (_scopeIncludes(scope, IntakeSource.fortifiedFood)
             ? fortifiedPart
             : 0.0);
@@ -1760,6 +1792,10 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     required String basisLabel,
     String? matchedEntry,
   }) {
+    if (!_scopeIncludes(scope, intakeSourceOf(intake)) &&
+        !_syntheticFolateEstimateInScope(scope, intake, id)) {
+      return;
+    }
     totals[id] = (totals[id] ?? 0) + v;
     counts[id] = (counts[id] ?? 0) + 1;
     (details[id] ??= []).add(
@@ -1790,7 +1826,9 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
   String unitOf(String id) => NutrientUnits.canonical[id] ?? '';
 
   for (final i in intakes) {
-    if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
+    // Scope filtering happens per estimate in add() so a pure
+    // declared-estimate F/G/S ordinary meal can contribute only
+    // its T2 occupancy estimate to supplement+fortified scope.
     final n = i.meal.nutriments;
     final factor = i.amount / 100.0;
     final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}'.toLowerCase();
@@ -3398,7 +3436,11 @@ double lodIntervalWidthFromIntakes(
     }
     final mainPart = totalValue - fortifiedPart;
     final inScopeValue =
-        (_scopeIncludes(scope, intakeSourceOf(i)) ? mainPart : 0.0) +
+        ((_scopeIncludes(scope, intakeSourceOf(i)) ||
+                (nutrientId == 'folicAcidSynthetic' &&
+                    _scopeIncludes(scope, record.source)))
+            ? mainPart
+            : 0.0) +
         (_scopeIncludes(scope, IntakeSource.fortifiedFood)
             ? fortifiedPart
             : 0.0);
@@ -3476,7 +3518,6 @@ Map<String, BudgetMissingSplit> budgetMissingSplitsFromIntakes(
   final estimated = {for (final id in ids) id: 0};
   final unknownDetails = {for (final id in ids) id: <String>[]};
   for (final i in intakes) {
-    if (!_scopeIncludes(scope, intakeSourceOf(i))) continue;
     final record = budgetRecordFromIntake(i);
     final name = '${i.meal.name ?? ''} ${i.meal.brands ?? ''}'.toLowerCase();
     final library = matchFoodLibrary(name);
@@ -3492,6 +3533,12 @@ Map<String, BudgetMissingSplit> budgetMissingSplitsFromIntakes(
     }
 
     for (final id in ids) {
+      if (!_scopeIncludes(scope, intakeSourceOf(i)) &&
+          !_syntheticFolateEstimateInScope(scope, i, id) &&
+          !(id == 'folicAcidSynthetic' &&
+              _scopeIncludes(scope, record.source))) {
+        continue;
+      }
       // Known floor, unknown remainder (free sugars): truly
       // unknown even when a ratio estimate also exists — the
       // estimate is text-only and never confirms the remainder.

@@ -336,17 +336,17 @@ class UlWarning {
       final hant0 = locale.languageCode == 'zh' && isTraditionalChinese(locale);
       // fix25 equality: exactly at a strict bound is 恰达, never
       // 高于 (overZero/overUnknown branches included).
-      final atLine0 =
-          strictBound && (todayTotal - upperDaily).abs() < 1e-9;
+      final atLine0 = strictBound && (todayTotal - upperDaily).abs() < 1e-9;
       // R048 bound phrases for the already-over states.
       final overZh0 = atLine0
           ? (hant0 ? '恰達界限，不滿足嚴格上限' : '恰达界限，不满足严格上限')
           : switch (strength) {
-        BudgetStrength.official => hant0 ? '已過量' : '已过量',
-        BudgetStrength.safeLevel => hant0 ? '已高於安全攝入水平，需複核' : '已高于安全摄入水平，需复核',
-        BudgetStrength.reference => hant0 ? '已高於參考值' : '已高于参考值',
-        BudgetStrength.softLimit => hant0 ? '已高於軟參考' : '已高于软参考',
-      };
+              BudgetStrength.official => hant0 ? '已過量' : '已过量',
+              BudgetStrength.safeLevel =>
+                hant0 ? '已高於安全攝入水平，需複核' : '已高于安全摄入水平，需复核',
+              BudgetStrength.reference => hant0 ? '已高於參考值' : '已高于参考值',
+              BudgetStrength.softLimit => hant0 ? '已高於軟參考' : '已高于软参考',
+            };
       final refZh0 = switch (strength) {
         BudgetStrength.official => hant0 ? '參考' : '参考',
         BudgetStrength.safeLevel => hant0 ? '安全攝入水平' : '安全摄入水平',
@@ -356,12 +356,12 @@ class UlWarning {
       final overEs0 = atLine0
           ? 'está justo en el límite estricto, sin superarlo'
           : switch (strength) {
-        BudgetStrength.official => 'ya supera el límite',
-        BudgetStrength.safeLevel =>
-          'ya está sobre el nivel seguro de ingesta, conviene revisarlo',
-        BudgetStrength.reference => 'ya supera el valor de referencia',
-        BudgetStrength.softLimit => 'ya supera la referencia blanda',
-      };
+              BudgetStrength.official => 'ya supera el límite',
+              BudgetStrength.safeLevel =>
+                'ya está sobre el nivel seguro de ingesta, conviene revisarlo',
+              BudgetStrength.reference => 'ya supera el valor de referencia',
+              BudgetStrength.softLimit => 'ya supera la referencia blanda',
+            };
       final refEs0 = switch (strength) {
         BudgetStrength.official => 'referencia',
         BudgetStrength.safeLevel => 'nivel seguro de ingesta',
@@ -371,12 +371,13 @@ class UlWarning {
       final overEn0 = atLine0
           ? 'is exactly at the strict limit, not above it'
           : switch (strength) {
-        BudgetStrength.official => 'is already over the limit',
-        BudgetStrength.safeLevel =>
-          'is already above the safe intake level and should be reviewed',
-        BudgetStrength.reference => 'is already above the reference value',
-        BudgetStrength.softLimit => 'is already above the soft reference',
-      };
+              BudgetStrength.official => 'is already over the limit',
+              BudgetStrength.safeLevel =>
+                'is already above the safe intake level and should be reviewed',
+              BudgetStrength.reference =>
+                'is already above the reference value',
+              BudgetStrength.softLimit => 'is already above the soft reference',
+            };
       final refEn0 = switch (strength) {
         BudgetStrength.official => 'reference',
         BudgetStrength.safeLevel => 'safe intake level',
@@ -706,6 +707,32 @@ bool _scopeIncludes(SourceScope scope, IntakeSource source) => switch (scope) {
   SourceScope.supplementAndFortified => source != IntakeSource.food,
 };
 
+/// fix26.59 (row13 residual): declared-estimate F/G/S imply
+/// supplement/fortified source for T2 occupancy even in an
+/// ordinary meal, mirroring measured source promotion.
+bool _scopeIncludesForNutrient(
+  SourceScope scope,
+  IntakeSource source,
+  IntakeEntity intake,
+  String nutrientId,
+) {
+  if (_scopeIncludes(scope, source)) return true;
+  if (scope != SourceScope.supplementAndFortified ||
+      nutrientId != 'folicAcidSynthetic') {
+    return false;
+  }
+  final n = intake.meal.nutriments;
+  for (final id in const [
+    'folicAcidSynthetic',
+    'folate5MthfFortified',
+    'folate5MthfSupplement',
+  ]) {
+    final v = n.extraNutrients100?[id];
+    if (n.isEstimated(id) && v != null && v.isFinite) return true;
+  }
+  return false;
+}
+
 /// Declared-estimate amount of [nutrientId] in [intake] (marked
 /// 估算 values only), in canonical units. Mirrors the adapter's
 /// measured syntheses: salt/sodium are one quantity, D2/D3 feed
@@ -852,7 +879,14 @@ List<UlWarning> ulWarningsForCandidates({
     var estimate = false;
     var niacin = false;
     void addIntake(IntakeEntity intake, {required bool queued}) {
-      if (!_scopeIncludes(scope, intakeSourceOf(intake))) return;
+      if (!_scopeIncludesForNutrient(
+        scope,
+        intakeSourceOf(intake),
+        intake,
+        nutrientId,
+      )) {
+        return;
+      }
       if (queued) {
         queuedMeasured +=
             budgetRecordFromIntake(intake).amounts[nutrientId] ?? 0;
@@ -905,7 +939,14 @@ List<UlWarning> ulWarningsForCandidates({
     var niacin = false;
     var known = false;
     for (var i = 0; i < candidateIntakes.length; i++) {
-      if (!_scopeIncludes(scope, candidateRecords[i].source)) continue;
+      if (!_scopeIncludesForNutrient(
+        scope,
+        candidateRecords[i].source,
+        candidateIntakes[i],
+        nutrientId,
+      )) {
+        continue;
+      }
       if (candidateRecords[i].amounts.containsKey(nutrientId)) {
         known = true;
       }
