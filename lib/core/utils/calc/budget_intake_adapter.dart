@@ -1092,6 +1092,15 @@ BudgetHeadline budgetHeadlineZh(
     }
     final highest = combinedHighest;
     final day = combinedHighestDay;
+    // fix26.61 (row24 residual): a daily-rule row's combined
+    // numerator is the combined PEAK day, not a daily average —
+    // labelling 6.5mg a 日均 misread the caliber (and the row
+    // already headlines the measured peak percent).
+    if (r.dailyRuleInWeekly) {
+      return '；含估算最高日约${_withUnit(r.nutrientId, combined)}'
+          '${day != null ? '（${day.month}月${day.day}日）' : ''}'
+          ' · 覆盖（有有效值或估算）$unionDays/7天$pct$crossingNote';
+    }
     return '；含估算日均约${_withUnit(r.nutrientId, combined)}'
         '${highest != null && day != null ? ' · 最高日 ${day.month}月${day.day}日 ${lodIntervalWidth > 0 ? lodTotalIntervalText(highest - (lodHighestDayWidth ?? lodIntervalWidth).clamp(0, highest), (lodHighestDayWidth ?? lodIntervalWidth).clamp(0, highest), NutrientUnits.canonical[r.nutrientId] ?? '', upperOpen: lodUpperOpen) : _withUnit(r.nutrientId, highest)}' : ''}'
         ' · 覆盖（有有效值或估算）$unionDays/7天$pct$crossingNote';

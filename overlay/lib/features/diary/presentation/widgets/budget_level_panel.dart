@@ -21,7 +21,6 @@ import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
-import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
@@ -164,33 +163,59 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   // TrackedDay row; saving it changes no intake, so neither the
   // page (early-return on unchanged day+intakes) nor didUpdateWidget
   // reloaded this panel and the dual line stayed missing on 守线
-  // while diary/candidate (fresh reads) showed it. Watch that one
-  // row and reload when it changes.
-  StreamSubscription<BoxEvent>? _trackedDaySub;
-  String? _trackedDayKey;
+  // while diary/candidate (fresh reads) showed it.
+  // fix26.61 (row24 residual): watching only the selected day's
+  // TrackedDay row left the WEEKLY window stale — an intake added
+  // or imported on another day of the displayed week (supervision
+  // construction: estimated nitrite +3mg on 12-30 while viewing
+  // 12-31) never reloaded, so the estimate-over deep-orange peak
+  // did not present until an unrelated selected-day change. Watch
+  // both boxes whole; reloads coalesce per microtask so a bulk
+  // import pays one reload, not one per record.
+  final List<StreamSubscription<BoxEvent>> _dataSubs = [];
+  Object? _watchedIntakeBox;
+  Object? _watchedTrackedBox;
+  bool _reloadScheduled = false;
 
-  void _watchTrackedDay() {
-    final anchor = widget.selectedDay ?? DateTime.now();
-    final key = anchor.toParsedDay();
-    if (key == _trackedDayKey && _trackedDaySub != null) return;
-    _trackedDayKey = key;
-    _trackedDaySub?.cancel();
+  void _scheduleReload() {
+    if (_reloadScheduled || !mounted) return;
+    _reloadScheduled = true;
+    scheduleMicrotask(() {
+      _reloadScheduled = false;
+      if (mounted) setState(() => _future = _load());
+    });
+  }
+
+  void _watchDataBoxes() {
     try {
-      _trackedDaySub = locator<HiveDBProvider>().trackedDayBox
-          .watch(key: key)
-          .listen((_) {
-            if (mounted) setState(() => _future = _load());
-          });
+      final provider = locator<HiveDBProvider>();
+      final intakeBox = provider.intakeBox;
+      final trackedBox = provider.trackedDayBox;
+      if (identical(intakeBox, _watchedIntakeBox) &&
+          identical(trackedBox, _watchedTrackedBox) &&
+          _dataSubs.isNotEmpty) {
+        return;
+      }
+      _watchedIntakeBox = intakeBox;
+      _watchedTrackedBox = trackedBox;
+      for (final sub in _dataSubs) {
+        sub.cancel();
+      }
+      _dataSubs
+        ..clear()
+        ..add(intakeBox.watch().listen((_) => _scheduleReload()))
+        ..add(trackedBox.watch().listen((_) => _scheduleReload()));
     } catch (_) {
       // No Hive/locator in widget tests: panel still loads once.
-      _trackedDaySub = null;
     }
   }
 
   @override
   void dispose() {
     softReferenceJudgementNotifier.removeListener(_onSoftReferenceChanged);
-    _trackedDaySub?.cancel();
+    for (final sub in _dataSubs) {
+      sub.cancel();
+    }
     super.dispose();
   }
 
@@ -240,7 +265,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       _loadedLocale = locale;
       _future = _load();
     }
-    _watchTrackedDay();
+    _watchDataBoxes();
   }
 
   @override
@@ -251,7 +276,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
         oldWidget.planKcal != widget.planKcal) {
       _future = _load();
     }
-    if (oldWidget.selectedDay != widget.selectedDay) _watchTrackedDay();
+    _watchDataBoxes();
   }
 
   Future<_BudgetData> _load() async {
