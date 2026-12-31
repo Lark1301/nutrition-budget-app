@@ -40,6 +40,7 @@
 ///    an empty day) onwards.
 library;
 
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 
 /// Which table a level belongs to. Daily levels are checked per day,
@@ -843,6 +844,7 @@ abstract final class BudgetEngine {
     double referenceEnergyKcal = referenceDailyEnergyKcal,
     bool referenceEnergyIsPersonal = false,
     bool softReferenceEnabled = false,
+    int dayStartOffsetMinutes = 0,
   }) {
     final start = DateTime(day.year, day.month, day.day);
     final end = start.add(const Duration(days: 1));
@@ -855,6 +857,7 @@ abstract final class BudgetEngine {
       referenceEnergyKcal: referenceEnergyKcal,
       referenceEnergyIsPersonal: referenceEnergyIsPersonal,
       softReferenceEnabled: softReferenceEnabled,
+      dayStartOffsetMinutes: dayStartOffsetMinutes,
       windowDays: 1,
     );
   }
@@ -870,6 +873,7 @@ abstract final class BudgetEngine {
     double referenceEnergyKcal = referenceDailyEnergyKcal,
     bool referenceEnergyIsPersonal = false,
     bool softReferenceEnabled = false,
+    int dayStartOffsetMinutes = 0,
   }) {
     final day = DateTime(dayInWeek.year, dayInWeek.month, dayInWeek.day);
     final monday = day.subtract(Duration(days: day.weekday - 1));
@@ -883,6 +887,7 @@ abstract final class BudgetEngine {
       referenceEnergyKcal: referenceEnergyKcal,
       referenceEnergyIsPersonal: referenceEnergyIsPersonal,
       softReferenceEnabled: softReferenceEnabled,
+      dayStartOffsetMinutes: dayStartOffsetMinutes,
       windowDays: 7,
     );
   }
@@ -899,6 +904,7 @@ abstract final class BudgetEngine {
     double referenceEnergyKcal = referenceDailyEnergyKcal,
     bool referenceEnergyIsPersonal = false,
     bool softReferenceEnabled = false,
+    int dayStartOffsetMinutes = 0,
   }) {
     final endDay = DateTime(lastDay.year, lastDay.month, lastDay.day);
     final start = endDay.subtract(const Duration(days: 6));
@@ -912,6 +918,7 @@ abstract final class BudgetEngine {
       referenceEnergyKcal: referenceEnergyKcal,
       referenceEnergyIsPersonal: referenceEnergyIsPersonal,
       softReferenceEnabled: softReferenceEnabled,
+      dayStartOffsetMinutes: dayStartOffsetMinutes,
       windowDays: 7,
     );
   }
@@ -925,10 +932,16 @@ abstract final class BudgetEngine {
     required double referenceEnergyKcal,
     bool referenceEnergyIsPersonal = false,
     bool softReferenceEnabled = false,
+    int dayStartOffsetMinutes = 0,
     required int windowDays,
   }) {
+    // fix26.60 (row22 residual): bucket by logical day, not
+    // calendar date — a 02:00 record under a 04:00 day-start
+    // belongs to the previous logical day, as in diary/Límites/
+    // trends. Bare-midnight day labels stay on their named day
+    // (DayBoundaryCalc.dayLabelOf).
     final inWindow = records.where((r) {
-      final d = DateTime(r.date.year, r.date.month, r.date.day);
+      final d = DayBoundaryCalc.dayLabelOf(r.date, dayStartOffsetMinutes);
       return !d.isBefore(start) && d.isBefore(end);
     }).toList();
 
@@ -961,6 +974,7 @@ abstract final class BudgetEngine {
                 referenceEnergyKcal: referenceEnergyKcal,
                 referenceEnergyIsPersonal: referenceEnergyIsPersonal,
                 softReferenceEnabled: softReferenceEnabled,
+                dayStartOffsetMinutes: dayStartOffsetMinutes,
                 windowDays: windowDays,
               ),
           ],
@@ -1009,6 +1023,7 @@ abstract final class BudgetEngine {
     double referenceEnergyKcal = referenceDailyEnergyKcal,
     bool referenceEnergyIsPersonal = false,
     bool softReferenceEnabled = false,
+    int dayStartOffsetMinutes = 0,
     int windowDays = 1,
   }) {
     var total = 0.0;
@@ -1025,7 +1040,9 @@ abstract final class BudgetEngine {
     for (final r in inWindow) {
       if (!_inScope(nb.scope, r.source)) continue;
       inScopeRecords++;
-      recordedDaySet.add(DateTime(r.date.year, r.date.month, r.date.day));
+      recordedDaySet.add(
+        DayBoundaryCalc.dayLabelOf(r.date, dayStartOffsetMinutes),
+      );
       final v = r.amounts[nb.nutrientId];
       if (v == null) {
         missing++;
@@ -1033,7 +1050,7 @@ abstract final class BudgetEngine {
         knownRecords++;
         total += v;
         estimated += r.estimatedAmounts[nb.nutrientId] ?? 0;
-        final day = DateTime(r.date.year, r.date.month, r.date.day);
+        final day = DayBoundaryCalc.dayLabelOf(r.date, dayStartOffsetMinutes);
         perDay[day] = (perDay[day] ?? 0) + v;
         perDayMeasured[day] =
             (perDayMeasured[day] ?? 0) +

@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart
 import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_pal_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dart';
@@ -14,6 +15,7 @@ import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
@@ -98,19 +100,16 @@ String _panelText(
 /// average, not diluted over unrecorded days.
 ({double? mgPerDay, bool partial}) _phytateWindow(
   List<IntakeEntity> intakes,
-  int days,
-) {
+  int days, {
+  int dayStartOffsetMinutes = 0,
+}) {
   var total = 0.0;
   var seen = false;
   var partial = false;
   final recordedDays = <DateTime>{};
   for (final intake in intakes) {
     recordedDays.add(
-      DateTime(
-        intake.dateTime.year,
-        intake.dateTime.month,
-        intake.dateTime.day,
-      ),
+      DayBoundaryCalc.dayLabelOf(intake.dateTime, dayStartOffsetMinutes),
     );
     final n = intake.meal.nutriments;
     final per100 = n.extraNutrients100?['phytate'];
@@ -346,25 +345,54 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       }
     }
 
+    // fix26.60 (row22 residual): week fetch must use the
+    // configured day-start offset, like Límites — offset-0
+    // fetchers bucketed the diary weekly panel by calendar day.
+    final configFuture = () async {
+      try {
+        return await locator<GetConfigUsecase>().getConfig();
+      } catch (_) {
+        return null;
+      }
+    }();
+
     Future<List<IntakeEntity>> loadWeekIntakes() async {
       try {
         final anchor = widget.selectedDay ?? DateTime.now();
+        final config = await configFuture;
         final getIntake = locator<GetIntakeUsecase>();
+        Future<List<IntakeEntity>> byDay(
+          Future<List<IntakeEntity>> Function(
+            DateTime, {
+            int dayStartOffsetHours,
+            int dayStartOffsetMinutes,
+          })
+          fetch,
+          DateTime day,
+        ) => fetch(
+          day,
+          dayStartOffsetHours: config?.dayStartOffsetHours ?? 0,
+          dayStartOffsetMinutes: config?.dayStartOffsetMinutes ?? 0,
+        );
         // 7 days x 5 meals = 35 queries in parallel (was 35 serial
         // round-trips), assembled in the old serial order.
         return await fetchPanelWeek<IntakeEntity>(
           anchor: anchor,
           fetchers: [
-            getIntake.getBreakfastIntakeByDay,
-            getIntake.getLunchIntakeByDay,
-            getIntake.getDinnerIntakeByDay,
-            getIntake.getSnackIntakeByDay,
-            getIntake.getSupplementIntakeByDay,
+            (d) => byDay(getIntake.getBreakfastIntakeByDay, d),
+            (d) => byDay(getIntake.getLunchIntakeByDay, d),
+            (d) => byDay(getIntake.getDinnerIntakeByDay, d),
+            (d) => byDay(getIntake.getSnackIntakeByDay, d),
+            (d) => byDay(getIntake.getSupplementIntakeByDay, d),
           ],
         );
       } catch (_) {
         return widget.intakes;
       }
+    }
+
+    Future<int> loadDayStartOffsetMinutes() async {
+      return (await configFuture)?.dayStartOffsetTotalMinutes ?? 0;
     }
 
     // Quick-water entries (home chip) count as measured drinking
@@ -412,6 +440,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       loadQuickWater(),
       loadPlan(),
       loadSoftReferenceJudgement(),
+      loadDayStartOffsetMinutes(),
     ]);
     final profile =
         loaded[0]
@@ -436,6 +465,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       planFromSelectedDay: (loaded[3] as (double?, bool, double?)).$2,
       personalSodiumGoalMg: (loaded[3] as (double?, bool, double?)).$3,
       softReferenceOn: loaded[4] as bool,
+      dayStartOffsetMinutes: loaded[5] as int,
     );
   }
 
@@ -478,6 +508,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
             // P1-07: toggling soft-reference judgement must
             // re-evaluate, never serve the other state's verdicts.
             'softReferenceOn': data?.softReferenceOn ?? false,
+            'dayStartOffsetMinutes': data?.dayStartOffsetMinutes ?? 0,
             'dataLoaded': data != null,
           },
         );
@@ -508,10 +539,12 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
             phytateMgPerDay: _phytateWindow(
               windowIntakes,
               _weekly ? 7 : 1,
+              dayStartOffsetMinutes: data?.dayStartOffsetMinutes ?? 0,
             ).mgPerDay,
             phytatePartial: _phytateWindow(
               windowIntakes,
               _weekly ? 7 : 1,
+              dayStartOffsetMinutes: data?.dayStartOffsetMinutes ?? 0,
             ).partial,
           );
           final records = [
@@ -528,6 +561,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                   referenceEnergyIsPersonal:
                       data?.planKcal != null || personalEnergy != null,
                   softReferenceEnabled: data?.softReferenceOn ?? false,
+                  dayStartOffsetMinutes: data?.dayStartOffsetMinutes ?? 0,
                 )
               : BudgetEngine.evaluateDay(
                   definitions,
@@ -538,6 +572,7 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                   referenceEnergyIsPersonal:
                       data?.planKcal != null || personalEnergy != null,
                   softReferenceEnabled: data?.softReferenceOn ?? false,
+                  dayStartOffsetMinutes: data?.dayStartOffsetMinutes ?? 0,
                 );
           // Estimates are computed per row scope (feedback 34):
           // the supplement-side estimate excludes food, the
@@ -563,7 +598,10 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
               ? anchorDay.subtract(const Duration(days: 6))
               : anchorDay;
           bool inWindow(DateTime d) {
-            final day = DateTime(d.year, d.month, d.day);
+            final day = DayBoundaryCalc.dayLabelOf(
+              d,
+              data?.dayStartOffsetMinutes ?? 0,
+            );
             return !day.isBefore(windowStart) && !day.isAfter(anchorDay);
           }
 
@@ -1100,6 +1138,10 @@ class _BudgetData {
   /// Selected day's own personal sodium goal (fix15), null when
   /// that day has none stored.
   final double? personalSodiumGoalMg;
+
+  /// fix26.60: configured day-start offset for logical-day
+  /// bucketing in the weekly panel.
+  final int dayStartOffsetMinutes;
   const _BudgetData({
     required this.weightKg,
     this.weightLabel,
@@ -1113,6 +1155,7 @@ class _BudgetData {
     this.planFromSelectedDay = false,
     this.softReferenceOn = false,
     this.personalSodiumGoalMg,
+    this.dayStartOffsetMinutes = 0,
   });
 }
 

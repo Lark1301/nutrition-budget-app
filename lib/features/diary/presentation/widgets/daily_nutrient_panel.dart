@@ -13,6 +13,7 @@ import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/calc/budget_intake_adapter.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
@@ -403,10 +404,26 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       }
     }
 
+    // fix26.60 (row22 residual): week fetch must use the
+    // configured day-start offset, like Límites — offset-0
+    // fetchers bucketed the diary weekly panel by calendar day.
+    final configFuture = () async {
+      try {
+        return await locator<GetConfigUsecase>().getConfig();
+      } catch (_) {
+        return null;
+      }
+    }();
+
     Future<List<IntakeEntity>> loadWeek() async {
       try {
         final anchor = widget.selectedDay ?? DateTime.now();
-        return await _fetchLastSevenDaysIntakes(anchor);
+        final config = await configFuture;
+        return await _fetchLastSevenDaysIntakes(
+          anchor,
+          dayStartOffsetHours: config?.dayStartOffsetHours ?? 0,
+          dayStartOffsetMinutes: config?.dayStartOffsetMinutes ?? 0,
+        );
       } catch (_) {
         return widget.intakes;
       }
@@ -427,12 +444,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     }
 
     Future<Map<String, bool>> loadVisibility() async {
-      try {
-        return (await locator<GetConfigUsecase>().getConfig())
-            .nutrientPanelVisibility;
-      } catch (_) {
-        return const {};
-      }
+      return (await configFuture)?.nutrientPanelVisibility ?? const {};
+    }
+
+    Future<int> loadDayStartOffsetMinutes() async {
+      return (await configFuture)?.dayStartOffsetTotalMinutes ?? 0;
     }
 
     // fix25 weight lock (GY 11:55 ruling): historical day uses
@@ -468,6 +484,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       loadQuickWaterRecords(widget.selectedDay ?? DateTime.now()),
       loadSoftReferenceJudgement(),
       loadLockedWeight(),
+      loadDayStartOffsetMinutes(),
     ]);
     return _PanelData(
       user: loaded[0] as UserEntity?,
@@ -477,21 +494,39 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       quickWaterRecords: loaded[4] as List<IntakeRecord>,
       softReferenceOn: loaded[5] as bool,
       lockedWeight: loaded[6] as (double?, String)?,
+      dayStartOffsetMinutes: loaded[7] as int,
     );
   }
 
-  Future<List<IntakeEntity>> _fetchLastSevenDaysIntakes(DateTime anchor) {
+  Future<List<IntakeEntity>> _fetchLastSevenDaysIntakes(
+    DateTime anchor, {
+    int dayStartOffsetHours = 0,
+    int dayStartOffsetMinutes = 0,
+  }) {
     final getIntakeUsecase = locator<GetIntakeUsecase>();
+    Future<List<IntakeEntity>> byDay(
+      Future<List<IntakeEntity>> Function(
+        DateTime, {
+        int dayStartOffsetHours,
+        int dayStartOffsetMinutes,
+      })
+      fetch,
+      DateTime day,
+    ) => fetch(
+      day,
+      dayStartOffsetHours: dayStartOffsetHours,
+      dayStartOffsetMinutes: dayStartOffsetMinutes,
+    );
     // 7 days x 5 meals = 35 queries in parallel (was 35 serial
     // round-trips), assembled in the old serial order.
     return fetchPanelWeek<IntakeEntity>(
       anchor: anchor,
       fetchers: [
-        getIntakeUsecase.getBreakfastIntakeByDay,
-        getIntakeUsecase.getLunchIntakeByDay,
-        getIntakeUsecase.getDinnerIntakeByDay,
-        getIntakeUsecase.getSnackIntakeByDay,
-        getIntakeUsecase.getSupplementIntakeByDay,
+        (d) => byDay(getIntakeUsecase.getBreakfastIntakeByDay, d),
+        (d) => byDay(getIntakeUsecase.getLunchIntakeByDay, d),
+        (d) => byDay(getIntakeUsecase.getDinnerIntakeByDay, d),
+        (d) => byDay(getIntakeUsecase.getSnackIntakeByDay, d),
+        (d) => byDay(getIntakeUsecase.getSupplementIntakeByDay, d),
       ],
     );
   }
@@ -548,6 +583,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               // switch are inputs; changing either must recompute.
               'quickWater': '${quickWaterFp.$1}.${quickWaterFp.$2}',
               'softReferenceOn': data?.softReferenceOn ?? false,
+              'dayStartOffsetMinutes': data?.dayStartOffsetMinutes ?? 0,
               'dataLoaded': data != null,
             },
           ),
@@ -614,6 +650,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     referenceEnergyIsPersonal:
                         planKcal != null || personalEnergy != null,
                     softReferenceEnabled: data?.softReferenceOn ?? false,
+                    dayStartOffsetMinutes: data?.dayStartOffsetMinutes ?? 0,
                   )
                 : BudgetEngine.evaluateDay(
                     levelDefs,
@@ -624,6 +661,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     referenceEnergyIsPersonal:
                         planKcal != null || personalEnergy != null,
                     softReferenceEnabled: data?.softReferenceOn ?? false,
+                    dayStartOffsetMinutes: data?.dayStartOffsetMinutes ?? 0,
                   );
             final anchorDay = DateTime(anchor.year, anchor.month, anchor.day);
             final windowStart = _weekly
@@ -631,7 +669,10 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                 : anchorDay;
             final quickWaterMl = quickWaterRecords
                 .where((r) {
-                  final d = DateTime(r.date.year, r.date.month, r.date.day);
+                  final d = DayBoundaryCalc.dayLabelOf(
+                    r.date,
+                    data?.dayStartOffsetMinutes ?? 0,
+                  );
                   return !d.isBefore(windowStart) && !d.isAfter(anchorDay);
                 })
                 .fold(0.0, (sum, r) => sum + (r.amounts['water'] ?? 0));
@@ -1434,6 +1475,10 @@ class _PanelData {
   /// fix25: (locked kg, label) for the selected day.
   final (double?, String)? lockedWeight;
 
+  /// fix26.60: configured day-start offset for logical-day
+  /// bucketing in the weekly panel.
+  final int dayStartOffsetMinutes;
+
   _PanelData({
     required this.user,
     required this.visibility,
@@ -1442,5 +1487,6 @@ class _PanelData {
     this.quickWaterRecords = const [],
     this.softReferenceOn = false,
     this.lockedWeight,
+    this.dayStartOffsetMinutes = 0,
   });
 }

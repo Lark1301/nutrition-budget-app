@@ -88,8 +88,11 @@ String mealDetailTrayBreakdownText({
   // Display-only conversion (fix16), storage stays kcal.
   // Row28: parts rounded so they sum to the rounded total.
   final conv = useKj ? 4.184 : 1.0;
-  final parts = roundedDisplayParts(
-      [loggedKcal * conv, trayKcal * conv, currentKcal * conv]);
+  final parts = roundedDisplayParts([
+    loggedKcal * conv,
+    trayKcal * conv,
+    currentKcal * conv,
+  ]);
   // Parts by index, never by value: equal tray/current (0.4/0.4)
   // must not alias to the same part (row28 D2 residual).
   final loggedS = '${parts[0]}';
@@ -137,6 +140,31 @@ String mealDetailTrayBreakdownText({
           '(queued $trayS ($trayCount) + this '
           '$currentS) → day total after adding '
           '${'${parts[0] + parts[1] + parts[2]}'} $unit',
+  };
+}
+
+/// Current-selection line under the candidate header
+/// (fix26.60 row22 residual): follows the kJ setting like the
+/// tray breakdown above it. kcal mode keeps the existing
+/// localised ARB label verbatim ([kcalLabel]); kJ mode converts
+/// the value and names kJ in the four shipped UI languages,
+/// falling back to a unit-only label elsewhere rather than
+/// mislabelling a converted value as kcal.
+String mealDetailCurrentSelectionText({
+  required Locale locale,
+  required double kcal,
+  required bool useKj,
+  required String kcalLabel,
+}) {
+  if (!useKj) return kcalLabel;
+  final value = (kcal * 4.184).round();
+  final hant = locale.languageCode == 'zh' && isTraditionalChinese(locale);
+  return switch (locale.languageCode) {
+    'zh' when hant => '（+$value kJ 當前選擇）',
+    'zh' => '（+$value kJ 当前选择）',
+    'es' => '(+$value kJ de la selección actual)',
+    'en' => '(+$value kJ current selection)',
+    _ => '(+$value kJ)',
   };
 }
 
@@ -203,8 +231,13 @@ class DailyKcalOverview extends StatelessWidget {
 
     final hasLiveSelection = currentSelectionKcal > 0;
 
-    final consumedText = projected.toStringAsFixed(0);
-    final goalText = dayKcalGoal.toStringAsFixed(0);
+    // fix26.60 (row22 residual): header follows the kJ setting
+    // like the tray line; storage stays kcal. Unit rides on the
+    // goal figure so every locale template names it once.
+    final consumedText = EnergyDisplay.formatValue(context, projected);
+    final goalText =
+        '${EnergyDisplay.formatValue(context, dayKcalGoal)} '
+        '${EnergyDisplay.unitLabel(context)}';
     final dayTotalLabel = S
         .of(context)
         .mealDetailDayTotalLabel(consumedText, goalText);
@@ -309,11 +342,16 @@ class DailyKcalOverview extends StatelessWidget {
           ] else if (hasLiveSelection) ...[
             const SizedBox(height: Dimens.spacing4),
             Text(
-              S
-                  .of(context)
-                  .mealDetailCurrentSelectionLabel(
-                    currentSelectionKcal.toStringAsFixed(0),
-                  ),
+              mealDetailCurrentSelectionText(
+                locale: Localizations.localeOf(context),
+                kcal: currentSelectionKcal,
+                useKj: EnergyDisplay.usesKj(context),
+                kcalLabel: S
+                    .of(context)
+                    .mealDetailCurrentSelectionLabel(
+                      currentSelectionKcal.toStringAsFixed(0),
+                    ),
+              ),
               style: textTheme.labelSmall?.copyWith(color: palette.textMuted),
               textAlign: TextAlign.center,
             ),
