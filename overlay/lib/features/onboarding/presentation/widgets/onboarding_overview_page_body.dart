@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/domain/entity/kcal_goal_breakdown_entity.dart';
 import 'package:opennutritracker/core/presentation/sources_screen.dart';
+import 'package:opennutritracker/core/presentation/widgets/caliber_fold.dart';
 import 'package:opennutritracker/core/presentation/widgets/low_kcal_warning_card.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
@@ -143,16 +144,22 @@ class OnboardingOverviewPageBody extends StatelessWidget {
           const SizedBox(height: 4.0),
           _buildMacroRow(context, s.proteinLabel, proteinGoalString),
           const SizedBox(height: 8.0),
-          Text(
-            s.onboardingMacrosChangeLaterHint(
-              s.settingsCategoryGoals,
-              s.settingsMacroSplitLabel,
+          // fix26.77: change-later navigation hint folds behind the
+          // shared CaliberFold, original verbatim; macro gram rows
+          // above stay visible.
+          CaliberFold(
+            semanticsId: 'onboarding-overview-macros-fold',
+            child: Text(
+              s.onboardingMacrosChangeLaterHint(
+                s.settingsCategoryGoals,
+                s.settingsMacroSplitLabel,
+              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
             ),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
           ),
         ],
       ),
