@@ -8,7 +8,7 @@
 // with web/index.html, lib/core/utils/app_const.dart and
 // panel_compute_cache.dart — the versioned cache name is what makes
 // activate() drop every previous release's program cache.
-const BUILD = '20261227-17.fix26.67';
+const BUILD = '20261227-17.fix26.68';
 const CACHE = 'nutritier-' + BUILD;
 
 // Take over immediately; do not wait for old tabs to close.
