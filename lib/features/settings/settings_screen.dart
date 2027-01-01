@@ -2222,7 +2222,7 @@ class _SettingsSwitchTile extends StatelessWidget {
       subtitle: subtitle != null
           ? Text(
               subtitle!,
-              style: text.bodyMedium?.copyWith(color: palette.textMuted),
+              style: text.bodySmall?.copyWith(color: palette.textMuted),
             )
           : null,
       value: value,

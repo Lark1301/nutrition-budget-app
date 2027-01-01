@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
@@ -827,19 +828,32 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    // fix26.73: title takes the full row and scales
+                    // to fit (AutoSizeText) instead of ellipsizing
+                    // beside the window toggle in every locale;
+                    // toggle + large-text switch share the next row.
+                    AutoSizeText(
+                      budgetPanelTitle(locale),
+                      maxLines: 1,
+                      minFontSize: 12,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: Dimens.spacing8),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: Dimens.spacing8,
+                      runSpacing: Dimens.spacing4,
                       children: [
-                        Expanded(
-                          child: Text(
-                            budgetPanelTitle(locale),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
                         Semantics(
                           identifier: 'budget-panel-window-toggle',
                           child: SegmentedButton<bool>(
+                            style: const ButtonStyle(
+                              visualDensity: VisualDensity.compact,
+                              padding: WidgetStatePropertyAll(
+                                EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                            ),
                             // Inner-edge padding on both labels
                             // (build12): the selected segment's
                             // check + text used to sit against the
@@ -884,29 +898,32 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                                 setState(() => _weekly = s.first),
                           ),
                         ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _panelText(
-                              locale,
-                              '大字（仅放大本面板）',
-                              'Texto grande (solo este panel)',
-                              'Large text (this panel only)',
-                              hant: '大字（僅放大本面板）',
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        Tooltip(
+                          message: _panelText(
+                            locale,
+                            '大字（仅放大本面板）',
+                            'Texto grande (solo este panel)',
+                            'Large text (this panel only)',
+                            hant: '大字（僅放大本面板）',
                           ),
-                        ),
-                        Semantics(
-                          identifier: 'budget-panel-large-text-toggle',
-                          container: true,
-                          child: Switch(
-                            value: _largeText,
-                            onChanged: _setLargeText,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Aa',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              Semantics(
+                                identifier: 'budget-panel-large-text-toggle',
+                                container: true,
+                                child: Switch(
+                                  value: _largeText,
+                                  onChanged: _setLargeText,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],

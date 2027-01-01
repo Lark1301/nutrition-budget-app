@@ -278,7 +278,7 @@ void main() {
     expect(find.textContaining('效力估算 61.0µg'), findsOneWidget);
     expect(find.textContaining('不影响判定'), findsOneWidget);
     expect(find.textContaining('维生素K2 100.0µg · 无官方参考值'), findsOneWidget);
-    expect(find.text('大字（仅放大本面板）'), findsOneWidget);
+    expect(find.byTooltip('大字（仅放大本面板）'), findsOneWidget); // fix26.73 Aa+tooltip
     expect(find.byType(Switch), findsOneWidget);
   });
 

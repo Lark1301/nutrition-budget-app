@@ -182,7 +182,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         lbLabel: S.of(context).lbsLabel,
                         stLabel: S.of(context).stLabel,
                       ),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: palette.textMuted,
                       ),
                     ),
@@ -755,7 +755,7 @@ class _ProfileTile extends StatelessWidget {
             (subtitle != null
                 ? Text(
                     subtitle!,
-                    style: text.bodyMedium?.copyWith(color: palette.textMuted),
+                    style: text.bodySmall?.copyWith(color: palette.textMuted),
                   )
                 : null),
         trailing: showChevron
