@@ -41,6 +41,41 @@ LinearGradient _glassGradient(Color base) => LinearGradient(
   stops: const [0, 0.30, 0.58, 1],
 );
 
+/// fix26.71 trends unification: long caliber prose folds behind
+/// an info icon (original text retained verbatim, default
+/// hidden), same rule as guardline/diary rows — graphics and
+/// numbers first, explanation one tap away.
+class _CaliberFold extends StatefulWidget {
+  final Widget child;
+  const _CaliberFold({required this.child});
+  @override
+  State<_CaliberFold> createState() => _CaliberFoldState();
+}
+
+class _CaliberFoldState extends State<_CaliberFold> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          identifier: 'trends-caliber-fold',
+          child: InkWell(
+            onTap: () => setState(() => _open = !_open),
+            child: Icon(
+              _open ? Icons.info : Icons.info_outline,
+              size: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        if (_open) widget.child,
+      ],
+    );
+  }
+}
+
 class TrendsPage extends StatefulWidget {
   const TrendsPage({super.key});
 
@@ -254,21 +289,23 @@ class _StreakCard extends StatelessWidget {
                 // not read as "missed today" when there are no
                 // records at all (audit residual item 8). Wording
                 // only; streakStats arithmetic is untouched.
-                Text(
-                  uiStreakNoteText(
-                    Localizations.localeOf(context),
-                    current: stats.current,
-                    hasAnyRecord: days.any((d) => d.hasConsumed),
-                    todayRecorded: days.any(
-                      (d) =>
-                          d.hasConsumed &&
-                          d.day.year == today.year &&
-                          d.day.month == today.month &&
-                          d.day.day == today.day,
+                _CaliberFold(
+                  child: Text(
+                    uiStreakNoteText(
+                      Localizations.localeOf(context),
+                      current: stats.current,
+                      hasAnyRecord: days.any((d) => d.hasConsumed),
+                      todayRecorded: days.any(
+                        (d) =>
+                            d.hasConsumed &&
+                            d.day.year == today.year &&
+                            d.day.month == today.month &&
+                            d.day.day == today.day,
+                      ),
+                      todayOnTrack: onTrackDays.contains(today),
                     ),
-                    todayOnTrack: onTrackDays.contains(today),
+                    style: text.bodySmall?.copyWith(color: palette.textMuted),
                   ),
-                  style: text.bodySmall?.copyWith(color: palette.textMuted),
                 ),
               ],
             ),
@@ -625,10 +662,12 @@ class _EnergyCompositionCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Dimens.spacing8),
-          Text(
-            '${rangeDays > 90 ? '${s.trendsEnergyCompositionNote} (90d)' : s.trendsEnergyCompositionNote} '
-            '${uiText(Localizations.localeOf(context), zh: '纤维/酒精字段缺失时不估算，碳水不扣减；日记碳水为总碳水。', hant: '纖維/酒精欄位缺失時不估算，碳水不扣減；日記碳水為總碳水。', es: 'Sin datos de fibra/alcohol no se estima y los carbohidratos no se netean; en el diario son totales.', en: 'Missing fibre/alcohol fields are not estimated and carbs stay un-netted; diary carbs are total carbs.')}',
-            style: text.bodySmall?.copyWith(color: palette.textMuted),
+          _CaliberFold(
+            child: Text(
+              '${rangeDays > 90 ? '${s.trendsEnergyCompositionNote} (90d)' : s.trendsEnergyCompositionNote} '
+              '${uiText(Localizations.localeOf(context), zh: '纤维/酒精字段缺失时不估算，碳水不扣减；日记碳水为总碳水。', hant: '纖維/酒精欄位缺失時不估算，碳水不扣減；日記碳水為總碳水。', es: 'Sin datos de fibra/alcohol no se estima y los carbohidratos no se netean; en el diario son totales.', en: 'Missing fibre/alcohol fields are not estimated and carbs stay un-netted; diary carbs are total carbs.')}',
+              style: text.bodySmall?.copyWith(color: palette.textMuted),
+            ),
           ),
         ],
       ),
@@ -728,16 +767,18 @@ class _WaterTrendCard extends StatelessWidget {
               ),
             ],
           ),
-          Text(
-            uiText(
-              Localizations.localeOf(context),
-              zh: '饮水口径（与日记饮水chip同源）：液体折算水量，不含食物水分；上方为有饮水记录的 $loggedDays 天日均（区间 $rangeDays 天，空日不计入），目标为${goalIsCustom ? '自设饮水目标' : 'EFSA总水AI减食物水分约20%'}。守线总水行含食物水分（EFSA AI），口径不同。',
-              hant:
-                  '飲水口徑（與日記飲水chip同源）：液體折算水量，不含食物水分；上方為有飲水記錄的 $loggedDays 天日均（區間 $rangeDays 天，空日不計入），目標為${goalIsCustom ? '自設飲水目標' : 'EFSA總水AI減食物水分約20%'}。守線總水行含食物水分（EFSA AI），口徑不同。',
-              es: 'Agua de bebidas (igual que el chip del diario): por contenido, sin humedad de alimentos; media de $loggedDays días con registro (ventana $rangeDays, días vacíos excluidos), meta ${goalIsCustom ? 'propia' : 'IA total EFSA menos ~20% de alimentos'}. La fila de agua total incluye alimentos (EFSA).',
-              en: 'Drinking caliber (same source as the diary chip): beverage water content, excl. food moisture; average over $loggedDays logged days (window $rangeDays, empty days excluded), goal ${goalIsCustom ? 'your own drinking goal' : 'EFSA total-water AI minus ~20% food moisture'}. The Limits total-water row incl. food (EFSA AI) differs.',
+          _CaliberFold(
+            child: Text(
+              uiText(
+                Localizations.localeOf(context),
+                zh: '饮水口径（与日记饮水chip同源）：液体折算水量，不含食物水分；上方为有饮水记录的 $loggedDays 天日均（区间 $rangeDays 天，空日不计入），目标为${goalIsCustom ? '自设饮水目标' : 'EFSA总水AI减食物水分约20%'}。守线总水行含食物水分（EFSA AI），口径不同。',
+                hant:
+                    '飲水口徑（與日記飲水chip同源）：液體折算水量，不含食物水分；上方為有飲水記錄的 $loggedDays 天日均（區間 $rangeDays 天，空日不計入），目標為${goalIsCustom ? '自設飲水目標' : 'EFSA總水AI減食物水分約20%'}。守線總水行含食物水分（EFSA AI），口徑不同。',
+                es: 'Agua de bebidas (igual que el chip del diario): por contenido, sin humedad de alimentos; media de $loggedDays días con registro (ventana $rangeDays, días vacíos excluidos), meta ${goalIsCustom ? 'propia' : 'IA total EFSA menos ~20% de alimentos'}. La fila de agua total incluye alimentos (EFSA).',
+                en: 'Drinking caliber (same source as the diary chip): beverage water content, excl. food moisture; average over $loggedDays logged days (window $rangeDays, empty days excluded), goal ${goalIsCustom ? 'your own drinking goal' : 'EFSA total-water AI minus ~20% food moisture'}. The Limits total-water row incl. food (EFSA AI) differs.',
+              ),
+              style: text.bodySmall?.copyWith(color: palette.textMuted),
             ),
-            style: text.bodySmall?.copyWith(color: palette.textMuted),
           ),
           const SizedBox(height: Dimens.spacing20),
           Semantics(
@@ -915,16 +956,18 @@ class _MacrosTrendCard extends StatelessWidget {
         children: [
           // Average intake vs goal over the window — daily-average macros.
           Text(S.of(context).trendsDailyAverageLabel, style: text.titleMedium),
-          Text(
-            uiText(
-              locale,
-              zh: '按有饮食记录的 $_recordedDays 天平均（区间 $rangeDays 天，空日不计入）；与日记宏量卡同源：全部条目（含补剂）实时求和，估算标注条目按记录值计入（守线实测行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目标按有目标记录的 ${goalDays.first} 天平均。' : ''}${approxDays > 0 ? '其中 $approxDays 天无比例快照，宏量目标按默认 60/25/15 近似，非实测比例。' : ''}',
-              hant:
-                  '按有飲食記錄的 $_recordedDays 天平均（區間 $rangeDays 天，空日不計入）；與日記宏量卡同源：全部條目（含補劑）即時求和，估算標註條目按記錄值計入（守線實測行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目標按有目標記錄的 ${goalDays.first} 天平均。' : ''}${approxDays > 0 ? '其中 $approxDays 天無比例快照，宏量目標按預設 60/25/15 近似，非實測比例。' : ''}',
-              es: 'Media de $_recordedDays días con registro (ventana $rangeDays, días vacíos excluidos); misma fuente que la tarjeta del diario: todas las entradas (incl. suplementos) en vivo, estimaciones por su valor registrado (las filas medidas de Límites las excluyen).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Meta promediada en ${goalDays.first} días con meta.' : ''}${approxDays > 0 ? ' $approxDays días sin instantánea: metas aproximadas 60/25/15, no el reparto real.' : ''}',
-              en: 'Average over $_recordedDays recorded days (window $rangeDays, empty days excluded); same source as the diary macro card: all entries (incl. supplements) summed live, estimate-labelled entries at recorded grams (Limits measured rows exclude estimates).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Goal averaged over ${goalDays.first} days with a goal.' : ''}${approxDays > 0 ? ' $approxDays days have no split snapshot: macro goals approximated at default 60/25/15, not measured.' : ''}',
+          _CaliberFold(
+            child: Text(
+              uiText(
+                locale,
+                zh: '按有饮食记录的 $_recordedDays 天平均（区间 $rangeDays 天，空日不计入）；与日记宏量卡同源：全部条目（含补剂）实时求和，估算标注条目按记录值计入（守线实测行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目标按有目标记录的 ${goalDays.first} 天平均。' : ''}${approxDays > 0 ? '其中 $approxDays 天无比例快照，宏量目标按默认 60/25/15 近似，非实测比例。' : ''}',
+                hant:
+                    '按有飲食記錄的 $_recordedDays 天平均（區間 $rangeDays 天，空日不計入）；與日記宏量卡同源：全部條目（含補劑）即時求和，估算標註條目按記錄值計入（守線實測行不含估算）。${goalDays.length == 1 && goalDays.first != _recordedDays ? '目標按有目標記錄的 ${goalDays.first} 天平均。' : ''}${approxDays > 0 ? '其中 $approxDays 天無比例快照，宏量目標按預設 60/25/15 近似，非實測比例。' : ''}',
+                es: 'Media de $_recordedDays días con registro (ventana $rangeDays, días vacíos excluidos); misma fuente que la tarjeta del diario: todas las entradas (incl. suplementos) en vivo, estimaciones por su valor registrado (las filas medidas de Límites las excluyen).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Meta promediada en ${goalDays.first} días con meta.' : ''}${approxDays > 0 ? ' $approxDays días sin instantánea: metas aproximadas 60/25/15, no el reparto real.' : ''}',
+                en: 'Average over $_recordedDays recorded days (window $rangeDays, empty days excluded); same source as the diary macro card: all entries (incl. supplements) summed live, estimate-labelled entries at recorded grams (Limits measured rows exclude estimates).${goalDays.length == 1 && goalDays.first != _recordedDays ? ' Goal averaged over ${goalDays.first} days with a goal.' : ''}${approxDays > 0 ? ' $approxDays days have no split snapshot: macro goals approximated at default 60/25/15, not measured.' : ''}',
+              ),
+              style: text.bodySmall?.copyWith(color: palette.textMuted),
             ),
-            style: text.bodySmall?.copyWith(color: palette.textMuted),
           ),
           if (unknownEnergyCount > 0)
             Text(
@@ -965,7 +1008,8 @@ class _MacrosTrendCard extends StatelessWidget {
                 Text(
                   goal.denominator == 0
                       ? '${intake.round()} / — g'
-                      : '${intake.round()} / ${goal.average.round()} g',
+                      : '${intake.round()} / ${goal.average.round()} g'
+                            ' · ${goal.average <= 0 ? 0 : (intake / goal.average * 100).round()}%',
                   style: text.bodySmall?.copyWith(
                     color: palette.textStrong,
                     fontWeight: FontWeight.w700,

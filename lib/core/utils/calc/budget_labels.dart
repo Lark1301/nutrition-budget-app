@@ -1276,6 +1276,12 @@ String budgetPercentLabelText(Locale locale, String? label) {
     return out;
   }
   final es = locale.languageCode == 'es';
+  // fix26.71: composite weekly label 有效日均·<inner> — localise
+  // both layers so no Chinese leaks into es/en.
+  if (label.startsWith('有效日均·')) {
+    final inner = budgetPercentLabelText(locale, label.substring(5));
+    return '${es ? 'media de días válidos' : 'valid-day average'} · $inner';
+  }
   const prefixes = <(String, String, String)>[
     (
       '最高日占当日参考',

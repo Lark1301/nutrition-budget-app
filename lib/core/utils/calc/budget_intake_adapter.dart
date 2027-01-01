@@ -962,6 +962,12 @@ class BudgetHeadline {
   final String? fractionText;
   final String? percentLabel;
   final String? percentValue;
+
+  /// fix26.71: weekly valid-day-average rows carry the highest
+  /// day as a short right-end line, so a today value above the
+  /// weekly average does not read as a contradiction (GY
+  /// 2027-01-01 sodium question). Null elsewhere.
+  final String? highestDayText;
   final double measuredFraction;
   final double estimateFraction;
   final bool showBar;
@@ -970,6 +976,7 @@ class BudgetHeadline {
     this.fractionText,
     this.percentLabel,
     this.percentValue,
+    this.highestDayText,
     this.measuredFraction = 0,
     this.estimateFraction = 0,
     this.showBar = true,
@@ -1316,11 +1323,16 @@ BudgetHeadline budgetHeadlineZh(
       ? '${hasSecondary ? knownAtLeastPrefix() : '至少'}$percentLabelBase'
       : hasSecondary
       ? '已知$percentLabelBase'
-      : (weekly && r.validDays < 7)
-      ? (r.weeklyCumulative
-            ? '${knownAtLeastPrefix()}$percentLabelBase'
-            : '有效日均$percentLabelBase')
+      : (weekly && r.weeklyCumulative)
+      ? '${knownAtLeastPrefix()}$percentLabelBase'
       : percentLabelBase;
+  // fix26.71: a weekly valid-day-average percent keeps its
+  // 有效日均 qualifier at every coverage (validDays=7 used to
+  // drop it, reading as today's caliber — GY sodium question).
+  final qualifiedPercentLabel =
+      (weekly && !r.weeklyCumulative && !r.dailyRuleInWeekly && !isEnergyPlan)
+      ? '有效日均·$percentLabel'
+      : percentLabel;
   final lodNumeratorWidth = lodIntervalWidth <= 0
       ? 0.0
       : r.dailyRuleInWeekly
@@ -1338,8 +1350,18 @@ BudgetHeadline budgetHeadlineZh(
       lodWidth: lodNumeratorWidth.clamp(0, knownNumerator).toDouble(),
       lodUpperOpen: lodUpperOpen,
     ),
-    percentLabel: percentLabel,
+    percentLabel: qualifiedPercentLabel,
     percentValue: budgetPercentText(knownNumerator / dailyBound),
+    highestDayText:
+        (weekly &&
+            !r.weeklyCumulative &&
+            !r.dailyRuleInWeekly &&
+            r.highestDayTotal != null &&
+            r.highestDay != null)
+        ? '最高日 ${r.highestDay!.month}月${r.highestDay!.day}日 '
+              '${_plainNum(r.nutrientId, r.highestDayTotal!, useKj: useKj)}'
+              '${_plainUnit(r.nutrientId, useKj: useKj)}'
+        : null,
     measuredFraction: knownNumerator / dailyBound,
     // Striped estimate segment only where the estimate is part of
     // the labelled secondary caliber (hasSecondary). Free sugars

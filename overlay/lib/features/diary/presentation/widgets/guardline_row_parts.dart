@@ -235,6 +235,15 @@ class GuardlineBarNumbers extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
+              if (headline.highestDayText != null)
+                Text(
+                  budgetHeadlineText(locale, headline.highestDayText!),
+                  softWrap: false,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
             ],
           ),
         );
