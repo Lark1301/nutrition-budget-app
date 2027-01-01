@@ -126,6 +126,93 @@ String _panelText(
   return (mgPerDay: total / divisor, partial: partial);
 }
 
+// fix26.64 graphic legend + info chip (presentation only).
+Widget _legendDot(
+  BuildContext context,
+  Locale locale,
+  Color color,
+  String zh,
+  String es,
+  String en, {
+  String? hant,
+}) {
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 4),
+      Text(
+        _panelText(locale, zh, es, en, hant: hant),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ],
+  );
+}
+
+Widget _legendSwatch(BuildContext context, Locale locale, bool hatched) {
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 22,
+        height: 10,
+        decoration: BoxDecoration(
+          color: hatched
+              ? Theme.of(context).colorScheme.surfaceContainerHighest
+              : Theme.of(context).colorScheme.primary,
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: hatched ? const CustomPaint(painter: _HatchPainter()) : null,
+      ),
+      const SizedBox(width: 4),
+      Text(
+        hatched
+            ? _panelText(locale, '估算', 'Estimación', 'Estimate', hant: '估算')
+            : _panelText(locale, '实测', 'Medido', 'Measured', hant: '實測'),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ],
+  );
+}
+
+class _HatchPainter extends CustomPainter {
+  const _HatchPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF9E9E9E)
+      ..strokeWidth = 1;
+    for (var x = -size.height; x < size.width; x += 4) {
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x + size.height, 0),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+Widget _infoChip(BuildContext context, String text) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+  );
+}
+
 class BudgetLevelPanel extends StatefulWidget {
   final List<IntakeEntity> intakes;
   final DateTime? selectedDay;
@@ -847,58 +934,146 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            _weekly
-                                ? _panelText(
-                                    locale,
-                                    '滚动7天：日界限项按有效日均显示并列最高日与覆盖（覆盖=有有效值天数/7，明确为0算有效值，未记录日不拉低均值）；甲基汞/镉等按周累计，亚硝酸盐按日参考看最高日，亚硫酸盐无数值额度。主行已知口径、次行含估算口径，平均/最高/覆盖/百分比同组数；近7天无记录显暂无法评估，有记录成分未知显未知，明确为0显0。食物端与补剂端分开累计。',
-                                    '7 días móviles: los límites diarios se muestran como media de días válidos con día máximo y cobertura (los días sin registro no bajan la media; lo desconocido no es 0%); metilmercurio/cadmio se acumulan por semana; con cobertura menor de 7/7 el juicio semanal queda pendiente.',
-                                    'Rolling 7 days: daily-bound rows show the valid-day average with highest day and coverage (unrecorded days never dilute the average; unknown is never 0%); methylmercury/cadmium accumulate weekly; below 7/7 coverage the full-week verdict is pending.',
-                                    hant:
-                                        '滾動7天：日界限項按有效日均顯示並列最高日與覆蓋（覆蓋=有有效值天數/7，明確為0算有效值，未記錄日不拉低均值）；甲基汞/鎘等按週累計，亞硝酸鹽按日參考看最高日，亞硫酸鹽無數值額度。主行已知口徑、次行含估算口徑，平均/最高/覆蓋/百分比同組數；近7天無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0。食物端與補劑端分開累計。',
-                                  )
-                                : _panelText(
-                                    locale,
-                                    '按全天累计，到上限即止；纯上限项不用凑足。主行已知口径、次行含估算口径，金额与百分比同组数；当日无记录显暂无法评估，有记录成分未知显未知，明确为0显0，无此来源记录显不适用。',
-                                    'Acumulado de todo el día, hasta el límite; los límites puros no hay que completarlos.',
-                                    'Whole-day totals, up to the limit; pure upper limits never need to be reached.',
-                                    hant:
-                                        '按全天累計，到上限即止；純上限項不用湊足。主行已知口徑、次行含估算口徑，金額與百分比同組數；當日無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0，無此來源記錄顯不適用。',
-                                  ),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            budgetHeadlineText(
-                              locale,
-                              personalEnergyBasisLabelZh(
-                                personalEnergy,
-                                planKcal: data?.planKcal ?? widget.planKcal,
-                                planFromSelectedDay:
-                                    data?.planFromSelectedDay ?? false,
-                                useKj: EnergyDisplay.usesKj(context),
-                              ),
-                            ),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
+                        // fix26.64 L2: subfolds, no stacked long text.
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          initiallyExpanded: false,
+                          title: Text(
                             _panelText(
                               locale,
-                              '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点行名（来源标注）或柱看食物贡献排行。',
-                              'La fila de estimación (segmento mate rayado) contiene estimaciones marcadas por el usuario o la IA y huecos de etiqueta estimados automáticamente con valores típicos de alimentos concretos de la biblioteca (387 alimentos, USDA SR Legacy) o proporciones por categoría. Las estimaciones no son medidas y nunca entran en el juicio; abre las fuentes para comprobar cada una. Contaminantes, vitamina K2, folato, yodo, selenio, cafeína y alcohol no se estiman. El total de agua es agua total (objetivo 2,5 L incluyendo el agua de los alimentos, EFSA): los líquidos cuentan por su proporción de agua (agua pura 100%, leche 87%, líquidos no reconocidos 100%), y el volumen bebido/líquido se indica aparte en la fila de agua; el objetivo de bebida de 1,9 L es el agua total menos ~20% de agua de alimentos, la misma base. Colores: el relleno es el color de identidad del nutriente (cristal brillante = medido, rayado mate = estimación); el estado solo mueve el color del número: rojo = alcohol presente / medido realmente sobre el límite, naranja oscuro = proteína sobre su límite blando / sobre el límite incluyendo estimaciones, naranja = aviso al 80% del límite. Toca el nombre de una fila (etiqueta de fuente) o la barra para ver el ranking de contribución.',
-                              'The estimate row (matte hatched segment) holds user/AI-labelled estimates and label gaps auto-estimated from typical values of specific foods in the food library (387 foods, USDA SR Legacy) or category ratios. Estimates are not measured and never enter the judgement; open the sources to check each one. Contaminants, vitamin K2, folate, iodine, selenium, caffeine and alcohol are not estimated. The water row total is total water (2.5 L target including food water, EFSA): liquids count by water-content ratio (pure water 100%, milk 87%, unrecognised liquids 100%), and drinking/liquid volume is labelled separately on the water row; the home drinking target of 1.9 L is total water minus about 20% food water, the same basis. Colours: bar fills are nutrient identity colours (glossy glass = measured, matte hatch = estimate); status moves only the number colour — red = alcohol present / measured truly over the limit, deep orange = protein over its soft cap / over including estimates, orange = 80%-of-limit warning. Tap a row name (source label) or bar for the food contribution ranking.',
-                              hant:
-                                  '估算另計行（啞光斜紋段）含用戶/AI標註估算值，以及按食物成分庫具體食物典型值（387種，USDA SR Legacy）/類別比例自動估算的標籤缺失項，非實測、不混入判定；點開來源可逐條核對；污染物、維K2、葉酸、碘、硒、咖啡因、酒精不估算。水行總量為總水（目標2.5L含食物水分，EFSA）：液體按含水比例計入（純水100%、牛奶87%，未識別液體按100%），飲水/液體量在水行另行標註；首頁飲水目標1.9L為總水減食物水分約20%，同一口徑。顏色：柱色為營養素身份色（玻璃亮面=實測，啞光斜紋=估算），狀態只動數字顏色——紅=酒精有量/實測真超上限，深橙=蛋白質超軟上限/含估算超標，橙=達上限80%警告；點行名（來源標註）或柱看食物貢獻排行。',
+                              '窗口口径',
+                              'Ventana',
+                              'Window basis',
+                              hant: '窗口口徑',
                             ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _weekly
+                                    ? _panelText(
+                                        locale,
+                                        '滚动7天：日界限项按有效日均显示并列最高日与覆盖（覆盖=有有效值天数/7，明确为0算有效值，未记录日不拉低均值）；甲基汞/镉等按周累计，亚硝酸盐按日参考看最高日，亚硫酸盐无数值额度。主行已知口径、次行含估算口径，平均/最高/覆盖/百分比同组数；近7天无记录显暂无法评估，有记录成分未知显未知，明确为0显0。食物端与补剂端分开累计。',
+                                        '7 días móviles: los límites diarios se muestran como media de días válidos con día máximo y cobertura (los días sin registro no bajan la media; lo desconocido no es 0%); metilmercurio/cadmio se acumulan por semana; con cobertura menor de 7/7 el juicio semanal queda pendiente.',
+                                        'Rolling 7 days: daily-bound rows show the valid-day average with highest day and coverage (unrecorded days never dilute the average; unknown is never 0%); methylmercury/cadmium accumulate weekly; below 7/7 coverage the full-week verdict is pending.',
+                                        hant:
+                                            '滾動7天：日界限項按有效日均顯示並列最高日與覆蓋（覆蓋=有有效值天數/7，明確為0算有效值，未記錄日不拉低均值）；甲基汞/鎘等按週累計，亞硝酸鹽按日參考看最高日，亞硫酸鹽無數值額度。主行已知口徑、次行含估算口徑，平均/最高/覆蓋/百分比同組數；近7天無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0。食物端與補劑端分開累計。',
+                                      )
+                                    : _panelText(
+                                        locale,
+                                        '按全天累计，到上限即止；纯上限项不用凑足。主行已知口径、次行含估算口径，金额与百分比同组数；当日无记录显暂无法评估，有记录成分未知显未知，明确为0显0，无此来源记录显不适用。',
+                                        'Acumulado de todo el día, hasta el límite; los límites puros no hay que completarlos.',
+                                        'Whole-day totals, up to the limit; pure upper limits never need to be reached.',
+                                        hant:
+                                            '按全天累計，到上限即止；純上限項不用湊足。主行已知口徑、次行含估算口徑，金額與百分比同組數；當日無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0，無此來源記錄顯不適用。',
+                                      ),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          initiallyExpanded: false,
+                          title: Text(
+                            _panelText(
+                              locale,
+                              '能量基准',
+                              'Base energética',
+                              'Energy basis',
+                              hant: '能量基準',
+                            ),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                budgetHeadlineText(
+                                  locale,
+                                  personalEnergyBasisLabelZh(
+                                    personalEnergy,
+                                    planKcal: data?.planKcal ?? widget.planKcal,
+                                    planFromSelectedDay:
+                                        data?.planFromSelectedDay ?? false,
+                                    useKj: EnergyDisplay.usesKj(context),
+                                  ),
+                                ),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          initiallyExpanded: false,
+                          title: Text(
+                            _panelText(
+                              locale,
+                              '估算·水·颜色图例',
+                              'Estimación · agua · colores',
+                              'Estimate · water · colour legend',
+                              hant: '估算·水·顏色圖例',
+                            ),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          children: [
+                            // fix26.64: graphic legend first.
+                            Semantics(
+                              identifier: 'budget-panel-legend',
+                              child: Wrap(
+                                spacing: 10,
+                                runSpacing: 4,
+                                children: [
+                                  _legendSwatch(context, locale, false),
+                                  _legendSwatch(context, locale, true),
+                                  _legendDot(
+                                    context,
+                                    locale,
+                                    const Color(0xFFD32F2F),
+                                    '红',
+                                    'Rojo',
+                                    'Red',
+                                    hant: '紅',
+                                  ),
+                                  _legendDot(
+                                    context,
+                                    locale,
+                                    const Color(0xFFE65100),
+                                    '深橙',
+                                    'Naranja oscuro',
+                                    'Deep orange',
+                                    hant: '深橙',
+                                  ),
+                                  _legendDot(
+                                    context,
+                                    locale,
+                                    const Color(0xFFF9A825),
+                                    '橙',
+                                    'Naranja',
+                                    'Orange',
+                                    hant: '橙',
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _panelText(
+                                  locale,
+                                  '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点行名（来源标注）或柱看食物贡献排行。',
+                                  'La fila de estimación (segmento mate rayado) contiene estimaciones marcadas por el usuario o la IA y huecos de etiqueta estimados automáticamente con valores típicos de alimentos concretos de la biblioteca (387 alimentos, USDA SR Legacy) o proporciones por categoría. Las estimaciones no son medidas y nunca entran en el juicio; abre las fuentes para comprobar cada una. Contaminantes, vitamina K2, folato, yodo, selenio, cafeína y alcohol no se estiman. El total de agua es agua total (objetivo 2,5 L incluyendo el agua de los alimentos, EFSA): los líquidos cuentan por su proporción de agua (agua pura 100%, leche 87%, líquidos no reconocidos 100%), y el volumen bebido/líquido se indica aparte en la fila de agua; el objetivo de bebida de 1,9 L es el agua total menos ~20% de agua de alimentos, la misma base. Colores: el relleno es el color de identidad del nutriente (cristal brillante = medido, rayado mate = estimación); el estado solo mueve el color del número: rojo = alcohol presente / medido realmente sobre el límite, naranja oscuro = proteína sobre su límite blando / sobre el límite incluyendo estimaciones, naranja = aviso al 80% del límite. Toca el nombre de una fila (etiqueta de fuente) o la barra para ver el ranking de contribución.',
+                                  'The estimate row (matte hatched segment) holds user/AI-labelled estimates and label gaps auto-estimated from typical values of specific foods in the food library (387 foods, USDA SR Legacy) or category ratios. Estimates are not measured and never enter the judgement; open the sources to check each one. Contaminants, vitamin K2, folate, iodine, selenium, caffeine and alcohol are not estimated. The water row total is total water (2.5 L target including food water, EFSA): liquids count by water-content ratio (pure water 100%, milk 87%, unrecognised liquids 100%), and drinking/liquid volume is labelled separately on the water row; the home drinking target of 1.9 L is total water minus about 20% food water, the same basis. Colours: bar fills are nutrient identity colours (glossy glass = measured, matte hatch = estimate); status moves only the number colour — red = alcohol present / measured truly over the limit, deep orange = protein over its soft cap / over including estimates, orange = 80%-of-limit warning. Tap a row name (source label) or bar for the food contribution ranking.',
+                                  hant:
+                                      '估算另計行（啞光斜紋段）含用戶/AI標註估算值，以及按食物成分庫具體食物典型值（387種，USDA SR Legacy）/類別比例自動估算的標籤缺失項，非實測、不混入判定；點開來源可逐條核對；污染物、維K2、葉酸、碘、硒、咖啡因、酒精不估算。水行總量為總水（目標2.5L含食物水分，EFSA）：液體按含水比例計入（純水100%、牛奶87%，未識別液體按100%），飲水/液體量在水行另行標註；首頁飲水目標1.9L為總水減食物水分約20%，同一口徑。顏色：柱色為營養素身份色（玻璃亮面=實測，啞光斜紋=估算），狀態只動數字顏色——紅=酒精有量/實測真超上限，深橙=蛋白質超軟上限/含估算超標，橙=達上限80%警告；點行名（來源標註）或柱看食物貢獻排行。',
+                                ),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -928,14 +1103,30 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                           missingIds: missing,
                         );
                         if (text.isEmpty) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(top: Dimens.spacing8),
-                          child: Semantics(
-                            identifier: 'budget-panel-rowset-missing',
-                            child: Text(
-                              text,
+                        return Semantics(
+                          identifier: 'budget-panel-rowset-missing',
+                          child: ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            initiallyExpanded: false,
+                            title: Text(
+                              _panelText(
+                                locale,
+                                '本窗口未列项目',
+                                'Filas no listadas aquí',
+                                'Rows not listed here',
+                                hant: '本窗口未列項目',
+                              ),
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
+                            children: [
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  text,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
                           ),
                         );
                       },
@@ -1055,72 +1246,80 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                         ),
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
-                      Text(
-                        _panelText(
-                          locale,
-                          '维D2 ${split.d2Ug.toStringAsFixed(1)}µg · '
-                              '维D3 ${split.d3Ug.toStringAsFixed(1)}µg'
-                              '${split.dUnspecifiedUg > 0 ? ' · 未分型 ${split.dUnspecifiedUg.toStringAsFixed(1)}µg' : ''}'
-                              ' · EFSA等值合计 ${split.dTotalEfsaUg.toStringAsFixed(1)}µg（判定口径）',
-                          'D2 ${split.d2Ug.toStringAsFixed(1)} µg · '
-                              'D3 ${split.d3Ug.toStringAsFixed(1)} µg'
-                              '${split.dUnspecifiedUg > 0 ? ' · sin tipificar ${split.dUnspecifiedUg.toStringAsFixed(1)} µg' : ''}'
-                              ' · total equivalente EFSA ${split.dTotalEfsaUg.toStringAsFixed(1)} µg (criterio de juicio)',
-                          'D2 ${split.d2Ug.toStringAsFixed(1)} µg · '
-                              'D3 ${split.d3Ug.toStringAsFixed(1)} µg'
-                              '${split.dUnspecifiedUg > 0 ? ' · untyped ${split.dUnspecifiedUg.toStringAsFixed(1)} µg' : ''}'
-                              ' · EFSA-equivalent total ${split.dTotalEfsaUg.toStringAsFixed(1)} µg (judging basis)',
-                          hant:
-                              '維D2 ${split.d2Ug.toStringAsFixed(1)}µg · '
-                              '維D3 ${split.d3Ug.toStringAsFixed(1)}µg'
-                              '${split.dUnspecifiedUg > 0 ? ' · 未分型 ${split.dUnspecifiedUg.toStringAsFixed(1)}µg' : ''}'
-                              ' · EFSA等值合計 ${split.dTotalEfsaUg.toStringAsFixed(1)}µg（判定口徑）',
-                        ),
-                      ),
-                      Text(
-                        _panelText(
-                          locale,
-                          '效力估算 ${split.potencyEstimateUg.toStringAsFixed(1)}µg'
-                              '（D2/D3等值合计）',
-                          'Estimación de potencia ${split.potencyEstimateUg.toStringAsFixed(1)} µg'
-                              ' (total equivalente D2/D3)',
-                          'Potency estimate ${split.potencyEstimateUg.toStringAsFixed(1)} µg'
-                              ' (D2/D3 equivalent total)',
-                          hant:
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 2,
+                        children: [
+                          _infoChip(
+                            context,
+                            _panelText(
+                              locale,
+                              '维D2 ${split.d2Ug.toStringAsFixed(1)}µg · '
+                                  '维D3 ${split.d3Ug.toStringAsFixed(1)}µg'
+                                  '${split.dUnspecifiedUg > 0 ? ' · 未分型 ${split.dUnspecifiedUg.toStringAsFixed(1)}µg' : ''}'
+                                  ' · EFSA等值合计 ${split.dTotalEfsaUg.toStringAsFixed(1)}µg（判定口径）',
+                              'D2 ${split.d2Ug.toStringAsFixed(1)} µg · '
+                                  'D3 ${split.d3Ug.toStringAsFixed(1)} µg'
+                                  '${split.dUnspecifiedUg > 0 ? ' · sin tipificar ${split.dUnspecifiedUg.toStringAsFixed(1)} µg' : ''}'
+                                  ' · total equivalente EFSA ${split.dTotalEfsaUg.toStringAsFixed(1)} µg (criterio de juicio)',
+                              'D2 ${split.d2Ug.toStringAsFixed(1)} µg · '
+                                  'D3 ${split.d3Ug.toStringAsFixed(1)} µg'
+                                  '${split.dUnspecifiedUg > 0 ? ' · untyped ${split.dUnspecifiedUg.toStringAsFixed(1)} µg' : ''}'
+                                  ' · EFSA-equivalent total ${split.dTotalEfsaUg.toStringAsFixed(1)} µg (judging basis)',
+                              hant:
+                                  '維D2 ${split.d2Ug.toStringAsFixed(1)}µg · '
+                                  '維D3 ${split.d3Ug.toStringAsFixed(1)}µg'
+                                  '${split.dUnspecifiedUg > 0 ? ' · 未分型 ${split.dUnspecifiedUg.toStringAsFixed(1)}µg' : ''}'
+                                  ' · EFSA等值合計 ${split.dTotalEfsaUg.toStringAsFixed(1)}µg（判定口徑）',
+                            ),
+                          ),
+                          _infoChip(
+                            context,
+                            _panelText(
+                              locale,
                               '效力估算 ${split.potencyEstimateUg.toStringAsFixed(1)}µg'
-                              '（D2/D3等值合計）',
-                        ),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      // K2: amount only, no progress bar, no target —
-                      // EFSA set no reference value for K2 and it is
-                      // never merged into the K1 verdict.
-                      Text(
-                        split.k2Known
-                            ? _panelText(
-                                locale,
-                                '维生素K2 ${split.k2Ug.toStringAsFixed(1)}µg · 无官方参考值'
-                                    '（EFSA未设，不并入K1判定）',
-                                'Vitamina K2 ${split.k2Ug.toStringAsFixed(1)} µg · sin valor de referencia oficial'
-                                    ' (EFSA no lo fijó, no entra en el juicio K1)',
-                                'Vitamin K2 ${split.k2Ug.toStringAsFixed(1)} µg · no official reference value'
-                                    ' (EFSA set none, never merged into the K1 verdict)',
-                                hant:
-                                    '維生素K2 ${split.k2Ug.toStringAsFixed(1)}µg · 無官方參考值'
-                                    '（EFSA未設，不併入K1判定）',
-                              )
-                            : _panelText(
-                                locale,
-                                '维生素K2 未知（无记录含K2数据）· 无官方参考值'
-                                    '（EFSA未设，不并入K1判定）',
-                                'Vitamina K2 desconocida (ningún registro trae datos K2) · sin valor de referencia oficial'
-                                    ' (EFSA no lo fijó, no entra en el juicio K1)',
-                                'Vitamin K2 unknown (no record carries K2 data) · no official reference value'
-                                    ' (EFSA set none, never merged into the K1 verdict)',
-                                hant:
-                                    '維生素K2 未知（無記錄含K2數據）· 無官方參考值'
-                                    '（EFSA未設，不併入K1判定）',
-                              ),
+                                  '（D2/D3等值合计）',
+                              'Estimación de potencia ${split.potencyEstimateUg.toStringAsFixed(1)} µg'
+                                  ' (total equivalente D2/D3)',
+                              'Potency estimate ${split.potencyEstimateUg.toStringAsFixed(1)} µg'
+                                  ' (D2/D3 equivalent total)',
+                              hant:
+                                  '效力估算 ${split.potencyEstimateUg.toStringAsFixed(1)}µg'
+                                  '（D2/D3等值合計）',
+                            ),
+                          ),
+                          // K2: amount only, no progress bar, no target —
+                          // EFSA set no reference value for K2 and it is
+                          // never merged into the K1 verdict.
+                          _infoChip(
+                            context,
+                            split.k2Known
+                                ? _panelText(
+                                    locale,
+                                    '维生素K2 ${split.k2Ug.toStringAsFixed(1)}µg · 无官方参考值'
+                                        '（EFSA未设，不并入K1判定）',
+                                    'Vitamina K2 ${split.k2Ug.toStringAsFixed(1)} µg · sin valor de referencia oficial'
+                                        ' (EFSA no lo fijó, no entra en el juicio K1)',
+                                    'Vitamin K2 ${split.k2Ug.toStringAsFixed(1)} µg · no official reference value'
+                                        ' (EFSA set none, never merged into the K1 verdict)',
+                                    hant:
+                                        '維生素K2 ${split.k2Ug.toStringAsFixed(1)}µg · 無官方參考值'
+                                        '（EFSA未設，不併入K1判定）',
+                                  )
+                                : _panelText(
+                                    locale,
+                                    '维生素K2 未知（无记录含K2数据）· 无官方参考值'
+                                        '（EFSA未设，不并入K1判定）',
+                                    'Vitamina K2 desconocida (ningún registro trae datos K2) · sin valor de referencia oficial'
+                                        ' (EFSA no lo fijó, no entra en el juicio K1)',
+                                    'Vitamin K2 unknown (no record carries K2 data) · no official reference value'
+                                        ' (EFSA set none, never merged into the K1 verdict)',
+                                    hant:
+                                        '維生素K2 未知（無記錄含K2數據）· 無官方參考值'
+                                        '（EFSA未設，不併入K1判定）',
+                                  ),
+                          ),
+                        ],
                       ),
                     ],
                   ],
@@ -1257,8 +1456,12 @@ class _BudgetRowState extends State<_BudgetRow> {
   bool _showEstimateSources = false;
   bool _showMeasuredSources = false;
   bool _showMissing = false;
-  bool _showInfo = false;
   bool _showDetails = false; // 计算说明默认折叠
+  // fix26.64 (guardline folding UI): L1 subfolds inside 明细说明
+  // are mutually exclusive — opening one closes the others, so
+  // expanding a row shows a menu, never stacked long text.
+  // 'sources' | 'caliber' | 'completeness' | 'official' | null.
+  String? _openSection;
   // Contribution ranking expanded in place from the source label
   // (GY 2026-12-26); independent of 明细说明/官方说明 toggles.
   bool _showContribution = false;
@@ -1292,6 +1495,162 @@ class _BudgetRowState extends State<_BudgetRow> {
 
   String _fmt(double v) =>
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+  // fix26.64: L1 subfold header (menu row, not long text).
+  Widget _sectionHeader(
+    BuildContext context,
+    Locale locale,
+    String section,
+    String zh,
+    String es,
+    String en, {
+    String? hant,
+  }) {
+    final open = _openSection == section;
+    return Semantics(
+      identifier:
+          'budget-row-fold-$section-${result.nutrientId}-${result.scope.name}',
+      button: true,
+      child: InkWell(
+        onTap: () => setState(() => _openSection = open ? null : section),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Icon(
+                open ? Icons.expand_more_rounded : Icons.chevron_right_rounded,
+                size: 16,
+              ),
+              Expanded(
+                child: Text(
+                  _panelText(locale, zh, es, en, hant: hant),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // fix26.64: L0 status chips — short words only; judgement
+  // (over / estimate-over / unknown count / estimate separate /
+  // pure cap) stays visible by default, explanation folds to L1.
+  List<String> _statusChips(Locale locale, NutrientAlarmState state) {
+    final r = result;
+    final chips = <String>[];
+    switch (state) {
+      case NutrientAlarmState.alarm:
+        chips.add(
+          _panelText(
+            locale,
+            '超上限',
+            'Sobre el límite',
+            'Over limit',
+            hant: '超上限',
+          ),
+        );
+      case NutrientAlarmState.estimateOver:
+        chips.add(
+          _panelText(
+            locale,
+            '含估算可能超',
+            'Puede superar c/est.',
+            'May exceed incl. estimate',
+            hant: '含估算可能超',
+          ),
+        );
+      case NutrientAlarmState.warning:
+        chips.add(
+          _panelText(
+            locale,
+            '近线',
+            'Cerca del límite',
+            'Near limit',
+            hant: '近線',
+          ),
+        );
+      case NutrientAlarmState.softCap:
+        chips.add(
+          _panelText(
+            locale,
+            '超软上限',
+            'Sobre límite blando',
+            'Over soft cap',
+            hant: '超軟上限',
+          ),
+        );
+      case NutrientAlarmState.lowerIsBetter:
+        chips.add(
+          _panelText(
+            locale,
+            '越低越好',
+            'Menos es mejor',
+            'Lower is better',
+            hant: '越低越好',
+          ),
+        );
+      case NutrientAlarmState.customReminder:
+      case NutrientAlarmState.ok:
+        break;
+    }
+    final unknown = widget.missingSplit?.unknownRecords ?? 0;
+    if (unknown > 0) {
+      chips.add(
+        _panelText(
+          locale,
+          '未知 $unknown 项',
+          'Desconocido ×$unknown',
+          'Unknown ×$unknown',
+          hant: '未知 $unknown 項',
+        ),
+      );
+    }
+    if (estimate != null && estimate!.records > 0) {
+      chips.add(
+        _panelText(
+          locale,
+          '估算另列',
+          'Estimación aparte',
+          'Estimate separate',
+          hant: '估算另列',
+        ),
+      );
+    }
+    if (r.pureUpperLimit && r.upperBudget != null) {
+      chips.add(
+        _panelText(locale, '纯上限', 'Solo límite', 'Cap only', hant: '純上限'),
+      );
+    }
+    if (r.nutrientId == 'sodium') {
+      chips.add(
+        _panelText(
+          locale,
+          '盐=钠×2.5 · 不双计',
+          'Sal = sodio ×2,5 · sin doble conteo',
+          'Salt = sodium ×2.5 · no double count',
+          hant: '鹽=鈉×2.5 · 不雙計',
+        ),
+      );
+    }
+    if (r.nutrientId == 'addedSugars') {
+      chips.add(
+        _panelText(
+          locale,
+          '已知下界',
+          'Mínimo conocido',
+          'Known lower bound',
+          hant: '已知下界',
+        ),
+      );
+    }
+    return chips;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1485,6 +1844,45 @@ class _BudgetRowState extends State<_BudgetRow> {
                 unknownDetails: _missingDetails,
               ),
             ),
+          // fix26.64 L0: short status chips, judgement visible.
+          Builder(
+            builder: (context) {
+              final chips = _statusChips(locale, state);
+              if (chips.isEmpty) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 2,
+                  children: [
+                    for (final c in chips)
+                      Semantics(
+                        identifier:
+                            'budget-row-chip-${r.nutrientId}-${r.scope.name}',
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.outlineVariant,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            c,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
           if (_showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,
@@ -1521,325 +1919,83 @@ class _BudgetRowState extends State<_BudgetRow> {
             ),
           ),
           if (_showDetails) ...[
-            if (waterTotals != null)
-              Text(
-                _panelText(
-                  locale,
-                  '饮水/液体量 ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)}L，'
-                      '其中按含水比例计入总水 '
-                      '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)}L'
-                      '（纯水100%、牛奶87%等；上方总量为计入总水量，非饮水量）',
-                  'Bebida/líquido ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)} L, '
-                      'del que cuenta como agua total por proporción '
-                      '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)} L'
-                      ' (agua pura 100%, leche 87%, etc.; el total de arriba es el agua total contada, no el volumen bebido)',
-                  'Drinking/liquid volume ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)} L, '
-                      'of which counted into total water by ratio '
-                      '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)} L'
-                      ' (pure water 100%, milk 87%, etc.; the total above is counted total water, not drinking volume)',
-                  hant:
-                      '飲水/液體量 ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)}L，'
-                      '其中按含水比例計入總水 '
-                      '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)}L'
-                      '（純水100%、牛奶87%等；上方總量為計入總水量，非飲水量）',
-                ),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            if (measured != null && measured.details.isNotEmpty)
-              InkWell(
-                onTap: () => setState(
-                  () => _showMeasuredSources = !_showMeasuredSources,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(
-                    _panelText(
-                      locale,
-                      '实测 ${_fmt(measured.total)}$unit'
-                          '（${measured.records}条标签实测）'
-                          '${_showMeasuredSources ? ' ▾收起来源' : ' ▸点按查看实测来源'}',
-                      'Medido ${_fmt(measured.total)}$unit'
-                          ' (${measured.records} registros medidos en etiqueta)'
-                          '${_showMeasuredSources ? ' ▾ Ocultar fuentes' : ' ▸ Ver fuentes medidas'}',
-                      'Measured ${_fmt(measured.total)}$unit'
-                          ' (${measured.records} label-measured records)'
-                          '${_showMeasuredSources ? ' ▾ Hide sources' : ' ▸ Show measured sources'}',
-                      hant:
-                          '實測 ${_fmt(measured.total)}$unit'
-                          '（${measured.records}條標籤實測）'
-                          '${_showMeasuredSources ? ' ▾收起來源' : ' ▸點按查看實測來源'}',
-                    ),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+            _sectionHeader(
+              context,
+              locale,
+              'sources',
+              '来源明细',
+              'Fuentes',
+              'Sources',
+              hant: '來源明細',
+            ),
+            if (_openSection == 'sources') ...[
+              if (waterTotals != null)
+                Text(
+                  _panelText(
+                    locale,
+                    '饮水/液体量 ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)}L，'
+                        '其中按含水比例计入总水 '
+                        '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)}L'
+                        '（纯水100%、牛奶87%等；上方总量为计入总水量，非饮水量）',
+                    'Bebida/líquido ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)} L, '
+                        'del que cuenta como agua total por proporción '
+                        '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)} L'
+                        ' (agua pura 100%, leche 87%, etc.; el total de arriba es el agua total contada, no el volumen bebido)',
+                    'Drinking/liquid volume ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)} L, '
+                        'of which counted into total water by ratio '
+                        '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)} L'
+                        ' (pure water 100%, milk 87%, etc.; the total above is counted total water, not drinking volume)',
+                    hant:
+                        '飲水/液體量 ${(waterTotals!.liquidVolumeMl / 1000).toStringAsFixed(2)}L，'
+                        '其中按含水比例計入總水 '
+                        '${(waterTotals!.waterContentMl / 1000).toStringAsFixed(2)}L'
+                        '（純水100%、牛奶87%等；上方總量為計入總水量，非飲水量）',
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ),
-            if (measured != null && _showMeasuredSources)
-              Padding(
-                padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final d in measured.details)
-                      Text(
-                        '· ${budgetFoodNameText(locale, d.foodName)} ${budgetDetailLabelText(locale, d.amountLabel)}：'
-                        '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
-                        '｜${_panelText(locale, '来源', 'Fuente', 'Source', hant: '來源')}：${budgetDetailLabelText(locale, d.sourceLabel)}｜${budgetDetailLabelText(locale, d.basisLabel)}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    Text(
+              if (measured != null && measured.details.isNotEmpty)
+                InkWell(
+                  onTap: () => setState(
+                    () => _showMeasuredSources = !_showMeasuredSources,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
                       _panelText(
                         locale,
-                        '实测为标签/记录值逐条相加，明细合计=实测总量，'
-                            '达标判定按实测；用户/AI标注估算只进估算明细，不混入实测。',
-                        'Lo medido suma valor a valor de etiqueta/registro; el detalle suma el total medido y el juicio de cumplimiento va por lo medido; las estimaciones marcadas por usuario/IA van solo al detalle de estimación, nunca mezcladas en lo medido.',
-                        'Measured sums label/record values entry by entry; details add up to the measured total and adequacy is judged on measured; user/AI-labelled estimates go to estimate details only, never mixed into measured.',
+                        '实测 ${_fmt(measured.total)}$unit'
+                            '（${measured.records}条标签实测）'
+                            '${_showMeasuredSources ? ' ▾收起来源' : ' ▸点按查看实测来源'}',
+                        'Medido ${_fmt(measured.total)}$unit'
+                            ' (${measured.records} registros medidos en etiqueta)'
+                            '${_showMeasuredSources ? ' ▾ Ocultar fuentes' : ' ▸ Ver fuentes medidas'}',
+                        'Measured ${_fmt(measured.total)}$unit'
+                            ' (${measured.records} label-measured records)'
+                            '${_showMeasuredSources ? ' ▾ Hide sources' : ' ▸ Show measured sources'}',
                         hant:
-                            '實測為標籤/記錄值逐條相加，明細合計=實測總量，'
-                            '達標判定按實測；用戶/AI標註估算只進估算明細，不混入實測。',
+                            '實測 ${_fmt(measured.total)}$unit'
+                            '（${measured.records}條標籤實測）'
+                            '${_showMeasuredSources ? ' ▾收起來源' : ' ▸點按查看實測來源'}',
                       ),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ],
-                ),
-              ),
-            if (estimate != null)
-              InkWell(
-                onTap: () => setState(
-                  () => _showEstimateSources = !_showEstimateSources,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(
-                    _panelText(
-                      locale,
-                      (r.nutrientId == 'water'
-                              ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
-                                    '（${estimate!.records}条固体食物按含水比例估算，非实测；含估算口径见上方次行）'
-                              : '估算另计 ${_fmt(estimate!.total)}$unit'
-                                    '（${estimate!.records}条按具体食物/类别典型值估算，非实测；含估算口径见上方次行）') +
-                          (_showEstimateSources ? ' ▾收起来源' : ' ▸点按查看估算来源'),
-                      (r.nutrientId == 'water'
-                              ? 'Agua de alimentos estimada aparte ${(estimate!.total / 1000).toStringAsFixed(2)} L'
-                                    ' (${estimate!.records} alimentos sólidos estimados por proporción de agua, no medidos; criterio incl. estimación en la línea secundaria de arriba)'
-                              : 'Estimación aparte ${_fmt(estimate!.total)}$unit'
-                                    ' (${estimate!.records} registros estimados por valor típico de alimento concreto/categoría, no medidos; criterio incl. estimación en la línea secundaria de arriba)') +
-                          (_showEstimateSources
-                              ? ' ▾ Ocultar fuentes'
-                              : ' ▸ Ver fuentes de estimación'),
-                      (r.nutrientId == 'water'
-                              ? 'Food-water estimate listed separately ${(estimate!.total / 1000).toStringAsFixed(2)} L'
-                                    ' (${estimate!.records} solid foods estimated by water ratio, not measured; estimate-inclusive basis in the secondary line above)'
-                              : 'Estimate listed separately ${_fmt(estimate!.total)}$unit'
-                                    ' (${estimate!.records} records estimated by specific-food/category typical values, not measured; estimate-inclusive basis in the secondary line above)') +
-                          (_showEstimateSources
-                              ? ' ▾ Hide sources'
-                              : ' ▸ Show estimate sources'),
-                      hant:
-                          (r.nutrientId == 'water'
-                              ? '食物含水估算另計 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
-                                    '（${estimate!.records}條固體食物按含水比例估算，非實測；含估算口徑見上方次行）'
-                              : '估算另計 ${_fmt(estimate!.total)}$unit'
-                                    '（${estimate!.records}條按具體食物/類別典型值估算，非實測；含估算口徑見上方次行）') +
-                          (_showEstimateSources ? ' ▾收起來源' : ' ▸點按查看估算來源'),
-                    ),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
                   ),
                 ),
-              ),
-            if (estimate != null && _showEstimateSources)
-              Padding(
-                padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final d in estimate!.details)
-                      Text(
-                        '· ${budgetFoodNameText(locale, d.foodName)} ${budgetDetailLabelText(locale, d.amountLabel)}：'
-                        '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
-                        '｜${_panelText(locale, '来源', 'Fuente', 'Source', hant: '來源')}：${budgetDetailLabelText(locale, d.sourceLabel)}'
-                        '${d.matchedEntry != null ? '｜${_panelText(locale, '匹配', 'Coincidencia', 'Match', hant: '匹配')}：${budgetMatchedEntryText(locale, d.matchedEntry!)}' : ''}'
-                        '｜${budgetDetailLabelText(locale, d.basisLabel)}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    Text(
-                      _panelText(
-                        locale,
-                        '估算为典型值推算，非标签实测，不参与达标判定；'
-                            '标签写了的营养素按实测计，不走估算。',
-                        'La estimación se calcula con valores típicos, no es medición de etiqueta y no entra en el juicio de cumplimiento; los nutrientes declarados en etiqueta cuentan como medidos, no estimados.',
-                        'Estimates are typical-value calculations, not label measurements, and never enter the adequacy verdict; nutrients printed on the label count as measured, not estimated.',
-                        hant:
-                            '估算為典型值推算，非標籤實測，不參與達標判定；'
-                            '標籤寫了的營養素按實測計，不走估算。',
-                      ),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (r.note != null && r.note!.isNotEmpty)
-              Text(
-                '${_panelText(locale, '说明', 'Nota', 'Note', hant: '說明')}：${budgetEngineNoteText(locale, r.note)}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            Builder(
-              builder: (context) {
-                final missing = _missingDetails;
-                final split = widget.missingSplit;
-                // P1-08: estimate-inclusive crossing outranks the
-                // 估算已补齐/数据不完整 labels — measured under the
-                // line but含估算 over it is 可能超过， said plainly.
-                final crossing = r.upperBudget == null || bound == null
-                    ? BudgetEstimateCrossing.none
-                    : budgetEstimateCrossing(
-                        measuredTotal: r.dailyRuleInWeekly
-                            ? (r.highestDayTotal ?? 0)
-                            : (widget.weekly && !r.weeklyCumulative)
-                            ? headline.measuredFraction * bound
-                            : r.total,
-                        combinedTotal: combinedForAlarm,
-                        upper: bound,
-                        comparator: r.upperComparator,
-                      );
-                // Estimate-covered records are not missing: only truly
-                // uncovered records keep the 数据不完整 label.
-                final statusText = r.deferred
-                    ? budgetStatusLabel(locale, r)
-                    : crossing != BudgetEstimateCrossing.none
-                    ? budgetEstimateCrossingText(
-                            locale,
-                            crossing,
-                            nutrientId: r.nutrientId,
-                          ) +
-                          (split != null && split.unknownRecords > 0
-                              ? _panelText(
-                                  locale,
-                                  '；另有${split.unknownRecords}项真未知',
-                                  '; con ${split.unknownRecords} realmente desconocidos',
-                                  '; plus ${split.unknownRecords} truly unknown',
-                                  hant: '；另有${split.unknownRecords}項真未知',
-                                )
-                              : split != null && split.estimatedRecords > 0
-                              ? _panelText(
-                                  locale,
-                                  '；估算覆盖${split.estimatedRecords}项',
-                                  '; ${split.estimatedRecords} cubiertos por estimación',
-                                  '; ${split.estimatedRecords} estimate-covered',
-                                  hant: '；估算覆蓋${split.estimatedRecords}項',
-                                )
-                              : '')
-                    : r.nutrientId == 'addedSugars' && r.missingRecords > 0
-                    ? budgetRowStatusText(
-                        locale,
-                        r,
-                        unknownRecords:
-                            split?.unknownRecords ?? r.missingRecords,
-                      )
-                    : r.nutrientId == 'biotin'
-                    ? _panelText(
-                        locale,
-                        '食物库暂无生物素估算（判定按实测，不算数据不完整）',
-                        'Sin estimación de biotina en la biblioteca (juicio por lo medido, no es dato incompleto)',
-                        'No biotin estimate in the food library (judged on measured, not incomplete data)',
-                        hant: '食物庫暫無生物素估算（判定按實測，不算資料不完整）',
-                      )
-                    : r.status == BudgetStatus.incompleteData &&
-                          missing.isEmpty &&
-                          estimate != null &&
-                          estimate!.records > 0 &&
-                          (split?.unknownRecords ?? 0) == 0
-                    ? _panelText(
-                        locale,
-                        '估算已补齐缺项（判定按实测）',
-                        'La estimación cubre los huecos (juicio por lo medido)',
-                        'Estimates cover the gaps (judged on measured)',
-                        hant: '估算已補齊缺項（判定按實測）',
-                      )
-                    : budgetStatusLabel(locale, r);
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    InkWell(
-                      onTap: missing.isEmpty
-                          ? null
-                          : () => setState(() => _showMissing = !_showMissing),
-                      child: Text(
-                        statusText +
-                            (r.pureUpperLimit &&
-                                    r.nutrientId != 'sulfite' &&
-                                    bound != null
-                                ? _panelText(
-                                    locale,
-                                    ' · 纯上限，到线即止，不用凑足',
-                                    ' · Solo límite, no hay que completarlo',
-                                    ' · Upper limit only, never needs reaching',
-                                    hant: ' · 純上限，到線即止，不用湊足',
-                                  )
-                                : '') +
-                            ((split?.estimatedRecords ?? 0) > 0
-                                ? _panelText(
-                                    locale,
-                                    ' · ${split!.estimatedRecords}条估算覆盖',
-                                    ' · ${split.estimatedRecords} con estimación',
-                                    ' · ${split.estimatedRecords} estimate-covered',
-                                    hant: ' · ${split.estimatedRecords}條估算覆蓋',
-                                  )
-                                : '') +
-                            (missing.isNotEmpty
-                                ? _panelText(
-                                        locale,
-                                        ' · ${missing.length}条记录缺此项且无估算覆盖（真未知）',
-                                        ' · ${missing.length} registros sin este dato',
-                                        ' · ${missing.length} records missing this',
-                                        hant:
-                                            ' · ${missing.length}條記錄缺此項且無估算覆蓋（真未知）',
-                                      ) +
-                                      (_showMissing
-                                          ? _panelText(
-                                              locale,
-                                              ' ▾收起',
-                                              ' ▾ Ocultar',
-                                              ' ▾ Hide',
-                                              hant: ' ▾收起',
-                                            )
-                                          : _panelText(
-                                              locale,
-                                              ' ▸点按查看哪几条',
-                                              ' ▸ Ver cuáles',
-                                              ' ▸ See which',
-                                              hant: ' ▸點按查看哪幾條',
-                                            ))
-                                : ''),
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: numberColor),
-                      ),
-                    ),
-                    if (_showMissing)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8, top: 2),
-                        child: Text(
-                          missing
-                              .map(
-                                (m) => budgetMissingDetailText(locale, m, name),
-                              )
-                              .join('\n'),
+              if (measured != null && _showMeasuredSources)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final d in measured.details)
+                        Text(
+                          '· ${budgetFoodNameText(locale, d.foodName)} ${budgetDetailLabelText(locale, d.amountLabel)}：'
+                          '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
+                          '｜${_panelText(locale, '来源', 'Fuente', 'Source', hant: '來源')}：${budgetDetailLabelText(locale, d.sourceLabel)}｜${budgetDetailLabelText(locale, d.basisLabel)}',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: Theme.of(
@@ -1847,36 +2003,324 @@ class _BudgetRowState extends State<_BudgetRow> {
                                 ).colorScheme.onSurfaceVariant,
                               ),
                         ),
+                      Text(
+                        _panelText(
+                          locale,
+                          '实测为标签/记录值逐条相加，明细合计=实测总量，'
+                              '达标判定按实测；用户/AI标注估算只进估算明细，不混入实测。',
+                          'Lo medido suma valor a valor de etiqueta/registro; el detalle suma el total medido y el juicio de cumplimiento va por lo medido; las estimaciones marcadas por usuario/IA van solo al detalle de estimación, nunca mezcladas en lo medido.',
+                          'Measured sums label/record values entry by entry; details add up to the measured total and adequacy is judged on measured; user/AI-labelled estimates go to estimate details only, never mixed into measured.',
+                          hant:
+                              '實測為標籤/記錄值逐條相加，明細合計=實測總量，'
+                              '達標判定按實測；用戶/AI標註估算只進估算明細，不混入實測。',
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                  ],
-                );
-              },
-            ),
-          ],
-          if (info != null)
-            InkWell(
-              onTap: () => setState(() => _showInfo = !_showInfo),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  '${nutrientInfoHeadlineText(locale, r.nutrientId) ?? info.headline}'
-                  '${_showInfo ? _panelText(locale, ' ▾收起', ' ▾ Ocultar', ' ▾ Hide', hant: ' ▾收起') : _panelText(locale, ' ▸官方说明', ' ▸ Nota oficial', ' ▸ Official note', hant: ' ▸官方說明')}',
+                    ],
+                  ),
+                ),
+              if (estimate != null)
+                InkWell(
+                  onTap: () => setState(
+                    () => _showEstimateSources = !_showEstimateSources,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      _panelText(
+                        locale,
+                        (r.nutrientId == 'water'
+                                ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
+                                      '（${estimate!.records}条固体食物按含水比例估算，非实测；含估算口径见上方次行）'
+                                : '估算另计 ${_fmt(estimate!.total)}$unit'
+                                      '（${estimate!.records}条按具体食物/类别典型值估算，非实测；含估算口径见上方次行）') +
+                            (_showEstimateSources ? ' ▾收起来源' : ' ▸点按查看估算来源'),
+                        (r.nutrientId == 'water'
+                                ? 'Agua de alimentos estimada aparte ${(estimate!.total / 1000).toStringAsFixed(2)} L'
+                                      ' (${estimate!.records} alimentos sólidos estimados por proporción de agua, no medidos; criterio incl. estimación en la línea secundaria de arriba)'
+                                : 'Estimación aparte ${_fmt(estimate!.total)}$unit'
+                                      ' (${estimate!.records} registros estimados por valor típico de alimento concreto/categoría, no medidos; criterio incl. estimación en la línea secundaria de arriba)') +
+                            (_showEstimateSources
+                                ? ' ▾ Ocultar fuentes'
+                                : ' ▸ Ver fuentes de estimación'),
+                        (r.nutrientId == 'water'
+                                ? 'Food-water estimate listed separately ${(estimate!.total / 1000).toStringAsFixed(2)} L'
+                                      ' (${estimate!.records} solid foods estimated by water ratio, not measured; estimate-inclusive basis in the secondary line above)'
+                                : 'Estimate listed separately ${_fmt(estimate!.total)}$unit'
+                                      ' (${estimate!.records} records estimated by specific-food/category typical values, not measured; estimate-inclusive basis in the secondary line above)') +
+                            (_showEstimateSources
+                                ? ' ▾ Hide sources'
+                                : ' ▸ Show estimate sources'),
+                        hant:
+                            (r.nutrientId == 'water'
+                                ? '食物含水估算另計 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
+                                      '（${estimate!.records}條固體食物按含水比例估算，非實測；含估算口徑見上方次行）'
+                                : '估算另計 ${_fmt(estimate!.total)}$unit'
+                                      '（${estimate!.records}條按具體食物/類別典型值估算，非實測；含估算口徑見上方次行）') +
+                            (_showEstimateSources ? ' ▾收起來源' : ' ▸點按查看估算來源'),
+                      ),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              if (estimate != null && _showEstimateSources)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final d in estimate!.details)
+                        Text(
+                          '· ${budgetFoodNameText(locale, d.foodName)} ${budgetDetailLabelText(locale, d.amountLabel)}：'
+                          '${r.nutrientId == 'water' ? '${(d.value / 1000).toStringAsFixed(2)}L' : '${_fmt(d.value)}$unit'}'
+                          '｜${_panelText(locale, '来源', 'Fuente', 'Source', hant: '來源')}：${budgetDetailLabelText(locale, d.sourceLabel)}'
+                          '${d.matchedEntry != null ? '｜${_panelText(locale, '匹配', 'Coincidencia', 'Match', hant: '匹配')}：${budgetMatchedEntryText(locale, d.matchedEntry!)}' : ''}'
+                          '｜${budgetDetailLabelText(locale, d.basisLabel)}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      Text(
+                        _panelText(
+                          locale,
+                          '估算为典型值推算，非标签实测，不参与达标判定；'
+                              '标签写了的营养素按实测计，不走估算。',
+                          'La estimación se calcula con valores típicos, no es medición de etiqueta y no entra en el juicio de cumplimiento; los nutrientes declarados en etiqueta cuentan como medidos, no estimados.',
+                          'Estimates are typical-value calculations, not label measurements, and never enter the adequacy verdict; nutrients printed on the label count as measured, not estimated.',
+                          hant:
+                              '估算為典型值推算，非標籤實測，不參與達標判定；'
+                              '標籤寫了的營養素按實測計，不走估算。',
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+            if (r.note != null && r.note!.isNotEmpty) ...[
+              _sectionHeader(
+                context,
+                locale,
+                'caliber',
+                '口径说明',
+                'Criterio',
+                'Basis',
+                hant: '口徑說明',
+              ),
+              if (_openSection == 'caliber')
+                Text(
+                  '${_panelText(locale, '说明', 'Nota', 'Note', hant: '說明')}：${budgetEngineNoteText(locale, r.note)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ),
+            ],
+            _sectionHeader(
+              context,
+              locale,
+              'completeness',
+              '数据完整性',
+              'Completitud',
+              'Completeness',
+              hant: '資料完整性',
             ),
-          if (_showInfo && info != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
-              child: Text(
-                nutrientInfoDetailText(locale, r.nutrientId) ?? info.detailText,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+            if (_openSection == 'completeness')
+              Builder(
+                builder: (context) {
+                  final missing = _missingDetails;
+                  final split = widget.missingSplit;
+                  // P1-08: estimate-inclusive crossing outranks the
+                  // 估算已补齐/数据不完整 labels — measured under the
+                  // line but含估算 over it is 可能超过， said plainly.
+                  final crossing = r.upperBudget == null || bound == null
+                      ? BudgetEstimateCrossing.none
+                      : budgetEstimateCrossing(
+                          measuredTotal: r.dailyRuleInWeekly
+                              ? (r.highestDayTotal ?? 0)
+                              : (widget.weekly && !r.weeklyCumulative)
+                              ? headline.measuredFraction * bound
+                              : r.total,
+                          combinedTotal: combinedForAlarm,
+                          upper: bound,
+                          comparator: r.upperComparator,
+                        );
+                  // Estimate-covered records are not missing: only truly
+                  // uncovered records keep the 数据不完整 label.
+                  final statusText = r.deferred
+                      ? budgetStatusLabel(locale, r)
+                      : crossing != BudgetEstimateCrossing.none
+                      ? budgetEstimateCrossingText(
+                              locale,
+                              crossing,
+                              nutrientId: r.nutrientId,
+                            ) +
+                            (split != null && split.unknownRecords > 0
+                                ? _panelText(
+                                    locale,
+                                    '；另有${split.unknownRecords}项真未知',
+                                    '; con ${split.unknownRecords} realmente desconocidos',
+                                    '; plus ${split.unknownRecords} truly unknown',
+                                    hant: '；另有${split.unknownRecords}項真未知',
+                                  )
+                                : split != null && split.estimatedRecords > 0
+                                ? _panelText(
+                                    locale,
+                                    '；估算覆盖${split.estimatedRecords}项',
+                                    '; ${split.estimatedRecords} cubiertos por estimación',
+                                    '; ${split.estimatedRecords} estimate-covered',
+                                    hant: '；估算覆蓋${split.estimatedRecords}項',
+                                  )
+                                : '')
+                      : r.nutrientId == 'addedSugars' && r.missingRecords > 0
+                      ? budgetRowStatusText(
+                          locale,
+                          r,
+                          unknownRecords:
+                              split?.unknownRecords ?? r.missingRecords,
+                        )
+                      : r.nutrientId == 'biotin'
+                      ? _panelText(
+                          locale,
+                          '食物库暂无生物素估算（判定按实测，不算数据不完整）',
+                          'Sin estimación de biotina en la biblioteca (juicio por lo medido, no es dato incompleto)',
+                          'No biotin estimate in the food library (judged on measured, not incomplete data)',
+                          hant: '食物庫暫無生物素估算（判定按實測，不算資料不完整）',
+                        )
+                      : r.status == BudgetStatus.incompleteData &&
+                            missing.isEmpty &&
+                            estimate != null &&
+                            estimate!.records > 0 &&
+                            (split?.unknownRecords ?? 0) == 0
+                      ? _panelText(
+                          locale,
+                          '估算已补齐缺项（判定按实测）',
+                          'La estimación cubre los huecos (juicio por lo medido)',
+                          'Estimates cover the gaps (judged on measured)',
+                          hant: '估算已補齊缺項（判定按實測）',
+                        )
+                      : budgetStatusLabel(locale, r);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      InkWell(
+                        onTap: missing.isEmpty
+                            ? null
+                            : () =>
+                                  setState(() => _showMissing = !_showMissing),
+                        child: Text(
+                          statusText +
+                              (r.pureUpperLimit &&
+                                      r.nutrientId != 'sulfite' &&
+                                      bound != null
+                                  ? _panelText(
+                                      locale,
+                                      ' · 纯上限，到线即止，不用凑足',
+                                      ' · Solo límite, no hay que completarlo',
+                                      ' · Upper limit only, never needs reaching',
+                                      hant: ' · 純上限，到線即止，不用湊足',
+                                    )
+                                  : '') +
+                              ((split?.estimatedRecords ?? 0) > 0
+                                  ? _panelText(
+                                      locale,
+                                      ' · ${split!.estimatedRecords}条估算覆盖',
+                                      ' · ${split.estimatedRecords} con estimación',
+                                      ' · ${split.estimatedRecords} estimate-covered',
+                                      hant: ' · ${split.estimatedRecords}條估算覆蓋',
+                                    )
+                                  : '') +
+                              (missing.isNotEmpty
+                                  ? _panelText(
+                                          locale,
+                                          ' · ${missing.length}条记录缺此项且无估算覆盖（真未知）',
+                                          ' · ${missing.length} registros sin este dato',
+                                          ' · ${missing.length} records missing this',
+                                          hant:
+                                              ' · ${missing.length}條記錄缺此項且無估算覆蓋（真未知）',
+                                        ) +
+                                        (_showMissing
+                                            ? _panelText(
+                                                locale,
+                                                ' ▾收起',
+                                                ' ▾ Ocultar',
+                                                ' ▾ Hide',
+                                                hant: ' ▾收起',
+                                              )
+                                            : _panelText(
+                                                locale,
+                                                ' ▸点按查看哪几条',
+                                                ' ▸ Ver cuáles',
+                                                ' ▸ See which',
+                                                hant: ' ▸點按查看哪幾條',
+                                              ))
+                                  : ''),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: numberColor),
+                        ),
+                      ),
+                      if (_showMissing)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8, top: 2),
+                          child: Text(
+                            missing
+                                .map(
+                                  (m) =>
+                                      budgetMissingDetailText(locale, m, name),
+                                )
+                                .join('\n'),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            if (info != null) ...[
+              _sectionHeader(
+                context,
+                locale,
+                'official',
+                '官方说明',
+                'Nota oficial',
+                'Official note',
+                hant: '官方說明',
+              ),
+              if (_openSection == 'official') ...[
+                Text(
+                  nutrientInfoHeadlineText(locale, r.nutrientId) ??
+                      info.headline,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-            ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
+                  child: Text(
+                    nutrientInfoDetailText(locale, r.nutrientId) ??
+                        info.detailText,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ],
         ],
       ),
     );

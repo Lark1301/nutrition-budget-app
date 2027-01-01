@@ -838,16 +838,38 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                       data!.lockedWeight!.$2,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  Text(
-                    budgetPanelText(
-                      locale,
-                      '参考量EFSA PRI/AI；各来源合计，主行已知口径、次行含估算口径（估算哑光斜纹段，判定只看实测，金额与百分比同组数）；无记录显暂无法评估、成分未知显未知、明确为0显0；柱色为营养素身份色，超标看数字颜色；点行名/柱看食物贡献；水行含快捷饮水（与饮水chip、守线总水行同一口径）；本表为各来源合计汇总行，食物端/补剂端分行与软参考行（补剂维C/胆碱/磷）见下方1到7级守线。',
-                      'Referencias EFSA PRI/AI; alimentos+suplementos, medido+estimado (estimación en segmento mate rayado, el juicio solo mira lo medido); el color de la barra es la identidad del nutriente, el exceso se ve en el color del número; toca el nombre o la barra para ver la contribución; el juicio por niveles está en Límites 1-7.',
-                      'EFSA PRI/AI references; food+supplements, measured+estimate combined (estimate is the matte hatched segment, judgement reads measured only); bar colour is the nutrient identity, excess shows in the number colour; tap a row name or bar for food contribution; tiered judgement is under Limits 1-7.',
-                      hant:
-                          '參考量EFSA PRI/AI；食物+補劑合計，實測+估算合計（估算啞光斜紋段，判定只看實測）；柱色為營養素身份色，超標看數字顏色；點行名/柱看食物貢獻；分級判定見下方1到7級守線。',
+                  Semantics(
+                    identifier: 'daily-panel-note',
+                    child: ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      initiallyExpanded: false,
+                      title: Text(
+                        budgetPanelText(
+                          locale,
+                          '说明',
+                          'Nota',
+                          'Note',
+                          hant: '說明',
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            budgetPanelText(
+                              locale,
+                              '参考量EFSA PRI/AI；各来源合计，主行已知口径、次行含估算口径（估算哑光斜纹段，判定只看实测，金额与百分比同组数）；无记录显暂无法评估、成分未知显未知、明确为0显0；柱色为营养素身份色，超标看数字颜色；点行名/柱看食物贡献；水行含快捷饮水（与饮水chip、守线总水行同一口径）；本表为各来源合计汇总行，食物端/补剂端分行与软参考行（补剂维C/胆碱/磷）见下方1到7级守线。',
+                              'Referencias EFSA PRI/AI; alimentos+suplementos, medido+estimado (estimación en segmento mate rayado, el juicio solo mira lo medido); el color de la barra es la identidad del nutriente, el exceso se ve en el color del número; toca el nombre o la barra para ver la contribución; el juicio por niveles está en Límites 1-7.',
+                              'EFSA PRI/AI references; food+supplements, measured+estimate combined (estimate is the matte hatched segment, judgement reads measured only); bar colour is the nutrient identity, excess shows in the number colour; tap a row name or bar for food contribution; tiered judgement is under Limits 1-7.',
+                              hant:
+                                  '參考量EFSA PRI/AI；食物+補劑合計，實測+估算合計（估算啞光斜紋段，判定只看實測）；柱色為營養素身份色，超標看數字顏色；點行名/柱看食物貢獻；分級判定見下方1到7級守線。',
+                            ),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
                     ),
-                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                   // Row-set missing label (P1-06): name the rows
                   // this window does not carry (daily/weekly tables
@@ -894,9 +916,28 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                       if (text.isEmpty) return const SizedBox.shrink();
                       return Semantics(
                         identifier: 'daily-panel-rowset-missing',
-                        child: Text(
-                          text,
-                          style: Theme.of(context).textTheme.bodySmall,
+                        child: ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          initiallyExpanded: false,
+                          title: Text(
+                            budgetPanelText(
+                              locale,
+                              '本窗口未列项目',
+                              'Filas no listadas aquí',
+                              'Rows not listed here',
+                              hant: '本窗口未列項目',
+                            ),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                text,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
                         ),
                       );
                     },
@@ -1172,8 +1213,21 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               child: Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  '${nutrientInfoHeadlineText(locale, r.nutrientId) ?? info.headline}'
-                  '${showInfo ? budgetPanelText(locale, ' ▾收起', ' ▾ Ocultar', ' ▾ Hide', hant: ' ▾收起') : budgetPanelText(locale, ' ▸官方说明', ' ▸ Nota oficial', ' ▸ Official note', hant: ' ▸官方說明')}',
+                  showInfo
+                      ? budgetPanelText(
+                          locale,
+                          '官方说明 ▾收起',
+                          'Nota oficial ▾ Ocultar',
+                          'Official note ▾ Hide',
+                          hant: '官方說明 ▾收起',
+                        )
+                      : budgetPanelText(
+                          locale,
+                          '官方说明 ▸展开',
+                          'Nota oficial ▸ Mostrar',
+                          'Official note ▸ Show',
+                          hant: '官方說明 ▸展開',
+                        ),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -1184,7 +1238,8 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
             Padding(
               padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
               child: Text(
-                nutrientInfoDetailText(locale, r.nutrientId) ?? info.detailText,
+                '${nutrientInfoHeadlineText(locale, r.nutrientId) ?? info.headline}\n'
+                '${nutrientInfoDetailText(locale, r.nutrientId) ?? info.detailText}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
