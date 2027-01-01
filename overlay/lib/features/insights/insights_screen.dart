@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/presentation/widgets/bubble_guide.dart';
+import 'package:opennutritracker/core/presentation/widgets/caliber_fold.dart';
 import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
@@ -908,13 +909,16 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   ),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                Text(
+                CaliberFold(
+                  semanticsId: 'insights-caliber-fold',
+                  child: Text(
                   _t(
                     context,
                     zh: '在食物详情数量区点份量参考即可填入，整条按估算标记，不进实测判定。',
                     hant: '在食物詳情數量區點份量參考即可填入，整條按估算標記，不進實測判定。',
                     es: 'En el detalle, toca una referencia para rellenar; se marca como estimación y no entra en el juicio medido.',
                     en: 'In food detail, tap a portion reference to fill it in; the entry is marked estimated and stays out of measured judgement.',
+                  ),
                   ),
                 ),
                 Wrap(
@@ -934,7 +938,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   ],
                 ),
                 const Divider(),
-                Text(
+                CaliberFold(
+                  semanticsId: 'insights-caliber-fold',
+                  child: Text(
                   _t(
                     context,
                     zh: '健康同步：Apple Health / Health Connect 同步在原生版设置里；网页版无法同步，请手动记体重和活动，TDEE 按资料与活动量计算。',
@@ -942,6 +948,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                         '健康同步：Apple Health / Health Connect 同步在原生版設定裡；網頁版無法同步，請手動記體重和活動，TDEE 按資料與活動量計算。',
                     es: 'Salud: Apple Health / Health Connect se sincroniza en la app nativa; en web registra peso y actividad a mano.',
                     en: 'Health sync: Apple Health / Health Connect syncs in the native app; on web, log weight and activity manually.',
+                  ),
                   ),
                 ),
               ],

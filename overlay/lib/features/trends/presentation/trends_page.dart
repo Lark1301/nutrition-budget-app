@@ -8,6 +8,7 @@ import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_weight_log_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/caliber_fold.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
@@ -40,41 +41,6 @@ LinearGradient _glassGradient(Color base) => LinearGradient(
   ],
   stops: const [0, 0.30, 0.58, 1],
 );
-
-/// fix26.71 trends unification: long caliber prose folds behind
-/// an info icon (original text retained verbatim, default
-/// hidden), same rule as guardline/diary rows — graphics and
-/// numbers first, explanation one tap away.
-class _CaliberFold extends StatefulWidget {
-  final Widget child;
-  const _CaliberFold({required this.child});
-  @override
-  State<_CaliberFold> createState() => _CaliberFoldState();
-}
-
-class _CaliberFoldState extends State<_CaliberFold> {
-  bool _open = false;
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          identifier: 'trends-caliber-fold',
-          child: InkWell(
-            onTap: () => setState(() => _open = !_open),
-            child: Icon(
-              _open ? Icons.info : Icons.info_outline,
-              size: 18,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        if (_open) widget.child,
-      ],
-    );
-  }
-}
 
 class TrendsPage extends StatefulWidget {
   const TrendsPage({super.key});
@@ -289,7 +255,7 @@ class _StreakCard extends StatelessWidget {
                 // not read as "missed today" when there are no
                 // records at all (audit residual item 8). Wording
                 // only; streakStats arithmetic is untouched.
-                _CaliberFold(
+                CaliberFold(semanticsId: 'trends-caliber-fold', 
                   child: Text(
                     uiStreakNoteText(
                       Localizations.localeOf(context),
@@ -662,7 +628,7 @@ class _EnergyCompositionCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Dimens.spacing8),
-          _CaliberFold(
+          CaliberFold(semanticsId: 'trends-caliber-fold', 
             child: Text(
               '${rangeDays > 90 ? '${s.trendsEnergyCompositionNote} (90d)' : s.trendsEnergyCompositionNote} '
               '${uiText(Localizations.localeOf(context), zh: '纤维/酒精字段缺失时不估算，碳水不扣减；日记碳水为总碳水。', hant: '纖維/酒精欄位缺失時不估算，碳水不扣減；日記碳水為總碳水。', es: 'Sin datos de fibra/alcohol no se estima y los carbohidratos no se netean; en el diario son totales.', en: 'Missing fibre/alcohol fields are not estimated and carbs stay un-netted; diary carbs are total carbs.')}',
@@ -767,7 +733,7 @@ class _WaterTrendCard extends StatelessWidget {
               ),
             ],
           ),
-          _CaliberFold(
+          CaliberFold(semanticsId: 'trends-caliber-fold', 
             child: Text(
               uiText(
                 Localizations.localeOf(context),
@@ -956,7 +922,7 @@ class _MacrosTrendCard extends StatelessWidget {
         children: [
           // Average intake vs goal over the window — daily-average macros.
           Text(S.of(context).trendsDailyAverageLabel, style: text.titleMedium),
-          _CaliberFold(
+          CaliberFold(semanticsId: 'trends-caliber-fold', 
             child: Text(
               uiText(
                 locale,

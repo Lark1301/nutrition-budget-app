@@ -1697,6 +1697,11 @@ const List<(String, String, String)> _budgetPhrases = [
   ('项真未知', ' elementos realmente desconocidos', ' items truly unknown'),
   ('，实际可能更高', ', puede ser más', ', may be higher'),
   ('，非实测', ', no medido', ', not measured'),
+  // fix26.72: standalone status words from guardline row
+  // (无记录/不适用) must match whole before 记录 fragment,
+  // else es/en leaked 无registros / 无recorded.
+  ('无记录', 'sin registros', 'no records'),
+  ('不适用', 'no aplica', 'not applicable'),
   ('记录', 'registros ', 'recorded '),
   ('有效能量', 'energía válida ', 'valid energy '),
   ('有效值', 'valores válidos ', 'valid values '),
