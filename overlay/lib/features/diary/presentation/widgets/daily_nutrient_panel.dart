@@ -25,6 +25,7 @@ import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/calc/dri_reference.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/guardline_row_parts.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_glass_bar.dart';
@@ -859,7 +860,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                           child: Text(
                             budgetPanelText(
                               locale,
-                              '参考量EFSA PRI/AI；各来源合计，主行已知口径、次行含估算口径（估算哑光斜纹段，判定只看实测，金额与百分比同组数）；无记录显暂无法评估、成分未知显未知、明确为0显0；柱身蓝色为实测、斜纹为估算，超限尾段与数字同步变色；点行名/柱看食物贡献；水行含快捷饮水（与饮水chip、守线总水行同一口径）；本表为各来源合计汇总行，食物端/补剂端分行与软参考行（补剂维C/胆碱/磷）见下方1到7级守线。',
+                              '参考量EFSA PRI/AI；各来源合计，右端分式为已知口径、明细子折含估算口径（估算哑光斜纹段，判定只看实测，金额与百分比同组数）；无记录显暂无法评估、成分未知显未知、明确为0显0；柱身蓝色为实测、斜纹为估算，超限尾段与数字同步变色；点行名/柱看食物贡献；水行含快捷饮水（与饮水chip、守线总水行同一口径）；本表为各来源合计汇总行，食物端/补剂端分行与软参考行（补剂维C/胆碱/磷）见下方1到7级守线。',
                               'Referencias EFSA PRI/AI; alimentos+suplementos, medido+estimado (estimación en segmento mate rayado, el juicio solo mira lo medido); el cuerpo azul es lo medido, el rayado la estimación, y el tramo final sobre el límite cambia con los números; toca el nombre o la barra para ver la contribución; el juicio por niveles está en Límites 1-7.',
                               'EFSA PRI/AI references; food+supplements, measured+estimate combined (estimate is the matte hatched segment, judgement reads measured only); blue bar body is measured, hatch is estimate, and the over-limit tail changes with the numbers; tap a row name or bar for food contribution; tiered judgement is under Limits 1-7.',
                               hant:
@@ -1058,6 +1059,10 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         ? (headline.measuredFraction + headline.estimateFraction) * bound
         : r.total + (est?.total ?? 0);
     final state = nutrientAlarmState(r, combinedTotal: combinedForAlarm);
+    // fix26.69: same default row as 守线 — fraction + percent at
+    // the bar's right end, anomaly chip only, full amount prose
+    // and official note verbatim in the ⓘ fold.
+    final amountText = budgetHeadlineText(locale, headline.amountText);
     final info = nutrientInfoFor(r.nutrientId);
     final showInfo = _showInfo.contains(r.nutrientId);
     final showContribution = _showContribution.contains(r.nutrientId);
@@ -1066,52 +1071,81 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Name on its own line, fraction + percentage on the
-          // next, both complete (GY 2026-12-26). Contribution
-          // entry (GY 2026-12-26): the source label （各来源合计，
-          // this panel's scope) is the entry — name line + amount
-          // line (占比/上限 text) form one tap area, › hints it,
-          // and the same area expands/collapses the ranking in
-          // place. The bar tap keeps
-          // opening the same ranking as a sheet.
-          Semantics(
-            identifier: 'daily-row-contribution-${r.nutrientId}',
-            button: true,
-            child: InkWell(
-              onTap: () => setState(() {
-                showContribution
-                    ? _showContribution.remove(r.nutrientId)
-                    : _showContribution.add(r.nutrientId);
-              }),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(child: Text(name)),
-                      Text('（${budgetScopeLabel(locale, r.scope)}）'),
-                      Icon(
-                        showContribution
-                            ? Icons.expand_more_rounded
-                            : Icons.chevron_right_rounded,
-                        size: 18,
-                      ),
-                    ],
+          // fix26.69 unified row (shared with 守线): name line
+          // with contribution chevron + details ⓘ; fraction +
+          // percent move to the bar's right end below.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Semantics(
+                  identifier: 'daily-row-contribution-${r.nutrientId}',
+                  button: true,
+                  child: InkWell(
+                    onTap: () => setState(() {
+                      showContribution
+                          ? _showContribution.remove(r.nutrientId)
+                          : _showContribution.add(r.nutrientId);
+                    }),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$name（${budgetScopeLabel(locale, r.scope)}）',
+                            softWrap: true,
+                            overflow: TextOverflow.visible,
+                          ),
+                        ),
+                        Icon(
+                          showContribution
+                              ? Icons.expand_more_rounded
+                              : Icons.chevron_right_rounded,
+                          size: 18,
+                        ),
+                      ],
+                    ),
                   ),
-                  NutrientAmountLine(
-                    // fix26.48 (row27): es/en headline wording
-                    // through the phrase layer, Simplified verbatim.
-                    amountText: budgetHeadlineText(locale, headline.amountText),
-                    percentLabel: headline.percentLabel == null
-                        ? null
-                        : budgetPercentLabelText(locale, headline.percentLabel),
-                    percentValue: headline.percentValue,
-                    state: state,
+                ),
+              ),
+              Semantics(
+                identifier: 'daily-row-details-${r.nutrientId}',
+                button: true,
+                label: budgetPanelText(
+                  locale,
+                  '明细说明',
+                  'Detalle',
+                  'Details',
+                  hant: '明細說明',
+                ),
+                child: InkWell(
+                  onTap: () => setState(() {
+                    showInfo
+                        ? _showInfo.remove(r.nutrientId)
+                        : _showInfo.add(r.nutrientId);
+                  }),
+                  child: Icon(
+                    showInfo ? Icons.info_rounded : Icons.info_outline_rounded,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                ],
+                ),
+              ),
+            ],
+          ),
+          // Sulfite has no bar/quota: main clause stays a text
+          // row, full prose in the ⓘ fold (as on 守线).
+          if (r.nutrientId == 'sulfite')
+            Text(
+              amountText.contains('；')
+                  ? amountText.substring(0, amountText.indexOf('；'))
+                  : amountText,
+              softWrap: true,
+              overflow: TextOverflow.visible,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-          ),
           // Personal sodium goal side by side with the public
           // <2000 line (fix15): the SELECTED day's own stored
           // goal only — a history day without one shows no dual
@@ -1153,8 +1187,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           // sulfite gets NO bar at all (withdrawn ADI, no quota
           // track); contribution still opens from the row name.
           if (r.nutrientId != 'sulfite')
-            NutrientGlassBar(
-              nutrientId: r.nutrientId,
+            GuardlineBarNumbers(
+              semanticsId: 'daily-row-amount-${r.nutrientId}',
+              result: r,
+              headline: headline,
+              amountText: amountText,
               state: state,
               measuredFraction: !headline.showBar
                   ? 0
@@ -1172,7 +1209,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                               ) -
                               noBoundReferenceFraction(r.nutrientId, r.total))
                   : headline.estimateFraction,
-              onTap: () => showNutrientContributionSheet(
+              onBarTap: () => showNutrientContributionSheet(
                 context,
                 nutrientId: r.nutrientId,
                 // Computed on tap only, then memoised per nutrient
@@ -1192,6 +1229,18 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                     : budgetPanelText(locale, '当日', 'hoy', 'today', hant: '當日'),
               ),
             ),
+          GuardlineStatusChip(
+            semanticsId: 'daily-row-chip-${r.nutrientId}',
+            chips: guardlineStatusChips(
+              locale: locale,
+              result: r,
+              state: state,
+              estimate: est,
+              missingSplit: computed.splits[r.nutrientId],
+              personalSodiumGoalMg: widget.trackedDay?.sodiumGoal,
+              weekly: _weekly,
+            ),
+          ),
           if (showContribution)
             NutrientContributionList(
               nutrientId: r.nutrientId,
@@ -1204,43 +1253,19 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           // Parent/child display hierarchy (values only, dashed
           // guide, no bars; aggregation untouched).
           ..._childRows(context, r, computed, renderedIds),
-          if (info != null)
-            InkWell(
-              onTap: () => setState(() {
-                showInfo
-                    ? _showInfo.remove(r.nutrientId)
-                    : _showInfo.add(r.nutrientId);
-              }),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  showInfo
-                      ? budgetPanelText(
-                          locale,
-                          '官方说明 ▾收起',
-                          'Nota oficial ▾ Ocultar',
-                          'Official note ▾ Hide',
-                          hant: '官方說明 ▾收起',
-                        )
-                      : budgetPanelText(
-                          locale,
-                          '官方说明 ▸展开',
-                          'Nota oficial ▸ Mostrar',
-                          'Official note ▸ Show',
-                          hant: '官方說明 ▸展開',
-                        ),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          if (showInfo && info != null)
+          // ⓘ fold: full amount prose (caliber, estimate-inclusive
+          // sentence, coverage) and the official note, verbatim —
+          // folded, never deleted (GY 2027-01-01).
+          if (showInfo)
             Padding(
               padding: const EdgeInsets.only(left: 8, top: 2, bottom: 4),
               child: Text(
-                '${nutrientInfoHeadlineText(locale, r.nutrientId) ?? info.headline}\n'
-                '${nutrientInfoDetailText(locale, r.nutrientId) ?? info.detailText}',
+                [
+                  amountText,
+                  if (info != null)
+                    '${nutrientInfoHeadlineText(locale, r.nutrientId) ?? info.headline}\n'
+                        '${nutrientInfoDetailText(locale, r.nutrientId) ?? info.detailText}',
+                ].join('\n'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),

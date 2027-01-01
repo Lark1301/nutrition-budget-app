@@ -23,6 +23,7 @@ import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/diary/presentation/widgets/guardline_row_parts.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_glass_bar.dart';
@@ -955,19 +956,19 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                                 _weekly
                                     ? _panelText(
                                         locale,
-                                        '滚动7天：日界限项按有效日均显示并列最高日与覆盖（覆盖=有有效值天数/7，明确为0算有效值，未记录日不拉低均值）；甲基汞/镉等按周累计，亚硝酸盐按日参考看最高日，亚硫酸盐无数值额度。主行已知口径、次行含估算口径，平均/最高/覆盖/百分比同组数；近7天无记录显暂无法评估，有记录成分未知显未知，明确为0显0。食物端与补剂端分开累计。',
+                                        '滚动7天：日界限项按有效日均显示并列最高日与覆盖（覆盖=有有效值天数/7，明确为0算有效值，未记录日不拉低均值）；甲基汞/镉等按周累计，亚硝酸盐按日参考看最高日，亚硫酸盐无数值额度。右端分式为已知口径、口径子折含估算口径，平均/最高/覆盖/百分比同组数；近7天无记录显暂无法评估，有记录成分未知显未知，明确为0显0。食物端与补剂端分开累计。',
                                         '7 días móviles: los límites diarios se muestran como media de días válidos con día máximo y cobertura (los días sin registro no bajan la media; lo desconocido no es 0%); metilmercurio/cadmio se acumulan por semana; con cobertura menor de 7/7 el juicio semanal queda pendiente.',
                                         'Rolling 7 days: daily-bound rows show the valid-day average with highest day and coverage (unrecorded days never dilute the average; unknown is never 0%); methylmercury/cadmium accumulate weekly; below 7/7 coverage the full-week verdict is pending.',
                                         hant:
-                                            '滾動7天：日界限項按有效日均顯示並列最高日與覆蓋（覆蓋=有有效值天數/7，明確為0算有效值，未記錄日不拉低均值）；甲基汞/鎘等按週累計，亞硝酸鹽按日參考看最高日，亞硫酸鹽無數值額度。主行已知口徑、次行含估算口徑，平均/最高/覆蓋/百分比同組數；近7天無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0。食物端與補劑端分開累計。',
+                                            '滾動7天：日界限項按有效日均顯示並列最高日與覆蓋（覆蓋=有有效值天數/7，明確為0算有效值，未記錄日不拉低均值）；甲基汞/鎘等按週累計，亞硝酸鹽按日參考看最高日，亞硫酸鹽無數值額度。右端分式為已知口徑、口徑子折含估算口徑，平均/最高/覆蓋/百分比同組數；近7天無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0。食物端與補劑端分開累計。',
                                       )
                                     : _panelText(
                                         locale,
-                                        '按全天累计，到上限即止；纯上限项不用凑足。主行已知口径、次行含估算口径，金额与百分比同组数；当日无记录显暂无法评估，有记录成分未知显未知，明确为0显0，无此来源记录显不适用。',
+                                        '按全天累计，到上限即止；纯上限项不用凑足。右端分式为已知口径、口径子折含估算口径，金额与百分比同组数；当日无记录显暂无法评估，有记录成分未知显未知，明确为0显0，无此来源记录显不适用。',
                                         'Acumulado de todo el día, hasta el límite; los límites puros no hay que completarlos.',
                                         'Whole-day totals, up to the limit; pure upper limits never need to be reached.',
                                         hant:
-                                            '按全天累計，到上限即止；純上限項不用湊足。主行已知口徑、次行含估算口徑，金額與百分比同組數；當日無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0，無此來源記錄顯不適用。',
+                                            '按全天累計，到上限即止；純上限項不用湊足。右端分式為已知口徑、口徑子折含估算口徑，金額與百分比同組數；當日無記錄顯暫無法評估，有記錄成分未知顯未知，明確為0顯0，無此來源記錄顯不適用。',
                                       ),
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
@@ -1538,80 +1539,18 @@ class _BudgetRowState extends State<_BudgetRow> {
     );
   }
 
-  // fix26.68 (GY 2027-01-01 UI recommendation package): normal
-  // rows show fraction + percent only, no chip. A short chip
-  // appears only for the five anomaly kinds the numbers alone
-  // cannot say: unknown records, estimate present, strict bound,
-  // personal target, possible over-line incl. estimate. Over /
-  // near / soft-cap / lower-is-better / pure-cap / lower-bound
-  // read via bar tail + number colour + percent; their wording
-  // stays in the caliber/completeness/official subfolds.
-  List<String> _statusChips(Locale locale, NutrientAlarmState state) {
-    final r = result;
-    final chips = <String>[];
-    if (state == NutrientAlarmState.estimateOver) {
-      chips.add(
-        _panelText(
-          locale,
-          '含估算可能超',
-          'Puede superar c/est.',
-          'May exceed incl. estimate',
-          hant: '含估算可能超',
-        ),
+  // fix26.68 chip gating, shared with the diary panel since
+  // fix26.69 (guardline_row_parts.dart).
+  List<String> _statusChips(Locale locale, NutrientAlarmState state) =>
+      guardlineStatusChips(
+        locale: locale,
+        result: result,
+        state: state,
+        estimate: estimate,
+        missingSplit: widget.missingSplit,
+        personalSodiumGoalMg: widget.personalSodiumGoalMg,
+        weekly: widget.weekly,
       );
-    } else if (estimate != null && estimate!.records > 0) {
-      chips.add(
-        _panelText(
-          locale,
-          '估算另列',
-          'Estimación aparte',
-          'Estimate separate',
-          hant: '估算另列',
-        ),
-      );
-    }
-    final unknown = widget.missingSplit?.unknownRecords ?? 0;
-    if (unknown > 0) {
-      chips.add(
-        _panelText(
-          locale,
-          '未知 $unknown 项',
-          'Desconocido ×$unknown',
-          'Unknown ×$unknown',
-          hant: '未知 $unknown 項',
-        ),
-      );
-    }
-    if (r.upperComparator == BudgetComparator.lt && r.upperBudget != null) {
-      chips.add(
-        _panelText(
-          locale,
-          '严格界',
-          'Límite estricto',
-          'Strict limit',
-          hant: '嚴格界',
-        ),
-      );
-    }
-    if (r.nutrientId == 'sodium' &&
-        widget.personalSodiumGoalMg != null &&
-        shouldShowSodiumDualLine(
-          nutrientId: r.nutrientId,
-          weekly: widget.weekly,
-          dataState: r.dataState,
-        )) {
-      chips.add(
-        _panelText(
-          locale,
-          '个人目标',
-          'Objetivo personal',
-          'Personal goal',
-          hant: '個人目標',
-        ),
-      );
-    }
-    return chips;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1664,10 +1603,6 @@ class _BudgetRowState extends State<_BudgetRow> {
     // stays visible via percent, bar and the single status chip.
     final sep = amountText.indexOf('；');
     final mainAmountText = sep > 0 ? amountText.substring(0, sep) : amountText;
-    final percentLabel = headline.percentLabel == null
-        ? null
-        : budgetPercentLabelText(locale, headline.percentLabel);
-    final percentValue = headline.percentValue;
     // Alarm estimate-over check on the same caliber as the bound:
     // weekly daily-derived rows compare the combined valid-day
     // average scaled to the week bound; daily-rule rows compare
@@ -1811,145 +1746,40 @@ class _BudgetRowState extends State<_BudgetRow> {
           // GY 2027-01-01); narrow widths stack the number block
           // under the bar instead of squeezing either.
           if (r.nutrientId != 'sulfite')
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final bar = NutrientGlassBar(
-                  nutrientId: r.nutrientId,
-                  state: state,
-                  measuredFraction: !headline.showBar
-                      ? 0
-                      : bound == null
-                      ? noBoundReferenceFraction(r.nutrientId, r.total)
-                      : headline.measuredFraction,
-                  estimateFraction: !headline.showBar
-                      ? 0
-                      : bound == null
-                      ? (estimate == null
-                            ? 0
-                            : noBoundReferenceFraction(
-                                    r.nutrientId,
-                                    r.total + estimate!.total,
-                                  ) -
-                                  noBoundReferenceFraction(
-                                    r.nutrientId,
-                                    r.total,
-                                  ))
-                      : headline.estimateFraction,
-                  onTap: () => showNutrientContributionSheet(
-                    context,
-                    nutrientId: r.nutrientId,
-                    measured: _measured,
-                    estimate: estimate,
-                    unknownDetails: _missingDetails,
-                  ),
-                );
-                final fraction = headline.fractionText;
-                final statusWord = switch (r.dataState) {
-                  BudgetDataState.unknown => '未知',
-                  BudgetDataState.noRecords => '无记录',
-                  BudgetDataState.notApplicable => '不适用',
-                  _ => null,
-                };
-                final numbers = Semantics(
-                  identifier:
-                      'budget-row-amount-${r.nutrientId}-${r.scope.name}',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        fraction != null
-                            ? budgetHeadlineText(locale, fraction)
-                            : budgetHeadlineText(
-                                locale,
-                                statusWord ?? mainAmountText,
-                              ),
-                        softWrap: false,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: numberColor,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      if (percentValue != null)
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              if (percentLabel != null)
-                                TextSpan(
-                                  text: '$percentLabel ',
-                                  style: TextStyle(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              TextSpan(
-                                text: percentValue,
-                                style: TextStyle(
-                                  color: numberColor,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                          softWrap: false,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                        ),
-                    ],
-                  ),
-                );
-                if (constraints.maxWidth < 360) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      bar,
-                      Align(alignment: Alignment.centerRight, child: numbers),
-                    ],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(child: bar),
-                    const SizedBox(width: 8),
-                    numbers,
-                  ],
-                );
-              },
+            GuardlineBarNumbers(
+              semanticsId: 'budget-row-amount-${r.nutrientId}-${r.scope.name}',
+              result: r,
+              headline: headline,
+              amountText: amountText,
+              state: state,
+              measuredFraction: !headline.showBar
+                  ? 0
+                  : bound == null
+                  ? noBoundReferenceFraction(r.nutrientId, r.total)
+                  : headline.measuredFraction,
+              estimateFraction: !headline.showBar
+                  ? 0
+                  : bound == null
+                  ? (estimate == null
+                        ? 0
+                        : noBoundReferenceFraction(
+                                r.nutrientId,
+                                r.total + estimate!.total,
+                              ) -
+                              noBoundReferenceFraction(r.nutrientId, r.total))
+                  : headline.estimateFraction,
+              onBarTap: () => showNutrientContributionSheet(
+                context,
+                nutrientId: r.nutrientId,
+                measured: _measured,
+                estimate: estimate,
+                unknownDetails: _missingDetails,
+              ),
             ),
-          // fix26.65 L0: one combined status chip.
-          Builder(
-            builder: (context) {
-              final chips = _statusChips(locale, state);
-              if (chips.isEmpty) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Semantics(
-                  identifier: 'budget-row-chip-${r.nutrientId}-${r.scope.name}',
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.outlineVariant,
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      chips.join(' · '),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ),
-              );
-            },
+          // fix26.65 L0: one combined status chip (shared fix26.69).
+          GuardlineStatusChip(
+            semanticsId: 'budget-row-chip-${r.nutrientId}-${r.scope.name}',
+            chips: _statusChips(locale, state),
           ),
           if (_showContribution)
             NutrientContributionList(
@@ -2075,32 +1905,32 @@ class _BudgetRowState extends State<_BudgetRow> {
                         locale,
                         (r.nutrientId == 'water'
                                 ? '食物含水估算另计 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
-                                      '（${estimate!.records}条固体食物按含水比例估算，非实测；含估算口径见上方次行）'
+                                      '（${estimate!.records}条固体食物按含水比例估算，非实测；含估算口径见口径说明）'
                                 : '估算另计 ${_fmt(estimate!.total)}$unit'
-                                      '（${estimate!.records}条按具体食物/类别典型值估算，非实测；含估算口径见上方次行）') +
+                                      '（${estimate!.records}条按具体食物/类别典型值估算，非实测；含估算口径见口径说明）') +
                             (_showEstimateSources ? ' ▾收起来源' : ' ▸点按查看估算来源'),
                         (r.nutrientId == 'water'
                                 ? 'Agua de alimentos estimada aparte ${(estimate!.total / 1000).toStringAsFixed(2)} L'
-                                      ' (${estimate!.records} alimentos sólidos estimados por proporción de agua, no medidos; criterio incl. estimación en la línea secundaria de arriba)'
+                                      ' (${estimate!.records} alimentos sólidos estimados por proporción de agua, no medidos; criterio incl. estimación en Criterio)'
                                 : 'Estimación aparte ${_fmt(estimate!.total)}$unit'
-                                      ' (${estimate!.records} registros estimados por valor típico de alimento concreto/categoría, no medidos; criterio incl. estimación en la línea secundaria de arriba)') +
+                                      ' (${estimate!.records} registros estimados por valor típico de alimento concreto/categoría, no medidos; criterio incl. estimación en Criterio)') +
                             (_showEstimateSources
                                 ? ' ▾ Ocultar fuentes'
                                 : ' ▸ Ver fuentes de estimación'),
                         (r.nutrientId == 'water'
                                 ? 'Food-water estimate listed separately ${(estimate!.total / 1000).toStringAsFixed(2)} L'
-                                      ' (${estimate!.records} solid foods estimated by water ratio, not measured; estimate-inclusive basis in the secondary line above)'
+                                      ' (${estimate!.records} solid foods estimated by water ratio, not measured; estimate-inclusive basis under Caliber)'
                                 : 'Estimate listed separately ${_fmt(estimate!.total)}$unit'
-                                      ' (${estimate!.records} records estimated by specific-food/category typical values, not measured; estimate-inclusive basis in the secondary line above)') +
+                                      ' (${estimate!.records} records estimated by specific-food/category typical values, not measured; estimate-inclusive basis under Caliber)') +
                             (_showEstimateSources
                                 ? ' ▾ Hide sources'
                                 : ' ▸ Show estimate sources'),
                         hant:
                             (r.nutrientId == 'water'
                                 ? '食物含水估算另計 ${(estimate!.total / 1000).toStringAsFixed(2)}L'
-                                      '（${estimate!.records}條固體食物按含水比例估算，非實測；含估算口徑見上方次行）'
+                                      '（${estimate!.records}條固體食物按含水比例估算，非實測；含估算口徑見口徑說明）'
                                 : '估算另計 ${_fmt(estimate!.total)}$unit'
-                                      '（${estimate!.records}條按具體食物/類別典型值估算，非實測；含估算口徑見上方次行）') +
+                                      '（${estimate!.records}條按具體食物/類別典型值估算，非實測；含估算口徑見口徑說明）') +
                             (_showEstimateSources ? ' ▾收起來源' : ' ▸點按查看估算來源'),
                       ),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
