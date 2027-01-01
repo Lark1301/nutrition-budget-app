@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:opennutritracker/core/data/dbo/tracked_day_dbo.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
+import 'package:opennutritracker/features/settings/domain/backup_profile_identity.dart';
 
 /// Full local-data backup as one JSON document: diary records,
 /// custom foods, activities, recipes, favourites, weight/water logs,
@@ -51,12 +52,18 @@ class FullBackupData {
   /// with no boundary record.
   final int? trackedDayBoundaryOffsetMinutes;
 
+  /// Profile this backup was exported from (fix26.70, A15).
+  /// Null = legacy backup with no identity stamp; import warns
+  /// that the source profile cannot be verified.
+  final BackupProfileIdentity? profile;
+
   const FullBackupData({
     required this.datasets,
     this.goalSettings,
     this.preferences,
     this.exportedAt,
     this.trackedDayBoundaryOffsetMinutes,
+    this.profile,
   });
 
   int countOf(String key) => datasets[key]?.length ?? 0;
@@ -81,11 +88,16 @@ String encodeFullBackup({
   Map<String, dynamic>? preferences,
   DateTime? exportedAt,
   int? trackedDayBoundaryOffsetMinutes,
+  BackupProfileIdentity? profile,
 }) {
   return const JsonEncoder.withIndent('  ').convert({
     'format': fullBackupFormat,
     'version': fullBackupVersion,
     'exportedAt': (exportedAt ?? DateTime.now()).toIso8601String(),
+    // Top-level, outside `data`: older builds reject unknown
+    // data sections but ignore unknown top-level keys, so a
+    // stamped backup still restores on them.
+    if (profile != null) 'profile': profile.toJson(),
     'data': {
       for (final key in fullBackupDatasets.keys) key: datasets[key] ?? const [],
       if (goalSettings != null) 'goalSettings': goalSettings,
@@ -162,6 +174,7 @@ FullBackupData decodeFullBackup(String text) {
       ),
       exportedAt: map['exportedAt']?.toString(),
       trackedDayBoundaryOffsetMinutes: boundary as int?,
+      profile: BackupProfileIdentity.fromJson(map['profile']),
     );
   }
 
@@ -187,6 +200,7 @@ FullBackupData decodeFullBackup(String text) {
     datasets[entry.value] = _rowList(rows, entry.key);
   }
   final boundaryRaw = map['tracked_day_boundary.json'];
+  final profileRaw = map[backupProfileJsonFileName];
   if (datasets.isNotEmpty ||
       map.containsKey('goal_settings.json') ||
       boundaryRaw != null) {
@@ -220,6 +234,11 @@ FullBackupData decodeFullBackup(String text) {
         '目标设置',
       ),
       trackedDayBoundaryOffsetMinutes: boundary,
+      profile: BackupProfileIdentity.fromJson(
+        profileRaw is String
+            ? _decodeLegacy(profileRaw, backupProfileJsonFileName)
+            : profileRaw,
+      ),
     );
   }
 

@@ -24,6 +24,7 @@ import 'package:opennutritracker/core/utils/export_write_verifier.dart';
 import 'package:opennutritracker/core/utils/save_file_result.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
+import 'package:opennutritracker/features/settings/domain/backup_profile_identity.dart';
 import 'package:opennutritracker/features/settings/domain/export_import_failure.dart';
 import 'package:opennutritracker/features/settings/domain/goal_settings_backup.dart';
 import 'package:opennutritracker/features/settings/domain/tracked_day_boundary_record.dart';
@@ -44,6 +45,10 @@ class ExportDataUsecase {
   final ConfigRepository _configRepository;
   final FavouriteMealRepository _favouriteMealRepository;
 
+  /// Source-profile stamp for the bundle (fix26.70, A15). Null in
+  /// tests that do not care; production wires the active profile.
+  final BackupProfileIdentity? Function()? _activeProfileIdentity;
+
   ExportDataUsecase(
     this._userActivityRepository,
     this._intakeRepository,
@@ -53,8 +58,9 @@ class ExportDataUsecase {
     this._weightLogRepository,
     this._customActivityTemplateRepository,
     this._configRepository,
-    this._favouriteMealRepository,
-  );
+    this._favouriteMealRepository, {
+    BackupProfileIdentity? Function()? activeProfileIdentity,
+  }) : _activeProfileIdentity = activeProfileIdentity;
 
   /// Exports user activity, intake, tracked day, recipe, weight-log, Custom
   /// activity template and favourites data, plus the profile's goal
@@ -235,6 +241,18 @@ class ExportDataUsecase {
             ? TrackedDayBoundaryRecord.jsonFileName
             : TrackedDayBoundaryRecord.csvFileName;
         archive.addFile(ArchiveFile(name, bytes.length, bytes));
+      }
+
+      // Source profile (fix26.70, A15), both formats — CSV rows
+      // re-import too. Read inside the lock so the stamp cannot
+      // name a profile the rows did not come from. Older builds
+      // ignore the unknown entry on import.
+      final profile = _activeProfileIdentity?.call();
+      if (profile != null) {
+        final bytes = utf8.encode(jsonEncode(profile.toJson()));
+        archive.addFile(
+          ArchiveFile(backupProfileJsonFileName, bytes.length, bytes),
+        );
       }
 
       // Recipes, photos, weight log and Custom activity templates — JSON

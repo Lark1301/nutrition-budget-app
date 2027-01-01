@@ -135,6 +135,7 @@ import 'package:opennutritracker/features/recipes/presentation/bloc/recipes_bloc
 import 'package:opennutritracker/features/scanner/domain/usecase/search_product_by_barcode_usecase.dart';
 import 'package:opennutritracker/features/scanner/presentation/scanner_bloc.dart';
 import 'package:opennutritracker/features/settings/domain/usecase/download_sample_csv_usecase.dart';
+import 'package:opennutritracker/features/settings/domain/backup_profile_identity.dart';
 import 'package:opennutritracker/features/settings/domain/usecase/download_sample_json_usecase.dart';
 import 'package:opennutritracker/features/settings/domain/usecase/import_recipes_json_usecase.dart';
 import 'package:opennutritracker/features/settings/domain/usecase/export_data_usecase.dart';
@@ -184,6 +185,12 @@ Future<void> _clearDemoOnFirstRealRecord() async {
       );
     },
   );
+}
+
+BackupProfileIdentity? _activeBackupProfileIdentity() {
+  final active = locator<GetProfilesUsecase>().getActiveProfile();
+  if (active == null) return null;
+  return BackupProfileIdentity(id: active.id, name: active.name);
 }
 
 Future<void> initLocator() async {
@@ -662,6 +669,7 @@ Future<void> initLocator() async {
       locator(),
       locator(),
       locator(),
+      activeProfileIdentity: _activeBackupProfileIdentity,
     ),
   );
   locator.registerLazySingleton(
@@ -674,6 +682,7 @@ Future<void> initLocator() async {
       locator(),
       locator(),
       locator(),
+      activeProfileIdentity: _activeBackupProfileIdentity,
       restoreTrackedDays:
           (
             write, {

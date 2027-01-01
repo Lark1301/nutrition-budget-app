@@ -9,6 +9,7 @@ import 'package:opennutritracker/features/profile/presentation/bloc/profile_bloc
 import 'package:opennutritracker/features/settings/domain/usecase/export_data_usecase.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/export_import_bloc.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
+import 'package:opennutritracker/features/settings/presentation/widgets/backup_profile_warning.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/export_import_error_text.dart';
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -146,8 +147,20 @@ class _ExportImportDialogState extends State<ExportImportDialog> {
           child: Text(S.of(context).exportAction),
         ),
         TextButton(
-          onPressed: () =>
-              _exportImportBloc.add(ImportDataEvent(format: _exportFormat)),
+          onPressed: () => _exportImportBloc.add(
+            ImportDataEvent(
+              format: _exportFormat,
+              // fix26.70 (A15): warn before writing when the
+              // bundle came from another profile (or carries no
+              // identity); the user can still proceed.
+              confirmProfile: (backup, active) =>
+                  showBackupProfileWarningDialog(
+                    context,
+                    backup: backup,
+                    active: active,
+                  ),
+            ),
+          ),
           child: Text(S.of(context).importAction),
         ),
       ],

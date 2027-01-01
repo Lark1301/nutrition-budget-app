@@ -24,6 +24,7 @@ import 'package:opennutritracker/core/utils/extensions.dart';
 import 'package:opennutritracker/core/utils/off_micronutrient_repair.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
+import 'package:opennutritracker/features/settings/domain/backup_profile_identity.dart';
 import 'package:opennutritracker/features/settings/domain/export_import_failure.dart';
 import 'package:opennutritracker/features/settings/domain/goal_settings_backup.dart';
 import 'package:opennutritracker/features/settings/domain/tracked_day_boundary_record.dart';
@@ -46,6 +47,16 @@ typedef RestoreTrackedDays =
       required int? keyedByOffsetMinutes,
     });
 
+/// Asked before writing when the bundle's profile stamp does not
+/// match the active profile — or is absent (legacy bundle).
+/// Returns true to proceed. Null = no confirmation surface
+/// (tests); production wires the warning dialog (fix26.70, A15).
+typedef ConfirmBackupProfile =
+    Future<bool> Function(
+      BackupProfileIdentity? backup,
+      BackupProfileIdentity? active,
+    );
+
 class ImportDataUsecase {
   final UserActivityRepository _userActivityRepository;
   final IntakeRepository _intakeRepository;
@@ -64,6 +75,10 @@ class ImportDataUsecase {
   /// Null only in tests that do not look at the rows' keys.
   final RestoreTrackedDays? _restoreTrackedDays;
 
+  /// Active-profile identity for the mismatch warning; null in
+  /// tests that do not exercise it.
+  final BackupProfileIdentity? Function()? _activeProfileIdentity;
+
   ImportDataUsecase(
     this._userActivityRepository,
     this._intakeRepository,
@@ -75,8 +90,38 @@ class ImportDataUsecase {
     this._favouriteMealRepository, {
     PickImportFile pickFile = _pickAnyFile,
     RestoreTrackedDays? restoreTrackedDays,
+    BackupProfileIdentity? Function()? activeProfileIdentity,
   }) : _pickFile = pickFile,
-       _restoreTrackedDays = restoreTrackedDays;
+       _restoreTrackedDays = restoreTrackedDays,
+       _activeProfileIdentity = activeProfileIdentity;
+
+  /// Warn-and-confirm gate (fix26.70, A15): runs after the whole
+  /// bundle decoded, before any write. Same profile proceeds
+  /// silently; different or unstamped asks [confirm] when one is
+  /// wired. Returns false when the user cancels — nothing was
+  /// written yet.
+  Future<bool> _confirmProfile(
+    Archive archive,
+    ConfirmBackupProfile? confirm,
+  ) async {
+    if (confirm == null) return true;
+    final entry = archive.findFile(backupProfileJsonFileName);
+    BackupProfileIdentity? backup;
+    if (entry != null) {
+      try {
+        backup = BackupProfileIdentity.fromJson(
+          jsonDecode(utf8.decode(entry.content as List<int>)),
+        );
+      } catch (_) {
+        backup = null; // malformed stamp = unknown, warn as legacy
+      }
+    }
+    final active = _activeProfileIdentity?.call();
+    if (assessBackupProfile(backup, active) == BackupProfileMatch.same) {
+      return true;
+    }
+    return confirm(backup, active);
+  }
 
   /// Imports user activity, intake, tracked day, and (optionally) recipe,
   /// weight log, Custom activity template, goal settings and favourites
@@ -98,6 +143,7 @@ class ImportDataUsecase {
     String customActivityTemplateJsonFileName, {
     String goalSettingsJsonFileName = 'goal_settings.json',
     String favouriteJsonFileName = 'user_favourites.json',
+    ConfirmBackupProfile? confirmProfile,
   }) async {
     await clearDemoBeforeRealImport();
     final startedOn = ProfileStamp.now();
@@ -180,6 +226,8 @@ class ImportDataUsecase {
       TrackedDayBoundaryRecord.fromJson,
     );
 
+    if (!await _confirmProfile(archive, confirmProfile)) return false;
+
     final imported = await withTrackedDayLockOnProfile(() async {
       await _writeEntriesAndRows(
         userActivityDBOs,
@@ -250,6 +298,7 @@ class ImportDataUsecase {
     String userActivityCsvFileName = 'user_activity.csv',
     String userIntakeCsvFileName = 'user_intake.csv',
     String trackedDayCsvFileName = 'user_tracked_day.csv',
+    ConfirmBackupProfile? confirmProfile,
   }) async {
     await clearDemoBeforeRealImport();
     final startedOn = ProfileStamp.now();
@@ -275,6 +324,8 @@ class ImportDataUsecase {
       archive.findFile(TrackedDayBoundaryRecord.csvFileName),
       TrackedDayBoundaryRecord.fromCsv,
     );
+
+    if (!await _confirmProfile(archive, confirmProfile)) return false;
 
     final imported = await withTrackedDayLockOnProfile(
       () => _writeEntriesAndRows(

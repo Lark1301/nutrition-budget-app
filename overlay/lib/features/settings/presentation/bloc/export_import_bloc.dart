@@ -87,7 +87,9 @@ class ExportImportBloc extends Bloc<ExportImportEvent, ExportImportState> {
         emit(ExportImportLoadingState());
 
         final result = event.format == ExportFormat.csv
-            ? await _importDataUsecase.importDataCsv()
+            ? await _importDataUsecase.importDataCsv(
+                confirmProfile: event.confirmProfile,
+              )
             : await _importDataUsecase.importData(
                 userActivityJsonFileName,
                 userIntakeJsonFileName,
@@ -97,6 +99,7 @@ class ExportImportBloc extends Bloc<ExportImportEvent, ExportImportState> {
                 customActivityTemplateJsonFileName,
                 goalSettingsJsonFileName: goalSettingsJsonFileName,
                 favouriteJsonFileName: favouriteJsonFileName,
+                confirmProfile: event.confirmProfile,
               );
         if (result) {
           await _syncTodayGoals();

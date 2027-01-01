@@ -45,7 +45,10 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dar
 import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 import 'package:opennutritracker/core/utils/reload_diary_and_trends.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
+import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
+import 'package:opennutritracker/features/settings/domain/backup_profile_identity.dart';
 import 'package:opennutritracker/features/settings/domain/full_backup.dart';
+import 'package:opennutritracker/features/settings/presentation/widgets/backup_profile_warning.dart';
 import 'package:opennutritracker/features/settings/domain/goal_settings_backup.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -432,7 +435,16 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
           'bodyWeightUnitIndex': config.bodyWeightUnitIndex,
       },
       trackedDayBoundaryOffsetMinutes: config.trackedDaysOffsetMinutes,
+      // fix26.70 (A15): stamp the source profile so importing
+      // into a different profile can warn before writing.
+      profile: _activeProfileIdentity(),
     );
+  }
+
+  BackupProfileIdentity? _activeProfileIdentity() {
+    final active = locator<GetProfilesUsecase>().getActiveProfile();
+    if (active == null) return null;
+    return BackupProfileIdentity(id: active.id, name: active.name);
   }
 
   // fix25: no export cache. The cached JSON never invalidated,
@@ -639,6 +651,9 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
                 en: 'This will merge-restore the following (by id; existing data is kept and re-importing does not duplicate):',
               ) +
               '\n\n${_summaryLines(context, backup).join('\n')}' +
+              // fix26.70 (A15): profile identity line — same is
+              // stated, different/legacy warns, never blocks.
+              '\n\n${backupProfileLine(context, backup: backup.profile, active: _activeProfileIdentity())}' +
               (backup.exportedAt == null
                   ? ''
                   : '\n\n${_t(context, zh: '备份时间：${backup.exportedAt}', hant: '備份時間：${backup.exportedAt}', es: 'Fecha de la copia: ${backup.exportedAt}', en: 'Backup time: ${backup.exportedAt}')}'),
