@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/caliber_fold.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/calc/precision_display.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
@@ -173,17 +174,23 @@ class MealEnergyRing extends StatelessWidget {
               // Percent basis stated (Orion BUILD-17): the legend
               // % is each macro's share of macro energy
               // (4/4/2/9/7 kcal/g), not of the day or the plan.
-              Text(
-                uiText(
-                  Localizations.localeOf(context),
-                  zh: '% 为占宏量供能比（蛋白/碳水 4、纤维 2、脂肪 9、酒精 7 kcal/g）',
-                  hant: '% 為佔宏量供能比（蛋白/碳水 4、纖維 2、脂肪 9、酒精 7 kcal/g）',
-                  es: '% = parte de la energía de macros (4/4/2/9/7 kcal/g)',
-                  en: '% = share of macro energy (protein/carbs 4, fibre 2, fat 9, alcohol 7 kcal/g)',
+              // fix26.76: background caliber prose folds behind
+              // the shared CaliberFold, original verbatim; legend
+              // grams/% stay visible.
+              CaliberFold(
+                semanticsId: 'meal-detail-ring-fold',
+                child: Text(
+                  uiText(
+                    Localizations.localeOf(context),
+                    zh: '% 为占宏量供能比（蛋白/碳水 4、纤维 2、脂肪 9、酒精 7 kcal/g）',
+                    hant: '% 為佔宏量供能比（蛋白/碳水 4、纖維 2、脂肪 9、酒精 7 kcal/g）',
+                    es: '% = parte de la energía de macros (4/4/2/9/7 kcal/g)',
+                    en: '% = share of macro energy (protein/carbs 4, fibre 2, fat 9, alcohol 7 kcal/g)',
+                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: palette.textMuted),
                 ),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: palette.textMuted),
               ),
             ],
           ),

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:auto_size_text/auto_size_text.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -575,7 +576,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
     );
     return Scaffold(
       appBar: AppBar(
-        title: Text(
+        // fix26.76: long Spanish title scales instead of
+        // ellipsizing (same form as fix26.73/75 headers).
+        title: AutoSizeText(
           _t(
             context,
             zh: '常用 · 趋势 · 导出',
@@ -583,6 +586,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
             es: 'Frecuentes · Tendencias · Exportar',
             en: 'Frequent · Trends · Export',
           ),
+          maxLines: 1,
+          minFontSize: 12,
         ),
       ),
       body: _loading
