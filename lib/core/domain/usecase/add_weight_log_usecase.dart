@@ -43,9 +43,12 @@ class AddWeightLogUsecase {
     final logicalToday = now.subtract(Duration(minutes: offset))._day();
     final entryDay = entry.date._day();
     // Callers pass the calendar day for a "now" reading (quick
-    // weight, profile, onboarding, history/trends dialogs); re-file
-    // it under the logical day. Explicit past/future dates stand.
-    final isNowEntry = entryDay == calendarToday;
+    // weight, profile, onboarding), or the logical today itself
+    // (fix26.63: weight dialogs open on the logical day); both
+    // count as now and file under the logical day, syncing the
+    // profile. Explicit past/future dates stand.
+    final isNowEntry =
+        entryDay == logicalToday || entryDay == calendarToday;
     final filedDay = isNowEntry ? logicalToday : entryDay;
     final filed = WeightLogEntity(
       date: filedDay,

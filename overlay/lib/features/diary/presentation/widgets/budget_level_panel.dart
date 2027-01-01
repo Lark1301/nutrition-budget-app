@@ -175,6 +175,8 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
   final List<StreamSubscription<BoxEvent>> _dataSubs = [];
   Object? _watchedIntakeBox;
   Object? _watchedTrackedBox;
+  Object? _watchedWeightBox;
+  Object? _watchedUserBox;
   bool _reloadScheduled = false;
 
   void _scheduleReload() {
@@ -191,20 +193,32 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
       final provider = locator<HiveDBProvider>();
       final intakeBox = provider.intakeBox;
       final trackedBox = provider.trackedDayBox;
+      // fix26.63: weight log + user whole too — deleting/adding a
+      // weight reading changes the locked weight (and profile
+      // weight) behind per-kg denominators, but neither box was
+      // watched, so an open panel kept the deleted weight.
+      final weightLogBox = provider.weightLogBox;
+      final userBox = provider.userBox;
       if (identical(intakeBox, _watchedIntakeBox) &&
           identical(trackedBox, _watchedTrackedBox) &&
+          identical(weightLogBox, _watchedWeightBox) &&
+          identical(userBox, _watchedUserBox) &&
           _dataSubs.isNotEmpty) {
         return;
       }
       _watchedIntakeBox = intakeBox;
       _watchedTrackedBox = trackedBox;
+      _watchedWeightBox = weightLogBox;
+      _watchedUserBox = userBox;
       for (final sub in _dataSubs) {
         sub.cancel();
       }
       _dataSubs
         ..clear()
         ..add(intakeBox.watch().listen((_) => _scheduleReload()))
-        ..add(trackedBox.watch().listen((_) => _scheduleReload()));
+        ..add(trackedBox.watch().listen((_) => _scheduleReload()))
+        ..add(weightLogBox.watch().listen((_) => _scheduleReload()))
+        ..add(userBox.watch().listen((_) => _scheduleReload()));
     } catch (_) {
       // No Hive/locator in widget tests: panel still loads once.
     }

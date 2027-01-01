@@ -149,12 +149,17 @@ class ImportDataUsecase {
         : _decodeJsonList(templateFile, CustomActivityTemplateDBO.fromJson);
 
     // Favourites (#1307), absent from zips written before the list existed.
-    // Their meal snapshots are always stamped with the current
-    // `dataVersion`, so they need no Open Food Facts repair.
+    // fix26.63: snapshots are NOT always stamped — a bundle from a
+    // pre-#775 build can carry an unstamped OFF favourite in raw
+    // grams. Repair on the way in, exactly like intakes/recipes
+    // above and like the full-backup leg already did.
     final favouriteFile = archive.findFile(favouriteJsonFileName);
     final favouriteDBOs = favouriteFile == null
         ? null
-        : _decodeJsonList(favouriteFile, FavouriteMealDBO.fromJson);
+        : _decodeJsonList(
+            favouriteFile,
+            FavouriteMealDBO.fromJson,
+          ).map(OffMicronutrientRepair.repairFavourite).toList();
 
     // The profile's goal settings (#1363), absent from zips written before
     // they were exported. Checked here with everything else, so a bad

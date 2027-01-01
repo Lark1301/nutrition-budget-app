@@ -616,7 +616,15 @@ Future<void> initLocator() async {
     ),
   );
   locator.registerLazySingleton<DeleteWeightLogUsecase>(
-    () => DeleteWeightLogUsecase(locator(), userRepository: locator()),
+    () => DeleteWeightLogUsecase(
+      locator(),
+      userRepository: locator(),
+      // fix26.63: profile-revert "today" is the logical day,
+      // same boundary as the add path.
+      boundaryMinutes: () async =>
+          (await locator<ConfigRepository>().getConfig())
+              .dayStartOffsetTotalMinutes,
+    ),
   );
   locator.registerLazySingleton<GetFavouriteMealsUsecase>(
     () => GetFavouriteMealsUsecase(locator()),

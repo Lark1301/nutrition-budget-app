@@ -1,30 +1,41 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/utils/calc/quantity_unit_converter.dart';
 
-// R047 (fix20): edit-field initial values must preserve the stored
-// amount. formatQuantityForUnit rounds g/ml >= 10 to whole numbers
-// for display; seeding an edit field with it made 62.5 g prefill as
-// '63', so confirming without changes rewrote the record, and at a
-// strict bound 499.9 g prefilling as '500' flipped the verdict.
-// Edit fields now use formatQuantityForEdit; display rounding stays
-// display-only and is never parsed back into storage.
+// R047 (fix20): confirming an edit field without changes must not
+// rewrite the record. formatQuantityForUnit rounds g/ml >= 10 to
+// whole numbers for display; seeding an edit field with it made
+// 62.5 g prefill as '63', and at a strict bound 499.9 g prefilling
+// as '500' flipped the verdict.
+//
+// fix26.63: the edit formatting itself now reads g/ml to two
+// decimals (full precision leaked float tails like
+// 62.5000000001 into the field), and the no-change guarantee sits
+// in the unedited-confirm guard every edit entry carries
+// (edit dialog, quantity dialog, meal-detail sheet):
+// quantityFromEditedDisplay returns the original amount whenever
+// the text still reads as the formatting of it. Storage is never
+// rounded; display rounding stays display-only.
 void main() {
-  group('R047 edit initial value preserves precision', () {
-    test('g/ml decimals survive formatting and parse back identical', () {
+  group('R047 edit initial value reads clean, guard preserves amount', () {
+    test('g/ml two decimals trimmed', () {
       for (final unit in ['g', 'ml']) {
         expect(formatQuantityForEdit(62.5, unit), '62.5');
         expect(formatQuantityForEdit(499.9, unit), '499.9');
         expect(formatQuantityForEdit(500, unit), '500');
         expect(formatQuantityForEdit(500.1, unit), '500.1');
-        for (final v in [62.5, 499.9, 500.0, 500.1]) {
-          expect(double.parse(formatQuantityForEdit(v, unit)), v);
-        }
+        expect(formatQuantityForEdit(62.5000000001, unit), '62.5');
+        expect(formatQuantityForEdit(499.999, unit), '500');
       }
     });
 
-    test('no-change confirm keeps 62.5 g (was prefilled 63)', () {
-      final prefilled = formatQuantityForEdit(62.5, 'g');
-      expect(double.parse(prefilled), 62.5);
+    test('no-change confirm keeps the stored amount exactly', () {
+      for (final v in [62.5, 499.9, 500.0, 500.1, 499.999, 62.5000000001]) {
+        final prefilled = formatQuantityForEdit(v, 'g');
+        expect(
+          quantityFromEditedDisplay(prefilled, 'g', originalGrams: v),
+          v,
+        );
+      }
       // The display formatter still rounds — and must not be the
       // edit seed.
       expect(formatQuantityForUnit(62.5, 'g'), '63');
@@ -42,14 +53,26 @@ void main() {
   });
 
   group('R047 strict bound: sodium 400 mg/100 g, limit < 2000 mg', () {
-    // Sodium mg for an amount parsed back from the edit field —
-    // exactly what a no-change confirm would store and judge.
+    // Sodium mg for the amount a no-change confirm stores: the
+    // guard returns the original grams, never the rounded text.
     double sodiumMg(double grams) =>
-        double.parse(formatQuantityForEdit(grams, 'g')) * 400 / 100;
+        quantityFromEditedDisplay(
+          formatQuantityForEdit(grams, 'g'),
+          'g',
+          originalGrams: grams,
+        )! *
+        400 /
+        100;
 
     test('499.9 g -> 1999.6 mg, under the strict bound', () {
       expect(sodiumMg(499.9), closeTo(1999.6, 1e-9));
       expect(sodiumMg(499.9) < 2000, isTrue);
+    });
+
+    test('499.999 g reads 500 but stores 499.999, still under', () {
+      expect(formatQuantityForEdit(499.999, 'g'), '500');
+      expect(sodiumMg(499.999), closeTo(1999.996, 1e-9));
+      expect(sodiumMg(499.999) < 2000, isTrue);
     });
 
     test('500 g -> 2000 mg, not under the strict bound', () {

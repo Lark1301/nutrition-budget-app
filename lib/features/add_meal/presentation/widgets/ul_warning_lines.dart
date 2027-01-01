@@ -251,17 +251,25 @@ class _UlWarningLinesState extends State<UlWarningLines> {
     double? plan;
     double? sodiumGoal;
     try {
-      final tracked = await locator<GetTrackedDayUsecase>().getTrackedDay(day);
-      sodiumGoal = tracked?.sodiumGoal;
-      final goal = tracked?.calorieGoal;
+      // fix26.63: shared candidate-goal resolution — a past day
+      // with no row previews against the inherited prior goal
+      // (calorie and personal sodium), mirroring the write path,
+      // instead of today's recomputed goal with no sodium goal.
+      final goals = await locator<GetTrackedDayUsecase>()
+          .resolveCandidateGoals(
+            day,
+            fallbackCalorieGoal: () async {
+              try {
+                return await locator<GetKcalGoalUsecase>().getKcalGoal();
+              } catch (_) {
+                return null;
+              }
+            },
+          );
+      sodiumGoal = goals.sodiumGoal;
+      final goal = goals.calorieGoal;
       if (goal != null && goal.isFinite && goal > 0) plan = goal;
     } catch (_) {}
-    if (plan == null) {
-      try {
-        final goal = await locator<GetKcalGoalUsecase>().getKcalGoal();
-        if (goal.isFinite && goal > 0) plan = goal;
-      } catch (_) {}
-    }
     double? tdee;
     var sex = BudgetSex.male;
     int? age;

@@ -138,8 +138,8 @@ ParsedCustomFoods _parseJson(String input) {
         fat: num_(['fat']),
         saturatedFat: num_(['saturatedFat', 'saturated']),
         fiber: num_(['fiber', 'fibre']),
-        salt: num_(['salt']),
-        sodiumMg: num_(['sodiumMg', 'sodium']),
+        salt: num_(['salt', 'sal']),
+        sodiumMg: num_(['sodiumMg', 'sodium', 'sodio']),
         potassiumMg: num_(['potassiumMg', 'potassium']),
         calciumMg: num_(['calciumMg', 'calcium']),
         magnesiumMg: num_(['magnesiumMg', 'magnesium']),
@@ -195,8 +195,10 @@ const _labelPatterns = <String, List<String>>{
   'fat': ['fat', '脂肪'],
   'saturatedFat': ['saturated', '饱和'],
   'fiber': ['fiber', 'fibre', '纤维'],
-  'salt': ['salt', '盐'],
-  'sodiumMg': ['sodium', '钠'],
+  // fix26.63: Spanish labels print sal/sodio; without them a
+  // Spanish line import silently dropped salt and sodium.
+  'salt': ['salt', 'sal', '盐'],
+  'sodiumMg': ['sodium', 'sodio', '钠'],
   'potassiumMg': ['potassium', '钾'],
   'calciumMg': ['calcium', '钙'],
   'magnesiumMg': ['magnesium', '镁'],
@@ -279,8 +281,15 @@ ParsedCustomFoods _parseLines(String input) {
         // require the number right after the label (optional ~ / < / =).
         // Decimal comma accepted (fix14): salt 1,25g = 1.25 g
         // (sodium 500 mg), not 1 g / 400 mg.
+        // fix26.63: a Latin label must not match inside a longer
+        // word — 'sal' inside 'ensalada' (or any letter-prefixed
+        // fragment) is not the salt label. Dart RegExp supports
+        // lookbehind; the line is already lowercased.
+        final boundary = RegExp(r'^[a-z]').hasMatch(label)
+            ? r'(?<![a-z])'
+            : '';
         final re = RegExp(
-          '${RegExp.escape(label)}\\s*[~≈=:]?\\s*(<|≤)?\\s*(\\d+(?:[.,]\\d+)?)',
+          '$boundary${RegExp.escape(label)}\\s*[~≈=:]?\\s*(<|≤)?\\s*(\\d+(?:[.,]\\d+)?)',
         );
         final m = re.firstMatch(lower);
         if (m != null) {

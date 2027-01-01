@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
+import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/body_weight_input.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/profile_wheel_pickers.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -53,6 +56,15 @@ class _SetWeightDialogState extends State<SetWeightDialog> {
   // bound.
   late DateTime _selectedDate;
 
+  /// fix26.63: the dialog opens on the logical today (the diary
+  /// day still running at 02:00 under a 04:00 boundary), and the
+  /// picker cannot go past it — filing under the calendar day
+  /// while the diary is still on yesterday split the reading
+  /// from the day it locks. Starts as the calendar day until the
+  /// config lands; a date the user already picked stands.
+  late DateTime _logicalToday;
+  bool _datePicked = false;
+
   @override
   void initState() {
     super.initState();
@@ -61,7 +73,27 @@ class _SetWeightDialogState extends State<SetWeightDialog> {
     _stKg = widget.initialKg;
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
+    _logicalToday = _selectedDate;
     _freezeIntRange();
+    _loadLogicalToday();
+  }
+
+  Future<void> _loadLogicalToday() async {
+    try {
+      if (!locator.isRegistered<GetConfigUsecase>()) return;
+      final config = await locator<GetConfigUsecase>().getConfig();
+      final logical = DayBoundaryCalc.currentLogicalDayLabel(
+        config.dayStartOffsetHours,
+        config.dayStartOffsetMinutes,
+      );
+      if (!mounted) return;
+      setState(() {
+        _logicalToday = logical;
+        if (!_datePicked) _selectedDate = logical;
+      });
+    } catch (_) {
+      // Config unavailable: calendar day stands.
+    }
   }
 
   bool get _isLb => _unit == BodyWeightUnit.lb;
@@ -93,15 +125,19 @@ class _SetWeightDialogState extends State<SetWeightDialog> {
   }
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate.isAfter(_logicalToday)
+          ? _logicalToday
+          : _selectedDate,
       firstDate: DateTime(2000),
-      lastDate: DateTime(now.year, now.month, now.day),
+      lastDate: _logicalToday,
     );
     if (picked != null) {
-      setState(() => _selectedDate = picked);
+      setState(() {
+        _selectedDate = picked;
+        _datePicked = true;
+      });
     }
   }
 

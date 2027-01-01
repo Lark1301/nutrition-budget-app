@@ -7,9 +7,17 @@ class DeleteWeightLogUsecase {
   final UserRepository? userRepository;
   final DateTime Function() clock;
 
+  /// Configured day-boundary offset in minutes (0 = midnight),
+  /// same injection as AddWeightLogUsecase (fix26.63): "today"
+  /// for the profile-revert decision is the logical day, so a
+  /// calendar-tomorrow log deleted at 02:00 under a 04:00 boundary
+  /// is still a future entry and never touches the profile.
+  final Future<int> Function()? boundaryMinutes;
+
   DeleteWeightLogUsecase(
     this._weightLogRepository, {
     this.userRepository,
+    this.boundaryMinutes,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -29,7 +37,11 @@ class DeleteWeightLogUsecase {
     final users = userRepository;
     if (users == null) return;
     try {
-      final today = clock()._day();
+      var offset = 0;
+      try {
+        offset = await boundaryMinutes?.call() ?? 0;
+      } catch (_) {}
+      final today = clock().subtract(Duration(minutes: offset))._day();
       final deletedDay = (entry.filedDay ?? entry.date)._day();
       if (deletedDay.isAfter(today)) return;
       final remaining = await _weightLogRepository.getAllEntries();

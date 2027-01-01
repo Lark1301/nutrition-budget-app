@@ -4,6 +4,7 @@ import 'package:opennutritracker/core/l10n/ui_text.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:opennutritracker/core/utils/save_file_result.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/data/data_source/box_upsert.dart';
@@ -505,7 +506,9 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         // R049: on web saveFile triggers a browser download and
         // returns null even on success — never report that as
         // cancelled.
-        () => _status = result == null && kIsWeb
+        () => _status =
+            result == null &&
+                    saveFileResultCountsAsSaved(result, isWeb: kIsWeb)
             ? _t(
                 context,
                 zh: '已触发下载：$_fileName（请在浏览器下载记录确认）',
@@ -791,12 +794,10 @@ class _FullBackupDialogState extends State<FullBackupDialog> {
         imagePath: dbo.imagePath,
       ),
     );
+    // fix26.63: same shared favourite repair as the zip leg.
     final favourites = [
       for (final row in rows('favourites', FavouriteMealDBO.fromJson))
-        FavouriteMealDBO(
-          meal: OffMicronutrientRepair.repairMeal(row.meal),
-          addedAt: row.addedAt,
-        ),
+        OffMicronutrientRepair.repairFavourite(row),
     ];
     final weightLog = rows('weightLog', WeightLogDBO.fromJson);
     final water = withContentIds(

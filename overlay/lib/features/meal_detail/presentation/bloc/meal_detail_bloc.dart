@@ -109,18 +109,19 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
 
     on<LoadDailyTotalsEvent>((event, emit) async {
       try {
-        final tracked = await _getTrackedDayUsecase.getTrackedDay(event.day);
-        if (tracked != null) {
-          emit(
-            state.copyWith(
-              dayKcalConsumed: tracked.caloriesTracked,
-              dayKcalGoal: tracked.calorieGoal,
-            ),
-          );
-        } else {
-          final goal = await _getKcalGoalUsecase.getKcalGoal();
-          emit(state.copyWith(dayKcalConsumed: 0, dayKcalGoal: goal));
-        }
+        // fix26.63: candidate denominator mirrors the write path —
+        // a past day with no row yet previews against the prior
+        // day's inherited goal, not today's recomputed one.
+        final goals = await _getTrackedDayUsecase.resolveCandidateGoals(
+          event.day,
+          fallbackCalorieGoal: () => _getKcalGoalUsecase.getKcalGoal(),
+        );
+        emit(
+          state.copyWith(
+            dayKcalConsumed: goals.trackedDay?.caloriesTracked ?? 0,
+            dayKcalGoal: goals.calorieGoal,
+          ),
+        );
       } catch (e) {
         log.severe('Error loading daily totals: $e');
         Sentry.captureException(e);

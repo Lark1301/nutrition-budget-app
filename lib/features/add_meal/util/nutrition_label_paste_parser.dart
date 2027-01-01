@@ -169,6 +169,7 @@ AiPortionEstimate parseAiPortionEstimate(
     return const AiPortionEstimate();
   }
   double? grams;
+  String? gramsKey;
   for (final key in const [
     'portionGrams',
     'servingGrams',
@@ -182,10 +183,19 @@ AiPortionEstimate parseAiPortionEstimate(
     '份量',
   ]) {
     grams = _toDouble(flat[_normKey(key)]);
-    if (grams != null) break;
+    if (grams != null) {
+      gramsKey = key;
+      break;
+    }
   }
-  var (rangeLow, rangeHigh) = _portionRangeFromFlat(flat);
+  var (rangeLow, rangeHigh, rangeFromItems) = _portionRangeFromFlat(flat);
   final itemLines = _portionItemLines(flat, locale);
+  // A servingGrams synthesised from items by _tryExtractJson is
+  // already grams (marked there); an explicit one rides in the
+  // declared unit.
+  var gramsFromItems =
+      gramsKey == 'servingGrams' &&
+      flat['__synthesizedservinggrams'] == true;
   if (grams == null && itemLines.isNotEmpty) {
     // Items-only reply: the plate total is the sum of the items, and
     // the reference range is the sum of the item ranges.
@@ -209,18 +219,26 @@ AiPortionEstimate parseAiPortionEstimate(
     }
     if (total > 0) {
       grams = total;
+      gramsFromItems = true;
       if (sawRange && rangeLow == null) {
         rangeLow = low;
         rangeHigh = high;
+        rangeFromItems = true;
       }
     }
   }
   final unitRaw = flat[_normKey('unit')]?.toString();
   final factor = _portionUnitFactor(unitRaw);
+  // fix26.63: item grams are already grams — a declared kg/l/oz
+  // unit scales the explicit serving/range only, never the
+  // items-synthesised total (250 g of items must not become
+  // 250 kg under unit:"kg").
+  final gramsFactor = gramsFromItems ? 1.0 : factor;
+  final rangeFactor = rangeFromItems ? 1.0 : factor;
   return AiPortionEstimate(
-    grams: grams == null ? null : grams * factor,
-    rangeLow: rangeLow == null ? null : rangeLow * factor,
-    rangeHigh: rangeHigh == null ? null : rangeHigh * factor,
+    grams: grams == null ? null : grams * gramsFactor,
+    rangeLow: rangeLow == null ? null : rangeLow * rangeFactor,
+    rangeHigh: rangeHigh == null ? null : rangeHigh * rangeFactor,
     unit: _portionUnit(unitRaw),
     itemLines: itemLines,
   );
@@ -270,7 +288,11 @@ String? _portionUnit(String? raw) {
   return low <= high ? (low, high) : (high, low);
 }
 
-(double?, double?) _portionRangeFromFlat(Map<String, Object?> flat) {
+/// Range plus its source: `fromItems` ranges are sums of item
+/// grams — already grams, so the portion-unit factor must never
+/// scale them (fix26.63); an explicit range rides in the declared
+/// unit and scales with it.
+(double?, double?, bool) _portionRangeFromFlat(Map<String, Object?> flat) {
   for (final key in const [
     'portionRangeGrams',
     'gramsRange',
@@ -280,7 +302,7 @@ String? _portionUnit(String? raw) {
     '区间',
   ]) {
     final (low, high) = _portionRangeValue(flat[_normKey(key)]);
-    if (low != null) return (low, high);
+    if (low != null) return (low, high, false);
   }
   // Items-only plate: reference range is the sum of the item ranges
   // (items without a range contribute their single value to both).
@@ -300,7 +322,7 @@ String? _portionUnit(String? raw) {
       high += grams;
     }
   }
-  return sawRange ? (low, high) : (null, null);
+  return sawRange ? (low, high, true) : (null, null, true);
 }
 
 List<Map> _portionItems(Map<String, Object?> flat) {
@@ -752,6 +774,7 @@ Map<String, Object?>? _tryExtractJson(String input) {
   // (each with grams + per100), synthesise the whole-plate per100 as
   // the gram-weighted mean and the total serving grams, so the rest
   // of the pipeline sees the usual shape. All values stay estimates.
+  var synthesizedServingGrams = false;
   if (decoded['per100'] == null && decoded['items'] is List) {
     final items = (decoded['items'] as List).whereType<Map>().toList();
     var totalGrams = 0.0;
@@ -776,12 +799,20 @@ Map<String, Object?>? _tryExtractJson(String input) {
         for (final entry in weighted.entries)
           entry.key: entry.value / totalGrams,
       };
+      // fix26.63: mark the synthesised total — it is already
+      // grams, so a declared kg/l/oz unit must not scale it again
+      // downstream. An explicit servingGrams keeps riding in the
+      // declared unit and is not marked.
+      synthesizedServingGrams = !decoded.containsKey('servingGrams');
       decoded.putIfAbsent('servingGrams', () => totalGrams);
       decoded.putIfAbsent('estimated', () => true);
     }
   }
 
   absorb(decoded);
+  if (synthesizedServingGrams) {
+    flat['__synthesizedservinggrams'] = true;
+  }
   return flat;
 }
 
@@ -1181,13 +1212,43 @@ ParsedNutritionLabel _parseJsonMap(
       _truthy(flat[_normKey('perDose')]) ||
       _truthy(flat[_normKey('perTablet')]);
 
+  // fix26.63 (main-frame kg): an explicit serving/range rides in
+  // the declared unit — unit:"kg" with servingGrams 0.25 is 250 g,
+  // not 0.25 g with the unit dropped. Scale by the same portion
+  // factor the portion-estimate path uses, and report the base
+  // unit through _portionUnit. The items-synthesised total/range
+  // are already grams and are marked/skipped, never re-scaled.
+  final portionFactor = _portionUnitFactor(unitRaw);
+  double? servingRaw;
+  String? servingKey;
+  for (final key in const [
+    'portionGrams',
+    'servingGrams',
+    'totalGrams',
+    'grams',
+    '整盘克重',
+  ]) {
+    servingRaw = num([key]);
+    if (servingRaw != null) {
+      servingKey = key;
+      break;
+    }
+  }
+  final servingFromItems =
+      servingKey == 'servingGrams' &&
+      flat['__synthesizedservinggrams'] == true;
+  final servingGrams = servingRaw == null
+      ? null
+      : servingRaw * (servingFromItems ? 1.0 : portionFactor);
+  final (rangeLowRaw, rangeHighRaw, rangeFromItems) =
+      _portionRangeFromFlat(flat);
+  final rangeFactor = rangeFromItems ? 1.0 : portionFactor;
+
   return ParsedNutritionLabel(
     name: str(['name', 'productName', 'product_name', 'nombre', '名称', '产品名']),
     brands: str(['brand', 'brands', 'marca', '品牌']),
     barcode: barcodeRaw?.replaceAll(RegExp(r'\D'), ''),
-    unit: unitRaw == 'ml' || unitRaw == 'l'
-        ? 'ml'
-        : (unitRaw == 'g' ? 'g' : null),
+    unit: _portionUnit(unitRaw),
     energyKcal100: kcal,
     energyKj100: kjOut,
     carbohydrates100: carbohydrates,
@@ -1266,15 +1327,11 @@ ParsedNutritionLabel _parseJsonMap(
           : declaredEstimated),
       if (vitE.used) 'vitaminE',
     },
-    servingGrams: num([
-      'portionGrams',
-      'servingGrams',
-      'totalGrams',
-      'grams',
-      '整盘克重',
-    ]),
-    servingRangeLow: _portionRangeFromFlat(flat).$1,
-    servingRangeHigh: _portionRangeFromFlat(flat).$2,
+    servingGrams: servingGrams,
+    servingRangeLow: rangeLowRaw == null ? null : rangeLowRaw * rangeFactor,
+    servingRangeHigh: rangeHighRaw == null
+        ? null
+        : rangeHighRaw * rangeFactor,
     drainedNetGrams: drainedNet,
     drainedGrams: drained,
     portionItemLines: _portionItemLines(flat, locale),

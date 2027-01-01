@@ -73,6 +73,13 @@ class _QuantityDialogState extends State<_QuantityDialog> {
   final _switchMemory = QuantitySwitchMemory();
   late final List<String> _units;
 
+  /// fix26.63: the field opens on the two-decimal edit formatting
+  /// (no float tail), so an unedited confirm must hand back the
+  /// original quantity, not the rounded text parsed again — the
+  /// same guard the edit dialog already carries.
+  late final String _initialText;
+  late final String _initialUnit;
+
   @override
   void initState() {
     super.initState();
@@ -80,10 +87,43 @@ class _QuantityDialogState extends State<_QuantityDialog> {
     _unit = _units.contains(widget.initialUnit)
         ? widget.initialUnit
         : _units.first;
-    final q = widget.initialQuantity;
-    _controller = TextEditingController(
-      text: q == q.roundToDouble() ? q.toStringAsFixed(0) : q.toString(),
+    _initialUnit = _unit;
+    _initialText = formatQuantityForEdit(widget.initialQuantity, _unit);
+    _controller = TextEditingController(text: _initialText);
+  }
+
+  /// The quantity a confirm stores, in [_unit]: the original when
+  /// the text is unedited (or only unit-switched, whose rounded
+  /// reading [quantityFromEditedDisplay] recognises), the typed
+  /// value when it was really edited.
+  double? get _confirmedQuantity {
+    final typed = _quantity;
+    if (typed == null) return null;
+    if (_controller.text.trim() == _initialText && _unit == _initialUnit) {
+      return widget.initialQuantity;
+    }
+    final originalGrams = quantityToCanonicalGrams(
+      widget.initialQuantity,
+      _initialUnit,
+      servingGrams: widget.meal.scalableServingQuantity,
+      pieceGrams: eggPieceGrams,
     );
+    if (originalGrams == null) return typed;
+    final grams = quantityFromEditedDisplay(
+      _controller.text,
+      _unit,
+      originalGrams: originalGrams,
+      servingGrams: widget.meal.scalableServingQuantity,
+      pieceGrams: eggPieceGrams,
+    );
+    if (grams == null) return typed;
+    return canonicalGramsToQuantity(
+          grams,
+          _unit,
+          servingGrams: widget.meal.scalableServingQuantity,
+          pieceGrams: eggPieceGrams,
+        ) ??
+        typed;
   }
 
   @override
@@ -118,7 +158,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final quantity = _quantity;
+    final quantity = _confirmedQuantity;
     final valid = quantity != null && quantity > 0;
     final preview = valid
         ? makeLogTrayItem(context, widget.meal, quantity, _unit)

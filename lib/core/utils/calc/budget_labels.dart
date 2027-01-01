@@ -1543,6 +1543,13 @@ const List<(String, String, String)> _budgetPhrases = [
     'Denominator: selected-day plan ',
   ),
   ('分母为计划', 'Denominador: plan ', 'Denominator: plan '),
+  // fix26.63: weekly daily-rule peak wording (fix26.61) leaked
+  // Chinese into es/en headlines.
+  (
+    '含估算最高日约',
+    'día máximo incl. estimación aprox. ',
+    'highest day incl. estimate about ',
+  ),
   ('活动系数×', 'factor de actividad x', 'activity factor x'),
   (
     'IOM 2005 PAL分档代表值，与资料中的活动量档位一致',

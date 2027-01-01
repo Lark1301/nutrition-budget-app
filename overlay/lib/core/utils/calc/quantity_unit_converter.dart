@@ -139,12 +139,17 @@ String formatQuantityForUnit(double value, String unit) {
 
 /// How a quantity reads in an EDIT field whose text is parsed back
 /// and stored on confirm (edit-dialog initial value and unit switch,
-/// quantity dialog, meal-detail sheet). Must preserve the amount:
-/// confirming without changes must not change the record (R047).
+/// quantity dialog, meal-detail sheet). Confirming without changes
+/// must not change the record (R047) — that half is the callers'
+/// unedited-confirm guard ([quantityFromEditedDisplay] and the
+/// initial-text guards in the quantity dialog / meal-detail sheet),
+/// which return the original amount whenever the text still reads
+/// as this formatting of it.
 ///
-/// g/ml keep full precision — shortest round-trip text, so 62.5 ->
-/// '62.5', 499.9 -> '499.9', 500 -> '500', 500.1 -> '500.1', and
-/// parsing the text returns the identical double. Litres keep four
+/// g/ml read to two decimals, trimmed (fix26.63 observation: full
+/// precision leaked float tails like 62.5000000001 into the field):
+/// 62.5 -> '62.5', 499.9 -> '499.9', 500 -> '500', 499.999 -> '500'
+/// on screen while the guard keeps 499.999 stored. Litres keep four
 /// decimals (0.4999 l = 499.9 ml, so the strict-bound side survives
 /// a ml -> l switch; 0.25 l still reads '0.25'), serving/piece four
 /// decimals trimmed. oz/fl.oz keep the accepted two-decimal
@@ -153,8 +158,7 @@ String formatQuantityForUnit(double value, String unit) {
 String formatQuantityForEdit(double value, String unit) {
   final u = _norm(unit);
   if (_isGramOrMl(u)) {
-    if (value == value.roundToDouble()) return value.round().toString();
-    return value.toString();
+    return _trimFixed(value, 2);
   }
   if (u == 'l' || u == 'serving' || u == 'piece') {
     return _trimFixed(value, 4);

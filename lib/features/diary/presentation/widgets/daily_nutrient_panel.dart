@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
 import 'package:opennutritracker/core/domain/entity/config_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
@@ -20,6 +23,7 @@ import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/utils/calc/fix23_rules.dart';
 import 'package:opennutritracker/core/utils/calc/sodium_dual_goal.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
+import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/calc/dri_reference.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_contribution_sheet.dart';
@@ -360,6 +364,51 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
     if (mounted) setState(() => _panelDataFuture = _loadPanelData());
   }
 
+  // fix26.63: watch the weight-log and user boxes whole (same
+  // shape as BudgetLevelPanel fix26.61) — deleting/adding a
+  // weight reading changes the locked weight behind per-kg
+  // denominators, but nothing reloaded this panel, so it kept
+  // judging by the deleted weight. Reloads coalesce per
+  // microtask; box identity is re-checked on rebuild so a
+  // profile switch re-arms on the new profile's boxes.
+  final List<StreamSubscription<BoxEvent>> _dataSubs = [];
+  Object? _watchedWeightBox;
+  Object? _watchedUserBox;
+  bool _reloadScheduled = false;
+
+  void _scheduleReload() {
+    if (_reloadScheduled || !mounted) return;
+    _reloadScheduled = true;
+    scheduleMicrotask(() {
+      _reloadScheduled = false;
+      if (mounted) setState(() => _panelDataFuture = _loadPanelData());
+    });
+  }
+
+  void _watchDataBoxes() {
+    try {
+      final provider = locator<HiveDBProvider>();
+      final weightLogBox = provider.weightLogBox;
+      final userBox = provider.userBox;
+      if (identical(weightLogBox, _watchedWeightBox) &&
+          identical(userBox, _watchedUserBox) &&
+          _dataSubs.isNotEmpty) {
+        return;
+      }
+      _watchedWeightBox = weightLogBox;
+      _watchedUserBox = userBox;
+      for (final sub in _dataSubs) {
+        sub.cancel();
+      }
+      _dataSubs
+        ..clear()
+        ..add(weightLogBox.watch().listen((_) => _scheduleReload()))
+        ..add(userBox.watch().listen((_) => _scheduleReload()));
+    } catch (_) {
+      // No Hive/locator in widget tests: panel still loads once.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -369,6 +418,9 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
   @override
   void dispose() {
     softReferenceJudgementNotifier.removeListener(_onSoftReferenceChanged);
+    for (final sub in _dataSubs) {
+      sub.cancel();
+    }
     super.dispose();
   }
 
@@ -380,6 +432,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
       _loadedLocale = locale;
       _panelDataFuture = _loadPanelData();
     }
+    _watchDataBoxes();
   }
 
   @override
@@ -390,6 +443,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
         (oldWidget.trackedDay == null) != (widget.trackedDay == null)) {
       _panelDataFuture = _loadPanelData();
     }
+    _watchDataBoxes();
   }
 
   Future<_PanelData> _loadPanelData() async {

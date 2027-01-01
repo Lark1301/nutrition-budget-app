@@ -24,6 +24,7 @@ import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_b
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
+import 'package:opennutritracker/features/meal_detail/util/meal_quantity_converter.dart';
 import 'package:opennutritracker/features/meal_detail/util/quick_serving_option.dart';
 import 'package:opennutritracker/features/insights/borrowed_logic.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -89,6 +90,63 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
   bool _submitting = false;
   final _switchMemory = QuantitySwitchMemory();
 
+  /// fix26.63 unedited-confirm guard: the last quantity this sheet
+  /// itself put in the field (opening value, quick-serving chip,
+  /// portion reference, unit switch), with its exact value. The
+  /// field reads to two decimals, so confirming that text unedited
+  /// must store the exact amount, not the rounded reading parsed
+  /// back — the same guard the edit dialog carries.
+  String? _guardText;
+  String? _guardUnit;
+  double? _guardQuantity;
+
+  void _armGuard(String text, String unit, double quantity) {
+    _guardText = text;
+    _guardUnit = unit;
+    _guardQuantity = quantity;
+  }
+
+  /// Exact base amount when the field still shows the guarded
+  /// quantity (unedited, or only unit-switched to its rounded
+  /// reading); null when the user really edited it, so the bloc's
+  /// converted total stands.
+  double? _guardedAmountGrams(String quantityText) {
+    final guardText = _guardText;
+    final guardUnit = _guardUnit;
+    final guardQuantity = _guardQuantity;
+    if (guardText == null || guardUnit == null || guardQuantity == null) {
+      return null;
+    }
+    final selectedUnit = widget.mealDetailBloc.state.selectedUnit;
+    final originalGrams = convertQuantityToBaseUnit(
+      guardQuantity,
+      guardUnit,
+      widget.product,
+    );
+    if (quantityText.trim() == guardText && selectedUnit == guardUnit) {
+      return originalGrams;
+    }
+    final originalDisplay = canonicalGramsToQuantity(
+      originalGrams,
+      selectedUnit,
+      servingGrams: widget.product.scalableServingQuantity,
+      pieceGrams: eggPieceGrams,
+    );
+    if (originalDisplay != null &&
+        formatQuantityForEdit(originalDisplay, selectedUnit) ==
+            quantityText.trim()) {
+      return quantityFromEditedDisplay(
+            quantityText,
+            selectedUnit,
+            originalGrams: originalGrams,
+            servingGrams: widget.product.scalableServingQuantity,
+            pieceGrams: eggPieceGrams,
+          ) ??
+          originalGrams;
+    }
+    return null;
+  }
+
   /// Portion-reference estimate (borrowed feature 3): the amount
   /// came from a hand/bowl anchor, so the whole entry is marked
   /// estimated on submit, never measured.
@@ -108,6 +166,16 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
   @override
   void initState() {
     super.initState();
+    final opening = parseLenientDouble(
+      widget.quantityTextController.text.replaceAll(',', '.'),
+    );
+    if (opening != null) {
+      _armGuard(
+        widget.quantityTextController.text.trim(),
+        widget.selectedUnit,
+        opening,
+      );
+    }
     widget.quantityTextController.addListener(_onQuantityChanged);
     _quantityFocusNode.addListener(_onQuantityFocusChanged);
     // "Add" or "Add to list" follows the list, which a food arriving from
@@ -187,6 +255,28 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
             pieceGrams: eggPieceGrams,
           );
     final text = converted ?? widget.quantityTextController.text;
+    // fix26.63: a unit switch of the guarded quantity keeps the
+    // exact amount behind the rounded reading; any other switch
+    // re-arms on the number now showing.
+    final exactSwitched =
+        _guardQuantity != null &&
+            widget.quantityTextController.text.trim() == _guardText &&
+            widget.selectedUnit == _guardUnit
+        ? convertQuantityBetweenUnits(
+            _guardQuantity!,
+            widget.selectedUnit,
+            value,
+            servingGrams:
+                servingGramsFor(widget.selectedUnit) ?? servingGramsFor(value),
+            pieceGrams: eggPieceGrams,
+          )
+        : null;
+    final shown = parseLenientDouble(text.replaceAll(',', '.'));
+    if (exactSwitched != null) {
+      _armGuard(text.trim(), value, exactSwitched);
+    } else if (shown != null) {
+      _armGuard(text.trim(), value, shown);
+    }
     if (text != widget.quantityTextController.text) {
       // Detach like the quick-serving chips: the write would echo
       // the new number back with the OLD unit first.
@@ -198,7 +288,8 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
   }
 
   void _onQuickServingSelected(QuickServingOption option) {
-    final quantityText = _formatQuantity(option.quantity);
+    final quantityText = _formatQuantity(option.quantity, option.unit);
+    _armGuard(quantityText, option.unit, option.quantity);
     // Detach the change listener before the programmatic write, otherwise
     // setting the controller's text fires _onQuantityChanged with the OLD
     // unit before the callback below applies option.unit — so every chip
@@ -210,12 +301,8 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     widget.onQuantityOrUnitChanged(quantityText, option.unit);
   }
 
-  String _formatQuantity(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toInt().toString();
-    }
-    return value.toString();
-  }
+  String _formatQuantity(double value, String unit) =>
+      formatQuantityForEdit(value, unit);
 
   @override
   Widget build(BuildContext context) {
@@ -369,7 +456,11 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                                     ),
                                     onPressed: () {
                                       setState(() => _portionEstimated = true);
-                                      final text = _formatQuantity(ref.amount);
+                                      final text = _formatQuantity(
+                                        ref.amount,
+                                        ref.unit,
+                                      );
+                                      _armGuard(text, ref.unit, ref.amount);
                                       widget.quantityTextController
                                           .removeListener(_onQuantityChanged);
                                       widget.quantityTextController.text = text;
@@ -645,7 +736,9 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
             ? mealWithAllNutrientsEstimated(widget.product)
             : widget.product,
         unit: storedBaseUnit(state.selectedUnit),
-        amount: double.parse(state.totalQuantityConverted.replaceAll(',', '.')),
+        amount:
+            _guardedAmountGrams(quantityText) ??
+            double.parse(state.totalQuantityConverted.replaceAll(',', '.')),
         amountLabel: logTrayAmountLabel(
           context,
           quantity,
@@ -674,7 +767,8 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     final created = await widget.mealDetailBloc.addIntake(
       context,
       widget.mealDetailBloc.state.selectedUnit,
-      widget.mealDetailBloc.state.totalQuantityConverted,
+      _guardedAmountGrams(quantityText)?.toString() ??
+          widget.mealDetailBloc.state.totalQuantityConverted,
       widget.intakeTypeEntity,
       _portionEstimated || _volumeDensityEstimated
           ? mealWithAllNutrientsEstimated(widget.product)
