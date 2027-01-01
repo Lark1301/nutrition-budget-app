@@ -58,12 +58,76 @@ class OffMicronutrientRepair {
       meal.source == MealSourceDBO.off &&
       (meal.dataVersion ?? 0) < MealDBO.dataVersionOffMicronutrientsInAppUnits;
 
-  /// The same [meal] when nothing needs doing, otherwise a copy with the
-  /// micronutrients scaled and [MealDBO.dataVersion] stamped. Macros, the
-  /// three lipid fields and nulls pass through: they were never wrong.
+  /// True for a row not yet cleared of the old split format
+  /// (fix26.67 A9): parent stored as the printed total beside
+  /// its split parts. The stamp is the only signal — the numbers
+  /// alone cannot tell an old total from a canonical large
+  /// remainder — so a pre-2 row whose parent can contain its
+  /// measured split is cleared exactly once and stamped, and
+  /// stamped rows are never touched again. A pre-2 row with no
+  /// deduction to make needs no stamp: the predicate stays
+  /// false for it, and any later value-changing write goes
+  /// through `MealDBO.fromMealEntity`, which stamps current.
+  static bool needsSplitClearing(MealDBO meal) =>
+      (meal.dataVersion ?? 0) < MealDBO.dataVersionSplitRemainderCanonical;
+
+  /// The same [meal] when it already carries the current stamp,
+  /// otherwise a copy with (a) Open Food Facts grams scaled to
+  /// app units when [needsRepair], (b) the old split format
+  /// cleared — measured D2/D3 deducted from a vitamin D parent
+  /// that can contain them, 1.7x the measured folate parts
+  /// deducted from a folate DFE parent that can contain them,
+  /// floored at 0 — and (c) [MealDBO.dataVersion] stamped
+  /// current. A parent below its split is already a canonical
+  /// remainder and keeps its value; an estimated split part is
+  /// never deducted from a measured parent (judgement excludes
+  /// it, so the parent total is already counted once). Macros,
+  /// the three lipid fields and nulls pass through.
   static MealDBO repairMeal(MealDBO meal) {
-    if (!needsRepair(meal)) return meal;
+    if (!needsSplitClearing(meal)) return meal;
+    final scale = needsRepair(meal);
     final n = meal.nutriments;
+    double? scaled(double? v, double f) =>
+        v == null ? null : (scale ? v * f : v);
+
+    final extra = n.extraNutrients100;
+    final estimated = n.estimatedNutrientIds ?? const <String>[];
+    double measuredExtra(String id) {
+      if (estimated.contains(id)) return 0;
+      final v = extra?[id];
+      return (v != null && v.isFinite && v > 0) ? v : 0;
+    }
+
+    // Vitamin D: parent slot is the remainder; old rows stored
+    // the total there beside D2/D3 in extra.
+    var vitaminD100 = scaled(n.vitaminD100, _gToUg);
+    final dSplit = measuredExtra('vitaminD2') + measuredExtra('vitaminD3');
+    if (vitaminD100 != null && dSplit > 0 && vitaminD100 >= dSplit - 1e-9) {
+      vitaminD100 = vitaminD100 - dSplit;
+      if (vitaminD100 < 0) vitaminD100 = 0;
+    }
+
+    // Folate: extra folateDFE is the food part; old rows stored
+    // the DFE total there beside the synthetic parts.
+    Map<String, double>? newExtra = extra;
+    final folateParent = extra?['folateDFE'];
+    final folateParts =
+        measuredExtra('folicAcidSynthetic') +
+        measuredExtra('folate5MthfFortified') +
+        measuredExtra('folate5MthfSupplement');
+    var deducted = vitaminD100 != scaled(n.vitaminD100, _gToUg);
+    if (folateParent != null &&
+        folateParent.isFinite &&
+        folateParts > 0 &&
+        folateParent >= 1.7 * folateParts - 1e-9) {
+      final food = folateParent - 1.7 * folateParts;
+      newExtra = {...extra!, 'folateDFE': food > 0 ? food : 0};
+      deducted = true;
+    }
+    // Nothing to scale and nothing to clear: leave the row
+    // exactly as it is (no stamp, no write).
+    if (!scale && !deducted) return meal;
+
     return MealDBO(
       code: meal.code,
       name: meal.name,
@@ -88,31 +152,27 @@ class OffMicronutrientRepair {
         monounsaturatedFat100: n.monounsaturatedFat100,
         polyunsaturatedFat100: n.polyunsaturatedFat100,
         transFat100: n.transFat100,
-        cholesterol100: _scale(n.cholesterol100, _gToMg),
-        sodium100: _scale(n.sodium100, _gToMg),
-        potassium100: _scale(n.potassium100, _gToMg),
-        magnesium100: _scale(n.magnesium100, _gToMg),
-        calcium100: _scale(n.calcium100, _gToMg),
-        iron100: _scale(n.iron100, _gToMg),
-        zinc100: _scale(n.zinc100, _gToMg),
-        phosphorus100: _scale(n.phosphorus100, _gToMg),
-        vitaminA100: _scale(n.vitaminA100, _gToUg),
-        vitaminC100: _scale(n.vitaminC100, _gToMg),
-        vitaminD100: _scale(n.vitaminD100, _gToUg),
-        vitaminB6100: _scale(n.vitaminB6100, _gToMg),
-        vitaminB12100: _scale(n.vitaminB12100, _gToUg),
-        niacin100: _scale(n.niacin100, _gToMg),
-        // fix26.63: extension fields ride through untouched — the
-        // copy used to drop them, so repairing an unstamped row
-        // silently deleted its extra nutrients, estimate markers,
-        // salt/sodium basis and mineral-water fields. Salt is
-        // already grams; the water fields are label mg and were
-        // never written by the pre-#775 OFF mapping.
+        cholesterol100: scaled(n.cholesterol100, _gToMg),
+        sodium100: scaled(n.sodium100, _gToMg),
+        potassium100: scaled(n.potassium100, _gToMg),
+        magnesium100: scaled(n.magnesium100, _gToMg),
+        calcium100: scaled(n.calcium100, _gToMg),
+        iron100: scaled(n.iron100, _gToMg),
+        zinc100: scaled(n.zinc100, _gToMg),
+        phosphorus100: scaled(n.phosphorus100, _gToMg),
+        vitaminA100: scaled(n.vitaminA100, _gToUg),
+        vitaminC100: scaled(n.vitaminC100, _gToMg),
+        vitaminD100: vitaminD100,
+        vitaminB6100: scaled(n.vitaminB6100, _gToMg),
+        vitaminB12100: scaled(n.vitaminB12100, _gToUg),
+        niacin100: scaled(n.niacin100, _gToMg),
+        // Extension fields ride through untouched except the
+        // folate parent cleared above (fix26.63/26.67).
         salt100: n.salt100,
         dryResidue100: n.dryResidue100,
         bicarbonate100: n.bicarbonate100,
         chloride100: n.chloride100,
-        extraNutrients100: n.extraNutrients100,
+        extraNutrients100: newExtra,
         estimatedNutrientIds: n.estimatedNutrientIds,
         saltSodiumBasis: n.saltSodiumBasis,
       ),
@@ -120,12 +180,9 @@ class OffMicronutrientRepair {
       detailed: meal.detailed,
       backendSource: meal.backendSource,
       machineTranslatedName: meal.machineTranslatedName,
-      dataVersion: MealDBO.dataVersionOffMicronutrientsInAppUnits,
+      dataVersion: MealDBO.currentDataVersion,
     );
   }
-
-  static double? _scale(double? value, double factor) =>
-      value == null ? null : value * factor;
 
   /// The same [favourite] when its meal needs nothing, otherwise a
   /// copy carrying the repaired meal; [FavouriteMealDBO.addedAt]
@@ -229,6 +286,12 @@ class OffMicronutrientRepair {
   static Future<int> repairMealBox(Box<MealDBO> box) =>
       _repairBox(box, repairMeal);
 
+  /// Same as [repairIntakeBox] for the favourites box (per
+  /// profile; fix26.67 A9 scan covers it like every other
+  /// store holding a [MealDBO]).
+  static Future<int> repairFavouriteBox(Box<FavouriteMealDBO> box) =>
+      _repairBox(box, repairFavourite);
+
   /// Same as [repairIntakeBox] for the recipe library.
   static Future<int> repairRecipeBox(Box<RecipeDBO> box) =>
       _repairBox(box, repairRecipe);
@@ -274,11 +337,15 @@ Future<void> ensureOffMicronutrientsRepaired(HiveDBProvider db) async {
   );
   final custom = await OffMicronutrientRepair.repairMealBox(db.customMealBox);
   final recipes = await OffMicronutrientRepair.repairRecipeBox(db.recipeBox);
-  if (intakes + cached + custom + recipes > 0) {
+  final favourites = await OffMicronutrientRepair.repairFavouriteBox(
+    db.favouriteMealBox,
+  );
+  if (intakes + cached + custom + recipes + favourites > 0) {
     _log.info(
-      'Converted Open Food Facts micronutrients into app units on '
-      '$intakes intakes, $cached cached products, $custom saved meals and '
-      '$recipes recipes (#1152)',
+      'Repaired meal rows (OFF units #1152, old split format '
+      'fix26.67 A9) on $intakes intakes, $cached cached products, '
+      '$custom saved meals, $recipes recipes and $favourites '
+      'favourites',
     );
   }
 }

@@ -16,6 +16,7 @@ import 'package:opennutritracker/core/presentation/widgets/undo_snackbar.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/off_micronutrient_repair.dart';
 import 'package:opennutritracker/core/utils/profile_scoped_prefs.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
@@ -69,12 +70,37 @@ class _InsightsScreenState extends State<InsightsScreen> {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_comboKey);
     if (!mounted || !stamp.isCurrent) return;
+    final combos = raw == null
+        ? <Map<String, dynamic>>[]
+        : (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
+    // fix26.67 A9: combo items are IntakeDBO JSON snapshots;
+    // clear the old split format once and persist the stamped
+    // rows, like every Hive store holding a meal.
+    var combosChanged = false;
+    for (final combo in combos) {
+      final items = combo['items'];
+      if (items is! List) continue;
+      combo['items'] = [
+        for (final item in items)
+          if (item is Map<String, dynamic>)
+            () {
+              final intake = IntakeDBO.fromJson(item);
+              final fixed = OffMicronutrientRepair.repairIntake(intake);
+              if (!identical(fixed, intake)) combosChanged = true;
+              return fixed.toJson();
+            }()
+          else
+            item,
+      ];
+    }
+    if (combosChanged) {
+      await prefs.setString(_comboKey, jsonEncode(combos));
+      if (!mounted || !stamp.isCurrent) return;
+    }
     setState(() {
       _intakes = dbos.map(IntakeEntity.fromIntakeDBO).toList();
       _dayStartOffsetMinutes = config.dayStartOffsetTotalMinutes;
-      _combos = raw == null
-          ? []
-          : (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
+      _combos = combos;
       _loading = false;
     });
   }
