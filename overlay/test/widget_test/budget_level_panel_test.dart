@@ -68,7 +68,7 @@ void main() {
     expect(find.textContaining('钠（各来源合计）'), findsOneWidget);
     // Row details default collapsed (GY 2026-12-22): expand first rows.
     for (final tile
-        in find.textContaining('明细说明 ▸展开').evaluate().take(12).toList()) {
+        in find.byIcon(Icons.info_outline_rounded).evaluate().take(12).toList()) {
       await tester.ensureVisible(find.byWidget(tile.widget));
       await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
       await tester.pump();
@@ -192,7 +192,7 @@ void main() {
     );
     await tester.pump();
     for (final tile
-        in find.textContaining('明细说明 ▸展开').evaluate().take(40).toList()) {
+        in find.byIcon(Icons.info_outline_rounded).evaluate().take(40).toList()) {
       await tester.ensureVisible(find.byWidget(tile.widget));
       await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
       await tester.pump();

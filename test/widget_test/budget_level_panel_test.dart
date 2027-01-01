@@ -68,7 +68,7 @@ void main() {
     expect(find.textContaining('钠（各来源合计）'), findsOneWidget);
     // Row details default collapsed (GY 2026-12-22): expand first rows.
     for (final tile
-        in find.textContaining('明细说明 ▸展开').evaluate().take(12).toList()) {
+        in find.byIcon(Icons.info_outline_rounded).evaluate().take(12).toList()) {
       await tester.ensureVisible(find.byWidget(tile.widget));
       await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
       await tester.pump();
@@ -99,7 +99,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('滚动7天累计'), findsOneWidget);
+    expect(find.textContaining('滚动7天：日界限项按有效日均'), findsOneWidget);
   });
 
   testWidgets('budget panel renders on an empty day', (tester) async {
@@ -124,8 +124,10 @@ void main() {
     );
     await tester.pump();
     expect(find.text('累计摄入 · 七级把关'), findsOneWidget);
-    // Empty day still shows full-day bounds (saturated ~22g).
-    expect(find.textContaining('参考上限 22.2g'), findsOneWidget);
+    // 17fix: empty day hides quota/percent, says 暂无法评估
+    // (bounds basis stays in 计算说明 below).
+    expect(find.textContaining('当日无记录，暂无法评估'), findsWidgets);
+    expect(find.textContaining('参考上限 22.2g'), findsNothing);
     // GY 2026-12-26 (audit-20261226-6 §八): TDEE-conversion wording
     // deleted above the bars (collapsed 明细说明/计算说明 not shown).
     expect(find.textContaining('kcal换算'), findsNothing);
@@ -190,7 +192,7 @@ void main() {
     );
     await tester.pump();
     for (final tile
-        in find.textContaining('明细说明 ▸展开').evaluate().take(40).toList()) {
+        in find.byIcon(Icons.info_outline_rounded).evaluate().take(40).toList()) {
       await tester.ensureVisible(find.byWidget(tile.widget));
       await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
       await tester.pump();
@@ -438,14 +440,15 @@ void main() {
       ),
     );
     await tester.pump();
-    // Combined 39.5g of the 50.0g reference cap = 79%, and the
-    // amount line shows that same 39.5g, never a bare 0.0g.
-    expect(find.textContaining('39.5g（实测0.0g+估算39.5g）'), findsOneWidget);
-    expect(find.textContaining('79%'), findsWidgets);
-    expect(find.textContaining('0.0g / 参考上限 50.0g'), findsNothing);
+    // BUILD-17 single caliber + 17-fix: headline is the known
+    // free-sugar floor, always numeric (至少0.0g, 1 unknown),
+    // estimate listed separately — never summed into the floor.
+    expect(find.textContaining('至少 0.0g'), findsWidgets);
+    expect(find.textContaining('估算另计'), findsWidgets);
+    expect(find.textContaining('39.5g（实测0.0g+估算39.5g）'), findsNothing);
     // Contribution entry: source label + ›, tap area is the name
     // and amount lines; same area collapses again.
-    final entry = find.textContaining('添加糖（各来源合计）›');
+    final entry = find.textContaining('游离糖（已知下界）（各来源合计）');
     expect(entry, findsOneWidget);
     await tester.ensureVisible(entry);
     await tester.tap(entry);
@@ -453,7 +456,7 @@ void main() {
     expect(find.textContaining('食物贡献（各来源合计'), findsOneWidget);
     expect(find.textContaining('可乐'), findsWidgets);
     expect(find.textContaining('：39.5g · 100%（估算）'), findsOneWidget);
-    final expanded = find.textContaining('添加糖（各来源合计）▾');
+    final expanded = find.textContaining('游离糖（已知下界）（各来源合计）');
     expect(expanded, findsOneWidget);
     await tester.tap(expanded);
     await tester.pump();

@@ -1627,17 +1627,7 @@ class _BudgetRowState extends State<_BudgetRow> {
         _panelText(locale, '纯上限', 'Solo límite', 'Cap only', hant: '純上限'),
       );
     }
-    if (r.nutrientId == 'sodium') {
-      chips.add(
-        _panelText(
-          locale,
-          '盐=钠×2.5 · 不双计',
-          'Sal = sodio ×2,5 · sin doble conteo',
-          'Salt = sodium ×2.5 · no double count',
-          hant: '鹽=鈉×2.5 · 不雙計',
-        ),
-      );
-    }
+    // fix26.65: salt conversion sentence folds to caliber.
     if (r.nutrientId == 'addedSugars') {
       chips.add(
         _panelText(
@@ -1697,6 +1687,13 @@ class _BudgetRowState extends State<_BudgetRow> {
     final amountText = referenceLabel == null
         ? localizedAmount
         : '$localizedAmount（$referenceLabel）';
+    // fix26.65 L0 slim: main clause only on the default row;
+    // secondary caliber sentence (estimate/peak/coverage/zinc
+    // tier) moves verbatim into the caliber subfold. Judgement
+    // stays visible via percent, bar and the single status chip.
+    final sep = amountText.indexOf('；');
+    final mainAmountText = sep > 0 ? amountText.substring(0, sep) : amountText;
+    final secondaryAmountText = sep > 0 ? amountText.substring(sep + 1) : '';
     final percentLabel = headline.percentLabel == null
         ? null
         : budgetPercentLabelText(locale, headline.percentLabel);
@@ -1744,41 +1741,92 @@ class _BudgetRowState extends State<_BudgetRow> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Right inset matching NutrientAmountLine, so a
-                  // long name wrapping to the card edge cannot
-                  // clip the › affordance (BUILD-12 batch C).
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '$name（${budgetScopeLabel(locale, r.scope)}）',
-                            softWrap: true,
-                            overflow: TextOverflow.visible,
+                  // fix26.65 L0: name + percent on one row.
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '$name（${budgetScopeLabel(locale, r.scope)}）',
+                          softWrap: true,
+                          overflow: TextOverflow.visible,
+                        ),
+                      ),
+                      if (percentValue != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                if (percentLabel != null)
+                                  TextSpan(
+                                    text: '$percentLabel ',
+                                    style: TextStyle(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                TextSpan(
+                                  text: percentValue,
+                                  style: TextStyle(
+                                    color: numberColor,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        // Icon, not a text glyph: ›/▾ rendered as
-                        // tofu/mismatched glyphs in the bundled
-                        // font on first web load (BUILD-13).
-                        Icon(
-                          _showContribution
-                              ? Icons.expand_more_rounded
-                              : Icons.chevron_right_rounded,
-                          size: 18,
-                        ),
-                      ],
-                    ),
-                  ),
-                  NutrientAmountLine(
-                    amountText: amountText,
-                    percentLabel: percentLabel,
-                    percentValue: percentValue,
-                    state: state,
+                      Icon(
+                        _showContribution
+                            ? Icons.expand_more_rounded
+                            : Icons.chevron_right_rounded,
+                        size: 18,
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
+          ),
+          // fix26.65 L0: numeric amount + details icon, one row.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  mainAmountText,
+                  softWrap: true,
+                  overflow: TextOverflow.visible,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Semantics(
+                identifier:
+                    'budget-row-details-${r.nutrientId}-${r.scope.name}',
+                button: true,
+                label: _panelText(
+                  locale,
+                  '明细说明',
+                  'Detalle',
+                  'Details',
+                  hant: '明細說明',
+                ),
+                child: InkWell(
+                  onTap: () => setState(() => _showDetails = !_showDetails),
+                  child: Icon(
+                    _showDetails
+                        ? Icons.info_rounded
+                        : Icons.info_outline_rounded,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
           ),
           // Personal sodium goal beside the public <2000 line
           // (fix15), same wording as the diary panel. Daily
@@ -1844,41 +1892,31 @@ class _BudgetRowState extends State<_BudgetRow> {
                 unknownDetails: _missingDetails,
               ),
             ),
-          // fix26.64 L0: short status chips, judgement visible.
+          // fix26.65 L0: one combined status chip.
           Builder(
             builder: (context) {
               final chips = _statusChips(locale, state);
               if (chips.isEmpty) return const SizedBox.shrink();
               return Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Wrap(
-                  spacing: 4,
-                  runSpacing: 2,
-                  children: [
-                    for (final c in chips)
-                      Semantics(
-                        identifier:
-                            'budget-row-chip-${r.nutrientId}-${r.scope.name}',
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.outlineVariant,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            c,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
+                child: Semantics(
+                  identifier: 'budget-row-chip-${r.nutrientId}-${r.scope.name}',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
                       ),
-                  ],
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      chips.join(' · '),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                 ),
               );
             },
@@ -1892,32 +1930,6 @@ class _BudgetRowState extends State<_BudgetRow> {
               estimate: estimate,
               unknownDetails: _missingDetails,
             ),
-          InkWell(
-            onTap: () => setState(() => _showDetails = !_showDetails),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                _showDetails
-                    ? _panelText(
-                        locale,
-                        '明细说明 ▾收起',
-                        'Detalle ▾ Ocultar',
-                        'Details ▾ Hide',
-                        hant: '明細說明 ▾收起',
-                      )
-                    : _panelText(
-                        locale,
-                        '明细说明 ▸展开',
-                        'Detalle ▸ Mostrar',
-                        'Details ▸ Show',
-                        hant: '明細說明 ▸展開',
-                      ),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
           if (_showDetails) ...[
             _sectionHeader(
               context,
@@ -2106,7 +2118,8 @@ class _BudgetRowState extends State<_BudgetRow> {
                   ),
                 ),
             ],
-            if (r.note != null && r.note!.isNotEmpty) ...[
+            if ((r.note != null && r.note!.isNotEmpty) ||
+                secondaryAmountText.isNotEmpty) ...[
               _sectionHeader(
                 context,
                 locale,
@@ -2118,7 +2131,11 @@ class _BudgetRowState extends State<_BudgetRow> {
               ),
               if (_openSection == 'caliber')
                 Text(
-                  '${_panelText(locale, '说明', 'Nota', 'Note', hant: '說明')}：${budgetEngineNoteText(locale, r.note)}',
+                  [
+                    if (secondaryAmountText.isNotEmpty) secondaryAmountText,
+                    if (r.note != null && r.note!.isNotEmpty)
+                      '${_panelText(locale, '说明', 'Nota', 'Note', hant: '說明')}：${budgetEngineNoteText(locale, r.note)}',
+                  ].join('\n'),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

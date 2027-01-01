@@ -8,8 +8,9 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 import 'package:opennutritracker/features/diary/presentation/widgets/budget_level_panel.dart';
 
 void main() {
-  testWidgets('fix26.64 guardline folding: chips L0, subfolds mutual',
-      (tester) async {
+  testWidgets('fix26.64 guardline folding: chips L0, subfolds mutual', (
+    tester,
+  ) async {
     final intake = IntakeEntity(
       id: '1',
       unit: 'g',
@@ -61,7 +62,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     // L0: sodium chip visible by default, long note not rendered.
-    expect(find.textContaining('盐=钠×2.5'), findsWidgets);
+    // fix26.65 L0 slim: salt sentence folded, not on default row.
+    expect(find.textContaining('盐=钠×2.5'), findsNothing);
+    expect(find.textContaining('明细说明 ▸展开'), findsNothing);
     expect(find.textContaining('口径说明'), findsNothing);
     // Calc note subfolds hidden until expanded.
     expect(find.text('窗口口径'), findsNothing);
@@ -71,7 +74,7 @@ void main() {
     expect(find.text('窗口口径'), findsOneWidget);
     expect(find.text('估算·水·颜色图例'), findsOneWidget);
     // Open first row details: menu of subfolds, no stacked long text.
-    final details = find.textContaining('明细说明 ▸展开');
+    final details = find.byIcon(Icons.info_outline_rounded);
     await tester.ensureVisible(details.first);
     await tester.tap(details.first);
     await tester.pumpAndSettle();

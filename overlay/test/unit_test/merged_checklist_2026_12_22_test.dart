@@ -354,7 +354,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.textContaining('明细说明 ▸展开'), findsWidgets);
+    expect(find.byIcon(Icons.info_outline_rounded), findsWidgets);
     expect(find.textContaining('点按查看实测来源'), findsNothing);
     expect(find.textContaining('超上限'), findsNothing);
   });
