@@ -906,6 +906,44 @@ String budgetBoundLabelZh(NutrientResult r) {
   return '';
 }
 
+/// fix26.66 plain number for the right-end fraction: one unit
+/// suffix for the pair, no salt/dual-unit parentheticals (those
+/// stay in amountText/subfold). Energy follows display unit.
+String _plainNum(String nutrientId, double v, {bool useKj = false}) =>
+    switch (nutrientId) {
+      'energy' => useKj ? '${(v * 4.184).round()}' : _fmtBudgetNum(v),
+      'water' => (v / 1000).toStringAsFixed(2),
+      _ => _fmtBudgetNum(v),
+    };
+
+String _plainUnit(String nutrientId, {bool useKj = false}) =>
+    switch (nutrientId) {
+      'energy' => useKj ? ' kJ' : ' kcal',
+      'water' => 'L',
+      'sodium' => 'mg',
+      _ => NutrientUnits.canonical[nutrientId] ?? '',
+    };
+
+String budgetFractionTextZh(
+  NutrientResult r,
+  double numerator,
+  double denominator, {
+  bool useKj = false,
+  double lodWidth = 0,
+  bool lodUpperOpen = false,
+}) {
+  final unit = _plainUnit(r.nutrientId, useKj: useKj);
+  final num = lodWidth > 0
+      ? lodTotalIntervalText(
+          numerator - lodWidth,
+          lodWidth,
+          unit.trim(),
+          upperOpen: lodUpperOpen,
+        )
+      : '${_plainNum(r.nutrientId, numerator, useKj: useKj)}$unit';
+  return '$num / ${_plainNum(r.nutrientId, denominator, useKj: useKj)}$unit';
+}
+
 /// One row's headline: amount text, percent and bar fractions all
 /// derived from the SAME group of numbers (Astra N04/E-7).
 /// Known is the main caliber; estimate-inclusive is a labelled
@@ -915,6 +953,13 @@ String budgetBoundLabelZh(NutrientResult r) {
 /// and no bar; explicit zero shows 0 with 0%.
 class BudgetHeadline {
   final String amountText;
+
+  /// fix26.66: structured fraction for the bar's right end,
+  /// generated from the same numerator/denominator as
+  /// [percentValue] and the bar fractions (Astra N04). Null on
+  /// unknown/no-record/not-applicable rows (no invented number);
+  /// amountText keeps the full prose for the caliber subfold.
+  final String? fractionText;
   final String? percentLabel;
   final String? percentValue;
   final double measuredFraction;
@@ -922,6 +967,7 @@ class BudgetHeadline {
   final bool showBar;
   const BudgetHeadline({
     required this.amountText,
+    this.fractionText,
     this.percentLabel,
     this.percentValue,
     this.measuredFraction = 0,
@@ -1170,6 +1216,12 @@ BudgetHeadline budgetHeadlineZh(
       final combined = numerator(combined: true);
       return BudgetHeadline(
         amountText: amount,
+        fractionText: budgetFractionTextZh(
+          r,
+          combined,
+          dailyBound,
+          useKj: useKj,
+        ),
         percentLabel: '含估算$percentLabelBase',
         percentValue: budgetPercentText(combined / dailyBound),
         estimateFraction: combined / dailyBound,
@@ -1246,6 +1298,9 @@ BudgetHeadline budgetHeadlineZh(
     // DHA, chloride, ...) get no bar rather than a full-width one.
     return BudgetHeadline(
       amountText: amount,
+      fractionText:
+          '${_plainNum(r.nutrientId, r.total, useKj: useKj)}'
+          '${_plainUnit(r.nutrientId, useKj: useKj)}',
       showBar: r.nutrientId == 'alcohol' || r.nutrientId == 'cholesterol',
     );
   }
@@ -1266,8 +1321,23 @@ BudgetHeadline budgetHeadlineZh(
             ? '${knownAtLeastPrefix()}$percentLabelBase'
             : '有效日均$percentLabelBase')
       : percentLabelBase;
+  final lodNumeratorWidth = lodIntervalWidth <= 0
+      ? 0.0
+      : r.dailyRuleInWeekly
+      ? (lodHighestDayWidth ?? lodIntervalWidth)
+      : (weekly && !r.weeklyCumulative)
+      ? lodIntervalWidth / (r.validDays == 0 ? 1 : r.validDays)
+      : lodIntervalWidth;
   return BudgetHeadline(
     amountText: amount,
+    fractionText: budgetFractionTextZh(
+      r,
+      knownNumerator,
+      dailyBound,
+      useKj: useKj,
+      lodWidth: lodNumeratorWidth.clamp(0, knownNumerator).toDouble(),
+      lodUpperOpen: lodUpperOpen,
+    ),
     percentLabel: percentLabel,
     percentValue: budgetPercentText(knownNumerator / dailyBound),
     measuredFraction: knownNumerator / dailyBound,

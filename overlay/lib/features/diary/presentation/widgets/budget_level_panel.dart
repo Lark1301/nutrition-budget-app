@@ -1693,7 +1693,6 @@ class _BudgetRowState extends State<_BudgetRow> {
     // stays visible via percent, bar and the single status chip.
     final sep = amountText.indexOf('；');
     final mainAmountText = sep > 0 ? amountText.substring(0, sep) : amountText;
-    final secondaryAmountText = sep > 0 ? amountText.substring(sep + 1) : '';
     final percentLabel = headline.percentLabel == null
         ? null
         : budgetPercentLabelText(locale, headline.percentLabel);
@@ -1731,76 +1730,38 @@ class _BudgetRowState extends State<_BudgetRow> {
           // details here are already scope-filtered, so a food-
           // side row never lists supplements. The bar tap keeps
           // opening the same ranking as a sheet.
-          Semantics(
-            identifier:
-                'budget-row-contribution-${r.nutrientId}-${r.scope.name}',
-            button: true,
-            child: InkWell(
-              onTap: () =>
-                  setState(() => _showContribution = !_showContribution),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // fix26.65 L0: name + percent on one row.
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '$name（${budgetScopeLabel(locale, r.scope)}）',
-                          softWrap: true,
-                          overflow: TextOverflow.visible,
-                        ),
-                      ),
-                      if (percentValue != null)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                if (percentLabel != null)
-                                  TextSpan(
-                                    text: '$percentLabel ',
-                                    style: TextStyle(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                TextSpan(
-                                  text: percentValue,
-                                  style: TextStyle(
-                                    color: numberColor,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      Icon(
-                        _showContribution
-                            ? Icons.expand_more_rounded
-                            : Icons.chevron_right_rounded,
-                        size: 18,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          // fix26.65 L0: numeric amount + details icon, one row.
+          // fix26.66 L0: name row only (name + contribution
+          // chevron + details icon); fraction/percent move to
+          // the bar's right end below.
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  mainAmountText,
-                  softWrap: true,
-                  overflow: TextOverflow.visible,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                child: Semantics(
+                  identifier:
+                      'budget-row-contribution-${r.nutrientId}-${r.scope.name}',
+                  button: true,
+                  child: InkWell(
+                    onTap: () =>
+                        setState(() => _showContribution = !_showContribution),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$name（${budgetScopeLabel(locale, r.scope)}）',
+                            softWrap: true,
+                            overflow: TextOverflow.visible,
+                          ),
+                        ),
+                        Icon(
+                          _showContribution
+                              ? Icons.expand_more_rounded
+                              : Icons.chevron_right_rounded,
+                          size: 18,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1828,6 +1789,16 @@ class _BudgetRowState extends State<_BudgetRow> {
               ),
             ],
           ),
+          // Sulfite has no bar/quota: its amount stays a text row.
+          if (r.nutrientId == 'sulfite')
+            Text(
+              mainAmountText,
+              softWrap: true,
+              overflow: TextOverflow.visible,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           // Personal sodium goal beside the public <2000 line
           // (fix15), same wording as the diary panel. Daily
           // window only; unknown/no-record rows show no dual
@@ -1864,33 +1835,119 @@ class _BudgetRowState extends State<_BudgetRow> {
           // striped bars unchanged when showBar. fix26.43 (row24):
           // sulfite gets NO bar at all (withdrawn ADI, no quota
           // track); contribution still opens from the row name.
+          // fix26.66: fraction + percent sit at the bar's right
+          // end in one right-aligned column (Cronometer layout,
+          // GY 2027-01-01); narrow widths stack the number block
+          // under the bar instead of squeezing either.
           if (r.nutrientId != 'sulfite')
-            NutrientGlassBar(
-              nutrientId: r.nutrientId,
-              measuredFraction: !headline.showBar
-                  ? 0
-                  : bound == null
-                  ? noBoundReferenceFraction(r.nutrientId, r.total)
-                  : headline.measuredFraction,
-              estimateFraction: !headline.showBar
-                  ? 0
-                  : bound == null
-                  ? (estimate == null
-                        ? 0
-                        : noBoundReferenceFraction(
-                                r.nutrientId,
-                                r.total + estimate!.total,
-                              ) -
-                              noBoundReferenceFraction(r.nutrientId, r.total))
-                  : headline.estimateFraction,
-              // Measured detail loads on tap only (lazy, memoised).
-              onTap: () => showNutrientContributionSheet(
-                context,
-                nutrientId: r.nutrientId,
-                measured: _measured,
-                estimate: estimate,
-                unknownDetails: _missingDetails,
-              ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final bar = NutrientGlassBar(
+                  nutrientId: r.nutrientId,
+                  measuredFraction: !headline.showBar
+                      ? 0
+                      : bound == null
+                      ? noBoundReferenceFraction(r.nutrientId, r.total)
+                      : headline.measuredFraction,
+                  estimateFraction: !headline.showBar
+                      ? 0
+                      : bound == null
+                      ? (estimate == null
+                            ? 0
+                            : noBoundReferenceFraction(
+                                    r.nutrientId,
+                                    r.total + estimate!.total,
+                                  ) -
+                                  noBoundReferenceFraction(
+                                    r.nutrientId,
+                                    r.total,
+                                  ))
+                      : headline.estimateFraction,
+                  onTap: () => showNutrientContributionSheet(
+                    context,
+                    nutrientId: r.nutrientId,
+                    measured: _measured,
+                    estimate: estimate,
+                    unknownDetails: _missingDetails,
+                  ),
+                );
+                final fraction = headline.fractionText;
+                final statusWord = switch (r.dataState) {
+                  BudgetDataState.unknown => '未知',
+                  BudgetDataState.noRecords => '无记录',
+                  BudgetDataState.notApplicable => '不适用',
+                  _ => null,
+                };
+                final numbers = Semantics(
+                  identifier:
+                      'budget-row-amount-${r.nutrientId}-${r.scope.name}',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        fraction != null
+                            ? budgetHeadlineText(locale, fraction)
+                            : budgetHeadlineText(
+                                locale,
+                                statusWord ?? mainAmountText,
+                              ),
+                        softWrap: false,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      if (percentValue != null)
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              if (percentLabel != null)
+                                TextSpan(
+                                  text: '$percentLabel ',
+                                  style: TextStyle(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              TextSpan(
+                                text: percentValue,
+                                style: TextStyle(
+                                  color: numberColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                          softWrap: false,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                    ],
+                  ),
+                );
+                if (constraints.maxWidth < 360) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      bar,
+                      Align(alignment: Alignment.centerRight, child: numbers),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: bar),
+                    const SizedBox(width: 8),
+                    numbers,
+                  ],
+                );
+              },
             ),
           // fix26.65 L0: one combined status chip.
           Builder(
@@ -2118,8 +2175,10 @@ class _BudgetRowState extends State<_BudgetRow> {
                   ),
                 ),
             ],
-            if ((r.note != null && r.note!.isNotEmpty) ||
-                secondaryAmountText.isNotEmpty) ...[
+            // fix26.66: caliber subfold always present; full
+            // amount prose (bound/coverage/secondary) lives here
+            // verbatim now that L0 shows only the fraction.
+            ...[
               _sectionHeader(
                 context,
                 locale,
@@ -2132,7 +2191,7 @@ class _BudgetRowState extends State<_BudgetRow> {
               if (_openSection == 'caliber')
                 Text(
                   [
-                    if (secondaryAmountText.isNotEmpty) secondaryAmountText,
+                    amountText,
                     if (r.note != null && r.note!.isNotEmpty)
                       '${_panelText(locale, '说明', 'Nota', 'Note', hant: '說明')}：${budgetEngineNoteText(locale, r.note)}',
                   ].join('\n'),
