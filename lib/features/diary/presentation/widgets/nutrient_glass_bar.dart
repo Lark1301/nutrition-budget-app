@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/nutrient_bar_colors.dart';
 
-/// Glass identity bar (GY 2026-12-25/26): 12dp high, static
-/// vertical gradient + a soft highlight over the top third of the
-/// measured segment only. The estimate segment stays matte with a
-/// sparse diagonal hatch and no highlight, so measured (glossy) vs
-/// estimate (matte) reads as a texture difference, not just hue.
-/// Status never recolours the fill, the border, or the 100% budget
-/// tick (GY 2026-12-26: the coloured number is signal enough) —
-/// this widget takes no state at all, so the frame cannot change
-/// colour. No seven-level ticks here; the graded scale lives in
-/// the 1-7 level panel.
+/// Glass bar (GY 2027-01-01 UI recommendation package, superseding
+/// the 2026-12-25/26 identity-colour scheme): 12dp high, measured
+/// body one blue with a static vertical gradient + soft highlight
+/// over the top third. A measured over-limit excess paints an
+/// orange-red tail at the right end (width = excess share of the
+/// total, capped so the blue body stays visible); the estimate
+/// segment stays matte hatched with no highlight, so measured
+/// (glossy) vs estimate (matte) reads as texture, not just hue.
+/// The border and 100% tick stay neutral. No seven-level ticks
+/// here; the graded scale lives in the 1-7 level panel.
 /// Display scale for no-bound rows (BUILD-13): alcohol has no
 /// safe amount and cholesterol no EFSA cap, so a full-width bar
 /// for any nonzero amount read as "at the limit". The bar scales
@@ -83,6 +83,25 @@ String? noBoundReferenceLabel(Locale locale, String nutrientId) {
   return (measured: measured, estimate: estimate);
 }
 
+/// Over-limit tail width (GY 2027-01-01): only a measured excess
+/// in an alarm/soft-cap state paints a tail. Width is the excess
+/// share of the measured total ((frac-1)/frac of the track, so
+/// 110% -> ~9% tail, 200% -> 50%), at least 6dp so a small excess
+/// stays visible, at most 60% so the blue body never disappears.
+double glassBarTailWidth({
+  required double measuredFraction,
+  required double width,
+  required NutrientAlarmState state,
+}) {
+  if (state != NutrientAlarmState.alarm &&
+      state != NutrientAlarmState.softCap) {
+    return 0;
+  }
+  if (measuredFraction <= 1 || width <= 0) return 0;
+  final share = (measuredFraction - 1) / measuredFraction;
+  return (width * share).clamp(6.0, width * 0.6);
+}
+
 class NutrientGlassBar extends StatelessWidget {
   /// Measured fraction of the bound (may exceed 1; clamped).
   final double measuredFraction;
@@ -93,12 +112,18 @@ class NutrientGlassBar extends StatelessWidget {
   final String nutrientId;
   final VoidCallback? onTap;
 
+  /// Display state: alarm/soft-cap with a measured excess paints
+  /// the orange-red tail; every other state keeps the blue body
+  /// (estimate-over reads via hatch + short label, never a tail).
+  final NutrientAlarmState state;
+
   const NutrientGlassBar({
     super.key,
     required this.measuredFraction,
     this.estimateFraction = 0,
     required this.nutrientId,
     this.onTap,
+    this.state = NutrientAlarmState.ok,
   });
 
   static const double height = 12;
@@ -107,7 +132,8 @@ class NutrientGlassBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final brightness = theme.brightness;
-    final identity = nutrientIdentityColor(nutrientId, brightness);
+    final body = nutrientBarBodyColor(brightness);
+    final tail = nutrientBarTailColor(state, brightness);
     final track = theme.colorScheme.surfaceContainerHighest;
     final estimateColor = brightness == Brightness.dark
         ? NutrientStateColors.estimateDark
@@ -127,6 +153,14 @@ class NutrientGlassBar extends StatelessWidget {
         );
         final measuredW = segments.measured;
         final estimateW = segments.estimate;
+        final tailW = tail == null
+            ? 0.0
+            : glassBarTailWidth(
+                measuredFraction: measuredFraction,
+                width: width,
+                state: state,
+              ).clamp(0.0, measuredW);
+        final bodyW = measuredW - tailW;
         return Container(
           height: height,
           decoration: BoxDecoration(
@@ -143,17 +177,17 @@ class NutrientGlassBar extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    if (measuredW > 0)
+                    if (bodyW > 0)
                       Container(
-                        width: measuredW,
+                        width: bodyW,
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              Color.lerp(identity, Colors.white, 0.28)!,
-                              identity,
-                              Color.lerp(identity, Colors.black, 0.14)!,
+                              Color.lerp(body, Colors.white, 0.28)!,
+                              body,
+                              Color.lerp(body, Colors.black, 0.14)!,
                             ],
                             stops: const [0, 0.45, 1],
                           ),
@@ -163,6 +197,22 @@ class NutrientGlassBar extends StatelessWidget {
                           child: Container(
                             height: height / 3,
                             color: Colors.white.withValues(alpha: 0.16),
+                          ),
+                        ),
+                      ),
+                    if (tailW > 0 && tail != null)
+                      Container(
+                        width: tailW,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color.lerp(tail, Colors.white, 0.22)!,
+                              tail,
+                              Color.lerp(tail, Colors.black, 0.14)!,
+                            ],
+                            stops: const [0, 0.45, 1],
                           ),
                         ),
                       ),

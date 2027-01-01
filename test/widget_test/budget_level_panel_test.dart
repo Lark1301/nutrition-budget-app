@@ -68,14 +68,20 @@ void main() {
     expect(find.textContaining('钠（各来源合计）'), findsOneWidget);
     // Row details default collapsed (GY 2026-12-22): expand first rows.
     for (final tile
-        in find.byIcon(Icons.info_outline_rounded).evaluate().take(12).toList()) {
+        in find
+            .byIcon(Icons.info_outline_rounded)
+            .evaluate()
+            .take(12)
+            .toList()) {
       await tester.ensureVisible(find.byWidget(tile.widget));
       await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
       await tester.pump();
     }
-    expect(find.textContaining('超上限'), findsWidgets);
+    // fix26.68: normal judgement chips removed (fraction+percent
+    // + tail/number colour carry it); strict-bound chip remains.
+    expect(find.textContaining('严格界'), findsWidgets);
+    expect(find.textContaining('150%'), findsWidgets);
     expect(find.textContaining('纯上限，到线即止，不用凑足'), findsWidgets);
-    expect(find.textContaining('越低越好'), findsWidgets);
     // Full-day basis: saturated-fat reference cap and total-fat range
     // are distinct labels at 2000 kcal reference, not shrunk by the
     // 400 kcal recorded so far; sodium shows salt conversion, energy
@@ -192,7 +198,11 @@ void main() {
     );
     await tester.pump();
     for (final tile
-        in find.byIcon(Icons.info_outline_rounded).evaluate().take(40).toList()) {
+        in find
+            .byIcon(Icons.info_outline_rounded)
+            .evaluate()
+            .take(40)
+            .toList()) {
       await tester.ensureVisible(find.byWidget(tile.widget));
       await tester.tap(find.byWidget(tile.widget), warnIfMissed: false);
       await tester.pump();

@@ -163,7 +163,7 @@ Widget _legendSwatch(BuildContext context, Locale locale, bool hatched) {
         decoration: BoxDecoration(
           color: hatched
               ? Theme.of(context).colorScheme.surfaceContainerHighest
-              : Theme.of(context).colorScheme.primary,
+              : nutrientBarBodyColor(Theme.of(context).brightness),
           border: Border.all(
             color: Theme.of(context).colorScheme.outlineVariant,
           ),
@@ -1064,11 +1064,11 @@ class _BudgetLevelPanelState extends State<BudgetLevelPanel> {
                               child: Text(
                                 _panelText(
                                   locale,
-                                  '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱色为营养素身份色（玻璃亮面=实测，哑光斜纹=估算），状态只动数字颜色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算超标，橙=达上限80%警告；点行名（来源标注）或柱看食物贡献排行。',
-                                  'La fila de estimación (segmento mate rayado) contiene estimaciones marcadas por el usuario o la IA y huecos de etiqueta estimados automáticamente con valores típicos de alimentos concretos de la biblioteca (387 alimentos, USDA SR Legacy) o proporciones por categoría. Las estimaciones no son medidas y nunca entran en el juicio; abre las fuentes para comprobar cada una. Contaminantes, vitamina K2, folato, yodo, selenio, cafeína y alcohol no se estiman. El total de agua es agua total (objetivo 2,5 L incluyendo el agua de los alimentos, EFSA): los líquidos cuentan por su proporción de agua (agua pura 100%, leche 87%, líquidos no reconocidos 100%), y el volumen bebido/líquido se indica aparte en la fila de agua; el objetivo de bebida de 1,9 L es el agua total menos ~20% de agua de alimentos, la misma base. Colores: el relleno es el color de identidad del nutriente (cristal brillante = medido, rayado mate = estimación); el estado solo mueve el color del número: rojo = alcohol presente / medido realmente sobre el límite, naranja oscuro = proteína sobre su límite blando / sobre el límite incluyendo estimaciones, naranja = aviso al 80% del límite. Toca el nombre de una fila (etiqueta de fuente) o la barra para ver el ranking de contribución.',
-                                  'The estimate row (matte hatched segment) holds user/AI-labelled estimates and label gaps auto-estimated from typical values of specific foods in the food library (387 foods, USDA SR Legacy) or category ratios. Estimates are not measured and never enter the judgement; open the sources to check each one. Contaminants, vitamin K2, folate, iodine, selenium, caffeine and alcohol are not estimated. The water row total is total water (2.5 L target including food water, EFSA): liquids count by water-content ratio (pure water 100%, milk 87%, unrecognised liquids 100%), and drinking/liquid volume is labelled separately on the water row; the home drinking target of 1.9 L is total water minus about 20% food water, the same basis. Colours: bar fills are nutrient identity colours (glossy glass = measured, matte hatch = estimate); status moves only the number colour — red = alcohol present / measured truly over the limit, deep orange = protein over its soft cap / over including estimates, orange = 80%-of-limit warning. Tap a row name (source label) or bar for the food contribution ranking.',
+                                  '估算另计行（哑光斜纹段）含用户/AI标注估算值，以及按食物成分库具体食物典型值（387种，USDA SR Legacy）/类别比例自动估算的标签缺失项，非实测、不混入判定；点开来源可逐条核对；污染物、维K2、叶酸、碘、硒、咖啡因、酒精不估算。水行总量为总水（目标2.5L含食物水分，EFSA）：液体按含水比例计入（纯水100%、牛奶87%，未识别液体按100%），饮水/液体量在水行另行标注；首页饮水目标1.9L为总水减食物水分约20%，同一口径。颜色：柱身蓝色=实测（玻璃亮面），哑光斜纹=估算，超限尾段与数字同步变色——红=酒精有量/实测真超上限，深橙=蛋白质超软上限/含估算可能超，橙=达上限80%警告；正常行只显分式与百分比，未知/估算/严格界/个人目标/可能超才出短标签；点行名（来源标注）或柱看食物贡献排行。',
+                                  'La fila de estimación (segmento mate rayado) contiene estimaciones marcadas por el usuario o la IA y huecos de etiqueta estimados automáticamente con valores típicos de alimentos concretos de la biblioteca (387 alimentos, USDA SR Legacy) o proporciones por categoría. Las estimaciones no son medidas y nunca entran en el juicio; abre las fuentes para comprobar cada una. Contaminantes, vitamina K2, folato, yodo, selenio, cafeína y alcohol no se estiman. El total de agua es agua total (objetivo 2,5 L incluyendo el agua de los alimentos, EFSA): los líquidos cuentan por su proporción de agua (agua pura 100%, leche 87%, líquidos no reconocidos 100%), y el volumen bebido/líquido se indica aparte en la fila de agua; el objetivo de bebida de 1,9 L es el agua total menos ~20% de agua de alimentos, la misma base. Colores: cuerpo azul = medido (cristal brillante), rayado mate = estimación, el tramo final sobre el límite y los números cambian juntos: rojo = alcohol presente / medido realmente sobre el límite, naranja oscuro = proteína sobre su límite blando / puede superar incluyendo estimaciones, naranja = aviso al 80% del límite. Las filas normales solo muestran fracción y porcentaje; la etiqueta corta solo aparece con desconocidos, estimación, límite estricto, objetivo personal o posible exceso. Toca el nombre de una fila (etiqueta de fuente) o la barra para ver el ranking de contribución.',
+                                  'The estimate row (matte hatched segment) holds user/AI-labelled estimates and label gaps auto-estimated from typical values of specific foods in the food library (387 foods, USDA SR Legacy) or category ratios. Estimates are not measured and never enter the judgement; open the sources to check each one. Contaminants, vitamin K2, folate, iodine, selenium, caffeine and alcohol are not estimated. The water row total is total water (2.5 L target including food water, EFSA): liquids count by water-content ratio (pure water 100%, milk 87%, unrecognised liquids 100%), and drinking/liquid volume is labelled separately on the water row; the home drinking target of 1.9 L is total water minus about 20% food water, the same basis. Colours: blue bar body = measured (glossy glass), matte hatch = estimate, the over-limit tail and the numbers change together — red = alcohol present / measured truly over the limit, deep orange = protein over its soft cap / may exceed including estimates, orange = 80%-of-limit warning. Normal rows show fraction and percent only; a short label appears only for unknown, estimate, strict limit, personal goal or possible excess. Tap a row name (source label) or bar for the food contribution ranking.',
                                   hant:
-                                      '估算另計行（啞光斜紋段）含用戶/AI標註估算值，以及按食物成分庫具體食物典型值（387種，USDA SR Legacy）/類別比例自動估算的標籤缺失項，非實測、不混入判定；點開來源可逐條核對；污染物、維K2、葉酸、碘、硒、咖啡因、酒精不估算。水行總量為總水（目標2.5L含食物水分，EFSA）：液體按含水比例計入（純水100%、牛奶87%，未識別液體按100%），飲水/液體量在水行另行標註；首頁飲水目標1.9L為總水減食物水分約20%，同一口徑。顏色：柱色為營養素身份色（玻璃亮面=實測，啞光斜紋=估算），狀態只動數字顏色——紅=酒精有量/實測真超上限，深橙=蛋白質超軟上限/含估算超標，橙=達上限80%警告；點行名（來源標註）或柱看食物貢獻排行。',
+                                      '估算另計行（啞光斜紋段）含用戶/AI標註估算值，以及按食物成分庫具體食物典型值（387種，USDA SR Legacy）/類別比例自動估算的標籤缺失項，非實測、不混入判定；點開來源可逐條核對；污染物、維K2、葉酸、碘、硒、咖啡因、酒精不估算。水行總量為總水（目標2.5L含食物水分，EFSA）：液體按含水比例計入（純水100%、牛奶87%，未識別液體按100%），飲水/液體量在水行另行標註；首頁飲水目標1.9L為總水減食物水分約20%，同一口徑。顏色：柱身藍色=實測（玻璃亮面），啞光斜紋=估算，超限尾段與數字同步變色——紅=酒精有量/實測真超上限，深橙=蛋白質超軟上限/含估算可能超，橙=達上限80%警告；正常行只顯分式與百分比，未知/估算/嚴格界/個人目標/可能超才出短標籤；點行名（來源標註）或柱看食物貢獻排行。',
                                 ),
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
@@ -1538,66 +1538,37 @@ class _BudgetRowState extends State<_BudgetRow> {
     );
   }
 
-  // fix26.64: L0 status chips — short words only; judgement
-  // (over / estimate-over / unknown count / estimate separate /
-  // pure cap) stays visible by default, explanation folds to L1.
+  // fix26.68 (GY 2027-01-01 UI recommendation package): normal
+  // rows show fraction + percent only, no chip. A short chip
+  // appears only for the five anomaly kinds the numbers alone
+  // cannot say: unknown records, estimate present, strict bound,
+  // personal target, possible over-line incl. estimate. Over /
+  // near / soft-cap / lower-is-better / pure-cap / lower-bound
+  // read via bar tail + number colour + percent; their wording
+  // stays in the caliber/completeness/official subfolds.
   List<String> _statusChips(Locale locale, NutrientAlarmState state) {
     final r = result;
     final chips = <String>[];
-    switch (state) {
-      case NutrientAlarmState.alarm:
-        chips.add(
-          _panelText(
-            locale,
-            '超上限',
-            'Sobre el límite',
-            'Over limit',
-            hant: '超上限',
-          ),
-        );
-      case NutrientAlarmState.estimateOver:
-        chips.add(
-          _panelText(
-            locale,
-            '含估算可能超',
-            'Puede superar c/est.',
-            'May exceed incl. estimate',
-            hant: '含估算可能超',
-          ),
-        );
-      case NutrientAlarmState.warning:
-        chips.add(
-          _panelText(
-            locale,
-            '近线',
-            'Cerca del límite',
-            'Near limit',
-            hant: '近線',
-          ),
-        );
-      case NutrientAlarmState.softCap:
-        chips.add(
-          _panelText(
-            locale,
-            '超软上限',
-            'Sobre límite blando',
-            'Over soft cap',
-            hant: '超軟上限',
-          ),
-        );
-      case NutrientAlarmState.lowerIsBetter:
-        chips.add(
-          _panelText(
-            locale,
-            '越低越好',
-            'Menos es mejor',
-            'Lower is better',
-            hant: '越低越好',
-          ),
-        );
-      case NutrientAlarmState.customReminder:
-      case NutrientAlarmState.ok:
-        break;
+    if (state == NutrientAlarmState.estimateOver) {
+      chips.add(
+        _panelText(
+          locale,
+          '含估算可能超',
+          'Puede superar c/est.',
+          'May exceed incl. estimate',
+          hant: '含估算可能超',
+        ),
+      );
+    } else if (estimate != null && estimate!.records > 0) {
+      chips.add(
+        _panelText(
+          locale,
+          '估算另列',
+          'Estimación aparte',
+          'Estimate separate',
+          hant: '估算另列',
+        ),
+      );
     }
     final unknown = widget.missingSplit?.unknownRecords ?? 0;
     if (unknown > 0) {
@@ -1611,31 +1582,31 @@ class _BudgetRowState extends State<_BudgetRow> {
         ),
       );
     }
-    if (estimate != null && estimate!.records > 0) {
+    if (r.upperComparator == BudgetComparator.lt && r.upperBudget != null) {
       chips.add(
         _panelText(
           locale,
-          '估算另列',
-          'Estimación aparte',
-          'Estimate separate',
-          hant: '估算另列',
+          '严格界',
+          'Límite estricto',
+          'Strict limit',
+          hant: '嚴格界',
         ),
       );
     }
-    if (r.pureUpperLimit && r.upperBudget != null) {
-      chips.add(
-        _panelText(locale, '纯上限', 'Solo límite', 'Cap only', hant: '純上限'),
-      );
-    }
-    // fix26.65: salt conversion sentence folds to caliber.
-    if (r.nutrientId == 'addedSugars') {
+    if (r.nutrientId == 'sodium' &&
+        widget.personalSodiumGoalMg != null &&
+        shouldShowSodiumDualLine(
+          nutrientId: r.nutrientId,
+          weekly: widget.weekly,
+          dataState: r.dataState,
+        )) {
       chips.add(
         _panelText(
           locale,
-          '已知下界',
-          'Mínimo conocido',
-          'Known lower bound',
-          hant: '已知下界',
+          '个人目标',
+          'Objetivo personal',
+          'Personal goal',
+          hant: '個人目標',
         ),
       );
     }
@@ -1844,6 +1815,7 @@ class _BudgetRowState extends State<_BudgetRow> {
               builder: (context, constraints) {
                 final bar = NutrientGlassBar(
                   nutrientId: r.nutrientId,
+                  state: state,
                   measuredFraction: !headline.showBar
                       ? 0
                       : bound == null
@@ -1894,6 +1866,7 @@ class _BudgetRowState extends State<_BudgetRow> {
                               ),
                         softWrap: false,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: numberColor,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),

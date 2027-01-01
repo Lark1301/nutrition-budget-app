@@ -203,9 +203,9 @@ List<NutrientResult> dailyPanelVisibleResults(
     final id = _panelKeyToBudgetId[key] ?? key;
     (visible ? userOn : userOff).add(id);
   });
-  // Judged by the state enum, never by bar colour: fills are fixed
-  // identity colours now, so a colour comparison would silently
-  // stop promoting over-limit rows. Estimate-only excess is
+  // Judged by the state enum, never by bar colour: a colour
+  // comparison would silently stop promoting over-limit rows.
+  // Estimate-only excess is
   // estimateOver, not alarm, and does not promote.
   bool isAlarm(NutrientResult r) =>
       nutrientAlarmState(
@@ -859,11 +859,11 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
                           child: Text(
                             budgetPanelText(
                               locale,
-                              '参考量EFSA PRI/AI；各来源合计，主行已知口径、次行含估算口径（估算哑光斜纹段，判定只看实测，金额与百分比同组数）；无记录显暂无法评估、成分未知显未知、明确为0显0；柱色为营养素身份色，超标看数字颜色；点行名/柱看食物贡献；水行含快捷饮水（与饮水chip、守线总水行同一口径）；本表为各来源合计汇总行，食物端/补剂端分行与软参考行（补剂维C/胆碱/磷）见下方1到7级守线。',
-                              'Referencias EFSA PRI/AI; alimentos+suplementos, medido+estimado (estimación en segmento mate rayado, el juicio solo mira lo medido); el color de la barra es la identidad del nutriente, el exceso se ve en el color del número; toca el nombre o la barra para ver la contribución; el juicio por niveles está en Límites 1-7.',
-                              'EFSA PRI/AI references; food+supplements, measured+estimate combined (estimate is the matte hatched segment, judgement reads measured only); bar colour is the nutrient identity, excess shows in the number colour; tap a row name or bar for food contribution; tiered judgement is under Limits 1-7.',
+                              '参考量EFSA PRI/AI；各来源合计，主行已知口径、次行含估算口径（估算哑光斜纹段，判定只看实测，金额与百分比同组数）；无记录显暂无法评估、成分未知显未知、明确为0显0；柱身蓝色为实测、斜纹为估算，超限尾段与数字同步变色；点行名/柱看食物贡献；水行含快捷饮水（与饮水chip、守线总水行同一口径）；本表为各来源合计汇总行，食物端/补剂端分行与软参考行（补剂维C/胆碱/磷）见下方1到7级守线。',
+                              'Referencias EFSA PRI/AI; alimentos+suplementos, medido+estimado (estimación en segmento mate rayado, el juicio solo mira lo medido); el cuerpo azul es lo medido, el rayado la estimación, y el tramo final sobre el límite cambia con los números; toca el nombre o la barra para ver la contribución; el juicio por niveles está en Límites 1-7.',
+                              'EFSA PRI/AI references; food+supplements, measured+estimate combined (estimate is the matte hatched segment, judgement reads measured only); blue bar body is measured, hatch is estimate, and the over-limit tail changes with the numbers; tap a row name or bar for food contribution; tiered judgement is under Limits 1-7.',
                               hant:
-                                  '參考量EFSA PRI/AI；食物+補劑合計，實測+估算合計（估算啞光斜紋段，判定只看實測）；柱色為營養素身份色，超標看數字顏色；點行名/柱看食物貢獻；分級判定見下方1到7級守線。',
+                                  '參考量EFSA PRI/AI；食物+補劑合計，實測+估算合計（估算啞光斜紋段，判定只看實測）；柱身藍色為實測、斜紋為估算，超限尾段與數字同步變色；點行名/柱看食物貢獻；分級判定見下方1到7級守線。',
                             ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -1155,6 +1155,7 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
           if (r.nutrientId != 'sulfite')
             NutrientGlassBar(
               nutrientId: r.nutrientId,
+              state: state,
               measuredFraction: !headline.showBar
                   ? 0
                   : bound == null

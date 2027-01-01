@@ -2,16 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 
-/// Panel visual scheme A (GY 2026-12-25/26, audit
-/// bar-redesign-audit-20261225.md): the bar fill is the nutrient's
-/// fixed identity colour (pastel family, darkened in light mode so
-/// it keeps >= 3:1 against the track, brightened in dark mode) and
-/// never changes with status. Status moves only the number colour
-/// (GY 2026-12-26: not the bar border), derived from
-/// [NutrientAlarmState] — never
-/// from comparing colours (that coupling would silently hide
-/// over-limit rows behind 显示更多 once fills became identity
-/// colours).
+/// Panel visual scheme (GY 2027-01-01 UI recommendation package,
+/// superseding scheme A 2026-12-25/26 and its "bar colour never
+/// changes" rule): the measured bar body is one blue for every
+/// nutrient; a measured over-limit excess shows as an orange-red
+/// tail segment at the right end (red for a true official-limit
+/// alarm, deep orange over a soft cap), and the fraction/percent
+/// numbers take the same state colour. Status is derived from
+/// [NutrientAlarmState] — never from comparing colours. The
+/// identity-colour map below remains for trends/energy/water.
 ///
 /// Number rules (unchanged from the 2026-12-22 table): measured
 /// true over-limit / alcohol present = red; protein over its soft
@@ -121,6 +120,33 @@ abstract final class NutrientStateColors {
   /// Estimate segment: matte blue-purple hatch ground/stripe.
   static const estimateLight = Color(0xFF6C5CE7);
   static const estimateDark = Color(0xFF9A8FE0);
+
+  /// Measured bar body: one blue for every nutrient
+  /// (GY 2027-01-01). Light keeps >= 3:1 against the light track
+  /// (#E9EDEA); dark is brightened toward white for the dark
+  /// track (#2A3138), locked by contrast test.
+  static const barBodyLight = Color(0xFF2F7FB8);
+  static const barBodyDark = Color(0xFF6FA8CC);
+}
+
+/// Measured bar body colour for [brightness].
+Color nutrientBarBodyColor(Brightness brightness) =>
+    brightness == Brightness.dark
+    ? NutrientStateColors.barBodyDark
+    : NutrientStateColors.barBodyLight;
+
+/// Over-limit tail colour, or null when the state has no tail
+/// (only a measured excess over an official limit / soft cap
+/// paints a tail; estimate-over keeps hatch + short label).
+Color? nutrientBarTailColor(NutrientAlarmState state, Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  return switch (state) {
+    NutrientAlarmState.alarm =>
+      dark ? NutrientStateColors.alarmDark : NutrientStateColors.alarmLight,
+    NutrientAlarmState.softCap =>
+      dark ? NutrientStateColors.softCapDark : NutrientStateColors.softCapLight,
+    _ => null,
+  };
 }
 
 /// Colour for the amount/percentage number; null means "keep the
