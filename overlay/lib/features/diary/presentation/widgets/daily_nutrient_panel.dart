@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:auto_size_text/auto_size_text.dart';
+
 import 'package:flutter/material.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
@@ -779,60 +781,59 @@ class _DailyNutrientPanelState extends State<DailyNutrientPanel> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _weekly
-                              ? budgetPanelText(
-                                  locale,
-                                  '每周营养素（滚动7天，EFSA）',
-                                  'Nutrientes semanales (7 días móviles, EFSA)',
-                                  'Weekly nutrients (rolling 7 days, EFSA)',
-                                  hant: '每週營養素（滾動7天，EFSA）',
-                                )
-                              : budgetPanelText(
-                                  locale,
-                                  '今日营养素（EFSA）',
-                                  'Nutrientes de hoy (EFSA)',
-                                  "Today's nutrients (EFSA)",
-                                  hant: '今日營養素（EFSA）',
-                                ),
-                          style: Theme.of(context).textTheme.titleMedium,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                  // fix26.75: title takes the full row and scales
+                  // to fit (AutoSizeText) instead of ellipsizing
+                  // beside the day/week toggle (Spanish title);
+                  // toggle on the next row, same as fix26.73.
+                  AutoSizeText(
+                    _weekly
+                        ? budgetPanelText(
+                            locale,
+                            '每周营养素（滚动7天，EFSA）',
+                            'Nutrientes semanales (7 días móviles, EFSA)',
+                            'Weekly nutrients (rolling 7 days, EFSA)',
+                            hant: '每週營養素（滾動7天，EFSA）',
+                          )
+                        : budgetPanelText(
+                            locale,
+                            '今日营养素（EFSA）',
+                            'Nutrientes de hoy (EFSA)',
+                            "Today's nutrients (EFSA)",
+                            hant: '今日營養素（EFSA）',
+                          ),
+                    style: Theme.of(context).textTheme.titleMedium,
+                    maxLines: 1,
+                    minFontSize: 12,
+                  ),
+                  const SizedBox(height: Dimens.spacing8),
+                  Semantics(
+                    identifier: 'daily-nutrient-panel-range',
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(
+                          value: false,
+                          label: Text(
+                            budgetPanelText(locale, '日', 'Día', 'Day'),
+                          ),
                         ),
-                      ),
-                      Semantics(
-                        identifier: 'daily-nutrient-panel-range',
-                        child: SegmentedButton<bool>(
-                          showSelectedIcon: false,
-                          segments: [
-                            ButtonSegment(
-                              value: false,
-                              label: Text(
-                                budgetPanelText(locale, '日', 'Día', 'Day'),
-                              ),
+                        ButtonSegment(
+                          value: true,
+                          label: Text(
+                            budgetPanelText(
+                              locale,
+                              '周',
+                              'Semana',
+                              'Week',
+                              hant: '週',
                             ),
-                            ButtonSegment(
-                              value: true,
-                              label: Text(
-                                budgetPanelText(
-                                  locale,
-                                  '周',
-                                  'Semana',
-                                  'Week',
-                                  hant: '週',
-                                ),
-                              ),
-                            ),
-                          ],
-                          selected: {_weekly},
-                          onSelectionChanged: (sel) =>
-                              setState(() => _weekly = sel.first),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                      selected: {_weekly},
+                      onSelectionChanged: (sel) =>
+                          setState(() => _weekly = sel.first),
+                    ),
                   ),
                   if (data?.lockedWeight != null)
                     Text(

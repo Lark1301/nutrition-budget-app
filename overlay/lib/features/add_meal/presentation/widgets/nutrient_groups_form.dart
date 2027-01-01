@@ -3,6 +3,7 @@ import 'package:opennutritracker/core/utils/calc/budget_engine.dart';
 import 'package:opennutritracker/core/utils/calc/fix24_rules.dart';
 import 'package:opennutritracker/core/utils/calc/budget_labels.dart';
 import 'package:opennutritracker/core/l10n/ui_text.dart';
+import 'package:opennutritracker/core/presentation/widgets/caliber_fold.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
@@ -621,9 +622,14 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // fix26.75: estimate instruction folds behind the
+        // shared CaliberFold (original verbatim, default
+        // hidden), same rule as guardline/diary/trends.
         Padding(
           padding: const EdgeInsets.only(bottom: Dimens.spacing8),
-          child: Text(
+          child: CaliberFold(
+            semanticsId: 'addfood-estimate-fold',
+            child: Text(
             _t(
               context,
               zh: '标签没写、靠估算填的数值，点该行右侧「估算」标记：估算值不算实测、不参与判定，单独另计。',
@@ -631,7 +637,8 @@ class _NutrientGroupsFormState extends State<NutrientGroupsForm> {
               es: 'Para valores no impresos en la etiqueta y estimados, marca «estimado» a la derecha: no cuentan como medidos ni entran en el juicio.',
               en: 'For values not on the label that you estimate, tap the Estimate mark on the right: estimates are not measured values and never enter the judgement.',
             ),
-            style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
         ),
         ?_saltSodiumConflictNotice(context),
