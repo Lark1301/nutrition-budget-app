@@ -1454,7 +1454,8 @@ class BudgetEstimateDetail {
   /// supplied the value; null for ratio/category/spice sources.
   final String? matchedEntry;
 
-  /// Data source label: 食物库·USDA SR Legacy / 香料表·USDA典型值 /
+  /// Data source label: 食物库·Ciqual 2025（合成）/ 食物库·USDA
+  /// SR Legacy / 香料表·USDA典型值 /
   /// 具体食物表·USDA典型值 / 类别比例 / 类别典型值 / 含水比例.
   final String sourceLabel;
 
@@ -2333,7 +2334,8 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // only when the label/extra map does not already report the
     // nutrient.
     // Food library phase A (2026-12-20): a matched specific food
-    // (387 entries, USDA SR Legacy CC0) overrides category and
+    // (387 entries, Ciqual 2025 / USDA SR Legacy per nutrient)
+    // overrides category and
     // hand-table values per nutrient; still estimate-only and
     // only for nutrients the record does not report.
     final categoryMicro = _categoryMicroEstimates(name);
@@ -2361,12 +2363,19 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
         sourceLabel: fromSpecific
             ? (_isSpiceName(name) ? '香料表·USDA典型值' : '具体食物表·USDA典型值')
             : fromLibrary
-            ? '食物库·USDA SR Legacy'
+            ? switch (library!.sourceOf(e.key)) {
+                NutrientSource.ciqual2025 => '食物库·Ciqual 2025',
+                NutrientSource.ciqualDerived => '食物库·Ciqual 2025（合成）',
+                NutrientSource.usdaSrLegacy => '食物库·USDA SR Legacy',
+              }
             : '类别典型值',
         basisLabel:
             '每100g ${fmtN(e.value)}${unitOf(e.key)} × ${fmtN(i.amount)}g',
         matchedEntry: fromLibrary
-            ? '${library!.nameZh}（${library.usdaDescription}）'
+            ? library!.sourceOf(e.key) == NutrientSource.usdaSrLegacy
+                  ? '${library.nameZh}（${library.usdaDescription}）'
+                  : '${library.nameZh}（Ciqual #${library.ciqualCode} '
+                        '${library.ciqualNameFr}）'
             : null,
       );
     }

@@ -23,15 +23,18 @@ void main() {
     expect(sharePercents([1, 1, 1]).fold<int>(0, (a, b) => a + b), 100);
     expect(sharePercents([0, 0, 0]), [0, 0, 0]);
   });
-  test('local library carries USDA traceability', () {
+  test('local library carries dual-source traceability (fix26.82)', () {
     final e = foodLibraryPhaseA.firstWhere((x) => x.nameEs.contains('arroz de grano largo'));
     final m = mealFromFoodLibraryEntry(e);
     expect(m.backendSource, 'local_library');
+    // Brands name the Ciqual match; USDA description stays on the
+    // entry for the nutrients Ciqual does not report.
+    expect(m.brands, contains('Ciqual 2025 #${e.ciqualCode}'));
     expect(m.brands, contains('USDA'));
-    expect(m.brands, contains(e.usdaDescription));
-    expect(m.nutriments.energyKcal100, 365);
+    expect(e.usdaDescription, isNotEmpty);
+    expect(m.nutriments.energyKcal100, e.nutrientsPer100g['energy']);
   });
-  test('attribution lines cover OFF ODbL USDA CC0 BLS CC BY, CIQUAL none claimed', () {
+  test('attribution lines cover OFF ODbL USDA CC0 BLS CC BY, CIQUAL claimed (fix26.82)', () {
     final s = foodDataAttributionLines.join('\n');
     expect(s, contains('Open Food Facts'));
     expect(s, contains('ODbL'));
@@ -39,7 +42,8 @@ void main() {
     expect(s, contains('CC0'));
     expect(s, contains('CC BY 4.0'));
     expect(s, contains('Ciqual'));
-    expect(s.toLowerCase(), contains('no ciqual values'));
+    expect(s, contains('ANSES Ciqual 2025'));
+    expect(s, contains('Etalab 2.0'));
   });
   test('BUILD three places fix26.51', () {
     for (final f in [

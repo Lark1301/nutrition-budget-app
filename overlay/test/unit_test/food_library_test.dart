@@ -78,8 +78,10 @@ void main() {
           amount: 500,
         ),
       ]);
-      expect(est['vitaminB12']!.total, closeTo(0.45 * 5, 0.01));
-      expect(est['calcium']!.total, closeTo(113 * 5, 1));
+      // fix26.82: Ciqual 2025 milk values (B12 0.16 µg, calcium 119 mg
+      // per 100 g) replace the USDA ones (0.45 / 113).
+      expect(est['vitaminB12']!.total, closeTo(0.16 * 5, 0.01));
+      expect(est['calcium']!.total, closeTo(119 * 5, 1));
       // Reported protein is measured, never re-estimated.
       expect(est.containsKey('protein'), isFalse);
     });

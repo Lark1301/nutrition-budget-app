@@ -341,12 +341,12 @@ void main() {
       }
     });
 
-    test('saturated fat coverage 378/387, 9 without source stay empty', () {
+    test('saturated fat coverage 379/387, 8 without source stay empty', () {
       expect(foodLibraryPhaseA.length, 387);
       final withSat = foodLibraryPhaseA
           .where((e) => e.nutrientsPer100g.containsKey('saturatedFat'))
           .length;
-      expect(withSat, 378);
+      expect(withSat, 379); // fix26.82 Ciqual adds one
       final addedSugar = foodLibraryPhaseA
           .where((e) => e.nutrientsPer100g.containsKey('addedSugars'))
           .length;

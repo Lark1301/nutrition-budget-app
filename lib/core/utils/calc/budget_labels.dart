@@ -1901,6 +1901,16 @@ const List<(String, String, String)> _budgetPhrases = [
     'biblioteca de alimentos · USDA SR Legacy',
     'food library · USDA SR Legacy',
   ),
+  (
+    '食物库·Ciqual 2025（合成）',
+    'biblioteca de alimentos · Ciqual 2025 (sintetizado)',
+    'food library · Ciqual 2025 (synthesised)',
+  ),
+  (
+    '食物库·Ciqual 2025',
+    'biblioteca de alimentos · Ciqual 2025',
+    'food library · Ciqual 2025',
+  ),
   ('标签值', 'valor de etiqueta', 'label value'),
   ('未分型', 'sin tipificar ', 'untyped '),
   ('合成叶酸每', 'ácido fólico sintético por ', 'synthetic folic acid per '),

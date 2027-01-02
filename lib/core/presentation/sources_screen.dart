@@ -138,6 +138,12 @@ class SourcesScreen extends StatelessWidget {
             citation: 'Bundeslebensmittelschlüssel (BLS), CC BY 4.0',
             url: 'https://www.blsdb.de',
           ),
+          _SourceLink(
+            citation:
+                'ANSES Ciqual 2025 (2025-11-19, Etalab 2.0, '
+                'DOI 10.57745/RDMHWY)',
+            url: 'https://ciqual.anses.fr',
+          ),
         ],
       ),
       _SourceEntry(

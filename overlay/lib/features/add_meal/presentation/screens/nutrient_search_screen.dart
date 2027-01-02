@@ -224,16 +224,16 @@ class _NutrientSearchScreenState extends State<NutrientSearchScreen> {
         child: Text(
           _t(
             locale,
-            '本地食物库（387条，USDA SR Legacy）暂无「${budgetNutrientName(locale, nutrientId)}」数据：'
+            '本地食物库（387条，Ciqual 2025/USDA 逐营养素）暂无「${budgetNutrientName(locale, nutrientId)}」数据：'
                 '添加糖、硒、碘、叶酸、咖啡因、酒精和污染物等不做估算，不编排名。'
                 '可以改用补剂页看自己的补剂，或在食物详情里看标签实测值。',
-            '本地食物庫（387條，USDA SR Legacy）暫無「${budgetNutrientName(locale, nutrientId)}」資料：'
+            '本地食物庫（387條，Ciqual 2025/USDA 逐營養素）暫無「${budgetNutrientName(locale, nutrientId)}」資料：'
                 '添加糖、硒、碘、葉酸、咖啡因、酒精和污染物等不做估算，不編排名。'
                 '可以改用補劑頁看自己的補劑，或在食物詳情裡看標籤實測值。',
-            'La biblioteca local (387 alimentos, USDA SR Legacy) no tiene datos de '
+            'La biblioteca local (387 alimentos, Ciqual 2025/USDA por nutriente) no tiene datos de '
                 '${budgetNutrientName(locale, nutrientId)}: azúcares añadidos, selenio, yodo, '
                 'folato, cafeína, alcohol y contaminantes no se estiman.',
-            'The local library (387 foods, USDA SR Legacy) has no '
+            'The local library (387 foods, Ciqual 2025/USDA per nutrient) has no '
                 '${budgetNutrientName(locale, nutrientId)} data: added sugars, selenium, iodine, '
                 'folate, caffeine, alcohol and contaminants are not estimated.',
           ),

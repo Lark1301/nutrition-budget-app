@@ -1985,8 +1985,11 @@ double? _parseNumberToken(String raw) {
   if (match == null) return null;
   var token = match.group(0)!;
   // fix26: grouped thousands 1,500 / 1.500 / 1,500,000 are not
-  // decimals (sodium 1,500mg was read as 1.5).
-  if (RegExp(r'^\d{1,3}([.,]\d{3})+$').hasMatch(token)) {
+  // decimals (sodium 1,500mg was read as 1.5). A leading zero group
+  // is never thousands grouping: 0.014 is a decimal (fix26.82,
+  // Ciqual trace values such as alpha-linolenic acid 0.014g were
+  // read as 14).
+  if (RegExp(r'^[1-9]\d{0,2}([.,]\d{3})+$').hasMatch(token)) {
     return double.tryParse(token.replaceAll(RegExp(r'[.,]'), ''));
   }
   if (token.contains(',') && token.contains('.')) {

@@ -47,10 +47,10 @@ List<int> sharePercents(List<double> values) {
   return out;
 }
 
-/// User-visible food-data attribution (row28). CIQUAL: no Ciqual values
-/// are included in the built-in library (food_library.dart header), so
-/// none are claimed; if Ciqual data is ever added it must be attributed
-/// to ANSES Ciqual with version/date under Etalab 2.0.
+/// User-visible food-data attribution (row28, fix26.82): the built-in
+/// library is dual-source per nutrient — ANSES Ciqual 2025 values
+/// where matched/reported, USDA SR Legacy otherwise (food_library.dart
+/// header); both are attributed here and per estimate.
 const List<String> foodDataAttributionLines = [
   'Open Food Facts — product data under the Open Database License (ODbL): '
       'https://world.openfoodfacts.org',
@@ -58,6 +58,7 @@ const List<String> foodDataAttributionLines = [
       'built-in food library estimates: https://fdc.nal.usda.gov',
   'Bundeslebensmittelschlüssel (BLS), © Max Rubner-Institut, CC BY 4.0: '
       'https://www.blsdb.de',
-  'ANSES Ciqual (Etalab 2.0 open licence): no Ciqual values are '
-      'included in the built-in library yet, and none are claimed.',
+  'ANSES Ciqual 2025 (2025-11-19, DOI 10.57745/RDMHWY, Etalab 2.0 '
+      'open licence) — built-in food library estimates, per nutrient '
+      'where matched: https://ciqual.anses.fr',
 ];
