@@ -191,6 +191,18 @@ const _labelPatterns = <String, List<String>>{
   'kcal': ['kcal', '热量', '能量'],
   'protein': ['protein', '蛋白'],
   'carbs': ['carbs', 'carbohydrate', '碳水'],
+  // fix26.78 (row10): line format dropped added/free sugars and
+  // read the 糖 inside 游离糖/添加糖 as total sugar. Longest
+  // labels first; the sugar guard below skips nested matches.
+  'addedSugars': ['added sugars', 'added sugar', 'azúcares añadidos', '添加糖'],
+  'freeSugars': [
+    'free sugars',
+    'free sugar',
+    'azúcares libres',
+    'azúcar libre',
+    '游离糖',
+    '遊離糖',
+  ],
   'sugar': ['sugar', '糖'],
   'fat': ['fat', '脂肪'],
   'saturatedFat': ['saturated', '饱和'],
@@ -291,8 +303,19 @@ ParsedCustomFoods _parseLines(String input) {
         final re = RegExp(
           '$boundary${RegExp.escape(label)}\\s*[~≈=:]?\\s*(<|≤)?\\s*(\\d+(?:[.,]\\d+)?)',
         );
-        final m = re.firstMatch(lower);
-        if (m != null) {
+        for (final m in re.allMatches(lower)) {
+          // fix26.78: 糖/sugar inside 游离糖/添加糖/free sugars
+          // is not the total-sugars row — skip nested matches.
+          if (key == 'sugar') {
+            final before = lower.substring(0, m.start);
+            if (before.endsWith('游离') ||
+                before.endsWith('遊離') ||
+                before.endsWith('添加') ||
+                before.endsWith('free ') ||
+                before.endsWith('added ')) {
+              continue;
+            }
+          }
           if (m.group(1) != null) lodOpenByKey[key] = m.group(1) == '<';
           return double.parse(m.group(2)!.replaceAll(',', '.'));
         }
@@ -334,6 +357,8 @@ ParsedCustomFoods _parseLines(String input) {
             'protein': 'protein',
             'carbs': 'carbohydrates',
             'sugar': 'sugars',
+            'addedSugars': 'addedSugars',
+            'freeSugars': 'freeSugars',
             'fat': 'fat',
             'saturatedFat': 'saturatedFat',
             'fiber': 'fibre',
@@ -358,6 +383,10 @@ ParsedCustomFoods _parseLines(String input) {
             'vitaminK2Ug': 'vitaminK2',
           };
           return <String, double>{
+            if (fields['addedSugars'] != null)
+              'addedSugars': fields['addedSugars']!,
+            if (fields['freeSugars'] != null)
+              'freeSugars': fields['freeSugars']!,
             if (fields['caffeineMg'] != null) 'caffeine': fields['caffeineMg']!,
             if (fields['copperMg'] != null) 'copper': fields['copperMg']!,
             if (fields['dhaMg'] != null) 'dha': fields['dhaMg']!,

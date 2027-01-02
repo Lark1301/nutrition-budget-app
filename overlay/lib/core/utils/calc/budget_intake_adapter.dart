@@ -17,8 +17,9 @@ import 'package:opennutritracker/features/add_meal/util/per_dose.dart';
 ///    [IntakeRecord.amounts] (unknown), never 0.
 ///  * Free sugars, single caliber (BUILD-17): the engine's
 ///    `addedSugars` row IS the known free-sugars lower bound —
-///    reported added sugars count in full, juice/honey/syrup total
-///    sugars count in full, both on one record take the max, and
+///    reported added sugars and reported free sugars (own storage
+///    key `freeSugars`, fix26.78) count in full, juice/honey/syrup
+///    total sugars count in full, all on one record take the max, and
 ///    a not-fully-known record carries the floor plus an unknown
 ///    mark. Ratio estimates stay in the estimate layer, labelled
 ///    separately, never summed into the floor headline.
@@ -77,17 +78,29 @@ double? _explicitPreformedPer100(IntakeEntity intake) {
   final addedPer100 = n.isEstimated('addedSugars')
       ? null
       : n.extraNutrients100?['addedSugars'];
+  // fix26.78 (row10): a printed free-sugars value is the record's
+  // free sugars outright (free ⊇ added) — it raises the floor to
+  // at least itself and fully determines the record, but is never
+  // summed with the added part it already contains.
+  final freePer100 = n.isEstimated('freeSugars')
+      ? null
+      : n.extraNutrients100?['freeSugars'];
   final sugarsPer100 = n.isEstimated('sugars') ? null : n.sugars100;
   final added = (addedPer100 != null && addedPer100.isFinite)
       ? addedPer100 * factor
       : null;
+  final free = (freePer100 != null && freePer100.isFinite)
+      ? freePer100 * factor
+      : null;
   final totalSugars = (sugarsPer100 != null && sugarsPer100.isFinite)
       ? sugarsPer100 * factor
       : null;
+  double maxOf(Iterable<double?> values) =>
+      values.whereType<double>().fold(0.0, (a, b) => b > a ? b : a);
   if (explicitCategory && totalSugars != null) {
-    final a = added ?? 0;
-    return (totalSugars > a ? totalSugars : a, true);
+    return (maxOf([totalSugars, added, free]), true);
   }
+  if (free != null) return (maxOf([free, added]), true);
   if (added != null && !explicitCategory) return (added, true);
   if (totalSugars != null && totalSugars == 0 && added == null) {
     return (0, true);
@@ -149,6 +162,7 @@ IntakeRecord budgetRecordFromIntake(
       if (e.key == 'salt' ||
           e.key == 'vitaminAPreformed' ||
           e.key == 'addedSugars' ||
+          e.key == 'freeSugars' ||
           // Storage markers, not nutrients (fix23/24).
           e.key.startsWith('lod:') ||
           e.key.startsWith('lodOpen:') ||
@@ -396,6 +410,7 @@ const Map<String, String> budgetNutrientNamesZh = {
   'carbohydrates': '碳水',
   'sugars': '总糖',
   'addedSugars': '游离糖（已知下界）',
+  'freeSugars': '游离糖（已报）',
   'supplementalDha': '补充DHA专项（安全水平，非UL）',
   'vitaminATotalRE': '维生素A总活性（预制+β-胡萝卜素/6）',
   'fibre': '膳食纤维',
@@ -1663,7 +1678,7 @@ BudgetEstimate budgetMeasuredDetailsFromIntakes(
                 ' ÷ 2.5 换算钠 ${fmtN(value)}mg$conflictNote';
     } else if (nutrientId == 'addedSugars') {
       basis =
-          '游离糖已知下界（已报添加糖全计，果汁/蜂蜜/糖浆全糖全计，取较大者）'
+          '游离糖已知下界（已报游离糖/添加糖全计，果汁/蜂蜜/糖浆全糖全计，取较大者）'
           ' = ${fmtN(value)}g';
     } else if (nutrientId == 'vitaminD') {
       final parts = <String>[
@@ -1942,8 +1957,34 @@ Map<String, BudgetEstimate> budgetEstimatesFromIntakes(
     // never counted twice for one food.
     final markedIds = n.estimatedNutrientIds ?? const <String>[];
     var saltSodiumEstimateAdded = false;
+    var sugarEstimateAdded = false;
     for (final id in markedIds) {
       if (id == 'vitaminD2' || id == 'vitaminD3') continue;
+      // fix26.78 (row10): declared-estimate added/free sugars feed
+      // the one free-sugars row estimate by max, never summed and
+      // never under a separate freeSugars estimate id.
+      if (id == 'addedSugars' || id == 'freeSugars') {
+        if (sugarEstimateAdded) continue;
+        sugarEstimateAdded = true;
+        final candidates = <double>[
+          if (n.isEstimated('addedSugars') &&
+              n.extraNutrients100?['addedSugars'] != null)
+            n.extraNutrients100!['addedSugars']!,
+          if (n.isEstimated('freeSugars') &&
+              n.extraNutrients100?['freeSugars'] != null)
+            n.extraNutrients100!['freeSugars']!,
+        ].where((v) => v.isFinite).toList();
+        if (candidates.isEmpty) continue;
+        final per100 = candidates.reduce((a, b) => b > a ? b : a);
+        add(
+          'addedSugars',
+          per100 * factor,
+          intake: i,
+          sourceLabel: '用户/AI标注估算',
+          basisLabel: '每100g ${fmtN(per100)}g × ${fmtN(i.amount)}g',
+        );
+        continue;
+      }
       // Salt/sodium are one quantity: a mark on either twin yields
       // exactly one sodium estimate (previously salt-only marked
       // with a stored sodium value produced no estimate at all,
@@ -2653,6 +2694,13 @@ bool _reported(IntakeEntity i, String id) {
           (n.extraNutrients100?.containsKey('vitaminD3') ?? false))) {
     return true;
   }
+  // fix26.78 (row10): reported (or declared-estimate) free sugars
+  // already supply the free-sugars row — no ratio estimate on top.
+  if (id == 'addedSugars' &&
+      (n.isEstimated('freeSugars') ||
+          (n.extraNutrients100?.containsKey('freeSugars') ?? false))) {
+    return true;
+  }
   if (id == 'niacinNE' &&
       (n.isEstimated('nicotinamide') ||
           n.isEstimated('nicotinicAcid') ||
@@ -3347,12 +3395,15 @@ NiacinFormAssessment niacinFormAssessmentFromIntakes(
 /// adapter's addedSugars figure is a ratio estimate; this is the
 /// complementary hard floor that needs no ratio guessing:
 ///  * an explicitly reported addedSugars value counts in full
-///    (added is a subset of free);
+///    (added is a subset of free), and an explicitly reported
+///    freeSugars value (fix26.78) counts in full and fully
+///    determines the record;
 ///  * for the explicit categories 果汁 / 蜂蜜 / 糖浆 (juice /
 ///    honey / syrup, incl. concentrates), ALL reported total
 ///    sugars are free sugars by definition, so they count in
 ///    full — no 0.95 ratio;
-///  * both on one record: max(), never the sum (no double count);
+///  * several on one record: max(), never the sum (no double
+///    count — free already contains its added part);
 ///  * declared-estimate sugars/added values are not "known", so
 ///    they contribute 0 to the floor and the record counts as
 ///    unknown instead;
@@ -3577,6 +3628,9 @@ bool _declaredEstimateFor(IntakeEntity i, String nutrientId) {
     // Salt/sodium are one quantity; a mark on either twin is a
     // declared sodium estimate.
     'sodium' => n.isEstimated('salt'),
+    // fix26.78 (row10): a free-sugars estimate mark is a declared
+    // estimate for the free-sugars row.
+    'addedSugars' => n.isEstimated('freeSugars'),
     'vitaminD' => n.isEstimated('vitaminD2') || n.isEstimated('vitaminD3'),
     'folateDFE' =>
       n.isEstimated('folicAcidSynthetic') ||

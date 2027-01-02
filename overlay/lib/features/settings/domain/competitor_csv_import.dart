@@ -323,6 +323,12 @@ const _extraTargets = <String, _Target>{
   'betacryptoxanthin': _Target('otherProvitaminA', true, 'µg'),
   'addedsugars': _Target('addedSugars', true, 'g'),
   'addedsugar': _Target('addedSugars', true, 'g'),
+  // fix26.78 (row10): a free-sugars column is reported free
+  // sugars, not added sugars — own storage key, adapter max.
+  'freesugars': _Target('freeSugars', true, 'g'),
+  'freesugar': _Target('freeSugars', true, 'g'),
+  '游离糖': _Target('freeSugars', true, 'g'),
+  '遊離糖': _Target('freeSugars', true, 'g'),
   'vitamink1': _Target('vitaminK1', true, 'µg'),
   'phylloquinone': _Target('vitaminK1', true, 'µg'),
   // Bare "Vitamin K" (Cronometer's total) is read as K1 — food K is

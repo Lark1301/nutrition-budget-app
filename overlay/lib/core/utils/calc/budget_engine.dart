@@ -673,6 +673,7 @@ abstract final class NutrientUnits {
     'transFat': 'g',
     'carbohydrates': 'g',
     'addedSugars': 'g',
+    'freeSugars': 'g',
     'fibre': 'g',
     'linoleicAcid': 'g',
     'alphaLinolenicAcid': 'g',
@@ -1354,7 +1355,7 @@ const List<LevelDefinition> defaultDailyLevelDefinitions = [
         pureUpperLimit: true,
         kcalPerGram: 4,
         note:
-            '游离糖已知下界：已报添加糖全计，果汁/蜂蜜/糖浆全糖全计，同条取较大者；未知项另计缺项数，估算另列不混入下界。参考上限<10%能量（按所选日计划换算，无计划回退维持/2000 kcal），非硬上限，越低越好；EFSA未设上限；乳糖/完整水果天然糖不计',
+            '游离糖已知下界：已报游离糖/添加糖全计，果汁/蜂蜜/糖浆全糖全计，同条取较大者；未知项另计缺项数，估算另列不混入下界。参考上限<10%能量（按所选日计划换算，无计划回退维持/2000 kcal），非硬上限，越低越好；EFSA未设上限；乳糖/完整水果天然糖不计',
       ),
       NutrientBudget(
         nutrientId: 'saturatedFat',

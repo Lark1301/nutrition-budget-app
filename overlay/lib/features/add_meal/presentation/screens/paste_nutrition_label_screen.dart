@@ -650,6 +650,7 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
     'carbohydrates',
     'sugars',
     'addedSugars',
+    'freeSugars',
     'fat',
     'saturatedFat',
     'transFat',
@@ -676,6 +677,13 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
       hant: '添加糖',
       es: 'Azúcares añadidos',
       en: 'Added sugars',
+    ),
+    'freeSugars' => _t(
+      context,
+      zh: '游离糖',
+      hant: '遊離糖',
+      es: 'Azúcares libres',
+      en: 'Free sugars',
     ),
     'fat' => _t(context, zh: '脂肪', hant: '脂肪', es: 'Grasa', en: 'Fat'),
     'saturatedFat' => _t(

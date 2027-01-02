@@ -97,6 +97,11 @@ const nutrientFieldCatalog = <NutrientFieldDef>[
   NutrientFieldDef('carbohydrates', '碳水化合物', 'g', NutrientFieldGroup.macro),
   NutrientFieldDef('sugars', '糖（总）', 'g', NutrientFieldGroup.macro),
   NutrientFieldDef('addedSugars', '添加糖', 'g', NutrientFieldGroup.macro),
+  // fix26.78 (row10): reported free sugars are their own storage
+  // field — free ⊇ added, so storing a printed free-sugars value
+  // as addedSugars would mislabel it; the adapter folds both
+  // (max, never sum) into the known free-sugars floor.
+  NutrientFieldDef('freeSugars', '游离糖（已报）', 'g', NutrientFieldGroup.macro),
   NutrientFieldDef('fibre', '膳食纤维', 'g', NutrientFieldGroup.macro),
   NutrientFieldDef('linoleicAcid', '亚油酸 (LA)', 'g', NutrientFieldGroup.macro),
   NutrientFieldDef(

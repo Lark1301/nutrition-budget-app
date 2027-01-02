@@ -53,7 +53,7 @@ String nutritionLabelAiPrompt(String provider) =>
     '"estimatedNutrients":["估算字段名，如potassiumMg","vitaminB2"]}。矿泉水标签若为mg/L，先除以10换算成每100ml再填。'
     '数值只写数字，不要带单位。补剂标签若为每片/每粒剂量，数值按每片填并加字段"perDose":true、"doseLabel":"每片"；'
     '维生素K1/K2、D2/D3分开填入per100的vitaminK1Ug、vitaminK2Ug、vitaminD2Ug、vitaminD3Ug（µg），'
-    '其他维生素/矿物质按budget id填入per100的extra对象，如{"vitaminB1":1.1,"iodine":150}，单位用该营养素常用单位（维生素B1/B2 mg、B12/K/D µg、碘/硒 µg、其余矿物质 mg）。';
+    '标签写明添加糖/游离糖时分别填入per100的extra对象addedSugars/freeSugars（g，不要互相冒充）；其他维生素/矿物质按budget id填入per100的extra对象，如{"vitaminB1":1.1,"iodine":150}，单位用该营养素常用单位（维生素B1/B2 mg、B12/K/D µg、碘/硒 µg、其余矿物质 mg）。';
 
 /// Restaurant-mode prompt: photograph the whole plate with a reference
 /// object, split it into ingredients with gram ranges, mark every
@@ -1374,6 +1374,7 @@ ParsedNutritionLabel _parseJsonMap(
         'salt': salt,
         'alcohol': extra['alcohol'],
         'addedSugars': extra['addedSugars'],
+      'freeSugars': extra['freeSugars'],
       }, perDose: perDose, locale: locale),
     ],
   );
@@ -1399,6 +1400,13 @@ String _gramMacroLabel(Locale locale, String id) => switch (id) {
     hant: '添加糖',
     es: 'azúcar añadido',
     en: 'added sugar',
+  ),
+  'freeSugars' => uiText(
+    locale,
+    zh: '游离糖',
+    hant: '遊離糖',
+    es: 'azúcares libres',
+    en: 'free sugars',
   ),
   'fat' => uiText(locale, zh: '脂肪', hant: '脂肪', es: 'grasa', en: 'fat'),
   'saturatedFat' => uiText(
@@ -1567,6 +1575,14 @@ const _jsonExtraKeys = <String, String>{
   'selenium': 'selenium',
   'fluoride': 'fluoride',
   'addedsugars': 'addedSugars',
+  // fix26.78 (row10): reported free sugars keep their own key;
+  // free ⊇ added, never relabelled as addedSugars.
+  'freesugars': 'freeSugars',
+  'freesugar': 'freeSugars',
+  '游离糖': 'freeSugars',
+  '遊離糖': 'freeSugars',
+  'azucareslibres': 'freeSugars',
+  'azucarlibre': 'freeSugars',
   'omega3epadha': 'omega3EpaDha',
   'epadha': 'omega3EpaDha',
   'linoleicacid': 'linoleicAcid',
@@ -2206,6 +2222,17 @@ const _supplementAliases = <String, List<String>>{
     'added sugars',
     'added sugar',
     '添加糖',
+  ],
+  // fix26.78 (row10): printed free sugars (Orion ZZ糖 游离糖10
+  // read as unknown) — own storage key, adapter folds by max.
+  'freeSugars': [
+    'zuccheri liberi',
+    'azúcares libres',
+    'azúcar libre',
+    'free sugars',
+    'free sugar',
+    '游离糖',
+    '遊離糖',
   ],
 };
 
@@ -3054,6 +3081,7 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE, Locale locale) {
       'salt': values['salt'],
       'alcohol': extra['alcohol'],
       'addedSugars': extra['addedSugars'],
+      'freeSugars': extra['freeSugars'],
     }, perDose: perDose, locale: locale),
   );
 

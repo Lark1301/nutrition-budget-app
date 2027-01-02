@@ -33,6 +33,7 @@ const Map<String, String> budgetNutrientNamesEn = {
   'carbohydrates': 'Carbohydrates',
   'sugars': 'Total sugars',
   'addedSugars': 'Free sugars (known lower bound)',
+  'freeSugars': 'Free sugars (reported)',
   'supplementalDha': 'Supplemental DHA (safe level, not UL)',
   'vitaminATotalRE': 'Vitamin A total activity (preformed + beta-carotene/6)',
   'fibre': 'Dietary fibre',
@@ -104,6 +105,7 @@ const Map<String, String> budgetNutrientNamesEs = {
   'carbohydrates': 'Carbohidratos',
   'sugars': 'Azúcares totales',
   'addedSugars': 'Azúcares libres (mínimo conocido)',
+  'freeSugars': 'Azúcares libres (declarados)',
   'supplementalDha': 'DHA suplementario (nivel seguro, no UL)',
   'vitaminATotalRE': 'Vitamina A actividad total (preformada + betacaroteno/6)',
   'fibre': 'Fibra alimentaria',
@@ -177,6 +179,7 @@ const Map<String, String> budgetNutrientNamesHant = {
   'carbohydrates': '碳水',
   'sugars': '總糖',
   'addedSugars': '遊離糖（已知下界）',
+  'freeSugars': '遊離糖（已報）',
   'supplementalDha': '補充DHA專項（安全水平，非UL）',
   'vitaminATotalRE': '維生素A總活性（預製+β-胡蘿蔔素/6）',
   'fibre': '膳食纖維',
@@ -1166,9 +1169,9 @@ const Map<String, (String, String)> _engineNoteExact = {
     'Mínimo conocido de azúcares libres (mismo criterio que la vista diaria); la vista semanal muestra la media de días válidos frente al tope de referencia <10% de la energía (convertido según el plan del día elegido) con el día máximo, estimaciones aparte',
     'Free-sugars known lower bound (same basis as the daily view); weekly view shows valid-day average against the <10% of energy reference cap (converted by the selected-day plan) with the highest day, estimates listed separately',
   ),
-  '游离糖已知下界：已报添加糖全计，果汁/蜂蜜/糖浆全糖全计，同条取较大者；未知项另计缺项数，估算另列不混入下界。参考上限<10%能量（按所选日计划换算，无计划回退维持/2000 kcal），非硬上限，越低越好；EFSA未设上限；乳糖/完整水果天然糖不计': (
-    'Mínimo conocido de azúcares libres: el azúcar añadido declarado cuenta entero, el azúcar total de zumo/miel/jarabe cuenta entero, en el mismo registro se toma el mayor; los desconocidos se cuentan como huecos aparte, las estimaciones van aparte y no entran en el mínimo. Tope de referencia <10% de la energía (convertido según el plan del día elegido; sin plan, reserva mantenimiento/2000 kcal), no un tope duro, cuanto menos mejor; EFSA no fijó tope; lactosa y azúcar natural de fruta entera no cuentan',
-    'Free-sugars known lower bound: reported added sugar counts in full, total sugar of juice/honey/syrup counts in full, the larger of the two within one entry; unknowns counted separately as missing items, estimates listed separately and never mixed into the bound. Reference cap <10% of energy (converted by the selected-day plan; no plan falls back to maintenance/2000 kcal), not a hard cap, lower is better; EFSA set no cap; lactose and whole-fruit natural sugars do not count',
+  '游离糖已知下界：已报游离糖/添加糖全计，果汁/蜂蜜/糖浆全糖全计，同条取较大者；未知项另计缺项数，估算另列不混入下界。参考上限<10%能量（按所选日计划换算，无计划回退维持/2000 kcal），非硬上限，越低越好；EFSA未设上限；乳糖/完整水果天然糖不计': (
+    'Mínimo conocido de azúcares libres: los azúcares libres/añadidos declarados cuentan enteros, el azúcar total de zumo/miel/jarabe cuenta entero, en el mismo registro se toma el mayor; los desconocidos se cuentan como huecos aparte, las estimaciones van aparte y no entran en el mínimo. Tope de referencia <10% de la energía (convertido según el plan del día elegido; sin plan, reserva mantenimiento/2000 kcal), no un tope duro, cuanto menos mejor; EFSA no fijó tope; lactosa y azúcar natural de fruta entera no cuentan',
+    'Free-sugars known lower bound: reported free/added sugar counts in full, total sugar of juice/honey/syrup counts in full, the largest within one entry; unknowns counted separately as missing items, estimates listed separately and never mixed into the bound. Reference cap <10% of energy (converted by the selected-day plan; no plan falls back to maintenance/2000 kcal), not a hard cap, lower is better; EFSA set no cap; lactose and whole-fruit natural sugars do not count',
   ),
   '烟酰胺，只计补剂+强化食品': (
     'Nicotinamida, cuenta solo suplementos + alimentos fortificados',
@@ -1858,9 +1861,9 @@ const List<(String, String, String)> _budgetPhrases = [
     'not chosen yet, original sodium counted for now; check and choose when editing',
   ),
   (
-    '游离糖已知下界（已报添加糖全计，果汁/蜂蜜/糖浆全糖全计，取较大者）',
-    'mínimo conocido de azúcares libres (azúcar añadido declarado entero, azúcar total de zumo/miel/jarabe entero, se toma el mayor)',
-    'free-sugars known lower bound (reported added sugar in full, total sugar of juice/honey/syrup in full, larger taken)',
+    '游离糖已知下界（已报游离糖/添加糖全计，果汁/蜂蜜/糖浆全糖全计，取较大者）',
+    'mínimo conocido de azúcares libres (azúcares libres/añadidos declarados enteros, azúcar total de zumo/miel/jarabe entero, se toma el mayor)',
+    'free-sugars known lower bound (reported free/added sugar in full, total sugar of juice/honey/syrup in full, larger taken)',
   ),
   ('其中强化量', 'de ello cantidad fortificada ', 'of which fortified amount '),
   (
