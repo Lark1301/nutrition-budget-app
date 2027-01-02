@@ -727,6 +727,19 @@ class _PasteNutritionLabelScreenState extends State<PasteNutritionLabelScreen> {
   /// Chinese keeps the raw label exactly as before.
   String _doseLabelForDisplay() {
     final raw = _doseLabel ?? '每片';
+    // Generic per-unit basis stores as 粒 but reads por unidad,
+    // not por cápsula.
+    if (RegExp(
+      r'单位|單位|\bunidad(?:es)?\b|\bunits?\b',
+    ).hasMatch(raw.toLowerCase())) {
+      return _t(
+        context,
+        zh: '每单位',
+        hant: '每單位',
+        es: 'por unidad',
+        en: 'per unit',
+      );
+    }
     return switch (doseUnitFromLabel(_doseLabel)) {
       '胶囊' => _t(
         context,

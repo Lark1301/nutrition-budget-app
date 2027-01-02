@@ -21,13 +21,17 @@ const Set<String> perDoseUnits = {'粒', '片', '份', '胶囊', 'tablet', 'caps
 
 final RegExp _legacyServingSize = RegExp(r'^\s*1\s*(粒|片|份|胶囊)\s*$');
 
-/// The dose unit named by a label dose label （每粒/每片/每份/每胶囊）,
-/// defaulting to 粒 for an unrecognised label.
+/// The dose unit named by a label dose label （每粒/每片/每份/每胶囊/
+/// 每单位， or a raw por comprimido / por cápsula / por unidad
+/// phrase), defaulting to 粒 for an unrecognised label. Specific
+/// units win over the generic unidad/unit, which stores as 粒.
 String doseUnitFromLabel(String? doseLabel) {
-  final label = (doseLabel ?? '').trim();
-  for (final unit in const ['胶囊', '粒', '片', '份']) {
-    if (label.contains(unit)) return unit;
+  final label = (doseLabel ?? '').trim().toLowerCase();
+  if (RegExp(r'胶囊|膠囊|cápsula|capsula|capsule|softgel').hasMatch(label)) {
+    return '胶囊';
   }
+  if (RegExp(r'comprimido|tablet|片').hasMatch(label)) return '片';
+  if (RegExp(r'份|porción|porcion|serving').hasMatch(label)) return '份';
   return '粒';
 }
 

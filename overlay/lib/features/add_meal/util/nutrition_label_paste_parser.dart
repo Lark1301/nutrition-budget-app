@@ -1218,7 +1218,10 @@ ParsedNutritionLabel _parseJsonMap(
       _truthy(flat[_normKey('perTablet')]) ||
       const {
         '粒',
+        '颗',
+        '顆',
         '片',
+        '份',
         '胶囊',
         'tablet',
         'capsule',
@@ -1226,10 +1229,16 @@ ParsedNutritionLabel _parseJsonMap(
         'cápsula',
         'capsula',
         'softgel',
+        // fix26.80: generic dose unit declared in `unit` itself.
+        'unidad',
+        'unit',
+        '单位',
+        '單位',
       }.contains(doseUnitRaw) ||
       (doseLabelRaw != null &&
-          RegExp(r'每\s*(片|粒|颗|胶囊)|comprimido|cápsula|capsula|tablet|capsule')
-              .hasMatch(doseLabelRaw.toLowerCase()));
+          RegExp(
+            r'每\s*(片|粒|颗|顆|份|胶囊|膠囊|单位|單位)|comprimido|cápsula|capsula|tablet|capsule|softgel|(?:por|cada)\s+unidad(?:es)?\b|(?:per|each)\s+units?\b|\bunidad\b|\bunit\b',
+          ).hasMatch(doseLabelRaw.toLowerCase()));
 
   // fix26.63 (main-frame kg): an explicit serving/range rides in
   // the declared unit — unit:"kg" with servingGrams 0.25 is 250 g,
@@ -1339,11 +1348,13 @@ ParsedNutritionLabel _parseJsonMap(
     extraNutrients100: extra,
     perDose: perDose,
     doseLabel:
-        doseLabelRaw ??
+        _canonicalDoseLabel(doseLabelRaw) ??
         (perDose
             ? switch (doseUnitRaw) {
                 '胶囊' || 'capsule' || 'cápsula' || 'capsula' => '每胶囊',
-                '粒' => '每粒',
+                '粒' || '颗' || '顆' => '每粒',
+                '份' => '每份',
+                'unidad' || 'unit' || '单位' || '單位' => '每单位',
                 _ => '每片',
               }
             : null),
@@ -2490,6 +2501,26 @@ Map<String, double> _scanSupplementNutrients(String lower, _VitEIuCtx vitE) {
   return result;
 }
 
+/// Canonical stored dose label for a declared JSON doseLabel.
+/// Known phrases in any acceptance language fold to the Chinese
+/// basis word the rest of the app reads （每片/每胶囊/每粒/每份/
+/// 每单位）; an unrecognised custom label is kept verbatim.
+/// Specific units win over the generic unidad/unit.
+String? _canonicalDoseLabel(String? raw) {
+  if (raw == null) return null;
+  final lower = raw.toLowerCase();
+  if (RegExp(r'胶囊|膠囊|cápsula|capsula|capsule|softgel').hasMatch(lower)) {
+    return '每胶囊';
+  }
+  if (RegExp(r'comprimido|tablet|片').hasMatch(lower)) return '每片';
+  if (RegExp(r'粒|颗|顆').hasMatch(lower)) return '每粒';
+  if (RegExp(r'份|porción|porcion|serving').hasMatch(lower)) return '每份';
+  if (RegExp(r'单位|單位|\bunidad(?:es)?\b|\bunits?\b').hasMatch(lower)) {
+    return '每单位';
+  }
+  return raw;
+}
+
 /// Per-tablet/capsule dose basis, e.g. "Dose giornaliera: 1
 /// Compressa", "per tablet", "每片". Returns (perDose, tabletsPerDose,
 /// label).
@@ -2514,6 +2545,12 @@ Map<String, double> _scanSupplementNutrients(String lower, _VitEIuCtx vitE) {
     // on the detail table.
     (RegExp(r'(?:por|cada)\s+comprimidos?'), '每片'),
     (RegExp(r'(?:por|cada)\s+(?:cápsulas?|capsulas?)'), '每胶囊'),
+    // fix26.80: complete generic phrase only — "por/cada unidad",
+    // "per/each unit", 每单位. Bare "unidad" (ingredient or
+    // serving mention, "1 unidad de huevo") invents no basis.
+    (RegExp(r'(?:por|cada)\s+unidad(?:es)?\b'), '每单位'),
+    (RegExp(r'(?:per|each)\s+units?\b'), '每单位'),
+    (RegExp(r'每\s*(?:单位|單位)'), '每单位'),
     (RegExp(r'每\s*胶囊'), '每胶囊'),
     (RegExp(r'每\s*(片|粒|颗)'), '每片'),
     (
@@ -3006,6 +3043,27 @@ ParsedNutritionLabel _parseText(String input, _VitEIuCtx vitE, Locale locale) {
         hant: '每片',
         es: 'por comprimido',
         en: 'per tablet',
+      ),
+      '每胶囊' => uiText(
+        locale,
+        zh: '每胶囊',
+        hant: '每膠囊',
+        es: 'por cápsula',
+        en: 'per capsule',
+      ),
+      '每粒' => uiText(
+        locale,
+        zh: '每粒',
+        hant: '每粒',
+        es: 'por unidad',
+        en: 'per dose',
+      ),
+      '每单位' => uiText(
+        locale,
+        zh: '每单位',
+        hant: '每單位',
+        es: 'por unidad',
+        en: 'per unit',
       ),
       '每份剂量' => uiText(
         locale,
