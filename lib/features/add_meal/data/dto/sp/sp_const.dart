@@ -110,6 +110,12 @@ class SPConst {
     'tbca': 'Tabela Brasileira de Composição de Alimentos (TBCA)',
     'ciqual': 'Table de composition nutritionnelle Ciqual (ANSES)',
     'local_library': 'USDA FoodData Central (SR Legacy 2018-04, CC0)',
+    // Built-in library entry matched to Ciqual in fix26.82: values are
+    // Ciqual 2025 per nutrient where matched, USDA otherwise — the pill
+    // must say both, not USDA alone (fix26.83).
+    'local_library_ciqual':
+        'ANSES Ciqual 2025 (Etalab 2.0) / USDA SR Legacy 2018-04 (CC0), '
+        'per nutrient',
     'fineli': 'Fineli – Finnish Food Composition Database (THL)',
     'frida': 'Danish Food Composition Database (DTU)',
     'mvt': 'Matvaretabellen (Mattilsynet)',
@@ -128,11 +134,26 @@ class SPConst {
     'tbca': 'TBCA',
     'ciqual': 'CIQUAL',
     'local_library': 'USDA SR Legacy',
+    'local_library_ciqual': 'Ciqual 2025 / USDA',
     'fineli': 'Fineli',
     'frida': 'DTU FCDB',
     'mvt': 'Matvaretabellen',
     'slv': 'Livsmedelsverket',
   };
+
+  /// Short source label for a list-item pill (fix26.83). A fix26.82-era
+  /// library snapshot still carries backendSource `local_library` even
+  /// when its brands name the Ciqual match; read that as dual-source so
+  /// already-logged entries do not keep claiming USDA alone. Unknown
+  /// non-empty codes pass through as-is; null/empty means no pill.
+  static String? sourceShortLabel(String? backendSource, String? brands) {
+    if (backendSource == null || backendSource.isEmpty) return null;
+    if (backendSource == 'local_library' &&
+        (brands?.contains('Ciqual 2025 #') ?? false)) {
+      return foodSourceShortNames['local_library_ciqual'];
+    }
+    return foodSourceShortNames[backendSource] ?? backendSource;
+  }
 
   /// Sources offered in Settings → Food databases. INDB and TBCA exist in
   /// the schema but carry no data yet, so they are not selectable until

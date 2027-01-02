@@ -26,7 +26,8 @@ void main() {
   test('local library carries dual-source traceability (fix26.82)', () {
     final e = foodLibraryPhaseA.firstWhere((x) => x.nameEs.contains('arroz de grano largo'));
     final m = mealFromFoodLibraryEntry(e);
-    expect(m.backendSource, 'local_library');
+    // fix26.83: Ciqual-matched entries carry the dual-source code.
+    expect(m.backendSource, 'local_library_ciqual');
     // Brands name the Ciqual match; USDA description stays on the
     // entry for the nutrients Ciqual does not report.
     expect(m.brands, contains('Ciqual 2025 #${e.ciqualCode}'));

@@ -445,7 +445,12 @@ MealEntity mealFromFoodLibraryEntry(FoodLibraryEntry entry, {Locale? locale}) {
       estimatedNutrientIds: v.keys.toList(),
     ),
     source: MealSourceEntity.custom,
-    backendSource: 'local_library',
+    // fix26.83: Ciqual-matched entries carry the dual-source code so
+    // the search pill reads "Ciqual 2025 / USDA", not USDA alone;
+    // USDA-only entries keep the USDA code.
+    backendSource: entry.ciqualCode == null
+        ? 'local_library'
+        : 'local_library_ciqual',
     detailed: true,
   );
 }

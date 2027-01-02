@@ -534,12 +534,11 @@ class MealItemCard extends StatelessWidget {
   /// Legacy...) when known, Open Food Facts for OFF products, null for the
   /// user's own custom meals.
   String? _sourceLabel() {
-    final backendLabel = SPConst.foodSourceShortNames[mealEntity.backendSource];
+    final backendLabel = SPConst.sourceShortLabel(
+      mealEntity.backendSource,
+      mealEntity.brands,
+    );
     if (backendLabel != null) return backendLabel;
-    if (mealEntity.backendSource != null &&
-        mealEntity.backendSource!.isNotEmpty) {
-      return mealEntity.backendSource;
-    }
     if (mealEntity.source == MealSourceEntity.off) {
       return OFFConst.offSourceName;
     }
