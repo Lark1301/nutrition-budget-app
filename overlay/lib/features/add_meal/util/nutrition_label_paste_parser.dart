@@ -1235,6 +1235,15 @@ ParsedNutritionLabel _parseJsonMap(
         '单位',
         '單位',
       }.contains(doseUnitRaw) ||
+      // fix26.81: counted unit phrase in `unit` itself
+      // ("1 unidad", "por 1 unidad"); count 1 only — a JSON
+      // count above 1 is not folded here (see audit).
+      (doseUnitRaw != null &&
+          RegExp(
+            r'^(?:(?:por|cada|per|each)\s+)?(?:1(?:[.,]0+)?|una?|one)\s+'
+            r'(?:unidad(?:es)?|units?|comprimidos?|cápsulas?|capsulas?|'
+            r'tablets?|capsules?|softgels?|片|粒|颗|顆|份|胶囊|膠囊|单位|單位)$',
+          ).hasMatch(doseUnitRaw)) ||
       (doseLabelRaw != null &&
           RegExp(
             r'每\s*(片|粒|颗|顆|份|胶囊|膠囊|单位|單位)|comprimido|cápsula|capsula|tablet|capsule|softgel|(?:por|cada)\s+unidad(?:es)?\b|(?:per|each)\s+units?\b|\bunidad\b|\bunit\b',
@@ -1349,15 +1358,7 @@ ParsedNutritionLabel _parseJsonMap(
     perDose: perDose,
     doseLabel:
         _canonicalDoseLabel(doseLabelRaw) ??
-        (perDose
-            ? switch (doseUnitRaw) {
-                '胶囊' || 'capsule' || 'cápsula' || 'capsula' => '每胶囊',
-                '粒' || '颗' || '顆' => '每粒',
-                '份' => '每份',
-                'unidad' || 'unit' || '单位' || '單位' => '每单位',
-                _ => '每片',
-              }
-            : null),
+        (perDose ? _canonicalDoseLabel(doseUnitRaw) ?? '每片' : null),
     estimated: estimatedAll,
     estimatedNutrientIds: {
       ...(estimatedAll && declaredEstimated.isEmpty
@@ -2538,21 +2539,65 @@ String? _canonicalDoseLabel(String? raw) {
       ),
       '每日剂量',
     ),
-    (RegExp(r'(?:per|each)\s+(tablet|capsule|softgel|compressa)'), '每片'),
-    (RegExp(r'per\s+(compressa|capsula)'), '每片'),
+    (
+      RegExp(
+        r'(?:per|each)\s+(?:(\d+(?:[.,]\d+)?|one)\s+)?'
+        r'(?:capsule|softgel)s?\b',
+      ),
+      '每胶囊',
+    ),
+    (
+      RegExp(
+        r'(?:per|each)\s+(?:(\d+(?:[.,]\d+)?|one)\s+)?'
+        r'(tablet|compressa)s?\b',
+      ),
+      '每片',
+    ),
+    (
+      RegExp(r'per\s+(?:(\d+(?:[.,]\d+)?|una?)\s+)?capsula\b'),
+      '每胶囊',
+    ),
+    (
+      RegExp(r'per\s+(?:(\d+(?:[.,]\d+)?|una?)\s+)?compressa\b'),
+      '每片',
+    ),
     // fix26.79 (Orion row1): Spanish labels read "por comprimido /
     // por cápsula" — undetected, the dose basis dropped to per-100g
-    // on the detail table.
-    (RegExp(r'(?:por|cada)\s+comprimidos?'), '每片'),
-    (RegExp(r'(?:por|cada)\s+(?:cápsulas?|capsulas?)'), '每胶囊'),
+    // on the detail table. fix26.81: the counted form is just as
+    // common ("POR 1 UNIDAD", "por 1 comprimido"); an explicit
+    // count N folds values back to per-unit via tabletsPerDose.
+    (
+      RegExp(
+        r'(?:por|cada)(?:\s+cada)?\s+'
+        r'(?:(\d+(?:[.,]\d+)?|una?)\s+)?comprimidos?\b',
+      ),
+      '每片',
+    ),
+    (
+      RegExp(
+        r'(?:por|cada)(?:\s+cada)?\s+'
+        r'(?:(\d+(?:[.,]\d+)?|una?)\s+)?(?:cápsulas?|capsulas?)\b',
+      ),
+      '每胶囊',
+    ),
     // fix26.80: complete generic phrase only — "por/cada unidad",
     // "per/each unit", 每单位. Bare "unidad" (ingredient or
-    // serving mention, "1 unidad de huevo") invents no basis.
-    (RegExp(r'(?:por|cada)\s+unidad(?:es)?\b'), '每单位'),
-    (RegExp(r'(?:per|each)\s+units?\b'), '每单位'),
-    (RegExp(r'每\s*(?:单位|單位)'), '每单位'),
-    (RegExp(r'每\s*胶囊'), '每胶囊'),
-    (RegExp(r'每\s*(片|粒|颗)'), '每片'),
+    // serving mention, "1 unidad de huevo") invents no basis;
+    // the counted phrase must still carry por/cada/per/each/每.
+    (
+      RegExp(
+        r'(?:por|cada)(?:\s+cada)?\s+'
+        r'(?:(\d+(?:[.,]\d+)?|una?)\s+)?unidad(?:es)?\b',
+      ),
+      '每单位',
+    ),
+    (
+      RegExp(r'(?:per|each)\s+(?:(\d+(?:[.,]\d+)?|one)\s+)?units?\b'),
+      '每单位',
+    ),
+    (RegExp(r'每\s*(?:(\d+(?:[.,]\d+)?)\s*)?(?:单位|單位)'), '每单位'),
+    (RegExp(r'每\s*(?:(\d+(?:[.,]\d+)?)\s*)?(?:胶囊|膠囊)'), '每胶囊'),
+    (RegExp(r'每\s*(?:(\d+(?:[.,]\d+)?)\s*)?(片|粒|颗|顆)'), '每片'),
     (
       RegExp(r'(?:daily dose|dose per day)\s*[:：]?\s*(\d+(?:[.,]\d+)?)?'),
       '每日剂量',
