@@ -1208,9 +1208,28 @@ ParsedNutritionLabel _parseJsonMap(
     'drainedGrams',
   ]);
   final unknownKeys = _unknownJsonKeys(flat);
+  // fix26.79 (Orion row1): a dose unit in `unit` （粒/comprimido…)
+  // or a doseLabel alone also declares the per-dose basis;
+  // without the explicit flag it used to drop to per-100g.
+  final doseUnitRaw = unitRaw?.trim();
+  final doseLabelRaw = str(['doseLabel', 'dose', '每片剂量']);
   final perDose =
       _truthy(flat[_normKey('perDose')]) ||
-      _truthy(flat[_normKey('perTablet')]);
+      _truthy(flat[_normKey('perTablet')]) ||
+      const {
+        '粒',
+        '片',
+        '胶囊',
+        'tablet',
+        'capsule',
+        'comprimido',
+        'cápsula',
+        'capsula',
+        'softgel',
+      }.contains(doseUnitRaw) ||
+      (doseLabelRaw != null &&
+          RegExp(r'每\s*(片|粒|颗|胶囊)|comprimido|cápsula|capsula|tablet|capsule')
+              .hasMatch(doseLabelRaw.toLowerCase()));
 
   // fix26.63 (main-frame kg): an explicit serving/range rides in
   // the declared unit — unit:"kg" with servingGrams 0.25 is 250 g,
@@ -1319,7 +1338,15 @@ ParsedNutritionLabel _parseJsonMap(
     ], 'chloride'),
     extraNutrients100: extra,
     perDose: perDose,
-    doseLabel: str(['doseLabel', 'dose', '每片剂量']),
+    doseLabel:
+        doseLabelRaw ??
+        (perDose
+            ? switch (doseUnitRaw) {
+                '胶囊' || 'capsule' || 'cápsula' || 'capsula' => '每胶囊',
+                '粒' => '每粒',
+                _ => '每片',
+              }
+            : null),
     estimated: estimatedAll,
     estimatedNutrientIds: {
       ...(estimatedAll && declaredEstimated.isEmpty
@@ -1339,7 +1366,7 @@ ParsedNutritionLabel _parseJsonMap(
       if (vitE.used) vitE.note,
       ?folateDeductionNote,
       ?_saltSodiumConflictWarning(salt, sodiumMg, locale),
-      if (_truthy(flat[_normKey('perDose')]))
+      if (perDose)
         uiText(
           locale,
           zh: '每片剂量：数值按1片=1录入单位录入，请在确认页核对',
@@ -1537,10 +1564,28 @@ const _jsonExtraKeys = <String, String>{
   'folate': 'folateDFE',
   'folatedfe': 'folateDFE',
   'folicacid': 'folicAcidSynthetic',
+  // fix26.79 (Orion row13): JSON keys in zh/hant/es were dropped
+  // with an unrecognised-field warning while the same words in
+  // pasted text mapped. Same semantics as the text aliases:
+  // 叶酸 = synthetic folic acid, 叶酸盐/folato = DFE total.
+  '叶酸': 'folicAcidSynthetic',
+  '葉酸': 'folicAcidSynthetic',
+  '合成叶酸': 'folicAcidSynthetic',
+  '合成葉酸': 'folicAcidSynthetic',
+  'acidofolico': 'folicAcidSynthetic',
+  '叶酸盐': 'folateDFE',
+  '葉酸鹽': 'folateDFE',
+  'folato': 'folateDFE',
   'biotin': 'biotin',
   'pantothenicacid': 'pantothenicAcid',
   'niacin': 'niacinNE',
+  'niacina': 'niacinNE',
+  '烟酸': 'niacinNE',
+  '菸酸': 'niacinNE',
   'nicotinamide': 'nicotinamide',
+  'nicotinamida': 'nicotinamide',
+  '烟酰胺': 'nicotinamide',
+  '菸鹼醯胺': 'nicotinamide',
   'choline': 'choline',
   'caffeine': 'caffeine',
   'caffeinemg': 'caffeine',
@@ -2464,6 +2509,12 @@ Map<String, double> _scanSupplementNutrients(String lower, _VitEIuCtx vitE) {
     ),
     (RegExp(r'(?:per|each)\s+(tablet|capsule|softgel|compressa)'), '每片'),
     (RegExp(r'per\s+(compressa|capsula)'), '每片'),
+    // fix26.79 (Orion row1): Spanish labels read "por comprimido /
+    // por cápsula" — undetected, the dose basis dropped to per-100g
+    // on the detail table.
+    (RegExp(r'(?:por|cada)\s+comprimidos?'), '每片'),
+    (RegExp(r'(?:por|cada)\s+(?:cápsulas?|capsulas?)'), '每胶囊'),
+    (RegExp(r'每\s*胶囊'), '每胶囊'),
     (RegExp(r'每\s*(片|粒|颗)'), '每片'),
     (
       RegExp(r'(?:daily dose|dose per day)\s*[:：]?\s*(\d+(?:[.,]\d+)?)?'),
